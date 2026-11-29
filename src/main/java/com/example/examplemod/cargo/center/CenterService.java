@@ -23,6 +23,40 @@ public final class CenterService {
             PacketDistributor.sendToPlayer(player,new CenterState(reply));return;
         }
         if(now-READS.getOrDefault(player,-100L)<4){var reply=new CompoundTag();reply.putUUID("Request",request.getUUID("Request"));reply.putString("Section",request.getString("Section"));reply.putString("Result",view&&!preview?"ok":"rate_limit");reply.putBoolean("Unchanged",true);PacketDistributor.sendToPlayer(player,new CenterState(reply));return;}READS.put(player,now);
+        if ("PICKUP_VIEW".equals(action) || "PICKUP_CLAIM".equals(action)) {
+            var pos = net.minecraft.core.BlockPos.of(request.getLong("Pos"));
+            var receipts = com.example.examplemod.cargo.CargoDeliveryReceipts.get(player.getServer());
+            boolean claimed = false;
+            String outcome = "ok";
+            try {
+                claimed = action.equals("PICKUP_CLAIM") && request.hasUUID("Parcel")
+                        && receipts.claim(player, pos, request.getUUID("Parcel"));
+            } catch (IllegalStateException incomplete) {
+                outcome = "cargo_receipts_unavailable".equals(incomplete.getMessage()) ? "cargo_receipts_unavailable" : "cargo_claim_uncertain";
+                com.mojang.logging.LogUtils.getLogger().warn("Unconfirmed cargo collection for {}", player.getUUID(), incomplete);
+            }
+            var reply = com.example.examplemod.cargo.CargoDeliveryReceipts.pickupView(player, pos, false);
+            reply.putUUID("Request", request.getUUID("Request"));
+            if (!com.example.examplemod.cargo.CargoDeliveryReceipts.atCounter(player, pos)) outcome = "pickup_out_of_reach";
+            else if (!receipts.available()) outcome = "cargo_receipts_unavailable";
+            else if (outcome.equals("ok") && action.equals("PICKUP_CLAIM") && !claimed) {
+                boolean stillWaiting = request.hasUUID("Parcel") && reply.getList("Rows", Tag.TAG_COMPOUND).stream()
+                        .map(CompoundTag.class::cast)
+                        .anyMatch(row -> row.getUUID("Parcel").equals(request.getUUID("Parcel")));
+                outcome = stillWaiting ? "pickup_inventory_full" : "pickup_parcel_unavailable";
+            }
+            reply.putString("Result", outcome);
+            PacketDistributor.sendToPlayer(player, new CenterState(reply));
+            return;
+        }
+        if ("MARKET".equals(action)) {
+            var reply = CargoMarket.view(player, request);
+            reply.putUUID("Request", request.getUUID("Request"));
+            reply.putString("Section", "market");
+            PacketDistributor.sendToPlayer(player, new CenterState(reply));
+            return;
+        }
+
         if(quote){try{quoted=switch(action){case "ROAD_PREVIEW"->RailCenter.previewRoad(player,request.getCompound("Values"));case "QUOTE_CONTRACT_SUPPLY"->MasterCityCenter.quoteSupply(player,request.getUUID("Selected"),request.getCompound("Values"));default->CargoFulfillment.quote(player,request.getUUID("Selected"),action.equals("QUOTE_BUY"),request.getCompound("Values"));};}catch(IllegalArgumentException|NoSuchElementException|NullPointerException|ArithmeticException invalid){result="denied: "+Objects.toString(invalid.getMessage(),"Invalid request");}}
         else if(!view){var history=RESULTS.computeIfAbsent(player,p->new LinkedHashMap<>());String previous=history.get(request.getUUID("Request"));if(previous!=null)result=previous;else{
             try{CenterOperations.execute(player,request);}catch(IllegalArgumentException|NoSuchElementException|NullPointerException|ArithmeticException invalid){result="denied: "+Objects.toString(invalid.getMessage(),"Invalid request");}

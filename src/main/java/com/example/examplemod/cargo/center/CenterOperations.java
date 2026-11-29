@@ -34,30 +34,73 @@ public final class CenterOperations {
             case "WAREHOUSE_REGISTER"->{var w=CargoWarehouseRegistry.get(s).register(actor,id(a,"Point"),a.getString("Name"),owner(a.getString("Owner")));require(w!=null);}
             case "RENAME"->{require(selected!=null&&manage(actor,kind,selected));require(switch(kind){case "train"->CargoTrainRegistry.rename(s,actor.getUUID(),selected,a.getString("Name"));case "point"->CargoPointRegistry.rename(s,actor.getUUID(),selected,a.getString("Name"));case "warehouse"->CargoWarehouseRegistry.get(s).rename(actor,selected,a.getString("Name"));default->false;});}
             case "REMOVE"->{require(q.getBoolean("Confirmed")&&selected!=null&&manage(actor,kind,selected));CargoShipmentRegistry.get(s).requireUnused(kind,selected);require(switch(kind){case "train"->CargoTrainRegistry.unregister(s,actor.getUUID(),selected);case "point"->CargoPointRegistry.delete(s,actor.getUUID(),selected);case "warehouse"->CargoWarehouseRegistry.get(s).remove(actor,selected);case "line"->CargoLineRegistry.get(s).remove(actor,selected);default->false;});}
-            case "ACCESS"->{require(selected!=null&&manage(actor,kind,selected));var old=access(actor,kind,selected);var next=owner(a.getString("Owner"));if(!old.owner().equals(next))CargoShipmentRegistry.get(s).requireUnused(kind,selected);require(CargoOwners.get(s).change(s,actor.getUUID(),kind+"/"+selected,old.owner().id(),old.mode(),new CargoOwners.Access(next,CargoTrainRegistry.AccessMode.valueOf(a.getString("Access")),old.players(),old.cities(),old.companies())));}
+            case "ACCESS"->{
+                require(selected!=null&&manage(actor,kind,selected));
+                var old=access(actor,kind,selected);var next=owner(a.getString("Owner"));
+                if(!old.owner().equals(next)){
+                    CargoShipmentRegistry.get(s).requireUnused(kind,selected);
+                    if(kind.equals("warehouse"))CargoWarehouseRegistry.requireNoOffers(s,selected);
+                }
+                require(CargoOwners.get(s).change(s,actor.getUUID(),kind+"/"+selected,old.owner().id(),old.mode(),new CargoOwners.Access(next,CargoTrainRegistry.AccessMode.valueOf(a.getString("Access")),old.players(),old.cities(),old.companies())));
+            }
             case "ACL_ADD","ACL_REMOVE"->{require(selected!=null&&manage(actor,kind,selected));var old=access(actor,kind,selected);var subject=owner(a.getString("Subject"));var players=new HashSet<>(old.players());var cities=new HashSet<>(old.cities());var companies=new HashSet<>(old.companies());var set=switch(subject.kind()){case PLAYER->players;case CITY->cities;case COMPANY->companies;default->throw new IllegalArgumentException("delivery_payer_denied");};if(action.equals("ACL_ADD"))set.add(subject.id());else set.remove(subject.id());require(players.size()+cities.size()+companies.size()<=128);require(CargoOwners.get(s).change(s,actor.getUUID(),kind+"/"+selected,old.owner().id(),old.mode(),new CargoOwners.Access(old.owner(),old.mode(),players,cities,companies)));}
-            case "POINT_BIND"->{require(selected!=null&&manage(actor,"point",selected));var be=CargoInfrastructure.lookedAt(actor);require(be instanceof CargoRouterBlockEntity);require(CargoPointRegistry.bindRouter(actor,selected,actor.serverLevel(),be.getBlockPos()));}
+            case "POINT_BIND"->{
+                if(selected==null||CargoPointRegistry.find(s,selected).isEmpty())throw new IllegalArgumentException("setup_point_required");
+                if(!manage(actor,"point",selected))throw new IllegalArgumentException("setup_permission");
+                if(!(CargoInfrastructure.lookedAt(actor) instanceof CargoRouterBlockEntity router)
+                        ||router.isRemoved()||router.ownerId()==null||!router.logisticsOwner().manages(s,actor.getUUID()))
+                    throw new IllegalArgumentException("setup_router_required");
+                if(!CargoPointRegistry.bindRouter(actor,selected,actor.serverLevel(),router.getBlockPos()))
+                    throw new IllegalArgumentException("setup_router_bound");
+            }
             case "POINT_UNBIND"->{require(selected!=null&&manage(actor,"point",selected));CargoShipmentRegistry.get(s).requireUnused("point",selected);UUID instance=id(a,"Router");var point=CargoPointRegistry.find(s,selected).orElseThrow();var ref=point.routers().stream().filter(r->r.instanceId().equals(instance)).findFirst().orElseThrow();require(CargoPointRegistry.unbindRouter(s,actor.getUUID(),ref));}
-            case "POINT_STATION"->require(selected!=null&&CargoLineRegistry.get(s).attachStation(actor,selected));
+            case "POINT_STATION"->{
+                if(selected==null||CargoPointRegistry.find(s,selected).isEmpty())throw new IllegalArgumentException("setup_point_required");
+                if(!manage(actor,"point",selected))throw new IllegalArgumentException("setup_permission");
+                if(!CargoLineRegistry.get(s).attachStation(actor,selected))throw new IllegalArgumentException("setup_station_connection");
+            }
             case "STATION_REMOVE"->{require(selected!=null&&selected.equals(CargoLineRegistry.get(s).stations().get(id(a,"Station"))));require(CargoLineRegistry.get(s).detachStation(actor,id(a,"Station")));}
-            case "POINT_POSTBOX"->{require(selected!=null&&manage(actor,"point",selected));var point=CargoPointRegistry.find(s,selected).orElseThrow();int changed=0;for(var ref:point.routers()){var router=CargoInfrastructure.router(s,ref);var above=new CargoInfrastructure.Location(ref.dimension(),ref.pos().above()).loaded(s);if(router!=null&&above instanceof PostboxBlockEntity box){box.addressFilter=CargoAddress.postboxFilter(selected);box.acceptsPackages=true;box.filterChanged();box.setChanged();box.sendData();changed++;}}require(changed>0);}
-            case "WAREHOUSE_RECEIVER"->{require(selected!=null&&q.getBoolean("Confirmed"));if(a.contains("EquipmentToken"))CenterEquipmentSelection.confirm(actor,selected,a.getString("EquipmentToken"));else require(CargoWarehouseRegistry.get(s).attachReceiver(actor,selected));}
+            case "POINT_POSTBOX"->{
+                if(selected==null)throw new IllegalArgumentException("setup_point_required");
+                var point=CargoPointRegistry.find(s,selected).orElseThrow(()->new IllegalArgumentException("setup_point_required"));
+                if(!manage(actor,"point",selected))throw new IllegalArgumentException("setup_permission");
+                int changed=0;
+                for(var ref:point.routers()){
+                    if(CargoInfrastructure.router(s,ref)==null)continue;
+                    var above=new CargoInfrastructure.Location(ref.dimension(),ref.pos().above()).loaded(s);
+                    if(above instanceof PostboxBlockEntity box&&!box.isRemoved()){
+                        configurePostbox(box,selected);
+                        changed++;
+                    }
+                }
+                if(changed==0)throw new IllegalArgumentException("setup_postbox_required");
+            }
+            case "WAREHOUSE_RECEIVER"->{
+                require(selected!=null&&q.getBoolean("Confirmed"));
+                if(a.contains("EquipmentToken"))CenterEquipmentSelection.confirm(actor,selected,a.getString("EquipmentToken"));
+                else if(!CargoWarehouseRegistry.get(s).attachReceiver(actor,selected))throw new IllegalArgumentException("setup_receiver_invalid");
+            }
+            case "PICKUP_OPEN","PICKUP_CLOSE" -> {
+                require(selected != null && q.getBoolean("Confirmed"));
+                CargoWarehouseRegistry.get(s).setPickupOpen(actor, selected, action.equals("PICKUP_OPEN"));
+            }
             case "WAREHOUSE_RECEIVER_REMOVE"->{require(q.getBoolean("Confirmed")&&selected!=null);require(CargoWarehouseRegistry.get(s).detachReceiver(actor,selected));}
-            case "LINE_SCHEDULE"->{require(q.getBoolean("Confirmed")&&selected!=null);CargoSchedules.get(s).apply(actor,selected,Math.toIntExact(number(a,"WaitSeconds")));}
             case "POINT_AUTOMATIC"->{require(selected!=null&&manage(actor,"point",selected));var p=CargoPointRegistry.find(s,selected).orElseThrow();int changed=0;for(var ref:p.routers()){var router=CargoInfrastructure.router(s,ref);if(router!=null&&router.configureAutomaticRouting(actor,Boolean.parseBoolean(a.getString("Enabled"))))changed++;}require(changed>0);}
             case "POINT_DISPATCH","POINT_TRANSFER","DISPATCH_REMOVE","TRANSFER_REMOVE"->{require(selected!=null&&manage(actor,"point",selected));var point=CargoPointRegistry.find(s,selected).orElseThrow();var ref=point.routers().stream().filter(r->r.instanceId().equals(id(a,"Router"))).findFirst().orElseThrow();var router=CargoInfrastructure.router(s,ref);require(router!=null);require(switch(action){case "POINT_DISPATCH"->router.setDispatchRule(actor,id(a,"NextPoint"),id(a,"Train"));case "POINT_TRANSFER"->router.setTransferRule(actor,id(a,"FinalPoint"),id(a,"NextPoint"));case "DISPATCH_REMOVE"->router.removeDispatchRule(actor,id(a,"NextPoint"));default->router.removeTransferRule(actor,id(a,"FinalPoint"));});}
             case "PUBLISH"->{require(selected!=null);CargoFulfillment.publish(actor,selected,a,q.getUUID("Request"));}
             case "OFFER_CLOSE"->{require(selected!=null&&manage(actor,"offer",selected));require(com.example.examplemod.economy.EconomyManager.get(actor.serverLevel()).cargo().close(selected));}
             case "BUY","SEND"->{require(q.getBoolean("Confirmed")&&selected!=null);CargoFulfillment.confirm(actor,q,action.equals("BUY"));}
             case "SHIPMENT_CANCEL"->{require(q.getBoolean("Confirmed")&&selected!=null);CargoFulfillment.cancel(actor,selected);}
-            case "LINE_CHARTER"->{require(selected!=null);CargoCharters.get(s).authorize(actor,selected,Boolean.parseBoolean(a.getString("Enabled")),a.getString("Return").equals("RETURN"));}
-            case "LINE_CREATE"->{var lines=CargoLineRegistry.get(s);UUID first=id(a,"FirstStation"),last=id(a,"LastStation");var stops=List.of(new CargoLineRegistry.Stop(lines.stations().get(first),first),new CargoLineRegistry.Stop(lines.stations().get(last),last));lines.create(actor,a.getString("Name"),owner(a.getString("Owner")),stops,Set.of(id(a,"Train")),CargoLineRegistry.Mode.valueOf(a.getString("Mode")),number(a,"Tariff"),a.getString("Terms"));}
-            case "LINE_EDIT","LINE_STOP_ADD","LINE_STOP_REMOVE","LINE_TRAIN_ADD","LINE_TRAIN_REMOVE"->{var lines=CargoLineRegistry.get(s);var line=lines.find(selected).orElseThrow();require(CargoLineRegistry.manages(actor,line));var stops=new ArrayList<>(line.stops());var trains=new HashSet<>(line.trains());
-                if(action.equals("LINE_STOP_ADD")){UUID station=id(a,"Station");stops.add(stops.size()-1,new CargoLineRegistry.Stop(lines.stations().get(station),station));}
-                if(action.equals("LINE_STOP_REMOVE"))stops.removeIf(stop->stop.station().equals(id(a,"Station")));
-                if(action.equals("LINE_TRAIN_ADD"))trains.add(id(a,"Train"));if(action.equals("LINE_TRAIN_REMOVE"))trains.remove(id(a,"Train"));
-                boolean edit=action.equals("LINE_EDIT");require(lines.edit(actor,selected,edit?a.getString("Name"):line.name(),stops,trains,edit?CargoLineRegistry.Mode.valueOf(a.getString("Mode")):line.mode(),edit?number(a,"Tariff"):line.tariff(),edit?a.getString("Terms"):line.terms(),edit?Boolean.parseBoolean(a.getString("Enabled")):line.enabled()));}
             default->throw new IllegalArgumentException("Unknown logistics operation");
         }
+    }
+    static void configurePostbox(PostboxBlockEntity box,UUID point){
+        String filter=CargoAddress.postboxFilter(point);
+        if(box.acceptsPackages&&filter.equals(box.getFilterString()))return;
+        box.addressFilter=filter;
+        box.acceptsPackages=true;
+        box.filterChanged();
+        box.setChanged();
+        box.sendData();
     }
 }

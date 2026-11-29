@@ -25,7 +25,14 @@ public final class FeatureRemovalCheck {
 
     public static void main(String[] args) throws Exception {
         int checked = 0;
+        var cargoChrome = java.util.Set.of(
+                "com/example/examplemod/client/screen/LogisticsCommunityChrome.class",
+                "com/example/examplemod/client/screen/LogisticsCommunityChrome$Control.class");
         try (var zip = new ZipFile(Path.of(args[0]).toFile())) {
+            for (String name : cargoChrome) {
+                if (zip.getEntry(name) == null) throw new AssertionError("Missing Cargo UI component: " + name);
+                checked++;
+            }
             for (String entry : List.of(
                     "com/example/examplemod/mine/MineControllerBlockEntity.class",
                     "com/example/examplemod/multiblock/MineMultiblock.class",
@@ -43,7 +50,7 @@ public final class FeatureRemovalCheck {
             while (entries.hasMoreElements()) {
                 var entry = entries.nextElement();
                 String name = entry.getName();
-                if (RETIRED_CLASS.matcher(name).find() || RETIRED_RESOURCE.matcher(name).find())
+                if ((RETIRED_CLASS.matcher(name).find() && !cargoChrome.contains(name)) || RETIRED_RESOURCE.matcher(name).find())
                     throw new AssertionError("Retired feature in production JAR: " + name);
                 if (name.endsWith(".json")) {
                     try (var in = zip.getInputStream(entry)) {

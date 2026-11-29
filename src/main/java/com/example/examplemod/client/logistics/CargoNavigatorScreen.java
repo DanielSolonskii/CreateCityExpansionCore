@@ -27,7 +27,7 @@ public final class CargoNavigatorScreen extends Screen implements CenterResponse
     public void updateQuote(CompoundTag next){quote=next.copy();scroll=0;fit();rebuildWidgets();}
     @Override protected void init(){
         layout=CargoNavigatorLayout.of(width,height);alternatives.clear();fit();
-        var b=layout.back();addRenderableWidget(new ActionButton(b.x(),b.y(),b.width(),b.height(),tr("back"),this::onClose));
+        var b=layout.back();addRenderableWidget(new ActionButton(b.x(),b.y(),b.width(),b.height(),tr("back"),this::onClose).hint(tr("navigator.back_hint")));
         b=layout.worldMap();addRenderableWidget(new ActionButton(b.x(),b.y(),b.width(),b.height(),tr("navigator.atlas"),()->
             LogisticsMapOverlay.reviewRoute(center,this,quote.getCompound("MapValues"),quote.getCompound("MapPreview"))).hint(tr("navigator.atlas_hint")));
         b=layout.order();order=addRenderableWidget(new ActionButton(b.x(),b.y(),b.width(),b.height(),
@@ -127,11 +127,16 @@ public final class CargoNavigatorScreen extends Screen implements CenterResponse
         var checks=quote.getList("Checks",10);
         for(Tag raw:checks){var check=(CompoundTag)raw;String status=check.getString("Status"),code=check.getString("Code");
             String key=check.getString("MessageKey");if(key.isBlank())key="ccec.center.navigator.check."+code;
-            String label=Component.translatable(key).getString();if(label.equals(key))label=code;
+            String label=Component.translatable(key).getString();if(label.equals(key))label=text("navigator.check_unknown");
             String glyph=status.equals("BLOCKED")?"× ":status.equals("WARNING")?"! ":"✓ ";
             y=wrapped(g,glyph+label,y,status.equals("BLOCKED")||status.equals("WARNING")?BRASS:TEXT,s);
-            if(!check.getString("Detail").isBlank()){String detail=check.getString("Detail");if(detail.matches("(?:master|rail|fleet|company|delivery)_[a-z_]+.*"))detail=LogisticsSkin.result("denied: "+detail);y=wrapped(g,detail,y,MUTED,s);}
-            String action=check.getString("ActionKey");if(!action.isBlank())y=wrapped(g,Component.translatable(action).getString(),y,MUTED,s);
+            String detail = CenterText.diagnostic(check.getString("Detail"), translation -> Component.translatable(translation).getString());
+            if (!detail.isBlank()) y = wrapped(g, detail, y, MUTED, s);
+            String action = check.getString("ActionKey");
+            if (detail.isBlank() && status.equals("BLOCKED") && !action.isBlank()) {
+                String hint = Component.translatable(action).getString();
+                if (!hint.equals(action)) y = wrapped(g, hint, y, MUTED, s);
+            }
         }
         if(checks.isEmpty())y=wrapped(g,text("navigator.rechecked"),y,MUTED,s);
         y=wrapped(g,text("navigator.reserve_hint"),y+12,MUTED,s);contentHeight=y+scroll-top+8;

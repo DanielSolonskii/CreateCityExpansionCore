@@ -89,6 +89,39 @@ public final class ShipmentInspection {
         };
     }
 
+    static String reason(ServerPlayer actor, CargoShipmentRegistry.Shipment shipment, CompoundTag parcel, CargoCommerceBook.Order order) {
+        var stage = shipment.stage();
+        String observed = waitReason(stage, parcel.getString("Observation"), shipment.problem());
+        if (stage == CargoShipmentRegistry.Stage.COMPLETED || stage == CargoShipmentRegistry.Stage.CANCELLED) return observed;
+        if (order == null) return "order_missing";
+        if (!com.example.examplemod.cargo.CargoDeliveryReceipts.get(actor.getServer()).available()) return "receipts_unavailable";
+        if (shipment.pendingPhysicalEvidence() || "unpack_unconfirmed".equals(shipment.problem())) return "transfer_uncertain";
+        if ("CHECKPOINT_FAILED".equals(shipment.problem())) return "checkpoint_failed";
+        if (shipment.cancellationRequested() && com.example.examplemod.economy.EconomyManager.get(actor.serverLevel()).cargo().payoutBackupFailed())
+            return "payout_backup";
+        if (!shipment.recordedReceiverOwner()) return "legacy_receiver";
+        if (shipment.cancellationRequested() && shipment.packagingClaimed() && shipment.packaged() < shipment.quantity())
+            return "partial_unaccounted";
+        if (shipment.cancellationRequested()) return "cancelling";
+        if (stage == CargoShipmentRegistry.Stage.DELIVERED) return "received";
+        if (!"unreported".equals(observed)) return observed;
+        if (stage == CargoShipmentRegistry.Stage.ARRIVED) return "intake";
+        if (stage == CargoShipmentRegistry.Stage.IN_TRANSIT) return "in_transit";
+        if (stage != CargoShipmentRegistry.Stage.REQUESTED) return "transfer_check";
+        if (shipment.packagingClaimed() || order.state() == CargoCommerceBook.State.ATTEMPTED) return "await_box";
+
+        var server = actor.getServer();
+        var source = CargoWarehouseRegistry.get(server).find(shipment.sourceWarehouse()).orElse(null);
+        if (source != null && CargoWarehouseRegistry.permits(actor, source)) {
+            var ticker = CargoWarehouseRegistry.ticker(server, source);
+            if (ticker == null) return "source_unavailable";
+            if (!CargoWarehouseRegistry.nativeAuthorized(server, source)) return "denied";
+            if (ticker.behaviour.mayInteract(actor)
+                    && ticker.shipmentStock(server, source.id(), shipment.id()) < shipment.quantity()) return "stock";
+        }
+        return "preparing";
+    }
+
     static long ageSeconds(long observed,long now) {
         return observed>0 && now>=observed ? (now-observed)/1000 : -1;
     }
@@ -103,7 +136,8 @@ public final class ShipmentInspection {
         result.putInt("Packaged",shipment.packaged());
         result.putInt("Delivered",shipment.delivered());
         result.putString("Status",shipment.stage().name());
-        result.putString("Reason",waitReason(shipment.stage(),parcel.getString("Observation"),shipment.problem()));
+        var order = com.example.examplemod.economy.EconomyManager.get(actor.serverLevel()).cargo().order(shipment.id()).orElse(null);
+        result.putString("Reason",reason(actor,shipment,parcel,order));
         result.putString("Observation",parcel.getString("Observation"));
         result.putLong("Age",ageSeconds(parcel.getLong("ObservedAt"),now));
         String from=endpoint(actor,visible,shipment.sourceWarehouse(),shipment.source());

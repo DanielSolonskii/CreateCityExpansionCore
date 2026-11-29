@@ -56,7 +56,8 @@ public final class CenterEquipmentCheck {
         }
         row.putString("Kind","line");row.putBoolean("Manage",false);
         require(forms("lines",row).stream().noneMatch(f->f.getString("Action").equals("LINE_SCHEDULE")),"read-only carrier access cannot assign schedules");
-        row.putBoolean("Manage",true);require(forms("lines",row).stream().anyMatch(f->f.getString("Action").equals("LINE_SCHEDULE")),"line manager has explicit schedule action");
+        row.putBoolean("Manage",true);require(forms("lines",row).isEmpty() && forms("lines",null).isEmpty(),
+                "Legacy lines expose neither scheduling nor creation to new users");
 
         var location=new CargoInfrastructure.Location(ResourceLocation.parse("minecraft:overworld"),new BlockPos(10,64,20));
         var warehouse=new CargoWarehouseRegistry.Warehouse(UUID.randomUUID(),UUID.randomUUID(),"Склад",UUID.randomUUID(),location,UUID.randomUUID(),UUID.randomUUID(),location);
@@ -119,6 +120,14 @@ public final class CenterEquipmentCheck {
         for(var entry:ru.entrySet())if(entry.getKey().startsWith("ccec.center.")){
             require(en.has(entry.getKey()),"new logistics translations exist in both locales");
             require(!entry.getValue().getAsString().matches("(?s).*(?:Router|Postbox|Packager|Ticker|Logistics Center|WAITING_TRAIN|PACKAGED|REQUESTED).*"),"Russian UI contains no untranslated equipment or state names");
+        }
+        String actionPrefix = "ccec.center.action.";
+        for (var locale : List.of(ru, en)) {
+            for (String label : locale.keySet()) {
+                if (!label.startsWith(actionPrefix)) continue;
+                String hint = "ccec.center.hint." + label.substring(actionPrefix.length());
+                require(locale.has(hint) && !locale.get(hint).getAsString().isBlank(), "action explanation exists: " + hint);
+            }
         }
         Function<String,String> language=key->key.equals("item.minecraft.iron_ingot")?"Железный слиток":ru.has(key)?ru.get(key).getAsString():key;
         for(var stage:CargoShipmentRegistry.Stage.values())require(!CenterText.value(stage.name(),language).equals(ru.get("ccec.center.unknown_state").getAsString()),"every shipment state is localized");

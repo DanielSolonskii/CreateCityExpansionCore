@@ -72,6 +72,23 @@ public final class CargoDeliveryCheck {
         boolean rejected = false;
         try { CargoDeliveryReceipts.load(duplicate, null); } catch (IllegalArgumentException expectedFailure) { rejected = true; }
         require(rejected, "duplicate receipt UUID on disk fails closed");
+        var isolated = CargoDeliveryReceipts.loadForStorage(duplicate, null);
+        require(!isolated.mayTransfer(parcel) && !isolated.record(receipt)
+                        && isolated.save(new CompoundTag(), null).equals(duplicate),
+                "Storage preserves invalid receipts and refuses both transfer and replacement");
+        var damaged = Files.createTempFile("cargo-receipts", ".dat");
+        try {
+            Files.write(damaged, new byte[]{1, 2, 3});
+            var closed = CargoDeliveryReceipts.afterMissingRead(damaged);
+            require(!closed.available() && !closed.mayTransfer(parcel), "Unreadable compressed file blocks transfers");
+            try {
+                closed.save(new CompoundTag(), null);
+                throw new AssertionError("Unreadable file can be replaced");
+            } catch (IllegalStateException expectedFailure) {
+                require(Files.size(damaged) == 3, "Original unreadable file is preserved");
+            }
+        } finally { Files.deleteIfExists(damaged); }
+        require(CargoDeliveryReceipts.afterMissingRead(damaged).available(), "A new world starts with an available receipt register");
 
         var packager = node("com/simibubi/create/content/logistics/packager/PackagerBlockEntity");
         var unwrap = packager.methods.stream().filter(method -> method.name.equals("unwrapBox")).findFirst().orElseThrow();

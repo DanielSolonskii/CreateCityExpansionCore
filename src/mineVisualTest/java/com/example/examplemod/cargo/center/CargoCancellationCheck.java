@@ -43,10 +43,50 @@ public final class CargoCancellationCheck {
         UUID same=UUID.randomUUID();b.reserve(same,payer,payer,same,null,10,100,List.of(new CargoCommerceBook.Fee(UUID.randomUUID(),0,payer,9)));b.markAttempted(same);b.requestCancellation(same);
         require(b.settleCancellation(same,4,6,h->4)&&a.total()==1000,"overlapping payer seller carrier credits aggregate once");
         var legacy=new CargoCommerceBook(a).save();legacy.putInt("Version",1);new CargoCommerceBook(a).load(legacy);
-        var future=legacy.copy();future.putInt("Version",4);boolean rejected=false;try{new CargoCommerceBook(a).load(future);}catch(IllegalArgumentException expected){rejected=true;}
+        var future=legacy.copy();future.putInt("Version",5);boolean rejected=false;try{new CargoCommerceBook(a).load(future);}catch(IllegalArgumentException expected){rejected=true;}
         require(rejected,"future commerce remains rejected");
+        verifyPartialPayouts();
         nativeStorage();
         System.out.println("PASS: "+checks+" Cargo cancellation conservation, replay and native storage checks");
+    }
+    private static void verifyPartialPayouts() {
+        var a = new Accounts();
+        var payer = OwnerRef.player(UUID.randomUUID());
+        var seller = OwnerRef.player(UUID.randomUUID());
+        var carrier = OwnerRef.player(UUID.randomUUID());
+        var b = new CargoCommerceBook(a);
+        UUID id = UUID.randomUUID(), offer = UUID.randomUUID();
+        var item = new CompoundTag();
+        item.putString("id","minecraft:iron_ingot");
+        b.publish(offer,seller.id(),seller,UUID.randomUUID(),item,"Iron",10,3);
+        a.balances.put(payer,40L);
+        b.reserve(id,payer,seller,id,offer,10,30,List.of(new CargoCommerceBook.Fee(UUID.randomUUID(),0,carrier,10)));
+        b.markAttempted(id);
+        b.requestCancellation(id);
+        try {
+            b.payPartial(id,4,3,() -> { throw new java.io.UncheckedIOException(new java.io.IOException("disk unavailable")); });
+            throw new AssertionError("Migration needs a verified backup");
+        } catch (java.io.UncheckedIOException expected) {
+            require(a.total()==0 && b.save().getInt("Version")==3 && b.offer(offer).orElseThrow().remaining()==0,
+                    "Failed backup preserves old balances, stock limit and format");
+        }
+        int[] backups = {0};
+        require(b.payPartial(id,4,3,() -> backups[0]++), "Verified physical evidence releases proven goods");
+        require(a.balance(seller)==12 && a.balance(payer)==9 && a.balance(carrier)==0 && b.offer(offer).orElseThrow().remaining()==3,
+                "4 delivered and 3 recovered leaves 9 CR of goods and 10 CR of service held");
+        var persisted = b.save();
+        require(persisted.getInt("Version")==4,"Partial payout explicitly prevents a legacy reader from settling again");
+        b = new CargoCommerceBook(a);
+        b.load(persisted);
+        require(!b.payPartial(id,4,3,() -> backups[0]++) && !b.payPartial(id,3,4,() -> backups[0]++)
+                && !b.settleCancellation(id,2,8,h->10) && a.total()==21,"Repeated or stale evidence leaves balances intact");
+        require(b.payPartial(id,5,3,() -> backups[0]++) && a.balance(seller)==15 && backups[0]==1,
+                "A late receipt pays only its incremental amount with one migration backup");
+        require(b.settleCancellation(id,6,4,h->7) && a.balance(seller)==18 && a.balance(carrier)==7
+                && a.balance(payer)==15 && a.total()==40 && b.offer(offer).orElseThrow().remaining()==4,
+                "Final reconciliation pays earned freight and restores the remaining capacity once");
+        b.load(b.save());
+        require(!b.settleCancellation(id,6,4,h->7) && b.refunded(id)==15 && a.total()==40,"Final receipts survive another restart");
     }
     private static void nativeStorage()throws Exception{
         net.minecraft.SharedConstants.tryDetectVersion();
@@ -56,7 +96,7 @@ public final class CargoCancellationCheck {
             var disk=new CompoundTag();disk.put("data",raw.copy());NbtUtils.addCurrentDataVersion(disk);
             var file=directory.resolve("ccec_cargo_shipments.dat");NbtIo.writeCompressed(disk,file);var bytes=Files.readAllBytes(file);
             var storage=new DimensionDataStorage(directory.toFile(),null,null);boolean rejected=false;
-            try{CargoShipmentRegistry.fromStorage(storage);}catch(IllegalStateException expected){rejected=true;}
+            try{CargoShipmentRegistry.fromStorage(storage,() -> file);}catch(IllegalStateException expected){rejected=true;}
             require(rejected,"native loader cannot replace future physical cargo with empty registry");
             storage.save();net.neoforged.neoforge.common.IOUtilities.waitUntilIOWorkerComplete();
             require(Arrays.equals(bytes,Files.readAllBytes(file)),"ordinary save preserves unreadable cargo file bytes");
@@ -64,9 +104,16 @@ public final class CargoCancellationCheck {
             require(cached!=null&&cached.save(new CompoundTag(),null).equals(raw),"unknown cargo tags remain cached intact");
             Files.delete(file);cached.setDirty();storage.save();net.neoforged.neoforge.common.IOUtilities.waitUntilIOWorkerComplete();
             require(NbtIo.readCompressed(file,NbtAccounter.unlimitedHeap()).getCompound("data").equals(raw),"forced save retains future schema and unknown cargo");
-            rejected=false;try{CargoShipmentRegistry.fromStorage(storage);}catch(IllegalStateException expected){rejected=true;}
+            rejected=false;try{CargoShipmentRegistry.fromStorage(storage,() -> file);}catch(IllegalStateException expected){rejected=true;}
             require(rejected,"repeated native lookup remains unavailable");
-            for(int version:new int[]{1,2,3}){var supported=new CompoundTag();supported.putInt("Version",version);disk.put("data",supported);NbtIo.writeCompressed(disk,file);require(CargoShipmentRegistry.fromStorage(new DimensionDataStorage(directory.toFile(),null,null)).all().isEmpty(),"native supported cargo version "+version+" loads");}
+            for(int version:new int[]{1,2,3}){var supported=new CompoundTag();supported.putInt("Version",version);disk.put("data",supported);NbtIo.writeCompressed(disk,file);require(CargoShipmentRegistry.fromStorage(new DimensionDataStorage(directory.toFile(),null,null),() -> file).all().isEmpty(),"native supported cargo version "+version+" loads");}
+            Files.write(file,new byte[]{1,2,3});
+            var damaged = new DimensionDataStorage(directory.toFile(),null,null);
+            rejected = false;
+            try { CargoShipmentRegistry.fromStorage(damaged,() -> file); } catch (IllegalStateException expected) { rejected=true; }
+            damaged.save();
+            net.neoforged.neoforge.common.IOUtilities.waitUntilIOWorkerComplete();
+            require(rejected && Arrays.equals(Files.readAllBytes(file),new byte[]{1,2,3}),"Unreadable file cannot be replaced with an empty ledger");
         }finally{
             net.neoforged.neoforge.common.IOUtilities.waitUntilIOWorkerComplete();
             if(!directory.toRealPath().startsWith(Path.of("").toRealPath()))throw new AssertionError("unsafe fixture cleanup");

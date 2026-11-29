@@ -61,7 +61,7 @@ public final class CargoRouterBlockEntity extends BlockEntity {
         try {
             var custom = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
             var parcel = CargoParcelIdentity.read(custom);
-            if (parcel.isEmpty() || CargoDeliveryReceipts.find(server.getServer(), parcel.get()).isPresent()) return false;
+            if (parcel.isEmpty() || !CargoDeliveryReceipts.get(server.getServer()).mayTransfer(parcel.get())) return false;
             return CargoTransshipment.mayExtract(CargoAddress.parse(PackageItem.getAddress(stack)).orElse(null),
                     ownedPoint(server), CargoTransshipment.read(custom), ready[slot]);
         } catch (IllegalArgumentException invalid) { return false; }
@@ -137,7 +137,8 @@ public final class CargoRouterBlockEntity extends BlockEntity {
                     && CargoDeliveryReceipts.find(level.getServer(), parcel.get())
                     .filter(receipt -> receipt.finalPoint().equals(address.get().finalPoint())).isPresent())
                 return new CargoTransshipment.Outcome(address.get(), journey, CargoTransshipment.Status.DELIVERED);
-            UUID next=rules.nextFor(address.get().finalPoint());
+            boolean charter = CargoNavigation.charterOrder(level.getServer(), address.get());
+            UUID next = charter ? null : rules.nextFor(address.get().finalPoint());
             if (next==null && automaticRouting) { var dispatch=CargoNavigation.dispatch(level.getServer(),this,address.get());if(dispatch!=null)next=dispatch.next(); }
             return CargoTransshipment.evaluate(address.get(), ownedPoint(level), journey,
                     next, id -> points.point(id).isPresent());
@@ -205,18 +206,20 @@ public final class CargoRouterBlockEntity extends BlockEntity {
             try { CargoShipmentRegistry.observe(level.getServer(),pointId().orElse(null),new com.example.examplemod.cargo.center.CargoInfrastructure.Location(level.dimension().location(),worldPosition),buffer.getStackInSlot(slot),parcelStatus(slot)); }
             catch (IllegalArgumentException invalid) { /* Physical box stays buffered; malformed metadata cannot create progress. */ }
             if (!mayDispatch) continue;
-            if (ready[slot] && !rules.isAutomatic(slot)) continue; // manual preparation always wins
             ItemStack stack = buffer.getStackInSlot(slot);
-            UUID train = stack.getCount() == 1 && PackageItem.isPackage(stack)
-                    ? rules.match(PackageItem.getAddress(stack), id -> points.point(id).isPresent(),
-                            id -> CargoPackageAssignment.mayAssignTrain(level.getServer(), logisticsOwner(), id)).orElse(null)
-                    : null;
-            CargoNavigation.Dispatch service=null;
-            if(train==null&&automaticRouting){service=CargoNavigation.dispatch(level.getServer(),this,CargoAddress.parse(PackageItem.getAddress(stack)).orElse(null));
-                var addressed=CargoAddress.parse(PackageItem.getAddress(stack)).orElse(null);
-                if(service!=null&&addressed!=null&&addressed.nextPoint().equals(service.next()))train=service.train();else service=null;}
+            var addressed = CargoAddress.parse(PackageItem.getAddress(stack)).orElse(null);
+            boolean charter = CargoNavigation.charterOrder(level.getServer(), addressed);
+            if (!charter && ready[slot] && !rules.isAutomatic(slot)) continue;
+            UUID train = charter ? null : rules.match(PackageItem.getAddress(stack), id -> points.point(id).isPresent(),
+                    id -> CargoPackageAssignment.mayAssignTrain(level.getServer(), logisticsOwner(), id)).orElse(null);
+            CargoNavigation.Dispatch service = null;
+            if (train == null && (automaticRouting || charter)) {
+                service = CargoNavigation.dispatch(level.getServer(), this, addressed);
+                if (service != null && addressed.nextPoint().equals(service.next())) train = service.train();
+                else service = null;
+            }
             if (train == null) {
-                if (ready[slot] && rules.isAutomatic(slot)) { ready[slot] = false; setChanged(); }
+                if (ready[slot] && (rules.isAutomatic(slot) || charter)) { ready[slot] = false; setChanged(); }
                 continue;
             }
             if (ready[slot] && train.equals(CargoPackageAssignment.assignedTrain(stack))

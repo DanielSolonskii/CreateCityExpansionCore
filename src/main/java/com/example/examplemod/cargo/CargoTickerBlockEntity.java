@@ -21,7 +21,7 @@ import java.util.UUID;
 
 public final class CargoTickerBlockEntity extends StockCheckingBlockEntity {
     public static final int MAX_REQUEST_COUNT = 4096;
-    public enum RequestResult { DENIED, INVALID_REQUEST, NO_VALID_NEXT_POINT, INSUFFICIENT_STOCK, CREATE_REJECTED, DISPATCH_ATTEMPTED }
+    public enum RequestResult { DENIED, INVALID_REQUEST, NO_VALID_NEXT_POINT, INSUFFICIENT_STOCK, CREATE_REJECTED, CHECKPOINT_FAILED, DISPATCH_ATTEMPTED }
     public record StockEntry(ItemStack type, int available) {
         public StockEntry { type = type.copyWithCount(1); }
         @Override public ItemStack type() { return type.copy(); }
@@ -91,6 +91,14 @@ public final class CargoTickerBlockEntity extends StockCheckingBlockEntity {
         var funded=com.example.examplemod.economy.EconomyManager.get(server.overworld()).cargo().order(shipmentId).orElse(null);
         if(funded==null||funded.state()!=com.example.examplemod.cargo.center.CargoCommerceBook.State.ATTEMPTED
                 ||!CargoShipmentRegistry.get(server).claimPackaging(shipmentId))return RequestResult.DENIED;
+        try {
+            CargoCheckpoint.write(server, CargoShipmentRegistry.DATA_NAME, CargoShipmentRegistry.get(server));
+            CargoCheckpoint.write(server, com.example.examplemod.economy.EconomyManager.DATA_NAME,
+                    com.example.examplemod.economy.EconomyManager.get(server.overworld()));
+        } catch (java.io.IOException failed) {
+            com.mojang.logging.LogUtils.getLogger().error("Cannot persist packing request {}", shipmentId, failed);
+            return RequestResult.CHECKPOINT_FAILED;
+        }
         UUID next=shipment.route().isEmpty()?shipment.finalPoint():shipment.route().getFirst().next();
         var address=new CargoAddress(next,shipment.finalPoint(),shipmentId);
         var order=PackageOrderWithCrafts.simple(List.of(new BigItemStack(shipment.type(),shipment.quantity())));

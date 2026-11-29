@@ -5,11 +5,20 @@ gradle.projectsEvaluated {
     def navigation = p.hasProperty('mapNavigationChecks')
     def acceptance = p.hasProperty('mapAcceptanceChecks')
     def session = p.hasProperty('mapSessionChecks')
-    def expected = acceptance || session ? 1 : navigation ? 4 : industrial ? 3 : 1
-    def runDirectory = p.layout.buildDirectory.dir("checks/terrain-server/${UUID.randomUUID()}").get().asFile
+    def cargoPhase = p.findProperty('cargoScenarioPhase')
+    def cargoRun = p.findProperty('cargoScenarioRun')
+    if (cargoPhase && (!(cargoPhase in ['write','read','fault']) || !(cargoRun ==~ /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/)))
+        throw new GradleException('Cargo scenarios require a write/read/fault phase and a run UUID')
+    def expected = cargoPhase ? (cargoPhase == 'write' ? 8 : 1) : acceptance || session ? 1 : navigation ? 4 : industrial ? 7 : 1
+    def runDirectory = p.layout.buildDirectory.dir(cargoPhase ? "checks/cargo-scenarios/${cargoRun}" : "checks/terrain-server/${UUID.randomUUID()}").get().asFile
+    if (cargoPhase == 'write' && runDirectory.exists() || cargoPhase in ['read','fault'] && !new File(runDirectory,'pending-order.nbt').isFile())
+        throw new GradleException('Write requires a fresh test directory; read requires the saved cargo order')
     def fixture = p.sourceSets.create('foundationQa') {
         java.srcDirs = [p.file('src/mineVisualTest/java')]
-        if (session) {
+        if (cargoPhase) java.include('com/example/examplemod/cargo/center/CargoScenarioGameTest.java')
+        if (cargoPhase in ['read','fault']) {
+            // Only the recovery test runs in the second JVM.
+        } else if (session) {
             java.include('com/example/examplemod/navigation/TripReconnectGameTest.java')
         } else if (navigation || acceptance) {
             java.include('com/example/examplemod/navigation/JourneyTripGameTest.java',
@@ -18,9 +27,10 @@ gradle.projectsEvaluated {
                                           'com/example/examplemod/navigation/walk/WalkingGameTest.java',
                                           'com/example/examplemod/places/AtlasPlaceGameTest.java')
         } else java.include('com/example/examplemod/city/TerrainSurfaceGameTest.java')
-        if (industrial && !navigation && !acceptance && !session) {
+        if ((industrial || cargoPhase == 'write') && !(cargoPhase in ['read','fault']) && !navigation && !acceptance && !session) {
             java.include('com/example/examplemod/community/ProjectPlanGameTest.java',
-                         'com/example/examplemod/cargo/center/PublicTradeGameTest.java')
+                         'com/example/examplemod/cargo/center/PublicTradeGameTest.java',
+                         'com/example/examplemod/cargo/center/CargoSetupGameTest.java')
         }
         resources.srcDirs = [p.file('src/mineVisualTest/resources')]
         resources.include('data/createcityexpansioncore/structure/auger_empty.nbt',
@@ -29,11 +39,18 @@ gradle.projectsEvaluated {
         runtimeClasspath += p.sourceSets.main.runtimeClasspath
     }
     // Freeze one coherent mod for the entire lifetime of the server, including its entry point.
-    p.tasks.named(fixture.processResourcesTaskName).configure { from(p.sourceSets.main.output) }
-    p.neoForge.mods.named(p.mod_id).configure { modSourceSets.set([fixture]) }
+    if (cargoPhase) p.neoForge.mods.named(p.mod_id).configure { modSourceSets.set([p.sourceSets.main,fixture]) }
+    else {
+        p.tasks.named(fixture.processResourcesTaskName).configure { from(p.sourceSets.main.output) }
+        p.neoForge.mods.named(p.mod_id).configure { modSourceSets.set([fixture]) }
+    }
     p.neoForge.runs.named('gameTestServer').configure {
         gameDirectory = runDirectory
         systemProperty 'ccec.map.diagnostics', 'true'
+        if (cargoPhase) {
+            systemProperty 'ccec.cargo.qa.phase', cargoPhase
+            systemProperty 'ccec.cargo.qa.root', runDirectory.absolutePath
+        }
     }
     if (System.getProperty('os.name').startsWith('Windows')) {
         p.configurations.named('gameTestServerLegacyClasspath').configure {

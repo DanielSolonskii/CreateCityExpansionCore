@@ -47,12 +47,17 @@ public final class CargoParcelRecovery {
         for(int i=0;i<36;i++)after[i]=plan.getStackInSlot(i).copy();
         if(inventory.selected!=selected)throw new IllegalArgumentException("shipment_recover_invalid");
         for(int i=0;i<36;i++)if(!ItemStack.matches(before[i],inventory.getItem(i)))throw new IllegalArgumentException("shipment_recover_invalid");
-        try{
-            for(int i=0;i<36;i++)inventory.setItem(i,after[i].copy());
-            registry.recovered(shipment.id(),parcel);
-        }catch(RuntimeException failure){
-            for(int i=0;i<36;i++)inventory.setItem(i,before[i].copy());
-            throw failure;
+        try {
+            registry.beforeRecovery(player.getServer(), shipment, parcel, player.getUUID());
+        } catch (java.io.IOException failure) {
+            throw new IllegalArgumentException("cargo_receipts_unavailable", failure);
+        }
+        for(int i=0;i<36;i++)inventory.setItem(i,after[i].copy());
+        com.example.examplemod.cargo.CargoCheckpoint.playerProofs(player).putBoolean(parcel.toString(), true);
+        try {
+            registry.finishRecovery(player, shipment, parcel);
+        } catch (java.io.IOException failure) {
+            throw new IllegalArgumentException("cargo_claim_uncertain", failure);
         }
         inventory.setChanged();player.inventoryMenu.broadcastChanges();
         if(player.containerMenu!=player.inventoryMenu)player.containerMenu.broadcastChanges();

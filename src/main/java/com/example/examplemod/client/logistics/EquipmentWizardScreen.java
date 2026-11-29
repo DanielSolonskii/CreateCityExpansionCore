@@ -31,10 +31,14 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
     @Override protected void init(){
         CommunityFx.load();if(opened==0)opened=net.minecraft.Util.getMillis();
         layout=EquipmentWizardLayout.of(width,height);
-        var close=addRenderableWidget(button(EquipmentWizardLayout.CLOSE,flow.stage()==EquipmentWizardFlow.Stage.DONE?tr("back"):tr("cancel"),this::onClose,-1));
+        boolean done = flow.stage() == EquipmentWizardFlow.Stage.DONE;
+        if (flow.stage() == EquipmentWizardFlow.Stage.PREPARE && !flow.busy() && !flow.needsCancel() && !flow.uncertain())
+            addRenderableWidget(CargoPonder.button(566, 57, 170, 23, true));
+        var close=addRenderableWidget(button(EquipmentWizardLayout.CLOSE,done?tr("back"):tr("cancel"),this::onClose,-1)
+                .hint(setup(done ? "hint.done" : "hint.cancel")));
         close.active=!flow.busy()||flow.uncertain();
         if(flow.stage()==EquipmentWizardFlow.Stage.REVIEW||flow.canResume()){
-            var again=addRenderableWidget(button(EquipmentWizardLayout.RESELECT,setup("again"),this::begin,14));again.active=!flow.busy()&&!flow.uncertain();
+            var again=addRenderableWidget(button(EquipmentWizardLayout.RESELECT,setup("again"),this::begin,14).hint(setup("hint.again")));again.active=!flow.busy()&&!flow.uncertain();
         }
         Component label=flow.stage()==EquipmentWizardFlow.Stage.DONE?setup("done"):
                 flow.busy()?setup("waiting"):flow.uncertain()?setup("unknown"):
@@ -44,7 +48,8 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
             else if(flow.canSave())save();
             else if(flow.canResume())minecraft.setScreen(null);
             else begin();
-        },flow.stage()==EquipmentWizardFlow.Stage.DONE?13:flow.canSave()?8:10));
+        },done?13:flow.canSave()?8:10).hint(setup(done ? "hint.done" :
+                flow.canSave() ? "hint.save" : flow.canResume() ? "hint.resume" : "hint.start")));
         primary.active=!flow.busy()&&!flow.uncertain();
     }
     private ActionButton button(EquipmentWizardLayout.Rect r,Component label,Runnable action,int glyph){return new ActionButton(r.x(),r.y(),r.width(),r.height(),label,action,glyph);}
@@ -210,7 +215,7 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
         var mc=Minecraft.getInstance();int w=Math.min(360,mc.getWindow().getGuiScaledWidth()-24),x=(mc.getWindow().getGuiScaledWidth()-w)/2;
         if(w<160)return;
         String key=switch(flow.hint()){
-            case "too_far","packager_required","postbox_invalid","ambiguous","postbox_required"->flow.hint();
+            case "too_far","packager_required","receiver_invalid","postbox_invalid","ambiguous","postbox_required"->flow.hint();
             default->flow.pickStep()==0?"packager":"postbox";
         };
         Component help=setup("hud."+key);int keysTop=61+font.wordWrapHeight(help,w-26)+10;

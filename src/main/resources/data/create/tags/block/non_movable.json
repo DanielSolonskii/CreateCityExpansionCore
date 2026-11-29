@@ -3,6 +3,7 @@
   "values": [
     "createcityexpansioncore:city_pylon",
     "createcityexpansioncore:cargo_router",
-    "createcityexpansioncore:cargo_ticker"
+    "createcityexpansioncore:cargo_ticker",
+    "createcityexpansioncore:cargo_pickup"
   ]
 }
