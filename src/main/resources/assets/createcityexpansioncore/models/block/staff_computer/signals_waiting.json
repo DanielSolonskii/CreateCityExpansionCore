@@ -1,0 +1,6 @@
+{
+ "parent": "createcityexpansioncore:block/staff_computer/signals_on",
+ "textures": {
+  "activity": "createcityexpansioncore:block/staff_lamp_waiting"
+ }
+}

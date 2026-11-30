@@ -15,6 +15,12 @@
     "createcityexpansioncore:cargo_router",
     "createcityexpansioncore:customs_buffer",
     "createcityexpansioncore:reinforced_concrete",
-    "createcityexpansioncore:technical_screen"
+    "createcityexpansioncore:technical_screen",
+    "createcityexpansioncore:sample_cabinet",
+    "createcityexpansioncore:mechanism_test_bench",
+    "createcityexpansioncore:workshop_computer",
+    "createcityexpansioncore:sawmill_controller",
+    "createcityexpansioncore:circular_saw",
+    "createcityexpansioncore:sawmill_trestle"
   ]
 }

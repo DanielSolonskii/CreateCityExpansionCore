@@ -98,6 +98,9 @@ public final class MineWorldControlsGameTest {
         MineInteraction.press(stranger,pos);
         h.assertTrue(!controller.isCommissioned(),"Outsider cannot register or operate city machine");
         MineInteraction.press(owner,pos);
+        h.assertTrue(!controller.isCommissioned(),"The city must research the mine before commissioning");
+        cities.unlockBlueprintTier(city.getId(), BlueprintCatalog.Structure.MINE, BlueprintCatalog.Tier.I);
+        MineInteraction.press(owner,pos);
         h.assertTrue(controller.isCommissioned() && controller.getCityId().orElseThrow().equals(city.getId())
                 && controller.getActiveDepositId().orElseThrow().equals(expected.getId()),"Button registers exactly the placer city and local deposit");
         int projects=city.getProjects().size();

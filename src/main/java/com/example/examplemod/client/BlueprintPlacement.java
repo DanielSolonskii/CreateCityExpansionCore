@@ -41,7 +41,7 @@ import java.util.Map;
 public final class BlueprintPlacement {
     private static final int AIM_DISTANCE = 32;
     private static final int MAX_OFFSET = 64;
-    private static final RenderType GHOST_LAYER = RenderType.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS);
+    static final RenderType GHOST_LAYER = RenderType.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS);
     private static final int GHOST_ALPHA = 112;
     private static final String MESSAGE = "gui.createcityexpansioncore.blueprint.";
     private static BlueprintPlacement active;
@@ -65,7 +65,7 @@ public final class BlueprintPlacement {
         return level.getGameTime() - active.fixedAt < 12 ? 1 : 0;
     }
 
-    private record GhostCell(BlockPos offset, BlockState state, boolean addition) {}
+    private record GhostCell(BlockPos offset, BlockState state, boolean addition, boolean treeExample) {}
 
     public static void updateBlueprintAccess(Map<Structure, Integer> tiers) {
         if (active != null && active.plan.tier().level() > tiers.getOrDefault(active.plan.structure(), 0)) {
@@ -88,7 +88,8 @@ public final class BlueprintPlacement {
         cells = plan.parts().stream()
                 .map(part -> new GhostCell(plan.worldPosition(part.position(), BlockPos.ZERO, facing),
                         BlueprintBlockModels.state(part, modelTopLayer, facing),
-                        plan.tier() != Tier.I && part.addedIn() == plan.tier()))
+                        plan.tier() != Tier.I && part.addedIn() == plan.tier(),
+                        plan.structure()==Structure.SAWMILL && com.example.examplemod.sawmill.DomeTree.examplePart(plan,part)))
                 .toList();
     }
 
@@ -111,7 +112,9 @@ public final class BlueprintPlacement {
         double nearest = obstacle.getType() == HitResult.Type.MISS ? start.distanceToSqr(end)
                 : start.distanceToSqr(obstacle.getLocation());
         ProjectionHit result = null;
+        boolean treeReady=active.plan.structure()==Structure.SAWMILL && com.example.examplemod.sawmill.DomeTree.ready(active.level,active.plan,active.anchor(),active.facing);
         for (GhostCell cell : active.cells) {
+            if(treeReady && cell.treeExample())continue;
             if (cell.state().isAir() || cell.offset().getY() > active.visibleTopLayer) continue;
             BlockPos pos = active.fixedAnchor.offset(cell.offset());
             if (!active.level.hasChunkAt(pos)) continue;
@@ -255,7 +258,9 @@ public final class BlueprintPlacement {
         MultiBufferSource conflict = tinted(ghostVertices, 255, 126, 126, 144);
         MultiBufferSource obstruction = tinted(ghostVertices, 255, 171, 91, 144);
         var renderer = minecraft.getBlockRenderer();
+        boolean treeReady=active.plan.structure()==Structure.SAWMILL && com.example.examplemod.sawmill.DomeTree.ready(active.level,active.plan,active.anchor(),active.facing);
         for (GhostCell cell : active.cells) {
+            if(treeReady && cell.treeExample())continue;
             if (cell.state().isAir() || cell.offset().getY() > active.visibleTopLayer) {
                 continue;
             }
@@ -298,7 +303,7 @@ public final class BlueprintPlacement {
         buffers.endBatch(GHOST_LAYER);
     }
 
-    private static MultiBufferSource tinted(VertexConsumer vertices, int red, int green, int blue, int opacity) {
+    static MultiBufferSource tinted(VertexConsumer vertices, int red, int green, int blue, int opacity) {
         VertexConsumer tint = new VertexConsumerWrapper(vertices) {
             @Override
             public VertexConsumer setColor(int r, int g, int b, int a) {

@@ -1,0 +1,151 @@
+{
+ "parent": "minecraft:block/block",
+ "render_type": "minecraft:cutout",
+ "ambientocclusion": false,
+ "textures": {
+  "atlas": "createcityexpansioncore:block/graft_chamber",
+  "copper": "createcityexpansioncore:block/graft_corner",
+  "botany": "createcityexpansioncore:block/graft_botany",
+  "particle": "createcityexpansioncore:block/sawmill_mount",
+  "flowers": "createcityexpansioncore:block/graft_flowers",
+  "epiphytes": "createcityexpansioncore:block/terrarium_epiphytes"
+ },
+ "elements": [
+  {
+   "from": [
+    6.71,
+    14.36,
+    7.25
+   ],
+   "to": [
+    7.79,
+    15.2,
+    8.15
+   ],
+   "faces": {
+    "north": {
+     "texture": "#botany",
+     "uv": [
+      8.03,
+      0.03,
+      11.97,
+      3.97
+     ]
+    },
+    "east": {
+     "texture": "#botany",
+     "uv": [
+      8.03,
+      0.03,
+      11.97,
+      3.97
+     ]
+    },
+    "south": {
+     "texture": "#botany",
+     "uv": [
+      8.03,
+      0.03,
+      11.97,
+      3.97
+     ]
+    },
+    "west": {
+     "texture": "#botany",
+     "uv": [
+      8.03,
+      0.03,
+      11.97,
+      3.97
+     ]
+    },
+    "up": {
+     "texture": "#botany",
+     "uv": [
+      8.03,
+      0.03,
+      11.97,
+      3.97
+     ]
+    },
+    "down": {
+     "texture": "#botany",
+     "uv": [
+      8.03,
+      0.03,
+      11.97,
+      3.97
+     ]
+    }
+   }
+  },
+  {
+   "from": [
+    6.92,
+    15.2,
+    7.4
+   ],
+   "to": [
+    7.58,
+    15.6,
+    8.0
+   ],
+   "faces": {
+    "north": {
+     "texture": "#botany",
+     "uv": [
+      12.03,
+      0.03,
+      15.97,
+      3.97
+     ]
+    },
+    "east": {
+     "texture": "#botany",
+     "uv": [
+      12.03,
+      0.03,
+      15.97,
+      3.97
+     ]
+    },
+    "south": {
+     "texture": "#botany",
+     "uv": [
+      12.03,
+      0.03,
+      15.97,
+      3.97
+     ]
+    },
+    "west": {
+     "texture": "#botany",
+     "uv": [
+      12.03,
+      0.03,
+      15.97,
+      3.97
+     ]
+    },
+    "up": {
+     "texture": "#botany",
+     "uv": [
+      12.03,
+      0.03,
+      15.97,
+      3.97
+     ]
+    },
+    "down": {
+     "texture": "#botany",
+     "uv": [
+      12.03,
+      0.03,
+      15.97,
+      3.97
+     ]
+    }
+   }
+  }
+ ]
+}

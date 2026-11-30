@@ -1,0 +1,76 @@
+{
+ "parent": "minecraft:block/block",
+ "textures": {
+  "iron": "createcityexpansioncore:block/staff_iron",
+  "red": "createcityexpansioncore:block/staff_red",
+  "particle": "createcityexpansioncore:block/staff_enamel"
+ },
+ "elements": [
+  {
+   "name": "pointer",
+   "from": [
+    2.81,
+    12.8,
+    11.57
+   ],
+   "to": [
+    2.99,
+    14.22,
+    11.64
+   ],
+   "faces": {
+    "up": {
+     "texture": "#red"
+    },
+    "down": {
+     "texture": "#red"
+    },
+    "north": {
+     "texture": "#red"
+    },
+    "south": {
+     "texture": "#red"
+    },
+    "east": {
+     "texture": "#red"
+    },
+    "west": {
+     "texture": "#red"
+    }
+   }
+  },
+  {
+   "name": "pin",
+   "from": [
+    2.72,
+    12.62,
+    11.51
+   ],
+   "to": [
+    3.08,
+    12.98,
+    11.59
+   ],
+   "faces": {
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    },
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    }
+   }
+  }
+ ]
+}

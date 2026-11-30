@@ -1,0 +1,22 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " S ",
+  "SPS",
+  " B "
+ ],
+ "key": {
+  "S": {
+   "item": "createcityexpansioncore:steel_plate"
+  },
+  "P": {
+   "item": "create:mechanical_saw"
+  },
+  "B": {
+   "item": "create:andesite_casing"
+  }
+ },
+ "result": {
+  "id": "createcityexpansioncore:circular_saw"
+ }
+}

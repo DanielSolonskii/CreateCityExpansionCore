@@ -1,0 +1,287 @@
+{
+ "parent": "minecraft:block/block",
+ "render_type": "minecraft:cutout",
+ "ambientocclusion": false,
+ "textures": {
+  "atlas": "createcityexpansioncore:block/graft_chamber",
+  "copper": "createcityexpansioncore:block/graft_corner",
+  "botany": "createcityexpansioncore:block/graft_botany",
+  "particle": "createcityexpansioncore:block/sawmill_mount",
+  "flowers": "createcityexpansioncore:block/graft_flowers",
+  "epiphytes": "createcityexpansioncore:block/terrarium_epiphytes"
+ },
+ "elements": [
+  {
+   "from": [
+    12.1205,
+    14.705,
+    9.9942
+   ],
+   "to": [
+    12.6405,
+    15.455,
+    10.5142
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      12.05,
+      0.05,
+      15.95,
+      3.95
+     ],
+     "texture": "#flowers"
+    },
+    "west": {
+     "uv": [
+      12.05,
+      0.05,
+      15.95,
+      3.95
+     ],
+     "texture": "#flowers"
+    },
+    "north": {
+     "uv": [
+      12.05,
+      0.05,
+      15.95,
+      3.95
+     ],
+     "texture": "#flowers"
+    },
+    "south": {
+     "uv": [
+      12.05,
+      0.05,
+      15.95,
+      3.95
+     ],
+     "texture": "#flowers"
+    },
+    "up": {
+     "uv": [
+      12.05,
+      0.05,
+      15.95,
+      3.95
+     ],
+     "texture": "#flowers"
+    },
+    "down": {
+     "uv": [
+      12.05,
+      0.05,
+      15.95,
+      3.95
+     ],
+     "texture": "#flowers"
+    }
+   }
+  },
+  {
+   "from": [
+    12.2255,
+    15.38,
+    10.0992
+   ],
+   "to": [
+    12.5355,
+    15.7,
+    10.4092
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      0.05,
+      4.05,
+      3.95,
+      7.95
+     ],
+     "texture": "#flowers"
+    },
+    "west": {
+     "uv": [
+      0.05,
+      4.05,
+      3.95,
+      7.95
+     ],
+     "texture": "#flowers"
+    },
+    "north": {
+     "uv": [
+      0.05,
+      4.05,
+      3.95,
+      7.95
+     ],
+     "texture": "#flowers"
+    },
+    "south": {
+     "uv": [
+      0.05,
+      4.05,
+      3.95,
+      7.95
+     ],
+     "texture": "#flowers"
+    },
+    "up": {
+     "uv": [
+      0.05,
+      4.05,
+      3.95,
+      7.95
+     ],
+     "texture": "#flowers"
+    },
+    "down": {
+     "uv": [
+      0.05,
+      4.05,
+      3.95,
+      7.95
+     ],
+     "texture": "#flowers"
+    }
+   }
+  },
+  {
+   "from": [
+    5.4018,
+    14.705,
+    9.9619
+   ],
+   "to": [
+    5.9218,
+    15.455,
+    10.4819
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      12.05,
+      4.05,
+      15.95,
+      7.95
+     ],
+     "texture": "#flowers"
+    },
+    "west": {
+     "uv": [
+      12.05,
+      4.05,
+      15.95,
+      7.95
+     ],
+     "texture": "#flowers"
+    },
+    "north": {
+     "uv": [
+      12.05,
+      4.05,
+      15.95,
+      7.95
+     ],
+     "texture": "#flowers"
+    },
+    "south": {
+     "uv": [
+      12.05,
+      4.05,
+      15.95,
+      7.95
+     ],
+     "texture": "#flowers"
+    },
+    "up": {
+     "uv": [
+      12.05,
+      4.05,
+      15.95,
+      7.95
+     ],
+     "texture": "#flowers"
+    },
+    "down": {
+     "uv": [
+      12.05,
+      4.05,
+      15.95,
+      7.95
+     ],
+     "texture": "#flowers"
+    }
+   }
+  },
+  {
+   "from": [
+    5.5068,
+    15.38,
+    10.0669
+   ],
+   "to": [
+    5.8168,
+    15.7,
+    10.3769
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      0.05,
+      8.05,
+      3.95,
+      11.95
+     ],
+     "texture": "#flowers"
+    },
+    "west": {
+     "uv": [
+      0.05,
+      8.05,
+      3.95,
+      11.95
+     ],
+     "texture": "#flowers"
+    },
+    "north": {
+     "uv": [
+      0.05,
+      8.05,
+      3.95,
+      11.95
+     ],
+     "texture": "#flowers"
+    },
+    "south": {
+     "uv": [
+      0.05,
+      8.05,
+      3.95,
+      11.95
+     ],
+     "texture": "#flowers"
+    },
+    "up": {
+     "uv": [
+      0.05,
+      8.05,
+      3.95,
+      11.95
+     ],
+     "texture": "#flowers"
+    },
+    "down": {
+     "uv": [
+      0.05,
+      8.05,
+      3.95,
+      11.95
+     ],
+     "texture": "#flowers"
+    }
+   }
+  }
+ ]
+}

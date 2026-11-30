@@ -1,0 +1,6 @@
+{
+ "parent": "createcityexpansioncore:block/biotech/header",
+ "textures": {
+  "panel": "createcityexpansioncore:block/machine_panel/lime"
+ }
+}

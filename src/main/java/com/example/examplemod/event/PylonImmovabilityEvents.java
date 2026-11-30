@@ -18,7 +18,7 @@ public final class PylonImmovabilityEvents {
         }
     }
     @SubscribeEvent public static void wrench(PlayerInteractEvent.RightClickBlock event) {
-        if(event.getLevel().getBlockState(event.getPos()).is(CreateCityExpansionCore.CITY_PYLON.get())
+        if(event.getEntity().isShiftKeyDown() && event.getLevel().getBlockState(event.getPos()).is(CreateCityExpansionCore.CITY_PYLON.get())
                 && event.getItemStack().getItem() instanceof com.simibubi.create.content.equipment.wrench.WrenchItem) {
             event.setCanceled(true);
             event.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);

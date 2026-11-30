@@ -107,7 +107,7 @@ public final class BlueprintTerminalScreen extends CommunityPage {
         clip(graphics);
         int y = 0;
         for (Structure structure : STRUCTURES) {
-            if (!canSelect(structure, Tier.I) || (filter != 0 && (filter == 1) != (structure == Structure.MINE))) {
+            if (!canSelect(structure, Tier.I) || (filter != 0 && (filter == 1) != (structure == Structure.MINE || structure == Structure.SAWMILL))) {
                 continue;
             }
             var rect = row(y, 57);
@@ -171,6 +171,9 @@ public final class BlueprintTerminalScreen extends CommunityPage {
         if (selected == Structure.MINE) {
             text(graphics, label("mine.output", plan.tier().outputPercent()), right + 10, y + 22, width - 18, TEXT);
             text(graphics, label("mine.power", plan.tier().powerPercent()), right + 10, y + 36, width - 18, TEXT);
+        } else if(selected == Structure.SAWMILL){
+            text(graphics,label("sawmill.rate"),right+10,y+22,width-18,TEXT);
+            text(graphics,label("sawmill.power"),right+10,y+36,width-18,TEXT);
         } else {
             int length = 2 * (plan.tier().ordinal() + 1);
             text(graphics, label("dimensions", selected == Structure.TANK ? "2 × " + length + " × 2"
@@ -237,6 +240,7 @@ public final class BlueprintTerminalScreen extends CommunityPage {
     private static int accent(Structure structure) {
         return switch (structure) {
             case MINE -> ACCENT;
+            case SAWMILL -> 0xff9cbe75;
             case VAULT -> 0xff8cc7aa;
             case TANK -> 0xff77bdd2;
         };

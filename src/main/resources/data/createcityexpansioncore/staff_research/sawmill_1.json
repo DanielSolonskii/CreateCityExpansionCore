@@ -1,0 +1,28 @@
+{
+  "profession": "Ботаник",
+  "structure": "SAWMILL",
+  "tier": 1,
+  "title": "Лесопилка",
+  "description": "Древесина биома",
+  "workstation": "createcityexpansioncore:grafting_table",
+  "ticks": 28800,
+  "materials": [
+    {
+      "item": "minecraft:oak_log",
+      "tag": "createcityexpansioncore:sawmill_logs",
+      "count": 64
+    },
+    {
+      "item": "farmersdelight:rich_soil",
+      "count": 32
+    },
+    {
+      "item": "create:mechanical_saw",
+      "count": 8
+    },
+    {
+      "item": "createcityexpansioncore:steel_plate",
+      "count": 64
+    }
+  ]
+}

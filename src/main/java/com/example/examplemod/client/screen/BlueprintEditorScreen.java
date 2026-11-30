@@ -21,6 +21,9 @@ import static com.example.examplemod.client.screen.WorldMapChrome.*;
 
 public final class BlueprintEditorScreen extends CommunityPage {
     private static final Tier[] TIERS = Tier.values();
+    private static boolean lastSawmill;
+    private boolean sawmill;
+    private Plan plan;
     private Tier tier;
     private Capture capture;
     private BlueprintPreview preview;
@@ -32,6 +35,8 @@ public final class BlueprintEditorScreen extends CommunityPage {
         super(null, "blueprint_editor");
         this.tier = tier;
         this.capture = capture;
+        sawmill=capture==null ? lastSawmill : capture.sawmill();
+        if(sawmill)this.tier=Tier.I;
         refreshPreview();
     }
 
@@ -41,7 +46,7 @@ public final class BlueprintEditorScreen extends CommunityPage {
     }
 
     private void refreshPreview() {
-        Plan plan = capture == null ? MineBlueprints.current().plan(tier) : capture.preview(tier);
+        plan = capture!=null?capture.preview(tier):sawmill?com.example.examplemod.sawmill.SawmillPlan.current():MineBlueprints.current().plan(tier);
         preview = new BlueprintPreview(plan);
         materials = plan.materials(false);
     }
@@ -55,7 +60,7 @@ public final class BlueprintEditorScreen extends CommunityPage {
         graphics.renderItem(CreateCityExpansionCore.BLUEPRINT_EDITOR.get().getDefaultInstance(), 0, 0);
         graphics.pose().popPose();
         text(graphics, getTitle(), 72, 26, 508, TEXT);
-        text(graphics, label(capture == null ? "select_hint" : "confirm_title"), 72, 47, 508, MUTED);
+        text(graphics, label(capture == null ? "select_hint" : "confirm_title"), 72, 47, capture==null?235:508, MUTED);
 
         var project = BlueprintEditorClient.project();
         Component path = project == null ? label("choose_first") : Component.literal(project.root().toString());
@@ -66,13 +71,24 @@ public final class BlueprintEditorScreen extends CommunityPage {
         boolean ready = !choosingFolder && !BlueprintEditorClient.busy();
         button(graphics, new SocialHubLayout.Rect(448, 84, 160, 27), label("choose_folder"), this::chooseFolder, ready, false);
 
+        if (capture == null) {
+            for (int column=0; column<2; column++) {
+                boolean selectMill=column==1;
+                var name=Component.translatable("gui.createcityexpansioncore.blueprint."+(selectMill?"sawmill":"mine")+".name");
+                button(graphics,new SocialHubLayout.Rect(318+column*143,33,139,25),name,()->{
+                    sawmill=lastSawmill=selectMill;
+                    tier=Tier.I;
+                    refreshPreview();
+                },ready,sawmill==selectMill);
+            }
+        }
         clip(graphics);
         var rect = row(0, Math.max(185, 67 + materials.size() * 19));
         int x = rect.x();
         int y = rect.y();
         rounded(graphics, x, y, 333, 114, 5, INSET);
         preview.draw(graphics, x + 5, y + 4, 323, 106);
-        for (int index = 0; index < TIERS.length; index++) {
+        for (int index = 0; index < (sawmill?1:TIERS.length); index++) {
             Tier selected = TIERS[index];
             button(graphics, new SocialHubLayout.Rect(x + index * 67, y + 121, 64, 25),
                     Component.translatable("gui.createcityexpansioncore.blueprint.tier", selected.name()), () -> {
@@ -83,10 +99,10 @@ public final class BlueprintEditorScreen extends CommunityPage {
         int right = x + 343;
         int width = rect.right() - right;
         card(graphics, new SocialHubLayout.Rect(right, y, width, 51), ACCENT);
-        text(graphics, Component.translatable("gui.createcityexpansioncore.blueprint.mine.name"), right + 10, y + 8,
+        text(graphics, Component.translatable("gui.createcityexpansioncore.blueprint."+plan.structure().key()+".name"), right + 10, y + 8,
                 width - 20, TEXT);
         Component sub = capture == null
-                ? Component.translatable("gui.createcityexpansioncore.blueprint.mine.output", tier.outputPercent())
+                ? sawmill ? Component.translatable("gui.createcityexpansioncore.blueprint.sawmill.rate") : Component.translatable("gui.createcityexpansioncore.blueprint.mine.output", tier.outputPercent())
                 : label("size", capture.max().getX() - capture.min().getX() + 1,
                         capture.max().getY() - capture.min().getY() + 1, capture.max().getZ() - capture.min().getZ() + 1);
         text(graphics, sub, right + 10, y + 29, width - 20, MUTED);
@@ -102,7 +118,7 @@ public final class BlueprintEditorScreen extends CommunityPage {
             graphics.drawString(font, count, rect.right() - font.width(count) - 9, itemY + 5, MUTED, false);
             itemY += 19;
         }
-        Component file = Component.literal(BlueprintEditorFiles.relativeFile(tier));
+        Component file = Component.literal(sawmill?BlueprintEditorFiles.sawFile():BlueprintEditorFiles.relativeFile(tier));
         text(graphics, file, x + 2, y + 155, 329, MUTED);
         hint(new SocialHubLayout.Rect(x, y + 152, 333, 16), file);
         unclip(graphics);
@@ -110,7 +126,7 @@ public final class BlueprintEditorScreen extends CommunityPage {
         int bottom = layout.height() - 31;
         if (capture == null) {
             button(graphics, new SocialHubLayout.Rect(12, bottom, 208, 24), label("place"),
-                    () -> BlueprintEditorClient.beginPlacement(tier), ready, true);
+                    () -> BlueprintEditorClient.beginPlacement(plan), ready, true);
         } else {
             button(graphics, new SocialHubLayout.Rect(12, bottom, 208, 24), label("save"), this::save,
                     ready && project != null, true);

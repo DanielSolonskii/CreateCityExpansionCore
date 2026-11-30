@@ -1,0 +1,18 @@
+{
+ "parent": "minecraft:block/block",
+ "loader": "neoforge:composite",
+ "textures": {
+  "particle": "createcityexpansioncore:block/sawmill_mount"
+ },
+ "children": {
+  "terrarium": {
+   "parent": "createcityexpansioncore:block/sawmill_trestle"
+  },
+  "climbers": {
+   "parent": "createcityexpansioncore:block/biotech/climbers_0_crown"
+  },
+  "canopy": {
+   "parent": "createcityexpansioncore:block/biotech/fern_parasol_0"
+  }
+ }
+}

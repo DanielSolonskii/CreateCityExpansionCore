@@ -1,0 +1,15 @@
+{
+ "parent": "minecraft:block/block",
+ "loader": "neoforge:composite",
+ "textures": {
+  "particle": "createcityexpansioncore:block/staff_enamel"
+ },
+ "children": {
+  "housing": {
+   "parent": "createcityexpansioncore:block/staff_computer/housing"
+  },
+  "signals": {
+   "parent": "createcityexpansioncore:block/staff_computer/signals_off"
+  }
+ }
+}

@@ -179,7 +179,7 @@ public class CityManager extends SavedData {
             city.restoreTradeReputation(cityTag.getInt("TradeReputation"));
             CompoundTag blueprintTiers = cityTag.getCompound("BlueprintTiers");
             for (Structure structure : Structure.values()) {
-                if (blueprintTiers.contains(structure.key(), Tag.TAG_INT)) {
+                if ((structure != Structure.MINE || cityTag.getBoolean("ResearchBlueprints")) && blueprintTiers.contains(structure.key(), Tag.TAG_INT)) {
                     city.setBlueprintTierLimit(structure, blueprintTiers.getInt(structure.key()));
                 }
             }
@@ -587,11 +587,12 @@ public class CityManager extends SavedData {
             CompoundTag blueprintTiers = new CompoundTag();
             for (Structure structure : Structure.values()) {
                 int unlocked = city.getUnlockedBlueprintTier(structure);
-                if (unlocked != Tier.I.level()) {
+                if (unlocked != City.defaultBlueprintTier(structure)) {
                     blueprintTiers.putInt(structure.key(), unlocked);
                 }
             }
             cityTag.put("BlueprintTiers", blueprintTiers);
+            cityTag.putBoolean("ResearchBlueprints",true);
 
             /*
              * Цвет города. 24 бита без альфы — ровно столько, сколько

@@ -19,7 +19,7 @@ public final class BlueprintEditorFiles {
 
     private BlueprintEditorFiles() {}
 
-    public record Project(Path root, Map<Tier, String> sources, MineBlueprints.Layout layout) {
+    public record Project(Path root, Map<Tier, String> sources, MineBlueprints.Layout layout,String sawSource) {
         public Project {
             sources = Map.copyOf(sources);
         }
@@ -29,6 +29,7 @@ public final class BlueprintEditorFiles {
         return SOURCE.resolve(MineBlueprints.fileName(tier)).toString();
     }
 
+    public static String sawFile(){return Path.of("src/main/resources").resolve(com.example.examplemod.sawmill.SawmillPlan.FILE).toString();}
     public static Project open(Path selected) throws Exception {
         Path root = RecipeWorkbenchFiles.root(selected);
         Map<Tier, String> sources = new EnumMap<>(Tier.class);
@@ -39,7 +40,10 @@ public final class BlueprintEditorFiles {
             sources.put(tier, text);
             tiers.put(tier, MineBlueprints.decode(text));
         }
-        return new Project(root, sources, new MineBlueprints.Layout(tiers));
+        Path saw=root.resolve(sawFile());
+        requireSafePath(root,saw);
+        String sawSource=Files.isRegularFile(saw)?Files.readString(saw):null;
+        return new Project(root, sources, new MineBlueprints.Layout(tiers),sawSource);
     }
 
     public static Project replace(Project project, Tier tier, BlueprintEditorWorld.Capture capture) throws Exception {
@@ -47,13 +51,16 @@ public final class BlueprintEditorFiles {
         if (!disk.sources().equals(project.sources())) {
             throw new IOException("Project blueprints changed on disk. Select the project folder again.");
         }
-        MineBlueprints.Layout updated = BlueprintEditorWorld.merge(disk.layout(), tier, capture);
-        String text = MineBlueprints.encode(updated.blocks(tier));
-        if (MineBlueprints.decode(text).equals(updated.blocks(tier)) == false) {
-            throw new IOException("The saved blueprint does not round-trip");
-        }
-
-        Path file = target(project.root(), tier);
+        boolean saw=capture.sawmill();
+        if(saw && (project.sawSource()==null || !project.sawSource().equals(disk.sawSource())))
+            throw new IOException("The sawmill blueprint is missing or changed on disk.");
+        var sawPlan=saw?com.example.examplemod.sawmill.SawmillPlan.from(capture.blocks()):null;
+        var updated=saw?disk.layout():BlueprintEditorWorld.merge(disk.layout(),tier,capture);
+        var blocks=saw?capture.blocks():updated.blocks(tier);
+        String text=MineBlueprints.encode(blocks);
+        if(!MineBlueprints.decode(text).equals(blocks))throw new IOException("Blueprint round-trip failed");
+        Path file=saw?disk.root().resolve(sawFile()):target(project.root(),tier);
+        String original=saw?disk.sawSource():disk.sources().get(tier);
         Path backupDir = project.root().resolve("build/blueprint-editor-backups");
         requireSafePath(project.root(), backupDir);
         Files.createDirectories(backupDir);
@@ -63,7 +70,7 @@ public final class BlueprintEditorFiles {
         Path temp = Files.createTempFile(file.getParent(), ".mine-blueprint-", ".tmp");
         try {
             Files.writeString(temp, text);
-            if (!Files.readString(file).equals(disk.sources().get(tier))) {
+            if (!Files.readString(file).equals(original)) {
                 throw new IOException("The target changed before the write. Select the project folder again.");
             }
             Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
@@ -71,10 +78,14 @@ public final class BlueprintEditorFiles {
             Files.deleteIfExists(temp);
         }
 
+        if(saw){
+            com.example.examplemod.sawmill.SawmillPlan.override(sawPlan);
+            return new Project(disk.root(),disk.sources(),disk.layout(),text);
+        }
         Map<Tier, String> sources = new EnumMap<>(disk.sources());
         sources.put(tier, text);
         MineBlueprints.setLocalOverride(updated);
-        return new Project(project.root(), sources, updated);
+        return new Project(project.root(), sources, updated,disk.sawSource());
     }
 
     private static Path target(Path root, Tier tier) throws IOException {

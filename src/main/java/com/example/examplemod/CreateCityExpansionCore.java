@@ -735,6 +735,7 @@ public static PayloadHandler<CityInviteNotificationPayload> CITY_INVITE_NOTIFICA
         com.example.examplemod.auth.AuthenticationBootstrap.setup(modEventBus, modContainer);
 
         ModElectricalDevices.register(modEventBus);
+        com.example.examplemod.sawmill.Sawmill.register(modEventBus);
         ModFluids.register(modEventBus);
         modEventBus.addListener(
                 this::commonSetup

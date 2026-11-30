@@ -35,7 +35,7 @@ public interface MachineDisplaySource extends IHaveGoggleInformation {
         } else {
             var p = t.production();
             detail(tooltip, Component.translatable("gui.createcityexpansioncore.machine.rate", number(p.perMinute())));
-            detail(tooltip, Component.translatable("gui.createcityexpansioncore.machine.cycle", number(p.cycleSeconds()), number(p.progress()*100)));
+            if (!p.continuous()) detail(tooltip, Component.translatable("gui.createcityexpansioncore.machine.cycle", number(p.cycleSeconds()), number(p.progress()*100)));
             detail(tooltip, Component.translatable("gui.createcityexpansioncore.machine.stored", p.stored(), p.capacity()));
         }
         detail(tooltip, Component.translatable("gui.createcityexpansioncore.machine.state." + t.state().toLowerCase(Locale.ROOT)));

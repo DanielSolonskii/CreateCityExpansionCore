@@ -1,0 +1,22 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " S ",
+  "BEB",
+  " S "
+ ],
+ "key": {
+  "S": {
+   "item": "createcityexpansioncore:steel_plate"
+  },
+  "B": {
+   "item": "minecraft:spruce_planks"
+  },
+  "E": {
+   "item": "create:electron_tube"
+  }
+ },
+ "result": {
+  "id": "createcityexpansioncore:sawmill_controller"
+ }
+}

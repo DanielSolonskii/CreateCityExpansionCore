@@ -26,6 +26,7 @@
     "ConfigurationAdmissionAssertionMixin",
     "PrivateMinecraftTcpMixin",
     "KelpGrowthMixin",
+    "SawmillBulbMixin",
     "TelemetryDisconnectMixin"
   ],
   "client": [

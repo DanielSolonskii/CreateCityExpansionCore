@@ -59,8 +59,13 @@ public final class MachineDisplayRenderer<T extends BlockEntity> implements Bloc
             bar(pose,buffers,-40,0,voltageFraction);
             text(pose,buffers,Math.round(voltageFraction*100)+"%",-12,21,color);
         } else {
-            text(pose,buffers,Component.translatable("gui.createcityexpansioncore.machine.cycle_short").getString(),-40,-39,0xffb8c6ad);
-            bar(pose,buffers,-40,-25,t.production().progress());
+            if (t.production().continuous()) {
+                text(pose,buffers,Component.translatable("gui.createcityexpansioncore.machine.logs_per_minute",
+                        Math.round(t.production().perMinute())).getString(),-40,-32,0xffb8c6ad);
+            } else {
+                text(pose,buffers,Component.translatable("gui.createcityexpansioncore.machine.cycle_short").getString(),-40,-39,0xffb8c6ad);
+                bar(pose,buffers,-40,-25,t.production().progress());
+            }
             text(pose,buffers,Component.translatable("gui.createcityexpansioncore.machine.output_short").getString(),-40,0,0xffb8c6ad);
             bar(pose,buffers,-40,14,t.production().fullness());
         }

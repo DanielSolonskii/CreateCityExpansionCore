@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "createcityexpansioncore:grafting_table",
     "createcityexpansioncore:transport_registration_terminal"
   ]
 }

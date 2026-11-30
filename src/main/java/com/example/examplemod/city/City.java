@@ -37,14 +37,16 @@ public class City {
 
     /** Highest unlocked tier, or zero if the whole structure is locked. */
     public int getUnlockedBlueprintTier(Structure structure) {
-        return unlockedBlueprintTiers.getOrDefault(structure, Tier.I.level());
+        return unlockedBlueprintTiers.getOrDefault(structure, defaultBlueprintTier(structure));
     }
+
+    public static int defaultBlueprintTier(Structure structure) { return (structure == Structure.MINE || structure == Structure.SAWMILL) ? 0 : Tier.I.level(); }
 
     boolean setBlueprintTierLimit(Structure structure, int limit) {
         if (limit < 0 || limit > structure.maxTier().level() || limit == getUnlockedBlueprintTier(structure)) {
             return false;
         }
-        if (limit == Tier.I.level()) {
+        if (limit == defaultBlueprintTier(structure)) {
             unlockedBlueprintTiers.remove(structure);
         } else {
             unlockedBlueprintTiers.put(structure, limit);

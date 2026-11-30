@@ -83,7 +83,11 @@ public final class PanelPainterItem extends Item {
                 player.displayClientMessage(Component.translatable("message.createcityexpansioncore.panel_painter.denied"), true);
                 return InteractionResult.FAIL;
             }
-            if (sign != null) {
+            if (state.getBlock() instanceof com.example.examplemod.sawmill.CircularSaw) {
+                if (state.getValue(MachinePanels.COLOR) == selected) return InteractionResult.CONSUME;
+                if (!com.example.examplemod.sawmill.WorkshopWrench.paintSaw(serverPlayer,pos,state,selected,
+                        context.getClickedFace(),stack)) return InteractionResult.FAIL;
+            } else if (sign != null) {
                 boolean front = sign.isFacingFrontText(player);
                 if (sign.isWaxed() || sign.getPlayerWhoMayEdit() != null
                         || sign.getText(front).getColor() == selected

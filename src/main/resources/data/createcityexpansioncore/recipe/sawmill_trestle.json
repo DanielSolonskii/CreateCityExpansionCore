@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "L L",
+  " P ",
+  "L L"
+ ],
+ "key": {
+  "L": {
+   "item": "minecraft:spruce_planks"
+  },
+  "P": {
+   "item": "createcityexpansioncore:steel_plate"
+  }
+ },
+ "result": {
+  "id": "createcityexpansioncore:sawmill_trestle",
+  "count": 2
+ }
+}

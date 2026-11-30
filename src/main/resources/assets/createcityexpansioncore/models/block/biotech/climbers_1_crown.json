@@ -1,0 +1,9 @@
+{
+ "parent": "minecraft:block/block",
+ "loader": "neoforge:obj",
+ "model": "createcityexpansioncore:models/block/biotech/climbers_1_crown.obj",
+ "automatic_culling": false,
+ "textures": {
+  "particle": "createcityexpansioncore:block/graft_flowers"
+ }
+}

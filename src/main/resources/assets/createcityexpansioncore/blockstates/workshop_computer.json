@@ -1,0 +1,332 @@
+{
+ "multipart": [
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "north",
+      "display": "off"
+     },
+     {
+      "facing": "north",
+      "display": "auto",
+      "occupied": "false"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer",
+    "y": 0
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "north",
+      "display": "on",
+      "activity": "idle"
+     },
+     {
+      "facing": "north",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "idle"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live",
+    "y": 0
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "north",
+      "display": "on",
+      "activity": "working"
+     },
+     {
+      "facing": "north",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "working"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live_working",
+    "y": 0
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "north",
+      "display": "on",
+      "activity": "waiting"
+     },
+     {
+      "facing": "north",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "waiting"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live_waiting",
+    "y": 0
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "east",
+      "display": "off"
+     },
+     {
+      "facing": "east",
+      "display": "auto",
+      "occupied": "false"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "east",
+      "display": "on",
+      "activity": "idle"
+     },
+     {
+      "facing": "east",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "idle"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "east",
+      "display": "on",
+      "activity": "working"
+     },
+     {
+      "facing": "east",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "working"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live_working",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "east",
+      "display": "on",
+      "activity": "waiting"
+     },
+     {
+      "facing": "east",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "waiting"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live_waiting",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "south",
+      "display": "off"
+     },
+     {
+      "facing": "south",
+      "display": "auto",
+      "occupied": "false"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "south",
+      "display": "on",
+      "activity": "idle"
+     },
+     {
+      "facing": "south",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "idle"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "south",
+      "display": "on",
+      "activity": "working"
+     },
+     {
+      "facing": "south",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "working"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live_working",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "south",
+      "display": "on",
+      "activity": "waiting"
+     },
+     {
+      "facing": "south",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "waiting"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live_waiting",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "west",
+      "display": "off"
+     },
+     {
+      "facing": "west",
+      "display": "auto",
+      "occupied": "false"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "west",
+      "display": "on",
+      "activity": "idle"
+     },
+     {
+      "facing": "west",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "idle"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "west",
+      "display": "on",
+      "activity": "working"
+     },
+     {
+      "facing": "west",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "working"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live_working",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "west",
+      "display": "on",
+      "activity": "waiting"
+     },
+     {
+      "facing": "west",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "waiting"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live_waiting",
+    "y": 270
+   }
+  }
+ ]
+}

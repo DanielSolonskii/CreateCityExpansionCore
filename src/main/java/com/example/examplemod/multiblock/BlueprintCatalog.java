@@ -21,7 +21,7 @@ public final class BlueprintCatalog {
     private BlueprintCatalog() {}
 
     public enum Structure {
-        MINE("mine", Tier.V), VAULT("vault", Tier.III), TANK("tank", Tier.III);
+        MINE("mine", Tier.V), VAULT("vault", Tier.III), TANK("tank", Tier.III), SAWMILL("sawmill", Tier.I);
 
         private final String key;
         private final Tier maxTier;
@@ -93,6 +93,7 @@ public final class BlueprintCatalog {
             Map<Item, Integer> counts = new LinkedHashMap<>();
             for (Part part : parts) {
                 if (!part.state().isAir() && (!additionsOnly || part.addedIn() == tier)
+                        && (!(part.block() instanceof com.example.examplemod.sawmill.CircularSaw) || com.example.examplemod.sawmill.CircularSaw.isFoot(part.state()))
                         && (!(part.block() instanceof DrillUnitBlock) || DrillUnitBlock.isItemPart(part.state()))) {
                     counts.merge(part.block().asItem(), 1, Integer::sum);
                 }
@@ -107,6 +108,7 @@ public final class BlueprintCatalog {
         }
         return switch (structure) {
             case MINE -> minePlan(tier);
+            case SAWMILL -> com.example.examplemod.sawmill.SawmillPlan.current();
             case VAULT -> createPlan(structure, tier, createBlock("item_vault"));
             case TANK -> createPlan(structure, tier, createBlock("fluid_tank"));
         };

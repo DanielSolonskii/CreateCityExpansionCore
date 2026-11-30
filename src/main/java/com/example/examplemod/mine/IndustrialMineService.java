@@ -480,7 +480,7 @@ public final class IndustrialMineService {
         }
         CityManager cities = CityManager.get(level.getServer().overworld());
         City city = controller.getCityId().map(cities::getCity).orElse(null);
-        int unlocked = city == null ? Tier.I.level() : city.getUnlockedBlueprintTier(Structure.MINE);
+        int unlocked = city == null ? 0 : city.getUnlockedBlueprintTier(Structure.MINE);
         if (unlocked == 0) {
             return null;
         }
