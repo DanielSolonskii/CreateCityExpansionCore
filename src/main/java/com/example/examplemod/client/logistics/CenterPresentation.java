@@ -6,7 +6,7 @@ import java.util.Set;
 public final class CenterPresentation {
     public static final long RESPONSE_TIMEOUT_MS = 12_000;
     private static final Set<String> PROBLEMS = Set.of("MISSING", "BLOCKED", "UNLOADED", "FAILED",
-        "DISABLED", "WAITING_POINT", "WAITING_ROUTE", "WAITING_TRAIN", "DEBT", "ARREARS", "UNCERTAIN", "RECONCILE", "EXPIRED", "UNRESOLVED", "OWNERSHIP_CHANGED", "NOT_READY", "QUARANTINED");
+        "DISABLED", "WAITING_POINT", "WAITING_ROUTE", "WAITING_TRAIN", "DEBT", "ARREARS", "UNCERTAIN", "RECONCILE", "EXPIRED", "UNRESOLVED", "OWNERSHIP_CHANGED", "NOT_READY", "SETUP_REQUIRED", "QUARANTINED");
     private CenterPresentation() {}
     public static boolean problem(String status) { return PROBLEMS.contains(status); }
     public static boolean timedOut(long sent, long now) { return now - sent >= RESPONSE_TIMEOUT_MS; }

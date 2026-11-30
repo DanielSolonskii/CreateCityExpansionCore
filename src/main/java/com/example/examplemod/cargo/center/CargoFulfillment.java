@@ -26,18 +26,46 @@ public final class CargoFulfillment {
         var s=actor.getServer();var registry=CargoWarehouseRegistry.get(s);var book=EconomyManager.get(actor.serverLevel()).cargo();
         var payer=CenterOperations.owner(values.getString("Owner"));if(!payer.canSpend(s,actor.getUUID()))throw new IllegalArgumentException("delivery_payer_denied");
         var offer=purchase?book.offer(selected).orElseThrow():null;var source=registry.find(purchase?offer.warehouse():selected).orElseThrow();var destination=registry.find(CenterOperations.id(values,"Destination")).orElseThrow();
-        if(!CargoWarehouseRegistry.access(s,destination).owner().operates(s,actor.getUUID())||CargoWarehouseRegistry.receivingInventory(s,destination)==null)throw new IllegalArgumentException("delivery_receiver_unavailable");
+        requireDistinctWarehouses(source, destination);
+        var inventory = CargoWarehouseRegistry.receivingInventory(s,destination);
+        boolean pickup = purchase && "true".equals(values.getString("Pickup"));
+        if (pickup && !registry.publishedPickup(destination.id())) throw new IllegalArgumentException("pickup_closed");
+        if (pickup && !CargoWarehouseRegistry.isPickup(s, inventory)) throw new IllegalArgumentException("pickup_receiver_unavailable");
+        if (inventory == null || pickup != CargoWarehouseRegistry.isPickup(s, inventory)
+                || (pickup ? !payer.equals(OwnerRef.player(actor.getUUID()))
+                           : !CargoWarehouseRegistry.permits(actor,destination))) {
+            throw new IllegalArgumentException("delivery_receiver_unavailable");
+        }
         OwnerRef seller=CargoWarehouseRegistry.access(s,source).owner();ItemStack item;
         int quantity=Math.toIntExact(CenterOperations.number(values,"Quantity"));if(quantity<1||quantity>4096)throw new IllegalArgumentException("delivery_quantity_invalid");
         if(purchase){if(!offer.active()||quantity>offer.remaining()||!offer.owner().equals(seller))throw new IllegalArgumentException("delivery_offer_changed");var access=CargoOwners.get(s).access("offer/"+offer.id(),offer.creator(),CargoTrainRegistry.AccessMode.PUBLIC);if(!CargoOwners.permits(s,OwnerRef.player(actor.getUUID()),access))throw new IllegalArgumentException("delivery_offer_denied");item=ItemStack.parseOptional(s.registryAccess(),offer.item());}
         else {var sourceOwner=CargoWarehouseRegistry.access(s,source).owner();if(sourceOwner.kind()==OwnerRef.Kind.COMPANY?!EconomyManager.get(actor.serverLevel()).companies().permits(sourceOwner.id(),actor.getUUID(),com.example.examplemod.economy.company.CompanyBook.Permission.TRADE):!sourceOwner.manages(s,actor.getUUID()))throw new IllegalArgumentException("delivery_source_denied");if(!CargoWarehouseRegistry.permits(actor,source))throw new IllegalArgumentException("delivery_source_denied");item=stockChoice(actor,source,values.getString("Stock"));}
         if(item.isEmpty())throw new IllegalArgumentException("delivery_stock_unavailable");
         if(available(s,source,item)<quantity)throw new IllegalArgumentException("delivery_stock_unavailable");
-        var route=CargoRoutePlanner.plan(s,payer,source.point(),destination.point(),CargoRoutePlanner.Preference.valueOf(values.getString("Preference")),values.contains("Service")?values.getString("Service"):"ANY",quantity,item).orElseThrow(()->new IllegalArgumentException("delivery_route_unavailable"));
+        var route=CargoRoutePlanner.plan(s,payer,source.point(),destination.point(),CargoRoutePlanner.Preference.valueOf(values.contains("Preference")?values.getString("Preference"):"CHEAPEST"),values.contains("Service")?values.getString("Service"):"ANY",quantity,item).orElseThrow(()->new IllegalArgumentException("delivery_route_unavailable"));
+        if (pickup) {
+            var trip = route.trip();
+            if (!trip.getBoolean("Fleet")) throw new IllegalArgumentException("delivery_route_unavailable");
+            trip.putBoolean("Pickup", true);
+            route = new CargoRoutePlanner.Route(route.legs(), route.price(), trip);
+        }
         var fees=fees(s,route);
         return new Prepared(UUID.randomUUID(),actor.serverLevel().getGameTime()+1200,payer,seller,purchase?offer.id():null,source,destination,item,quantity,purchase?Math.multiplyExact(offer.unitPrice(),quantity):0,route,List.copyOf(fees));
     }
-    public static CompoundTag quote(ServerPlayer actor,UUID selected,boolean purchase,CompoundTag values){Prepared p;try{p=prepare(actor,selected,purchase,values);}catch(IllegalArgumentException|NoSuchElementException|ArithmeticException invalid){QUOTES.remove(actor);return blockedQuote(actor,selected,purchase,values,Objects.toString(invalid.getMessage(),"delivery_route_unavailable"));}QUOTES.put(actor,p);if(p.route().trip().getBoolean("Fleet"))return fleetQuote(actor,p,values);var t=new CompoundTag();t.putUUID("Token",p.token());t.putLong("Goods",p.goods());t.putLong("Transport",p.route().price());t.putLong("Total",Math.addExact(p.goods(),p.route().price()));t.putString("Source",p.source().name());t.putString("Destination",p.destination().name());t.putInt("Quantity",p.quantity());var route=new ListTag();for(var leg:p.route().legs()){var line=CargoLineRegistry.get(actor.getServer()).find(leg.line()).orElseThrow();var v=new CompoundTag();v.putString("Name",line.name());v.putLong("Price",leg.tariff());v.putString("Carrier",CargoLineRegistry.access(actor.getServer(),line).owner().name(actor.getServer()));v.putString("Terms",line.terms());route.add(v);}t.put("Route",route);var mapRequest=new CompoundTag();var routeValues=new CompoundTag();routeValues.putString("SourcePoint",p.source().point().toString());routeValues.putString("DestinationPoint",p.destination().point().toString());routeValues.putString("Preference",values.getString("Preference"));routeValues.putString("Service",values.contains("Service")?values.getString("Service"):"ANY");mapRequest.put("MapRoute",routeValues);var points=new ListTag();for(UUID id:List.of(p.source().point(),p.destination().point())){var point=new CompoundTag();point.putString("Value",id.toString());points.add(point);}t.put("MapPreview",CargoMapView.snapshot(actor,mapRequest,points));t.put("MapValues",routeValues);t.putLong("CarrierCost",p.route().price());t.putLong("Tolls",0);var checks=new ListTag();for(String code:List.of("permissions","stock","receiver","rail","train"))check(checks,code,"READY","");check(checks,"funds",EconomyManager.get(actor.serverLevel()).accounts().balance(p.payer())>=t.getLong("Total")?"READY":"BLOCKED","delivery_payer_denied");if(p.route().trip().getBoolean("RegularEtaUnknown"))check(checks,"regular_eta_unknown","WARNING","");t.put("Checks",checks);return t;}
+    private static void requireDistinctWarehouses(CargoWarehouseRegistry.Warehouse source, CargoWarehouseRegistry.Warehouse destination) {
+        if (source.id().equals(destination.id())) throw new IllegalArgumentException("delivery_same_warehouse");
+    }
+
+    static void marketPrice(ServerPlayer actor, UUID id, CompoundTag values, CompoundTag row) {
+        try {
+            var prepared = prepare(actor, id, true, values);
+            row.putLong("Total", Math.addExact(prepared.goods(), prepared.route().price()));
+            row.putLong("Delivery", prepared.route().price());
+        } catch (IllegalArgumentException | NoSuchElementException | ArithmeticException unavailable) {
+            row.putString("Problem", Objects.toString(unavailable.getMessage(), "delivery_route_unavailable"));
+        }
+    }
+    public static CompoundTag quote(ServerPlayer actor,UUID selected,boolean purchase,CompoundTag values){Prepared p;try{p=prepare(actor,selected,purchase,values);}catch(IllegalArgumentException|NoSuchElementException|ArithmeticException invalid){QUOTES.remove(actor);return blockedQuote(actor,selected,purchase,values,Objects.toString(invalid.getMessage(),"delivery_route_unavailable"));}QUOTES.put(actor,p);if(p.route().trip().getBoolean("Fleet"))return fleetQuote(actor,p,values);var t=new CompoundTag();t.putUUID("Token",p.token());t.putLong("Goods",p.goods());t.putLong("Transport",p.route().price());t.putLong("Total",Math.addExact(p.goods(),p.route().price()));t.putString("Source",p.source().name());t.putString("Destination",p.destination().name());t.putInt("Quantity",p.quantity());var route=new ListTag();for(var leg:p.route().legs()){var line=CargoLineRegistry.get(actor.getServer()).find(leg.line()).orElseThrow();var v=new CompoundTag();v.putString("Name",line.name());v.putLong("Price",leg.tariff());v.putString("Carrier",CargoLineRegistry.access(actor.getServer(),line).owner().name(actor.getServer()));v.putString("Terms",line.terms());route.add(v);}t.put("Route",route);var mapRequest=new CompoundTag();var routeValues=new CompoundTag();routeValues.putString("SourcePoint",p.source().point().toString());routeValues.putString("DestinationPoint",p.destination().point().toString());routeValues.putString("Preference",values.contains("Preference") ? values.getString("Preference") : "CHEAPEST");routeValues.putString("Service",values.contains("Service")?values.getString("Service"):"ANY");mapRequest.put("MapRoute",routeValues);var points=new ListTag();for(UUID id:List.of(p.source().point(),p.destination().point())){var point=new CompoundTag();point.putString("Value",id.toString());points.add(point);}t.put("MapPreview",CargoMapView.snapshot(actor,mapRequest,points));t.put("MapValues",routeValues);t.putLong("CarrierCost",p.route().price());t.putLong("Tolls",0);var checks=new ListTag();for(String code:List.of("permissions","stock","receiver","rail","train"))check(checks,code,"READY","");check(checks,"funds",EconomyManager.get(actor.serverLevel()).accounts().balance(p.payer())>=t.getLong("Total")?"READY":"BLOCKED","delivery_payer_denied");if(p.route().trip().getBoolean("RegularEtaUnknown"))check(checks,"regular_eta_unknown","WARNING","");t.put("Checks",checks);return t;}
     public static void confirm(ServerPlayer actor,CompoundTag request,boolean purchase){
         EconomyManager.get(actor.serverLevel()).roadTolls().captureLegacy(EconomyManager.get(actor.serverLevel()).cargo().orders());UUID orderId=UUID.nameUUIDFromBytes((actor.getUUID()+"/"+request.getUUID("Request")).getBytes(StandardCharsets.UTF_8));var book=EconomyManager.get(actor.serverLevel()).cargo();if(book.order(orderId).isPresent())return;
         var expected=QUOTES.get(actor);if(expected==null||!request.hasUUID("QuoteToken")||!expected.token().equals(request.getUUID("QuoteToken"))||expected.expires()<actor.serverLevel().getGameTime())throw new IllegalArgumentException("delivery_quote_expired");
@@ -52,16 +80,36 @@ public final class CargoFulfillment {
     private static CompoundTag blockedQuote(ServerPlayer actor,UUID selected,boolean purchase,CompoundTag values,String problem){
         var s=actor.getServer();var result=new CompoundTag();result.putString("Status","BLOCKED");var checks=new ListTag();result.put("Checks",checks);OwnerRef payer=null;boolean permission=false;CargoWarehouseRegistry.Warehouse source=null,destination=null;ItemStack item=ItemStack.EMPTY;int quantity=0;
         try{payer=CenterOperations.owner(values.getString("Owner"));permission=payer.canSpend(s,actor.getUUID());quantity=Math.toIntExact(CenterOperations.number(values,"Quantity"));if(purchase){var offer=EconomyManager.get(actor.serverLevel()).cargo().offer(selected).orElseThrow();permission&=CargoOwners.permits(s,OwnerRef.player(actor.getUUID()),CargoOwners.get(s).access("offer/"+offer.id(),offer.creator(),CargoTrainRegistry.AccessMode.PUBLIC));if(permission){source=CargoWarehouseRegistry.get(s).find(offer.warehouse()).orElse(null);item=ItemStack.parseOptional(s.registryAccess(),offer.item());}}else{var w=CargoWarehouseRegistry.get(s).find(selected).orElse(null);permission&=w!=null&&CargoWarehouseRegistry.permits(actor,w);if(permission){source=w;item=stockChoice(actor,w,values.getString("Stock"));}}}catch(RuntimeException unavailable){permission=false;}
-        check(checks,"permissions",permission?"READY":"BLOCKED",permission?"":"delivery_payer_denied");
-        try{var w=CargoWarehouseRegistry.get(s).find(CenterOperations.id(values,"Destination")).orElse(null);if(w!=null&&CargoWarehouseRegistry.access(s,w).owner().operates(s,actor.getUUID()))destination=w;}catch(RuntimeException ignored){}
+        check(checks,"permissions",permission?"READY":"BLOCKED",permission?"":problem);
+        try{var w=CargoWarehouseRegistry.get(s).find(CenterOperations.id(values,"Destination")).orElse(null);if(w!=null&&("true".equals(values.getString("Pickup")) ? CargoWarehouseRegistry.get(s).publishedPickup(w.id()) : CargoWarehouseRegistry.permits(actor,w)))destination=w;}catch(RuntimeException ignored){}
         boolean stock=false;try{stock=permission&&source!=null&&!item.isEmpty()&&quantity>0&&quantity<=4096&&available(s,source,item)>=quantity;}catch(IllegalArgumentException unavailable){}
-        check(checks,"stock",stock?"READY":"BLOCKED",permission?"delivery_stock_unavailable":"");boolean receiver=destination!=null&&CargoWarehouseRegistry.receivingInventory(s,destination)!=null;check(checks,"receiver",receiver?"READY":"BLOCKED","delivery_receiver_unavailable");
+        check(checks,"stock",stock?"READY":"BLOCKED",permission?"delivery_stock_unavailable":"");
+        boolean sameWarehouse = "delivery_same_warehouse".equals(problem);
+        boolean receiver = !sameWarehouse && destination != null && CargoWarehouseRegistry.receivingInventory(s,destination) != null;
+        check(checks,"receiver",receiver ? "READY" : "BLOCKED", receiver ? "" : sameWarehouse || problem.startsWith("pickup_") ? problem : "delivery_receiver_unavailable");
         boolean connected=false;if(permission&&source!=null&&destination!=null){for(UUID a:PublicFleetRegistry.stationsFor(s,source.point()))for(UUID b:PublicFleetRegistry.stationsFor(s,destination.point()))if(CargoRailConnections.path(s,a,b).isPresent())connected=true;result.putString("Source",source.name());result.putString("Destination",destination.name());}
-        check(checks,"rail",connected?"READY":"BLOCKED","schedule_disconnected");boolean fleet=PublicFleetRegistry.get(s).services().stream().anyMatch(v->v.enabled()&&!PublicFleetRegistry.get(s).hasJob(v.train()));boolean line=CargoLineRegistry.get(s).all().stream().anyMatch(l->l.enabled()&&CargoOwners.permits(s,OwnerRef.player(actor.getUUID()),CargoLineRegistry.access(s,l)));check(checks,"train",fleet||line?"WARNING":"BLOCKED",problem);
-        check(checks,"approach","WARNING",problem);check(checks,"return","WARNING",problem);check(checks,"funds","WARNING","delivery_quote_changed");return result;
+        check(checks,"rail",!receiver||!permission?"WARNING":connected?"READY":"BLOCKED",receiver&&permission&&!connected?"schedule_disconnected":"");boolean fleet=PublicFleetRegistry.get(s).services().stream().anyMatch(v->v.enabled()&&!PublicFleetRegistry.get(s).hasJob(v.train()));check(checks,"train",fleet||!connected?"WARNING":"BLOCKED",permission&&stock&&receiver&&connected?problem:"");
+        check(checks,"approach","WARNING","");check(checks,"return","WARNING","");check(checks,"funds","WARNING","");return result;
     }
     private static void check(ListTag list,String code,String status,String detail){var t=new CompoundTag();t.putString("Code",code);t.putString("Status",status);t.putString("MessageKey","gui.createcityexpansioncore.logistics.check."+code);t.putString("Detail",detail);t.putString("ActionKey","gui.createcityexpansioncore.logistics.check.fix");list.add(t);}
-    public static int available(MinecraftServer s,CargoWarehouseRegistry.Warehouse warehouse,ItemStack item){MasterCityTradeService.ensureSourceReady(s,warehouse);var ticker=CargoWarehouseRegistry.ticker(s,warehouse);if(ticker==null||!CargoWarehouseRegistry.nativeAuthorized(s,warehouse))return 0;long count=ticker.getAccurateSummary().getCountOf(item);for(var shipment:CargoShipmentRegistry.get(s).all())if(shipment.sourceWarehouse().equals(warehouse.id())&&ItemStack.isSameItemSameComponents(shipment.type(),item)&&shipment.stage()!=CargoShipmentRegistry.Stage.COMPLETED&&shipment.stage()!=CargoShipmentRegistry.Stage.CANCELLED){var order=EconomyManager.get(s.overworld()).cargo().order(shipment.id()).orElse(null);if(order!=null&&order.state()!=CargoCommerceBook.State.REFUNDED&&order.state()!=CargoCommerceBook.State.CANCELLED)count-=Math.max(0,shipment.quantity()-shipment.packaged());}return (int)Math.max(0,Math.min(Integer.MAX_VALUE,count));}
+    static int outstanding(MinecraftServer server, CargoShipmentRegistry.Shipment shipment) {
+        if (shipment.stage() == CargoShipmentRegistry.Stage.COMPLETED || shipment.stage() == CargoShipmentRegistry.Stage.CANCELLED) return 0;
+        var order = EconomyManager.get(server.overworld()).cargo().order(shipment.id()).orElse(null);
+        if (order == null || order.state() == CargoCommerceBook.State.REFUNDED || order.state() == CargoCommerceBook.State.CANCELLED) return 0;
+        return Math.max(0, shipment.quantity() - shipment.packaged());
+    }
+
+    public static int available(MinecraftServer server, CargoWarehouseRegistry.Warehouse warehouse, ItemStack item) {
+        MasterCityTradeService.ensureSourceReady(server, warehouse);
+        var ticker = CargoWarehouseRegistry.ticker(server, warehouse);
+        if (ticker == null || !CargoWarehouseRegistry.nativeAuthorized(server, warehouse)) return 0;
+        long count = ticker.getAccurateSummary().getCountOf(item);
+        for (var shipment : CargoShipmentRegistry.get(server).all()) {
+            if (shipment.sourceWarehouse().equals(warehouse.id()) && ItemStack.isSameItemSameComponents(shipment.type(), item))
+                count -= outstanding(server, shipment);
+        }
+        return (int) Math.max(0, Math.min(Integer.MAX_VALUE, count));
+    }
     private static List<CargoCommerceBook.Fee> fees(MinecraftServer s,CargoRoutePlanner.Route route){var fees=new ArrayList<CargoCommerceBook.Fee>();for(int i=0;i<route.legs().size();i++){var leg=route.legs().get(i);OwnerRef recipient=route.trip().getBoolean("Fleet")?OwnerRef.load(route.trip().getCompound("Carrier")):CargoLineRegistry.access(s,CargoLineRegistry.get(s).find(leg.line()).orElseThrow()).owner();fees.add(new CargoCommerceBook.Fee(leg.line(),i,recipient,leg.tariff()));}return List.copyOf(fees);}
     private static void prepareDispatch(MinecraftServer s,CargoShipmentRegistry.Shipment shipment){if(shipment.trip().getBoolean("Fleet"))PublicFleetRegistry.get(s).prepare(s,shipment);else CargoCharters.get(s).prepare(s,shipment);}
     private static void configureDispatch(MinecraftServer s,UUID order,CargoRoutePlanner.Route route){var phases=route.trip().getCompound("CarrierPhases");if(phases.isEmpty())return;var amounts=new LinkedHashMap<String,Long>();for(String phase:phases.getAllKeys())amounts.put(phase,phases.getLong(phase));EconomyManager.get(s.overworld()).cargo().configureCarrier(order,amounts);}
@@ -72,7 +120,8 @@ public final class CargoFulfillment {
     public static UUID purchase(MinecraftServer s,UUID requestId,OwnerRef payer,UUID offerId,UUID destinationWarehouse,int quantity,CargoRoutePlanner.Route expectedRoute){
         var book=EconomyManager.get(s.overworld()).cargo();EconomyManager.get(s.overworld()).roadTolls().captureLegacy(book.orders());var old=book.order(requestId).orElse(null);if(old!=null){if(!old.payer().equals(payer)||!Objects.equals(old.offer(),offerId)||old.quantity()!=quantity)throw new IllegalArgumentException("Order identity conflict");return requestId;}
         var offer=book.offer(offerId).orElseThrow();var source=CargoWarehouseRegistry.get(s).find(offer.warehouse()).orElseThrow();var destination=CargoWarehouseRegistry.get(s).find(destinationWarehouse).orElseThrow();var item=ItemStack.parseOptional(s.registryAccess(),offer.item());
-        if(!offer.active()||quantity<1||quantity>4096||quantity>offer.remaining()||item.isEmpty()||!offer.owner().equals(CargoWarehouseRegistry.access(s,source).owner())||!CargoOwners.permits(s,payer,CargoOwners.get(s).access("offer/"+offerId,offer.creator(),CargoTrainRegistry.AccessMode.PUBLIC))||CargoWarehouseRegistry.receivingInventory(s,destination)==null||available(s,source,item)<quantity)throw new IllegalArgumentException("delivery_stock_unavailable");
+        requireDistinctWarehouses(source, destination);
+        if(!offer.active()||quantity<1||quantity>4096||quantity>offer.remaining()||item.isEmpty()||!offer.owner().equals(CargoWarehouseRegistry.access(s,source).owner())||!CargoOwners.permits(s,payer,CargoOwners.get(s).access("offer/"+offerId,offer.creator(),CargoTrainRegistry.AccessMode.PUBLIC))||CargoWarehouseRegistry.receivingInventory(s,destination)==null||CargoWarehouseRegistry.isPickup(s,CargoWarehouseRegistry.receivingInventory(s,destination))||available(s,source,item)<quantity)throw new IllegalArgumentException("delivery_stock_unavailable");
         var preference=expectedRoute!=null&&expectedRoute.trip().contains("Preference")?CargoRoutePlanner.Preference.valueOf(expectedRoute.trip().getString("Preference")):CargoRoutePlanner.Preference.CHEAPEST;
         var route=CargoRoutePlanner.plan(s,payer,source.point(),destination.point(),preference,"ANY",quantity,item).orElseThrow(()->new IllegalArgumentException("delivery_route_unavailable"));if(expectedRoute!=null&&!expectedRoute.equals(route))throw new IllegalArgumentException("delivery_quote_changed");long goods=Math.multiplyExact(quantity,offer.unitPrice());
         book.reserve(requestId,payer,offer.owner(),requestId,offerId,quantity,goods,fees(s,route));
@@ -106,12 +155,14 @@ public final class CargoFulfillment {
                     && order.quantity() == shipment.quantity() && shipment.physicalComplete()) {
                 registry.completed(shipment.id());
             }
+            if (shipment.stage() == CargoShipmentRegistry.Stage.COMPLETED) book.checkedTerminal(order.id());
             return true;
         }
         if (order.state() == CargoCommerceBook.State.CANCELLED) {
             if (shipment.stage() != CargoShipmentRegistry.Stage.CANCELLED && shipment.cancellationResolved()) {
                 registry.cancellationCompleted(shipment.id());
             }
+            if (shipment.stage() == CargoShipmentRegistry.Stage.CANCELLED) book.checkedTerminal(order.id());
             return true;
         }
         if (order.state() == CargoCommerceBook.State.REFUNDED) {
@@ -122,6 +173,7 @@ public final class CargoFulfillment {
                     && !shipment.packagingClaimed() && shipment.parcelCount() == 0))) {
                 registry.cancelled(shipment.id());
             }
+            if (shipment.stage() == CargoShipmentRegistry.Stage.CANCELLED && tolls.tripClosed(order.id())) book.checkedTerminal(order.id());
             return true;
         }
         if (book.refundRejectedShipment(shipment)) {
@@ -131,7 +183,7 @@ public final class CargoFulfillment {
         return false;
     }
     @SubscribeEvent public static void tick(ServerTickEvent.Post event){var server=event.getServer();if(server.overworld().getGameTime()%20!=0)return;var registry=CargoShipmentRegistry.get(server);registry.reconcile(server);CargoCharters.get(server).tick(server);PublicFleetRegistry.get(server).tick(server);var economy=EconomyManager.get(server.overworld());var book=economy.cargo();int budget=4;
-        for(var order:book.orders()){var shipment=registry.find(order.shipment()).orElse(null);if(shipment==null)continue;
+        for(var order:book.ordersToCheck()){var shipment=registry.find(order.shipment()).orElse(null);if(shipment==null)continue;
             if (reconcileOrder(book, economy.roadTolls(), registry, order, shipment)) continue;
             if ((order.state() == CargoCommerceBook.State.HELD || order.state() == CargoCommerceBook.State.ATTEMPTED)
                     && shipment.stage() != CargoShipmentRegistry.Stage.BLOCKED && shipment.stage() != CargoShipmentRegistry.Stage.CANCELLED) {
@@ -146,6 +198,17 @@ public final class CargoFulfillment {
             if(shipment.cancellationRequested()&&order.state()!=CargoCommerceBook.State.CANCELLING){book.requestCancellation(order.id());continue;}
             if(order.state()==CargoCommerceBook.State.CANCELLING){
                 registry.requestCancellation(shipment.id());
+                if (!shipment.cancellationResolved() && order.seller().available(server)
+                        && (shipment.delivered()==0 || shipment.receivingOwnerValid(server))) {
+                    boolean retry = book.payoutBackupFailed();
+                    if (retry && server.overworld().getGameTime()%200!=0) continue;
+                    try {
+                        book.payPartial(order.id(),shipment.delivered(),shipment.recovered(),
+                                () -> com.example.examplemod.cargo.CargoCheckpoint.backupBeforePartialPayout(server,economy));
+                    } catch (java.io.UncheckedIOException failed) {
+                        if (!retry) com.mojang.logging.LogUtils.getLogger().error("Cannot back up economy before partial payout",failed);
+                    }
+                }
                 if(order.seller().available(server)&&order.fees().stream().allMatch(f->f.recipient().available(server))
                         &&(shipment.delivered()==0||shipment.receivingOwnerValid(server))&&shipment.cancellationResolved()
                         &&(!shipment.trip().getBoolean("Fleet")||PublicFleetRegistry.get(server).complete(shipment.id()))&&book.settleCancellation(order.id(),shipment.delivered(),shipment.recovered(),shipment::hopUnits))registry.cancellationCompleted(shipment.id());

@@ -18,26 +18,32 @@ final class CenterVisualContent {
         var font=Minecraft.getInstance().font;
         String kind=row.getString("Kind");
         if(kind.equals("warehouse")){
-            g.drawString(font,text("visual.stock"),x,y,TEAL,false);y+=18;
+            y = warehouseSummary(g,row,x,y,w);
+            g.drawString(font,text("visual.stock"),x,y,ACCENT,false);y+=18;
             g.drawWordWrap(font,tr("visual.stock_help"),x,y,w,MUTED);y+=font.wordWrapHeight(tr("visual.stock_help"),w)+12;
             if(!row.getBoolean("StockAvailable")){g.drawWordWrap(font,tr("stock_unavailable"),x,y,w,BRASS);return y+font.wordWrapHeight(tr("stock_unavailable"),w)+16;}
             var items=row.getList("Stock",10);int columns=Math.max(1,w/44);
-            if(items.isEmpty()){g.drawString(font,text("visual.stock_empty"),x,y,MUTED,false);y+=22;}
+            if (items.isEmpty()) {
+                var empty = tr("visual.stock_empty");
+                g.drawWordWrap(font,empty,x,y,w,MUTED);
+                y += font.wordWrapHeight(empty,w) + 12;
+            }
             for(int i=0;i<items.size();i++){
                 var item=items.getCompound(i);int sx=x+i%columns*44,sy=y+i/columns*40;
                 boolean hovered=mx>=sx&&mx<sx+40&&my>=sy&&my<sy+36;
-                surface(g,sx,sy,40,36,hovered?0xff284544:0xff1a2937);
-                if(hovered)g.hLine(sx+3,sx+36,sy+35,TEAL);
+                surface(g,sx,sy,40,36,hovered?blend(RAISED,ACCENT,.20f):RAISED);
+                if(hovered)g.hLine(sx+5,sx+34,sy+34,ACCENT);
                 var stack=stack(item);if(!stack.isEmpty())g.renderItem(stack,sx+12,sy+3);
                 else g.drawString(font,"?",sx+16,sy+6,MUTED,false);
-                g.drawCenteredString(font,fit(Integer.toString(item.getInt("Count")),36),sx+20,sy+24,TEXT);
+                int free = item.contains("Free") ? item.getInt("Free") : item.getInt("Count");
+                g.drawCenteredString(font,fit(Integer.toString(free),36),sx+20,sy+24,free == 0 ? BRASS : TEXT);
             }
             y+=((items.size()+columns-1)/columns)*40+12;
             if(row.getBoolean("StockLimited")){g.drawWordWrap(font,tr("visual.stock_limited"),x,y,w,BRASS);y+=font.wordWrapHeight(tr("visual.stock_limited"),w)+12;}
             return y;
         }
         if(kind.equals("shipment")){
-            g.drawString(font,text("visual.journey"),x,y,TEAL,false);y+=18;
+            g.drawString(font,text("visual.journey"),x,y,ACCENT,false);y+=18;
             int index=0;boolean flowing=java.util.Set.of("REQUESTED","PACKAGED","IN_TRANSIT","TRANSSHIPMENT").contains(row.getString("Status"));
             y=node(g,x,y,w,row.getString("SourceName"),text("visual.source"),5,false,opened,index++,flowing);
             for(Tag raw:row.getList("RouteNodes",10))y=node(g,x,y,w,((CompoundTag)raw).getString("Name"),text("visual.terminal"),4,false,opened,index++,flowing);
@@ -50,7 +56,9 @@ final class CenterVisualContent {
             var progress=Component.translatable("ccec.center.visual.progress",row.getInt("Packaged"),delivered,total);
             g.drawWordWrap(font,progress,x,y,w,TEXT);y+=font.wordWrapHeight(progress,w)+14;
             String step=switch(row.getString("Status")){case "REQUESTED"->"requested";case "PACKAGED"->"packaged";case "IN_TRANSIT","TRANSSHIPMENT"->"transit";case "ARRIVED","DELIVERED"->"arrived";case "COMPLETED"->"completed";case "CANCELLED"->"cancelled";default->"attention";};
-            var next=tr("visual.next."+step);g.drawWordWrap(font,next,x,y,w,MUTED);y+=font.wordWrapHeight(next,w)+18;
+            var next=row.contains("WaitReason") ? ShipmentInspectionText.text("reason."+row.getString("WaitReason")) : tr("visual.next."+step);
+            g.drawWordWrap(font,next,x,y,w,CenterPresentation.problem(row.getString("Status")) ? BRASS : MUTED);
+            y+=font.wordWrapHeight(next,w)+18;
         }else if(kind.equals("line")){
             g.drawString(font,text("visual.network"),x,y,TEAL,false);y+=18;
             y=renderLine(g,row,x,y,w,opened);
@@ -78,7 +86,7 @@ final class CenterVisualContent {
     private static int node(GuiGraphics g,int x,int y,int w,String title,String label,int symbol,boolean last,long opened,int index,boolean flowing){
         var font=Minecraft.getInstance().font;int height=nodeHeight(title,w);
         long now=net.minecraft.Util.getMillis();float reveal=opened==0||reducedMotion()?1:CommunityFx.ease((now-opened-index*45)/260d);
-        surface(g,x,y,23,24,0xff1b303a);icon(g,x+5,y+5,symbol,TEAL);
+        surface(g,x,y,23,24,last?blend(RAISED,ACCENT,.18f):RAISED);icon(g,x+5,y+5,symbol,ACCENT);
         if(!last){
             g.vLine(x+11,y+25,y+height-1,EDGE);
             int length=Math.max(0,(int)((height-25)*reveal));
@@ -90,10 +98,40 @@ final class CenterVisualContent {
         g.drawString(font,fit(label,w-30),x+30,next,MUTED,false);return y+height;
     }
     private static ItemStack stack(CompoundTag item){var level=Minecraft.getInstance().level;return level==null?ItemStack.EMPTY:ItemStack.parseOptional(level.registryAccess(),item.getCompound("Item"));}
+    // The tooltip pass uses the same wrapped rows as the drawing pass at every GUI scale.
+    private static int warehouseSummary(GuiGraphics graphics, CompoundTag row, int x, int y, int width) {
+        if (!row.contains("TickerStatus")) return y;
+        var font = Minecraft.getInstance().font;
+        var lines = new java.util.ArrayList<Component>();
+        String source = row.getString("TickerStatus"), receiver = row.getString("Receiver");
+        lines.add(Component.translatable("ccec.center.equipment.warehouse_roles", value(source), value(receiver)));
+        if (row.contains("Incoming")) lines.add(Component.translatable("ccec.center.equipment.work", row.getInt("Outgoing"),row.getInt("Incoming")));
+        if ("UNLOADED".equals(source) || "UNLOADED".equals(receiver)) lines.add(tr("equipment.load"));
+        else if (!"CONNECTED".equals(source)) lines.add(tr("equipment.fix_source"));
+        else if ("NOT_CONFIGURED".equals(receiver)) lines.add(tr("equipment.add_receiver"));
+        else if (!"CONNECTED".equals(receiver)) lines.add(tr("equipment.fix_receiver"));
+        for (int i = 0; i < lines.size(); i++) {
+            var line = lines.get(i);
+            if (graphics != null) graphics.drawWordWrap(font,line,x,y,width,i == 0 ? TEXT : MUTED);
+            y += font.wordWrapHeight(line,width) + 6;
+        }
+        return y + 6;
+    }
     static void tooltip(GuiGraphics g,CompoundTag row,int x,int start,int w,int mx,int my){
         if(!row.getString("Kind").equals("warehouse")||!row.getBoolean("StockAvailable"))return;
-        var font=Minecraft.getInstance().font;int y=start+18+font.wordWrapHeight(tr("visual.stock_help"),w)+12,columns=Math.max(1,w/44);
+        var font=Minecraft.getInstance().font;int y=warehouseSummary(null,row,x,start,w)+18+font.wordWrapHeight(tr("visual.stock_help"),w)+12,columns=Math.max(1,w/44);
         var items=row.getList("Stock",10);
-        for(int i=0;i<items.size();i++){int sx=x+i%columns*44,sy=y+i/columns*40;if(mx>=sx&&mx<sx+40&&my>=sy&&my<sy+36){var item=items.getCompound(i);var stack=stack(item);if(!stack.isEmpty()){var lines=new java.util.ArrayList<Component>(net.minecraft.client.gui.screens.Screen.getTooltipFromItem(Minecraft.getInstance(),stack));lines.add(tr("visual.available").copy().append(": "+item.getInt("Count")));g.renderComponentTooltip(font,lines,mx,my);}else g.renderTooltip(font,Component.literal(name(item)),mx,my);return;}}
+        for (int i = 0; i < items.size(); i++) {
+            int sx=x+i%columns*44, sy=y+i/columns*40;
+            if (mx<sx || mx>=sx+40 || my<sy || my>=sy+36) continue;
+            var item=items.getCompound(i);
+            var stack=stack(item);
+            if (stack.isEmpty()) { g.renderTooltip(font,Component.literal(name(item)),mx,my); return; }
+            var lines=new java.util.ArrayList<Component>(net.minecraft.client.gui.screens.Screen.getTooltipFromItem(Minecraft.getInstance(),stack));
+            int total=item.getInt("Count"), free=item.contains("Free") ? item.getInt("Free") : total;
+            lines.add(Component.translatable("ccec.center.equipment.balance",total,free));
+            g.renderComponentTooltip(font,lines,mx,my);
+            return;
+        }
     }
 }

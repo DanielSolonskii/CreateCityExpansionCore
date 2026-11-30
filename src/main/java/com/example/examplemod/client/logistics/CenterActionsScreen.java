@@ -7,7 +7,6 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
-import net.minecraft.client.resources.language.I18n;
 import java.util.*;
 import static com.example.examplemod.client.logistics.LogisticsSkin.*;
 
@@ -28,7 +27,7 @@ public final class CenterActionsScreen extends Screen implements CenterResponseS
     @Override protected void init(){
         panelWidth=Math.min(680,width-24);left=(width-panelWidth)/2;entries.clear();groups.clear();
         search=AtlasFormStyle.field(font,left+12,height<240?58:68,panelWidth-24,20,tr("search_actions"));
-        search.setHint(tr("search_actions"));search.setValue(query);search.setTooltip(net.minecraft.client.gui.components.Tooltip.create(tr("ui.available_actions")));
+        search.setHint(tr("search_actions"));search.setValue(query);search.setTooltip(net.minecraft.client.gui.components.Tooltip.create(tr("control.search_actions")));
         search.setResponder(value->{query=value;scroll=0;rebuild=true;});addRenderableWidget(search);
         var forms=new ArrayList<CompoundTag>();
         for(Tag raw:snapshot.getList("Forms",10)){
@@ -43,13 +42,13 @@ public final class CenterActionsScreen extends Screen implements CenterResponseS
             if(group!=previous){if(column!=0){y+=step;column=0;}if(previous!=-1)y+=10;groups.add(new Group(group,y));y+=height<240?18:24;previous=group;}
             int x=left+12+column*(buttonWidth+10);
             var button=new ActionButton(x,bodyTop()+y,buttonWidth,buttonHeight,tr("action."+action),()->minecraft.setScreen(action.equals("WAREHOUSE_RECEIVER")?new EquipmentWizardScreen(parent,parent.snapshot()):new CenterActionScreen(parent,form,parent.snapshot())),CenterActionCatalog.icon(action));
-            button.hint(I18n.exists("ccec.center.hint."+action)?tr("hint."+action):tr("action_group_help."+group));
-            button.narration(tr("action_group_help."+group));
+            Component explanation = CenterActionScreen.actionHint(action);
+            button.hint(explanation).narration(explanation);
             addWidget(button);entries.add(new Entry(group,y,button));column++;if(column==columns){column=0;y+=step;}
         }
         contentHeight=y+(column==0?0:step)+8;
         scroll=Math.min(scroll,CenterPresentation.scrollLimit(contentHeight,height-48-bodyTop()));
-        addRenderableWidget(new ActionButton(left,height-38,panelWidth,24,tr("back"),this::onClose));
+        addRenderableWidget(new ActionButton(left,height-38,panelWidth,24,tr("back"),this::onClose).hint(tr("setup_route.back_hint")));
     }
     @Override public void accept(CompoundTag data){parent.accept(data);var next=parent.snapshot();rebuild|=!next.getList("Forms",10).equals(snapshot.getList("Forms",10));snapshot=next;}
     @Override public void tick(){super.tick();parent.tick();if(rebuild){boolean focused=search.isFocused();int cursor=search.getCursorPosition();rebuild=false;rebuildWidgets();if(focused){setFocused(search);search.setFocused(true);search.setCursorPosition(cursor);search.setHighlightPos(cursor);}}}

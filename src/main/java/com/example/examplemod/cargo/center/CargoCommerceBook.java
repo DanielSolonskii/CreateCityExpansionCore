@@ -30,8 +30,15 @@ public final class CargoCommerceBook {
     private final Map<UUID,Offer> offers=new LinkedHashMap<>();
     private final LinkedHashSet<UUID> availableOfferIds = new LinkedHashSet<>();
     private final Map<UUID,Order> orders=new LinkedHashMap<>();
+    private final Set<UUID> pendingChecks = new LinkedHashSet<>();
     private final Set<UUID> paidGoods=new HashSet<>();
     private final Map<UUID,Long> refunds=new HashMap<>();
+    private record Shares(int delivered, int recovered) {}
+    private static final Shares NONE = new Shares(0, 0);
+    private final Map<UUID,Shares> partial = new HashMap<>();
+    private boolean partialFormat;
+    private boolean backupFailed;
+    boolean payoutBackupFailed() { return backupFailed; }
     private final Map<UUID,CompoundTag> carrierTerms=new HashMap<>();
     public CargoCommerceBook(Accounts accounts){this.accounts=accounts;}
     public List<Offer> offers(){return List.copyOf(offers.values());}
@@ -49,7 +56,17 @@ public final class CargoCommerceBook {
         else availableOfferIds.remove(offer.id());
     }
     public List<Order> orders(){return List.copyOf(orders.values());}
-    public long refunded(UUID id){return refunds.getOrDefault(id,0L);}
+    List<Order> ordersToCheck() { return pendingChecks.stream().map(orders::get).toList(); }
+    void checkedTerminal(UUID id) { pendingChecks.remove(id); }
+    public long refunded(UUID id){
+        var shares = partial.get(id);
+        return shares == null ? refunds.getOrDefault(id,0L) : proportion(orders.get(id).goods(),shares.recovered(),orders.get(id).quantity());
+    }
+    public long partialSellerPayment(UUID id) {
+        var shares = partial.get(id);
+        return shares == null ? 0 : proportion(orders.get(id).goods(),shares.delivered(),orders.get(id).quantity());
+    }
+    boolean hasPartial(UUID id) { return partial.containsKey(id); }
     public long carrierEarned(UUID id){var terms=carrierTerms.get(id);if(terms==null)return 0;long amount=0;for(var raw:terms.getList("Paid",8)){String phase=raw.getAsString();amount=Math.addExact(amount,terms.getCompound("PaidAmounts").contains(phase)?terms.getCompound("PaidAmounts").getLong(phase):terms.getCompound("Terms").getLong(phase));}return amount;}
     public void configureCarrier(UUID id,Map<String,Long> phases){var order=orders.get(id);if(order==null||order.fees().size()!=1)throw new IllegalArgumentException("Carrier phase order");var values=new CompoundTag();long total=0;for(var entry:phases.entrySet()){if(entry.getValue()<0)throw new IllegalArgumentException("Carrier phase amount");values.putLong(entry.getKey(),entry.getValue());total=Math.addExact(total,entry.getValue());}if(total!=order.fees().getFirst().amount())throw new IllegalArgumentException("Carrier phase total");var old=carrierTerms.get(id);if(old!=null){if(!old.getCompound("Terms").equals(values))throw new IllegalArgumentException("Carrier phase identity conflict");return;}var t=new CompoundTag();t.put("Terms",values);t.put("Paid",new ListTag());carrierTerms.put(id,t);accounts.dirty();}
     /** A trusted dispatcher calls this only after the corresponding physical arrival/unload proof. */
@@ -71,6 +88,7 @@ public final class CargoCommerceBook {
         if(offerId!=null&&(offer==null||!offer.active()||quantity>offer.remaining()||!offer.owner().equals(seller)||Math.multiplyExact(offer.unitPrice(),quantity)!=goods))throw new IllegalArgumentException("Offer changed");
         var order=new Order(id,payer,recipient,shipment,offerId,goods,fees,quantity,State.HELD,"");long total=order.total();
         if(total<0||total>accounts.maximum()||!accounts.debit(payer,total))throw new IllegalArgumentException("Insufficient CR");
+        pendingChecks.add(id);
         orders.put(id,order);if(offer!=null)storeOffer(new Offer(offer.id(),offer.creator(),offer.owner(),offer.warehouse(),offer.item(),offer.itemName(),offer.remaining()-quantity,offer.unitPrice(),offer.active()));accounts.dirty();return order;
     }
     /** Mark before invoking Create. Ambiguous interrupted attempts are held, never automatically rebroadcast/refunded. */
@@ -90,6 +108,7 @@ public final class CargoCommerceBook {
         };
     }
     private boolean refundReservation(Order o) {
+        if (partial.containsKey(o.id())) return false;
         UUID id = o.id();
         long refund=Math.subtractExact(o.total(),carrierEarned(id));if(!accounts.canCredit(o.payer(),refund))return false;
         var offer=o.offer()==null?null:offers.get(o.offer());if(offer!=null)storeOffer(new Offer(offer.id(),offer.creator(),offer.owner(),offer.warehouse(),offer.item(),offer.itemName(),Math.addExact(offer.remaining(),o.quantity()),offer.unitPrice(),offer.active()));
@@ -101,6 +120,39 @@ public final class CargoCommerceBook {
         if(order.state()!=State.ATTEMPTED&&order.state()!=State.BLOCKED&&order.state()!=State.HELD)return false;
         orders.put(id,order.with(State.CANCELLING,"Cancellation pending physical receipt or recovery"));accounts.dirty();return true;
     }
+    /** Advances only proven goods. Carrier terms keep their existing evidence and settlement rules. */
+    boolean payPartial(UUID id, int delivered, int recovered, Runnable backup) {
+        var o = orders.get(id);
+        if (o == null || o.state() != State.CANCELLING || paidGoods.contains(id)
+                || (long)delivered + recovered >= o.quantity()) return false;
+        var prior = partial.getOrDefault(id, NONE);
+        if (delivered < prior.delivered() || recovered < prior.recovered()
+                || delivered == prior.delivered() && recovered == prior.recovered()) return false;
+        long seller = proportion(o.goods(),delivered,o.quantity()) - proportion(o.goods(),prior.delivered(),o.quantity());
+        long refund = proportion(o.goods(),recovered,o.quantity()) - proportion(o.goods(),prior.recovered(),o.quantity());
+        if (seller == 0 && refund == 0) return false;
+        if (!accounts.canReceivePayments(seller == 0 ? Map.of() : Map.of(o.seller(),seller),
+                refund == 0 ? Map.of() : Map.of(o.payer(),refund))) return false;
+        var offer = offers.get(o.offer());
+        int capacity = offer == null ? 0 : Math.addExact(offer.remaining(),recovered - prior.recovered());
+        if (!partialFormat) {
+            try {
+                backup.run();
+            } catch (java.io.UncheckedIOException failed) {
+                backupFailed = true;
+                throw failed;
+            }
+            backupFailed = false;
+            partialFormat = true;
+        }
+        if (seller > 0) accounts.revenue(RailTollBook.component(id,"cancel/goods/"+delivered),o.seller(),seller);
+        if (refund > 0) accounts.credit(o.payer(),refund);
+        if (offer != null && capacity != offer.remaining()) storeOffer(new Offer(offer.id(),offer.creator(),offer.owner(),
+                offer.warehouse(),offer.item(),offer.itemName(),capacity,offer.unitPrice(),offer.active()));
+        partial.put(id,new Shares(delivered,recovered));
+        accounts.dirty();
+        return true;
+    }
     /**
      * Close only when every requested unit has a physical outcome. Delivered goods pay the
      * seller; recovered goods refund the buyer. Carrier fees follow native proven units.
@@ -110,20 +162,27 @@ public final class CargoCommerceBook {
         var order=orders.get(id);if(order==null||order.state()!=State.CANCELLING||delivered<0||recovered<0
                 ||(long)delivered+recovered!=order.quantity())return false;
         var credits=new HashMap<OwnerRef,Long>();long paid=proportion(order.goods(),delivered,order.quantity());
+        var prior = partial.getOrDefault(id, NONE);
+        if (delivered < prior.delivered() || recovered < prior.recovered()) return false;
+        long sellerDue = paid - partialSellerPayment(id);
         if(paidGoods.contains(id)&&delivered!=order.quantity())return false;
-        if(paid>0&&!paidGoods.contains(id))credits.merge(order.seller(),paid,Math::addExact);
+        if(sellerDue>0&&!paidGoods.contains(id))credits.merge(order.seller(),sellerDue,Math::addExact);
         if(carrierTerms.containsKey(id))paid=Math.addExact(paid,carrierEarned(id));
         else for(var fee:order.fees()){
             int proven=hopUnits.applyAsInt(fee.hop());if(proven<0||proven>order.quantity())return false;
             long amount=proportion(fee.amount(),proven,order.quantity());paid=Math.addExact(paid,amount);
             if(amount>0)credits.merge(fee.recipient(),amount,Math::addExact);
         }
-        long refund=Math.subtractExact(order.total(),paid);var returned=refund>0?Map.of(order.payer(),refund):Map.<OwnerRef,Long>of();
+        long refund=Math.subtractExact(order.total(),paid);
+        long refundDue=refund-refunded(id);
+        if(refundDue<0)return false;
+        var returned=refundDue>0?Map.of(order.payer(),refundDue):Map.<OwnerRef,Long>of();
         if(!accounts.canReceivePayments(credits,returned))return false;
         var offer=order.offer()==null?null:offers.get(order.offer());
-        int capacity=offer==null?0:Math.addExact(offer.remaining(),recovered);
+        int capacity=offer==null?0:Math.addExact(offer.remaining(),recovered-prior.recovered());
         for(var credit:credits.entrySet())accounts.revenue(RailTollBook.component(id,"cancel/"+credit.getKey()),credit.getKey(),credit.getValue());
-        if(refund>0)accounts.credit(order.payer(),refund);refunds.put(id,refund);
+        if(refundDue>0)accounts.credit(order.payer(),refundDue);refunds.put(id,refund);
+        partial.remove(id);
         if(offer!=null)storeOffer(new Offer(offer.id(),offer.creator(),offer.owner(),offer.warehouse(),offer.item(),offer.itemName(),capacity,offer.unitPrice(),offer.active()));
         orders.put(id,order.with(State.CANCELLED,""));accounts.dirty();return true;
     }
@@ -140,10 +199,41 @@ public final class CargoCommerceBook {
         if(!accounts.canReceivePayments(credits,Map.of()))return false;
         for(var credit:credits.entrySet())accounts.revenue(RailTollBook.component(id,"settle/"+credit.getKey()),credit.getKey(),credit.getValue());if(carrierTerms.containsKey(id)){var all=new ListTag();var amounts=new CompoundTag();for(String phase:carrierTerms.get(id).getCompound("Terms").getAllKeys()){all.add(StringTag.valueOf(phase));amounts.putLong(phase,carrierTerms.get(id).getCompound("Terms").getLong(phase));}carrierTerms.get(id).put("Paid",all);carrierTerms.get(id).put("PaidAmounts",amounts);}orders.put(id,order.with(State.SETTLED,""));accounts.dirty();return true;
     }
-    public CompoundTag save(){var root=new CompoundTag();root.putInt("Version",3);var catalog=new ListTag();for(var o:offers.values()){var t=new CompoundTag();t.putUUID("Id",o.id());t.putUUID("Creator",o.creator());t.put("Owner",o.owner().save());t.putUUID("Warehouse",o.warehouse());t.put("Item",o.item());t.putString("ItemName",o.itemName());t.putInt("Remaining",o.remaining());t.putLong("Price",o.unitPrice());t.putBoolean("Active",o.active());catalog.add(t);}root.put("Offers",catalog);
+    public CompoundTag save(){var root=new CompoundTag();root.putInt("Version",partialFormat ? 4 : 3);
+        if (partialFormat) {
+            var payouts = new ListTag();
+            partial.forEach((id, shares) -> {
+                var entry = new CompoundTag();
+                entry.putUUID("Id",id);
+                entry.putInt("Delivered",shares.delivered());
+                entry.putInt("Recovered",shares.recovered());
+                payouts.add(entry);
+            });
+            root.put("PartialPayouts",payouts);
+        }
+        var catalog=new ListTag();for(var o:offers.values()){var t=new CompoundTag();t.putUUID("Id",o.id());t.putUUID("Creator",o.creator());t.put("Owner",o.owner().save());t.putUUID("Warehouse",o.warehouse());t.put("Item",o.item());t.putString("ItemName",o.itemName());t.putInt("Remaining",o.remaining());t.putLong("Price",o.unitPrice());t.putBoolean("Active",o.active());catalog.add(t);}root.put("Offers",catalog);
         var list=new ListTag();for(var o:orders.values()){var t=new CompoundTag();t.putUUID("Id",o.id());t.put("Payer",o.payer().save());t.put("Seller",o.seller().save());t.putUUID("Shipment",o.shipment());if(o.offer()!=null)t.putUUID("Offer",o.offer());t.putLong("Goods",o.goods());t.putInt("Quantity",o.quantity());t.putString("State",o.state().name());t.putString("Problem",o.problem());var fees=new ListTag();for(var f:o.fees()){var v=new CompoundTag();v.putUUID("Line",f.line());v.putInt("Hop",f.hop());v.put("Recipient",f.recipient().save());v.putLong("Amount",f.amount());fees.add(v);}t.put("Fees",fees);list.add(t);}root.put("Orders",list);var paid=new ListTag();paidGoods.stream().sorted().forEach(id->paid.add(NbtUtils.createUUID(id)));root.put("PaidGoods",paid);var rs=new ListTag();refunds.forEach((id,amount)->{var t=new CompoundTag();t.putUUID("Id",id);t.putLong("Amount",amount);rs.add(t);});root.put("Refunds",rs);var phases=new ListTag();carrierTerms.forEach((id,terms)->{var t=terms.copy();t.putUUID("Id",id);phases.add(t);});root.put("CarrierTerms",phases);return root;}
-    public void load(CompoundTag root){if(root.isEmpty())return;if(root.getInt("Version")<1||root.getInt("Version")>3)throw new IllegalArgumentException("Cargo commerce version");offers.clear();availableOfferIds.clear();orders.clear();paidGoods.clear();refunds.clear();carrierTerms.clear();for(var raw:root.getList("CarrierTerms",10)){var t=((CompoundTag)raw).copy();if(carrierTerms.putIfAbsent(t.getUUID("Id"),t)!=null)throw new IllegalArgumentException("Duplicate carrier terms");}for(var raw:root.getList("PaidGoods",11))paidGoods.add(NbtUtils.loadUUID(raw));for(var raw:root.getList("Refunds",10)){var t=(CompoundTag)raw;if(t.getLong("Amount")<0||refunds.putIfAbsent(t.getUUID("Id"),t.getLong("Amount"))!=null)throw new IllegalArgumentException("Invalid refund receipt");}
+    public void load(CompoundTag root){if(root.isEmpty())return;if(root.getInt("Version")<1||root.getInt("Version")>4)throw new IllegalArgumentException("Cargo commerce version");partialFormat = root.getInt("Version") == 4;partial.clear();offers.clear();availableOfferIds.clear();orders.clear();paidGoods.clear();refunds.clear();carrierTerms.clear();for(var raw:root.getList("CarrierTerms",10)){var t=((CompoundTag)raw).copy();if(carrierTerms.putIfAbsent(t.getUUID("Id"),t)!=null)throw new IllegalArgumentException("Duplicate carrier terms");}for(var raw:root.getList("PaidGoods",11))paidGoods.add(NbtUtils.loadUUID(raw));for(var raw:root.getList("Refunds",10)){var t=(CompoundTag)raw;if(t.getLong("Amount")<0||refunds.putIfAbsent(t.getUUID("Id"),t.getLong("Amount"))!=null)throw new IllegalArgumentException("Invalid refund receipt");}
         for(Tag raw:root.getList("Offers",10)){var t=(CompoundTag)raw;var offer=new Offer(t.getUUID("Id"),t.getUUID("Creator"),OwnerRef.load(t.getCompound("Owner")),t.getUUID("Warehouse"),t.getCompound("Item"),t.getString("ItemName"),t.getInt("Remaining"),t.getLong("Price"),t.getBoolean("Active"));if(offers.containsKey(offer.id()))throw new IllegalArgumentException("Duplicate offer");storeOffer(offer);}
         for(Tag raw:root.getList("Orders",10)){var t=(CompoundTag)raw;var fees=new ArrayList<Fee>();for(Tag value:t.getList("Fees",10)){var v=(CompoundTag)value;fees.add(new Fee(v.getUUID("Line"),v.getInt("Hop"),OwnerRef.load(v.getCompound("Recipient")),v.getLong("Amount")));}var order=new Order(t.getUUID("Id"),OwnerRef.load(t.getCompound("Payer")),OwnerRef.load(t.getCompound("Seller")),t.getUUID("Shipment"),t.hasUUID("Offer")?t.getUUID("Offer"):null,t.getLong("Goods"),fees,t.getInt("Quantity"),State.valueOf(t.getString("State")),t.getString("Problem"));if(order.total()<0||orders.putIfAbsent(order.id(),order)!=null)throw new IllegalArgumentException("Invalid/duplicate order");}validateFinancialReceipts();
+        // Recheck both sides of every order once after restart, including closed historical orders.
+        pendingChecks.clear();
+        pendingChecks.addAll(orders.keySet());
+        if (partialFormat) {
+            if (!(root.get("PartialPayouts") instanceof ListTag payouts)
+                    || !payouts.isEmpty() && payouts.getElementType() != Tag.TAG_COMPOUND)
+                throw new IllegalArgumentException("Missing cancellation payout journal");
+            for (Tag raw : payouts) {
+                var t = (CompoundTag)raw;
+                var id = t.getUUID("Id");
+                var o = orders.get(id);
+                int d = t.getInt("Delivered"), r = t.getInt("Recovered");
+                if (o == null || o.state() != State.CANCELLING || paidGoods.contains(id) || refunds.containsKey(id)
+                        || !t.contains("Delivered",Tag.TAG_INT) || !t.contains("Recovered",Tag.TAG_INT)
+                        || d < 0 || r < 0 || (long)d + r >= o.quantity() || d + r == 0
+                        || partial.putIfAbsent(id,new Shares(d,r)) != null)
+                    throw new IllegalArgumentException("Invalid cancellation payout journal");
+            }
+        }
     }
 }

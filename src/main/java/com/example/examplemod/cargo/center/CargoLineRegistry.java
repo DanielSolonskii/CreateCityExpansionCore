@@ -26,8 +26,14 @@ public final class CargoLineRegistry extends net.minecraft.world.level.saveddata
         var s=actor.getServer();var point=CargoPointRegistry.find(s,pointId).orElse(null);
         if(point==null||!CargoOwners.point(s,point).manages(s,actor.getUUID())||!(CargoInfrastructure.lookedAt(actor) instanceof StationBlockEntity be)||be.getStation()==null)return false;
         var station=be.getStation();
-        boolean connected=point.routers().stream().anyMatch(r->r.dimension().equals(actor.level().dimension().location())&&station.connectedPorts.containsKey(r.pos().above())&&CargoInfrastructure.router(s,r)!=null);
-        if(!connected||stationPoints.containsKey(station.id))return false;
+        boolean connected=point.routers().stream().anyMatch(ref->CargoInfrastructure.stationPostbox(s,ref,station)!=null);
+        if(!connected)return false;
+        var existing=stationPoints.get(station.id);
+        if(existing!=null){
+            if(existing.equals(pointId))return true;
+            if(CargoPointRegistry.find(s,existing).isPresent())return false;
+            CargoShipmentRegistry.get(s).requireUnused("point",existing);
+        }
         stationPoints.put(station.id,pointId);setDirty();return true;
     }
     public boolean detachStation(ServerPlayer actor,UUID stationId){var p=stationPoints.get(stationId);var point=p==null?null:CargoPointRegistry.find(actor.getServer(),p).orElse(null);if(point==null||!CargoOwners.point(actor.getServer(),point).manages(actor.getServer(),actor.getUUID()))return false;CargoShipmentRegistry.get(actor.getServer()).requireUnused("point",p);stationPoints.remove(stationId);setDirty();return true;}

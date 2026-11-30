@@ -12,7 +12,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.saveddata.SavedData;
 
 import java.util.*;
+import com.example.examplemod.cargo.center.CargoLineRegistry;
 import com.example.examplemod.cargo.center.CargoOwners;
+import com.example.examplemod.cargo.center.CargoWarehouseRegistry;
 
 /** Independent world-wide logical points; bindings exist here only, never as a second Router-side cache. */
 public final class CargoPointRegistry extends SavedData {
@@ -40,8 +42,13 @@ public final class CargoPointRegistry extends SavedData {
         return point != null && CargoOwners.point(server, point).manages(server, actor) && get(server).rename(point.owner(), id, name);
     }
     public static boolean delete(MinecraftServer server, UUID actor, UUID id) {
-        Point point = get(server).points.get(id);
-        return point != null && CargoOwners.point(server, point).manages(server, actor) && get(server).delete(point.owner(), id);
+        var registry=get(server);
+        Point point=registry.points.get(id);
+        if(point==null||!CargoOwners.point(server,point).manages(server,actor))return false;
+        if(CargoLineRegistry.get(server).stations().containsValue(id)
+                ||CargoWarehouseRegistry.get(server).all().stream().anyMatch(warehouse->warehouse.point().equals(id)))
+            throw new IllegalArgumentException("setup_point_in_use");
+        return registry.delete(point.owner(),id);
     }
     public static Optional<Point> find(MinecraftServer server, UUID id) { return get(server).point(id); }
 
@@ -51,7 +58,9 @@ public final class CargoPointRegistry extends SavedData {
                 || router.ownerId() == null || !router.logisticsOwner().manages(level.getServer(), actor.getUUID())) return false;
         Point point = get(level.getServer()).points.get(pointId);
         if (point == null || !CargoOwners.point(level.getServer(), point).manages(level.getServer(), actor.getUUID())) return false;
-        boolean bound = get(level.getServer()).bind(point.owner(), pointId, router.reference());
+        var ref=router.reference();
+        if(point.routers().contains(ref))return true;
+        boolean bound = get(level.getServer()).bind(point.owner(), pointId, ref);
         if (bound) router.setChanged(); // persist new instance UUID, including Routers created before Cargo Point v1
         return bound;
     }

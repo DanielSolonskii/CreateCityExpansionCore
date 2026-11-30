@@ -11,6 +11,7 @@
     "createcityexpansioncore:dc_power_bridge",
     "createcityexpansioncore:transport_registration_terminal",
     "createcityexpansioncore:cargo_ticker",
+    "createcityexpansioncore:cargo_pickup",
     "createcityexpansioncore:cargo_router",
     "createcityexpansioncore:customs_buffer",
     "createcityexpansioncore:reinforced_concrete",

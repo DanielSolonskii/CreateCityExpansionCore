@@ -30,9 +30,13 @@ final class ShipmentInspectionText {
             long currentAge=age+Math.max(0,elapsedSeconds);
             rows.add(age<0 ? text("unknown_age") : text(currentAge>=120?"older":"age",currentAge));
         }
-        rows.add(text("reason."+trace.getString("Reason")));
-        rows.add(text("geometry."+trace.getString("Geometry")));
+        rows.add(translatedOr("reason."+trace.getString("Reason"), "reason.unreported"));
+        rows.add(translatedOr("geometry."+trace.getString("Geometry"), "geometry.none"));
         return List.copyOf(rows);
+    }
+    private static Component translatedOr(String key, String fallback) {
+        return net.minecraft.client.resources.language.I18n.exists("gui.createcityexpansioncore.atlas4.shipment." + key)
+                ? text(key) : text(fallback);
     }
     private static Component place(String name) {
         return name.isBlank()?text("unknown_place"):Component.literal(name);

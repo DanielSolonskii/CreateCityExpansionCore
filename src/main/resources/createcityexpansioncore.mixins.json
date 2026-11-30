@@ -11,6 +11,7 @@
     "TravellingPointRailTollMixin",
     "NavigationFleetPathMixin",
     "PackagerCargoReceiptMixin",
+    "PackagerInsertMixin",
     "GlobalStationCargoMixin",
     "CarriageBogeyAccessor",
     "PlayerListSaveInvoker",

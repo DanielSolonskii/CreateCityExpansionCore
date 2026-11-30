@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Shared wallets, city treasuries, bank and project funding. Retired data is inert. */
 public final class EconomyManager extends SavedData {
-    private static final String DATA_NAME="createcityexpansioncore_economy";
+    public static final String DATA_NAME="createcityexpansioncore_economy";
     private static final int FORMAT_VERSION=17;
     @Nullable private CompoundTag unavailableData;
     @Nullable private RuntimeException loadFailure;
@@ -78,12 +78,18 @@ public final class EconomyManager extends SavedData {
         .mapToLong(com.example.examplemod.projects.Project::reserved)
         .reduce(0L,(a,b)->EconomyMath.saturatingAdd(a,b,Long.MAX_VALUE));}
 public static EconomyManager get(ServerLevel anyLevel) {
-        return fromStorage(anyLevel.getServer().overworld().getDataStorage());
+        var server = anyLevel.getServer();
+        return fromStorage(server.overworld().getDataStorage(),
+                () -> com.example.examplemod.cargo.CargoCheckpoint.dataFile(server,DATA_NAME));
     }
 
-    static EconomyManager fromStorage(net.minecraft.world.level.storage.DimensionDataStorage storage) {
+    static EconomyManager fromStorage(net.minecraft.world.level.storage.DimensionDataStorage storage,
+                                      java.util.function.Supplier<java.nio.file.Path> file) {
         EconomyManager manager = storage.computeIfAbsent(
-                new SavedData.Factory<>(EconomyManager::new, EconomyManager::loadForStorage), DATA_NAME);
+                new SavedData.Factory<>(() -> {
+                    com.example.examplemod.cargo.CargoCheckpoint.requireNewFile(file.get());
+                    return new EconomyManager();
+                }, EconomyManager::loadForStorage), DATA_NAME);
         // Throw outside DimensionDataStorage's exception handler; otherwise it
         // silently replaces a rejected financial registry with empty accounts.
         if (manager.loadFailure != null)
