@@ -534,6 +534,13 @@ def build(name):
         box("Inspection record",2.43,8.59,1.18,4.39,.10,3.12,"linen")
         pieces[-1]["faces"]["up"]={"uv":[0,0,16,16],"texture":"#inspection_record"}
         box("Document clip",4.02,8.69,3.99,1.27,.16,.42,"brass")
+        roundel("Lamp foot",11.08,8.43,8.54,1.54,.38,1.22,"dark_iron")
+        box("Lamp mast",11.62,8.81,8.92,.46,5.62,.46,"brass")
+        roundel("Lamp swivel",11.42,14.43,8.72,.86,.54,.86,"dark_iron")
+        box("Lamp arm",11.63,14.61,5.83,.44,.30,3.33,"brass")
+        roundel("Lamp shade cap",11.33,14.11,5.55,1.04,.50,1.04,"verdigris")
+        roundel("Lamp shade",10.80,13.55,5.00,2.1,.56,2.14,"verdigris")
+        roundel("Lamp diffuser",10.97,13.47,5.17,1.76,.08,1.80,"cream")
 
         box("Fold over bench lip",6.39,8.23,.08,3.22,.12,.93,"felt")
         box("Arsenal pennant",6.39,3.72,.07,3.22,4.51,.17,"felt")
@@ -546,8 +553,27 @@ def build(name):
                 box("Inset fastener",x+.35,8.39,z+.32,.30,.08,.30,"dark_iron")
     tex=sorted({face["texture"][1:] for e in pieces for face in e["faces"].values()})
     paths={m:NS+"block/specialist/"+m for m in tex}
-    art.save(ASSETS/"models/block"/(name+".json"),dict(parent="minecraft:block/block",textures=dict(particle=paths[surface],**paths),elements=pieces))
-    art.save(ASSETS/"models/item"/(name+".json"),dict(parent=NS+"block/"+name))
+    model=dict(parent="minecraft:block/block",textures=dict(particle=paths[surface],**paths))
+    groups={}
+    for element in pieces:
+        label=element["name"]
+        part="static"
+        if label=="Scale beam": part="beam"
+        elif label in ("Pan hanger","Weighing dish","Dish sling"):
+            part="left_pan" if element["from"][0]<11.37 else "right_pan"
+        elif label=="Needle": part="scale_needle" if dairy else "pressure_needle"
+        elif label in ("Flame","Golden flame heart","Ember bed"): part="embers"
+        elif label in ("Lamp swivel","Lamp arm","Lamp shade cap","Lamp shade"): part="lamp"
+        elif label=="Lamp diffuser": part="diffuser"
+        groups.setdefault(part,[]).append(element)
+    for part,elements in groups.items():
+        path=name if part=="static" else "specialist_motion/"+part
+        if part=="embers":
+            elements=copy.deepcopy(elements)
+            for element in elements:
+                for face in element["faces"].values(): face["tintindex"]=0
+        art.save(ASSETS/"models/block"/(path+".json"),dict(**model,elements=elements))
+    art.save(ASSETS/"models/item"/(name+".json"),dict(**model,elements=pieces))
     art.save(ASSETS/"blockstates"/(name+".json"),{"variants":{"facing="+f:{"model":NS+"block/"+name,"y":90*i} for i,f in enumerate(("north","east","south","west"))}})
     bb=copy.deepcopy(pieces)
     for i,e in enumerate(bb):

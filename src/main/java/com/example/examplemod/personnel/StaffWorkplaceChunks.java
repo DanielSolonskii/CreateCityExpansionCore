@@ -19,11 +19,11 @@ final class StaffWorkplaceChunks {
         int baseX = chunk.getPos().getMinBlockX(), baseZ = chunk.getPos().getMinBlockZ();
         for (int i=0; i<chunk.getSections().length; i++) {
             var section = chunk.getSection(i);
-            if (!section.maybeHas(state -> state.is(computer) || state.is(bench) || state.is(table) || state.is(cabinet))) continue;
+            if (!section.maybeHas(state -> state.is(computer) || state.is(bench) || state.is(table) || state.getBlock() instanceof SpecialistStation.Block || state.is(cabinet))) continue;
             int baseY = chunk.getSectionYFromSectionIndex(i) << 4;
             for (int y=0; y<16; y++) for (int z=0; z<16; z++) for (int x=0; x<16; x++) {
                 var state = section.getBlockState(x,y,z);
-                if (state.is(computer) || (state.is(cabinet) && state.getValue(SampleCabinet.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER)) {
+                if (state.is(computer) || state.getBlock() instanceof SpecialistStation.Block || (state.is(cabinet) && state.getValue(SampleCabinet.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER)) {
                     var pos = new BlockPos(baseX+x,baseY+y,baseZ+z);
                     level.scheduleTick(pos,state.getBlock(),1);
                 } else if (state.is(bench) || state.is(table)) {

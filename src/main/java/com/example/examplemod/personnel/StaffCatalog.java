@@ -28,13 +28,13 @@ public final class StaffCatalog {
     static JsonObject manifest = new JsonObject();
     static boolean profession(String job) { return PROFESSIONS.contains(job); }
     private static final Map<String,List<String>> BUNDLED=Map.of(
-            "Инженер",List.of("engi","plant_mechanic","line_electrician","engineer","engineer_field"),
-            "Ботаник",List.of("field_botanist","botanist","botanist_field"),
-            "Горожанин",List.of("district_resident","citizen","citizen_field"),
-            "Животновод",List.of("stockman","shepherd","dairyman"),
-            "Повар",List.of("canteen_cook","baker","preserver"),
-            "Оружейник",List.of("arsenal_inspector","armory_smith","armor_fitter"),
-            Merchant.JOB,List.of("district_resident","citizen","citizen_field"));
+            "Инженер",List.of("engi","plant_mechanic","line_electrician","engineer","engineer_field","engi_female","plant_mechanic_female","line_electrician_female"),
+            "Ботаник",List.of("field_botanist","botanist","botanist_field","field_botanist_female","greenhouse_gardener_female","tree_nurser_female"),
+            "Горожанин",List.of("district_resident","citizen","citizen_field","district_resident_female","town_coat_female","market_shopper_female"),
+            "Животновод",List.of("stockman","shepherd","dairyman","stockman_female","shepherd_female","dairyman_female"),
+            "Повар",List.of("canteen_cook","baker","preserver","canteen_cook_female","baker_female","preserver_female"),
+            "Оружейник",List.of("arsenal_inspector","armory_smith","armor_fitter","arsenal_inspector_female","armory_smith_female","armor_fitter_female"),
+            Merchant.JOB,List.of("district_resident","citizen","citizen_field","merchant_district_resident_female","merchant_town_coat_female","merchant_market_shopper_female"));
     static String builtin(String job){return BUNDLED.getOrDefault(job,BUNDLED.get("Инженер")).getFirst();}
     static boolean isBundled(String file){return BUNDLED.values().stream().anyMatch(models->models.contains(file));}
     static String digest(byte[] bytes) {

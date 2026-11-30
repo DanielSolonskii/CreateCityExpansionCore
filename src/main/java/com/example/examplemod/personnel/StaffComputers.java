@@ -14,6 +14,7 @@ final class StaffComputers extends SavedData {
 
     private final Map<Station, UUID> cabinets = new HashMap<>();
 
+    private final Map<UUID, Station> workstations = new HashMap<>();
     private final Map<UUID, String> cabinetJobs = new HashMap<>();
 
     private final Map<UUID,String> cabinetNames = new HashMap<>();
@@ -33,7 +34,8 @@ final class StaffComputers extends SavedData {
             default -> throw new IllegalArgumentException("Unknown specialist: " + job);
         };
         String dimension = level.dimension().location().toString();
-        boolean hasWorkplace = false, hasComputer = false;
+        BlockPos nearestWorkplace = null;
+        boolean hasComputer = false;
         Station nearest = null, cabinet = null;
         boolean hasCabinet = false;
         double cabinetDistance = Double.POSITIVE_INFINITY;
@@ -42,7 +44,8 @@ final class StaffComputers extends SavedData {
             double distance = origin.distSqr(pos);
             if (distance > RADIUS * RADIUS || !level.hasChunkAt(pos)) continue;
             var state = level.getBlockState(pos);
-            if (state.is(workplace)) hasWorkplace = true;
+            if (state.is(workplace) && (nearestWorkplace == null || distance < origin.distSqr(nearestWorkplace)))
+                nearestWorkplace = pos.immutable();
             if (state.is(StaffWorkBlocks.CABINET.get())) {
                 var lower = SampleCabinet.lower(pos,state);
                 if (distance < cabinetDistance && SampleCabinet.complete(level,lower)) {
@@ -64,9 +67,9 @@ final class StaffComputers extends SavedData {
                 nearestDistance = distance;
             }
         }
-        if (!hasWorkplace || nearest == null || cabinet == null) {
+        if (nearestWorkplace == null || nearest == null || cabinet == null) {
             var missing = new ArrayList<String>();
-            if (!hasWorkplace) missing.add(switch (job) {
+            if (nearestWorkplace == null) missing.add(switch (job) {
                 case "Инженер" -> "стенд испытания механизмов";
                 case "Ботаник" -> "стол прививки и рассады";
                 case "Животновод" -> "стол проверки молока";
@@ -81,6 +84,10 @@ final class StaffComputers extends SavedData {
         cabinets.put(cabinet, npc);
         cabinetJobs.put(npc, job);
         occupants.put(nearest, npc);
+        if (workplace instanceof SpecialistStation.Block) {
+            workstations.put(npc,new Station(dimension,nearestWorkplace));
+            SpecialistStation.refresh(level,nearestWorkplace);
+        }
         refreshCabinet(level,cabinet.position());
         StaffComputerBlock.refresh(level, nearest.position(), true);
         setDirty();
@@ -137,11 +144,43 @@ final class StaffComputers extends SavedData {
         if (level.getBlockEntity(base) instanceof CabinetPlate plate) plate.setLabel(name.isEmpty() && SampleCabinet.Assignment.forJob(job)==SampleCabinet.Assignment.CUSTOM ? job : name);
     }
 
+    boolean working(ServerLevel level,BlockPos pos,SpecialistStation.Block block) {
+        Station target=new Station(level.dimension().location().toString(),pos);
+        return workstations.entrySet().stream().anyMatch(e -> e.getValue().equals(target)
+                && block.matches(cabinetJobs.get(e.getKey())));
+    }
+
+    void restoreWorkstation(ServerLevel level,StaffNpc npc) {
+        UUID id=npc.getUUID();
+        if (workstations.containsKey(id)) return;
+        String job=cabinetJobs.get(id);
+        if (!SpecialistStation.isSpecialist(job)) return;
+        var origin=npc.blockPosition();
+        BlockPos nearest=null;
+        for(var pos:BlockPos.betweenClosed(origin.offset(-RADIUS,-RADIUS,-RADIUS),origin.offset(RADIUS,RADIUS,RADIUS))){
+            double distance=origin.distSqr(pos);
+            if(distance>RADIUS*RADIUS || (nearest!=null && distance>=origin.distSqr(nearest)) || !level.hasChunkAt(pos)) continue;
+            if(level.getBlockState(pos).getBlock() instanceof SpecialistStation.Block block && block.matches(job)) nearest=pos.immutable();
+        }
+        if(nearest!=null){
+            workstations.put(id,new Station(level.dimension().location().toString(),nearest));
+            setDirty();
+            SpecialistStation.refresh(level,nearest);
+        }
+    }
+
     boolean occupied(ServerLevel level, BlockPos pos) {
         return occupants.containsKey(new Station(level.dimension().location().toString(),pos));
     }
 
     void release(ServerLevel level, UUID npc) {
+        Station work=workstations.remove(npc);
+        if(work!=null){
+            setDirty();
+            for(var world:level.getServer().getAllLevels())
+                if(world.dimension().location().toString().equals(work.dimension()) && world.hasChunkAt(work.position()))
+                    SpecialistStation.refresh(world,work.position());
+        }
         var cabinetIterator = cabinets.entrySet().iterator();
         while (cabinetIterator.hasNext()) {
             var entry = cabinetIterator.next();
@@ -178,6 +217,8 @@ final class StaffComputers extends SavedData {
         readClaims(data,"cabinets",result.cabinets);
         for (var tag : data.getList("cabinets",Tag.TAG_COMPOUND)) {
             var row = (CompoundTag) tag;
+            if(row.hasUUID("npc") && row.contains("workplace",Tag.TAG_LONG))
+                result.workstations.put(row.getUUID("npc"),new Station(row.getString("dimension"),BlockPos.of(row.getLong("workplace"))));
             if (row.hasUUID("npc") && row.contains("name",Tag.TAG_STRING))
                 result.cabinetNames.put(row.getUUID("npc"),row.getString("name"));
             if (row.hasUUID("npc") && row.contains("profession",Tag.TAG_STRING))
@@ -199,6 +240,8 @@ final class StaffComputers extends SavedData {
         var rows = writeClaims(cabinets);
         for (var tag : rows) {
             var row = (CompoundTag) tag;
+            Station work=workstations.get(row.getUUID("npc"));
+            if(work!=null)row.putLong("workplace",work.position().asLong());
             String name = cabinetName(row.getUUID("npc"));
             if (!name.isEmpty()) row.putString("name",name);
             String job = cabinetJobs.get(row.getUUID("npc"));

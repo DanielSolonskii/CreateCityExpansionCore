@@ -20,9 +20,9 @@ class StaffWorkBlocks extends HorizontalDirectionalBlock {
     static final Supplier<StaffWorkBlocks> COMPUTER = workstation("workshop_computer", SoundType.METAL, StaffComputerBlock::new);
     static final Supplier<StaffWorkBlocks> TEST_BENCH = workstation("mechanism_test_bench", SoundType.METAL, StaffBench.Block::new);
     static final Supplier<StaffWorkBlocks> GRAFTING_TABLE = workstation("grafting_table", SoundType.WOOD, StaffGraftingTable.Block::new);
-    static final Supplier<StaffWorkBlocks> DAIRY_BENCH = workstation("dairy_bench", SoundType.METAL, StaffWorkBlocks::new);
-    static final Supplier<StaffWorkBlocks> PRESERVING_KETTLE = workstation("preserving_kettle", SoundType.METAL, StaffWorkBlocks::new);
-    static final Supplier<StaffWorkBlocks> ARMORER_BENCH = workstation("armorer_bench", SoundType.WOOD, StaffWorkBlocks::new);
+    static final Supplier<StaffWorkBlocks> DAIRY_BENCH = workstation("dairy_bench", SoundType.METAL, SpecialistStation.Block::new);
+    static final Supplier<StaffWorkBlocks> PRESERVING_KETTLE = workstation("preserving_kettle", SoundType.METAL, SpecialistStation.Block::new);
+    static final Supplier<StaffWorkBlocks> ARMORER_BENCH = workstation("armorer_bench", SoundType.WOOD, SpecialistStation.Block::new);
     static final net.neoforged.neoforge.registries.DeferredBlock<SampleCabinet> CABINET = BLOCKS.register("sample_cabinet",
             () -> new SampleCabinet(Properties.of().strength(2.5f).sound(SoundType.METAL).noOcclusion()
                     .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)));
@@ -36,6 +36,7 @@ class StaffWorkBlocks extends HorizontalDirectionalBlock {
 
     static void register(IEventBus bus) {
         ITEMS.registerSimpleBlockItem(CABINET);
+        SpecialistStation.TYPES.register(bus);
         StaffBench.TYPES.register(bus);
         TradeCounter.register(bus);
         CabinetMenu.MENUS.register(bus);

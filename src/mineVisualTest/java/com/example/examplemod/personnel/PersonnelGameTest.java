@@ -324,6 +324,11 @@ public final class PersonnelGameTest {
                 helper.assertTrue(!place.apply(member,12+i),"Unique workstation required for "+job);
                 level.setBlockAndUpdate(floor.offset(i*2,1,8),stations.get(i).get().defaultBlockState());
                 helper.assertTrue(place.apply(member,12+i),"Places "+job);
+                var workplace=floor.offset(i*2,1,8);
+                helper.assertTrue(level.getBlockState(workplace).getValue(SpecialistStation.WORKING),"Assigned station runs for "+job);
+                var assignments=StaffComputers.get(level).save(new CompoundTag(),level.registryAccess());
+                helper.assertTrue(StaffComputers.load(assignments,level.registryAccess()).working(level,workplace,
+                        (SpecialistStation.Block)stations.get(i).get()),"Station assignment survives reload for "+job);
                 helper.assertTrue(!place.apply(owner,15),"Shared city quota for "+job);
             }
             var quotas=CityStaff.get(level).quotas(city.getId());
@@ -337,6 +342,11 @@ public final class PersonnelGameTest {
             var restored=CityStaff.load(saved,level.registryAccess());
             helper.assertTrue(!restored.reserve(city.getId(),"Горожанин",java.util.UUID.randomUUID()),"City roster survives reload");
             helper.assertTrue(restored.reserve(java.util.UUID.randomUUID(),"Горожанин",java.util.UUID.randomUUID()),"Other city has its own quota");
+            for(int i=0;i<jobs.size();i++){
+                var pos=floor.offset(i*2,1,6);
+                level.getEntitiesOfClass(StaffNpc.class,new net.minecraft.world.phys.AABB(pos)).getFirst().discard();
+                helper.assertTrue(!level.getBlockState(floor.offset(i*2,1,8)).getValue(SpecialistStation.WORKING),"Released station stops for "+jobs.get(i));
+            }
         } finally {
             // All fixtures share the overworld. Release the entire 50x50 plot before the next test runs.
             cities.removeCityByOwner(owner.getUUID());
