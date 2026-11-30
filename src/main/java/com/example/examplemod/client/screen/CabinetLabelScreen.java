@@ -21,6 +21,9 @@ public final class CabinetLabelScreen extends Screen {
         super(Component.literal(switch(profession){
             case "Инженер" -> "Имя инженера";
             case "Ботаник" -> "Имя ботаника";
+            case "Животновод" -> "Имя животновода";
+            case "Повар" -> "Имя повара";
+            case "Оружейник" -> "Имя оружейника";
             default -> "Имя NPC";
         }));
         this.profession=profession;
@@ -70,7 +73,7 @@ public final class CabinetLabelScreen extends Screen {
         g.fill(0,0,width,height,0xa012191c);
         panel(g,left,top,panelWidth,108);
         rounded(g,left+12,top+9,23,22,4,INSET);
-        g.renderItem((profession.equals("Ботаник")?Items.OAK_SAPLING:Items.IRON_PICKAXE).getDefaultInstance(),left+16,top+12);
+        g.renderItem((switch (profession) { case "Ботаник" -> Items.OAK_SAPLING; case "Животновод" -> Items.MILK_BUCKET; case "Повар" -> Items.BREAD; case "Оружейник" -> Items.IRON_HELMET; default -> Items.IRON_PICKAXE; }).getDefaultInstance(),left+16,top+12);
         g.drawString(font,title,left+43,top+16,TEXT,false);
         rounded(g,left+12,top+38,panelWidth-24,25,4,input.isFocused()?ACCENT:EDGE);
         rounded(g,left+13,top+39,panelWidth-26,23,3,INSET);

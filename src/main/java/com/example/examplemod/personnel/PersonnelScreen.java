@@ -386,6 +386,7 @@ final class PersonnelScreen extends Screen {
     }
     private static String modelCaption(String key,String fallback){
         String folder=key.substring(key.lastIndexOf('/')+1);
+        if(key.startsWith("builtin/"))return net.minecraft.network.chat.Component.translatableWithFallback("personnel.createcityexpansioncore.model."+folder,fallback).getString();
         if(!folder.startsWith("model_") || !folder.endsWith(")"))return fallback;
         int depth=1;
         for(int i=folder.length()-2;i>="model_".length();i--){
@@ -512,6 +513,10 @@ final class PersonnelScreen extends Screen {
         if(npc==null){
             if(choice==Choice.MODEL){initChoices(side,sw);return;}
             int row=0;
+            int visibleJobs=StaffCatalog.PROFESSIONS.size()-(quotas.getBoolean("mayPlaceMerchant")?0:1);
+            int step=Math.min(22,(h-100)/(visibleJobs+1));
+            int listTop=y+Math.min(64,h-28-(visibleJobs+1)*Math.max(20,step));
+            step=Math.max(20,step);
             for(String profession:StaffCatalog.PROFESSIONS){
                 if (Merchant.JOB.equals(profession) && !quotas.getBoolean("mayPlaceMerchant")) continue;
                 var quota=quotas.getCompound(profession);
@@ -519,11 +524,11 @@ final class PersonnelScreen extends Screen {
                 boolean full=limit>0 && used>=limit;
                 String label=profession;
                 if(limit>0)label+=" "+used+"/"+limit+(full?" · лимит":"");
-                var control=new Control(side,y+64+22*row++,sw,label,job.equals(profession),()->{if(!job.equals(profession))model="";job=profession;openChoices(Choice.MODEL);});
+                var control=new Control(side,listTop+step*row++,sw,label,job.equals(profession),()->{if(!job.equals(profession))model="";job=profession;openChoices(Choice.MODEL);});
                 control.quotaFull=full;
                 addRenderableWidget(control);
             }
-            button(side,y+64+22*row,sw,"Модель · "+(model.isEmpty()?"По умолчанию":modelCaption(model,model.substring(model.lastIndexOf('/')+1))),false,()->openChoices(Choice.MODEL));
+            button(side,listTop+step*row,sw,"Модель · "+(model.isEmpty()?"По умолчанию":modelCaption(model,model.substring(model.lastIndexOf('/')+1))),false,()->openChoices(Choice.MODEL));
             button(side,y+h-25,sw,"Применить выбор",true,()->submit("select"));return;
         }
         String[] tabs = merchantEditor == null ? new String[]{"Поза","Образ","Модель","Физика"}

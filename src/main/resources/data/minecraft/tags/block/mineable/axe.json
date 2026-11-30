@@ -2,6 +2,7 @@
   "replace": false,
   "values": [
     "createcityexpansioncore:grafting_table",
+    "createcityexpansioncore:armorer_bench",
     "createcityexpansioncore:transport_registration_terminal"
   ]
 }

@@ -314,6 +314,18 @@ public final class PersonnelGameTest {
                 helper.assertTrue(placed.settings().getString("model").equals(variant),"Repeat placement keeps chosen model");
             }
             helper.assertTrue(!place.apply(owner,12),"Eleventh citizen rejected");
+            var jobs=java.util.List.of("Животновод","Повар","Оружейник");
+            var stations=java.util.List.of(StaffWorkBlocks.DAIRY_BENCH,StaffWorkBlocks.PRESERVING_KETTLE,StaffWorkBlocks.ARMORER_BENCH);
+            for(int i=0;i<jobs.size();i++){
+                String job=jobs.get(i);
+                Terminal.select(stack,job,"");
+                level.setBlockAndUpdate(floor.offset(i*2,1,9),StaffWorkBlocks.COMPUTER.get().defaultBlockState());
+                cabinet(level,floor.offset(i*2,1,10));
+                helper.assertTrue(!place.apply(member,12+i),"Unique workstation required for "+job);
+                level.setBlockAndUpdate(floor.offset(i*2,1,8),stations.get(i).get().defaultBlockState());
+                helper.assertTrue(place.apply(member,12+i),"Places "+job);
+                helper.assertTrue(!place.apply(owner,15),"Shared city quota for "+job);
+            }
             var quotas=CityStaff.get(level).quotas(city.getId());
             for(String job:StaffCatalog.JOBS){
                 var quota=quotas.getCompound(job);

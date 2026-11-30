@@ -27,6 +27,9 @@ final class StaffComputers extends SavedData {
         var workplace = switch (job) {
             case "Инженер" -> StaffWorkBlocks.TEST_BENCH.get();
             case "Ботаник" -> StaffWorkBlocks.GRAFTING_TABLE.get();
+            case "Животновод" -> StaffWorkBlocks.DAIRY_BENCH.get();
+            case "Повар" -> StaffWorkBlocks.PRESERVING_KETTLE.get();
+            case "Оружейник" -> StaffWorkBlocks.ARMORER_BENCH.get();
             default -> throw new IllegalArgumentException("Unknown specialist: " + job);
         };
         String dimension = level.dimension().location().toString();
@@ -63,7 +66,14 @@ final class StaffComputers extends SavedData {
         }
         if (!hasWorkplace || nearest == null || cabinet == null) {
             var missing = new ArrayList<String>();
-            if (!hasWorkplace) missing.add(job.equals("Инженер") ? "стенд испытания механизмов" : "стол прививки и рассады");
+            if (!hasWorkplace) missing.add(switch (job) {
+                case "Инженер" -> "стенд испытания механизмов";
+                case "Ботаник" -> "стол прививки и рассады";
+                case "Животновод" -> "стол проверки молока";
+                case "Повар" -> "заготовочный котёл";
+                case "Оружейник" -> "осмотровый верстак";
+                default -> throw new IllegalStateException(job);
+            });
             if (nearest == null) missing.add(hasComputer ? "свободный компьютер (все заняты)" : "рабочий компьютер");
             if (cabinet == null) missing.add(hasCabinet ? "свободный шкаф для образцов (все заняты)" : "шкаф для образцов");
             return "Для установки в радиусе 8 блоков требуется: " + String.join(" и ", missing);
@@ -71,7 +81,7 @@ final class StaffComputers extends SavedData {
         cabinets.put(cabinet, npc);
         cabinetJobs.put(npc, job);
         occupants.put(nearest, npc);
-        SampleCabinet.display(level,cabinet.position(),SampleCabinet.Assignment.forJob(job));
+        refreshCabinet(level,cabinet.position());
         StaffComputerBlock.refresh(level, nearest.position(), true);
         setDirty();
         return null;
@@ -124,7 +134,7 @@ final class StaffComputers extends SavedData {
         }
         String name = npc == null ? "" : cabinetName(npc);
         SampleCabinet.display(level,base,name.isEmpty() ? SampleCabinet.Assignment.forJob(job) : SampleCabinet.Assignment.CUSTOM);
-        if (level.getBlockEntity(base) instanceof CabinetPlate plate) plate.setLabel(name);
+        if (level.getBlockEntity(base) instanceof CabinetPlate plate) plate.setLabel(name.isEmpty() && SampleCabinet.Assignment.forJob(job)==SampleCabinet.Assignment.CUSTOM ? job : name);
     }
 
     boolean occupied(ServerLevel level, BlockPos pos) {

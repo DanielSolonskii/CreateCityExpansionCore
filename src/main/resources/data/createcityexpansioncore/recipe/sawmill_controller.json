@@ -1,22 +1,41 @@
 {
- "type": "minecraft:crafting_shaped",
- "pattern": [
-  " S ",
-  "BEB",
-  " S "
- ],
- "key": {
-  "S": {
-   "item": "createcityexpansioncore:steel_plate"
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "H": {
+      "item": "createcityexpansioncore:heavy_machine_frame"
+    },
+    "I": {
+      "item": "createcityexpansioncore:industrial_control_unit"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    },
+    "B": {
+      "item": "create:brass_casing"
+    },
+    "S": {
+      "item": "createcityexpansioncore:steel_plate"
+    },
+    "C": {
+      "item": "electroenergetics:capacitor"
+    },
+    "F": {
+      "item": "createcityexpansioncore:sawmill_trestle"
+    },
+    "E": {
+      "item": "create:electron_tube"
+    }
   },
-  "B": {
-   "item": "minecraft:spruce_planks"
+  "pattern": [
+    "SFS",
+    "ECI",
+    "BPH"
+  ],
+  "result": {
+    "count": 1,
+    "id": "createcityexpansioncore:sawmill_controller"
   },
-  "E": {
-   "item": "create:electron_tube"
-  }
- },
- "result": {
-  "id": "createcityexpansioncore:sawmill_controller"
- }
+  "show_notification": false
 }

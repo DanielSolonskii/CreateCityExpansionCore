@@ -20,7 +20,7 @@ import java.util.*;
 
 @EventBusSubscriber(modid=Personnel.ID)
 public final class StaffCatalog {
-    static final List<String> JOBS = List.of("Инженер","Ботаник","Горожанин");
+    static final List<String> JOBS = List.of("Инженер","Ботаник","Горожанин","Животновод","Повар","Оружейник");
     static final List<String> PROFESSIONS = java.util.stream.Stream.concat(
             JOBS.stream(), java.util.stream.Stream.of(Merchant.JOB)).toList();
     static final int MAX_FILE = 8 * 1024 * 1024;
@@ -31,6 +31,9 @@ public final class StaffCatalog {
             "Инженер",List.of("engi","plant_mechanic","line_electrician","engineer","engineer_field"),
             "Ботаник",List.of("field_botanist","botanist","botanist_field"),
             "Горожанин",List.of("district_resident","citizen","citizen_field"),
+            "Животновод",List.of("stockman","shepherd","dairyman"),
+            "Повар",List.of("canteen_cook","baker","preserver"),
+            "Оружейник",List.of("arsenal_inspector","armory_smith","armor_fitter"),
             Merchant.JOB,List.of("district_resident","citizen","citizen_field"));
     static String builtin(String job){return BUNDLED.getOrDefault(job,BUNDLED.get("Инженер")).getFirst();}
     static boolean isBundled(String file){return BUNDLED.values().stream().anyMatch(models->models.contains(file));}

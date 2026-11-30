@@ -1,20 +1,26 @@
 {
- "type": "minecraft:crafting_shaped",
- "pattern": [
-  "L L",
-  " P ",
-  "L L"
- ],
- "key": {
-  "L": {
-   "item": "minecraft:spruce_planks"
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " G ",
+    "GLG",
+    "SDS"
+  ],
+  "key": {
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "L": {
+      "tag": "minecraft:saplings"
+    },
+    "S": {
+      "item": "createcityexpansioncore:steel_plate"
+    },
+    "D": {
+      "item": "farmersdelight:rich_soil"
+    }
   },
-  "P": {
-   "item": "createcityexpansioncore:steel_plate"
+  "result": {
+    "id": "createcityexpansioncore:sawmill_trestle",
+    "count": 2
   }
- },
- "result": {
-  "id": "createcityexpansioncore:sawmill_trestle",
-  "count": 2
- }
 }

@@ -34,6 +34,7 @@ final class SampleCabinet extends DoublePlantBlock implements EntityBlock {
             return switch (job) {
                 case "Инженер" -> ENGINEER;
                 case "Ботаник" -> BOTANIST;
+                case "Животновод", "Повар", "Оружейник" -> CUSTOM;
                 default -> FREE;
             };
         }
