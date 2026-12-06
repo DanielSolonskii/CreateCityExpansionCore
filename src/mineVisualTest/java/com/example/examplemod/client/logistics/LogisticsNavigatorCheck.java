@@ -32,10 +32,45 @@ public final class LogisticsNavigatorCheck {
             require(CenterText.value("fleet_phase_start_changed",key->key.equals(prefix+"fleet_phase_start_changed")?"Recalculate the trip":key).equals("Recalculate the trip"),"saved warning uses error dictionary "+prefix);
         require(CenterText.value("READY",key->key.equals("ccec.center.status.READY")?"Ready":key.equals("ccec.center.error.READY")?"Error":key).equals("Ready"),"status labels retain priority over error fallback");
         var root=Path.of("").toAbsolutePath();while(root!=null&&!Files.isRegularFile(root.resolve("build.gradle")))root=root.getParent();if(root==null)throw new AssertionError("repo root");
+        var errorCodes = new TreeSet<String>();
+        var errorPattern = java.util.regex.Pattern.compile(
+                "throw new IllegalArgumentException\\(\"((?:company|master|trade|rail|fleet|setup|charter|shipment|schedule|delivery|pickup)_[a-z_]+)");
+        try (var sources = Files.walk(root.resolve("src/main/java/com/example/examplemod/cargo"))) {
+            for (var source : sources.filter(file -> file.toString().endsWith(".java")).toList()) {
+                var matcher = errorPattern.matcher(Files.readString(source));
+                while (matcher.find()) errorCodes.add(matcher.group(1));
+            }
+        }
         for(String locale:List.of("ru_ru","en_us")){
             var language=JsonParser.parseString(Files.readString(root.resolve("src/main/resources/assets/createcityexpansioncore/lang/"+locale+".json"))).getAsJsonObject();
             for(String section:List.of("companies","fleet","roads","debts","trade_contracts","master_city"))for(String prefix:List.of("tab.","nav_hint.","section_hint."))require(language.has("ccec.center."+prefix+section),"new workspace has label/help "+locale+" "+section);
             for(String key:List.of("title","atlas","order","CHEAPEST","NO_TOLLS","FASTEST","goods","carrier","train","cycles","tolls","total","readiness","reserve_hint","road_title","register_road"))require(language.has("ccec.center.navigator."+key),"navigator localization "+locale+" "+key);
+            java.util.function.Function<String,String> translate = key -> language.has(key) ? language.get(key).getAsString() : key;
+            var fallback = translate.apply("ccec.center.error.action_unavailable");
+            require(CenterText.result("denied: java.lang.IllegalStateException: debug-data", translate).equals(fallback),
+                    "Unknown internals are never shown in " + locale);
+            for (String code : List.of("pickup_closed","pickup_out_of_reach","pickup_inventory_full","pickup_parcel_unavailable",
+                    "company_confirmation","fleet_carrier_payment_unavailable","delivery_receiver_unavailable","shipment_recover_full")) {
+                var message = CenterText.result("denied: " + code, translate);
+                require(!message.equals(fallback) && !message.contains(code), "Dedicated player explanation for " + code + " in " + locale);
+            }
+            for (String code : errorCodes) {
+                var message = CenterText.result("denied: " + code, translate);
+                require(!message.equals(fallback) && !message.contains(code), "Player explanation exists for " + code + " in " + locale);
+            }
+            var auditRow = new CompoundTag();
+            var audit = new CompoundTag();
+            audit.putString("LabelKey", "ccec.center.master.audit");
+            audit.putString("Value", "BIND: 58f16c87-bf82-4c5b-a53b-e5b98d2c61dd");
+            var auditDetails = new net.minecraft.nbt.ListTag();
+            auditDetails.add(audit);
+            auditRow.put("Facts", auditDetails);
+            require(CenterText.fields(auditRow, translate).stream().anyMatch(field ->
+                    field.value().equals(translate.apply("ccec.center.master.audit.BIND"))),
+                    "Audit entry displays what changed without a UUID in " + locale);
+            require(CenterText.diagnostic("17", translate).contains("17 CR"), "Balance requirement includes currency in " + locale);
+            require(CenterText.reason("NO_VALID_NEXT_POINT", translate)
+                    .equals(translate.apply("ccec.center.value.NO_VALID_NEXT_POINT")), "Warehouse history explains missing route in " + locale);
             String warning="fleet_phase_start_changed";
             require(CenterText.value(warning,key->language.has(key)?language.get(key).getAsString():key).equals(language.get("ccec.center.error."+warning).getAsString()),"dispatch warning remains actionable in "+locale);
             require(language.has("block.createcityexpansioncore.customs_buffer"),"customs inventory has visible name");

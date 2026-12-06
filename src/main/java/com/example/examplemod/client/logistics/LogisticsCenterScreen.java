@@ -25,6 +25,8 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
     private long sent, received, searchChanged, sectionChanged = net.minecraft.Util.getMillis(), selectedAt, clickedAt;
     private boolean pending, reverse, onlyProblems, readTimedOut;
     private EditBox search;
+    private ActionButton mapButton, sellButton;
+    private ActionButton terminalPonder, warehousePonder;
     private CenterLayout layout;
     private ActionButton previousPage, nextPage, actionsButton, refreshButton, sortButton, problemButton, mapLaunchButton, networkButton;
     private final List<ActionButton> dashboardButtons = new ArrayList<>();
@@ -69,52 +71,61 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
         layout = CenterLayout.of(width, height); sidebar = layout.sidebar();
         navigationButtons.clear(); dashboardButtons.clear(); actionsHint = "";
         var mode = new ActionButton(6, 42, sidebar - 12, 22,
-                layout.compact() ? Component.literal(networkMode ? "II" : "I") : tr(networkMode ? "mode.network" : "mode.player"),
-                () -> { networkMode = !networkMode; navScroll = 0; selectSection(0); rebuildWidgets(); });
+                layout.compact() ? Component.empty() : tr(networkMode ? "mode.network" : "mode.player"),
+                () -> { networkMode = !networkMode; navScroll = 0; selectSection(0); rebuildWidgets(); }, 21);
         addRenderableWidget(mode.hint(tr("mode.help")).narration(tr(networkMode ? "mode.network" : "mode.player")));
         rebuildNavigation();
         var help = layout.help();
         addRenderableWidget(new ActionButton(help.x(), help.y(), help.width(), help.height(),
-                layout.compact() ? Component.literal("?") : tr("ui.help"), this::openGuide)
+                layout.compact() ? Component.empty() : tr("ui.help"), this::openGuide, 15)
                 .hint(tr("ui.help_hint")).narration(tr("ui.help")));
         ensureNavigationVisible();
 
         var s = layout.search();
         search = AtlasFormStyle.field(font, s.x(), s.y(), s.width(), s.height(), tr("search"));
         search.setHint(tr("search")); search.setMaxLength(96); search.setValue(query);
+        search.setTooltip(net.minecraft.client.gui.components.Tooltip.create(tr("setup_route.search_hint")));
         search.setResponder(value -> { query = value; searchChanged = net.minecraft.Util.getMillis(); });
         addRenderableWidget(search);
         var box = layout.toolbar(0);
-        refreshButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.literal("↻"), this::refresh)
-                .hint(tr("refresh")).narration(tr("refresh")));
+        refreshButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.empty(), this::refresh, 16)
+                .hint(tr("setup_route.refresh_hint")).narration(tr("refresh")));
         box = layout.toolbar(1);
-        sortButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.literal("↕"),
-                () -> { reverse = !reverse; scroll = 0; }).hint(tr("sort")).narration(tr("sort")));
+        sortButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.empty(),
+                () -> { reverse = !reverse; scroll = 0; }, 17).hint(tr("setup_route.sort_hint")).narration(tr("sort")));
         box = layout.toolbar(2);
-        problemButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.literal("!"),
-                () -> { onlyProblems = !onlyProblems; scroll = 0; }).hint(tr("problems")).narration(tr("problems")));
+        problemButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.empty(),
+                () -> { onlyProblems = !onlyProblems; scroll = 0; }, 13).hint(tr("setup_route.problems_hint")).narration(tr("problems")));
         box = layout.map();
-        addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), tr("map"), this::openMap).hint(tr("map_hint")));
+        mapButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), box.width() < 50 ? Component.empty() : tr("map"), this::openMap, 1).hint(tr("map_hint")).narration(tr("map")));
+        sellButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), tr("market.sell"), () -> selectSection(5)).hint(tr("market.sell_hint")));
         box = layout.previous();
-        previousPage = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.literal("‹"), () -> {
+        previousPage = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.empty(), () -> {
             if (page > 0) { page--; scroll = 0; refresh(); }
-        }).hint(tr("ui.previous_page")).narration(tr("ui.previous_page")));
+        }, 18).hint(tr("setup_route.previous_hint")).narration(tr("ui.previous_page")));
         box = layout.next();
-        nextPage = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.literal("›"), () -> {
+        nextPage = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.empty(), () -> {
             if ((page + 1) * 32 < state.getInt("Total")) { page++; scroll = 0; refresh(); }
-        }).hint(tr("ui.next_page")).narration(tr("ui.next_page")));
+        }, 19).hint(tr("setup_route.next_hint")).narration(tr("ui.next_page")));
         box = layout.actions();
+        int ponderWidth = Math.min(82, box.x() - layout.next().right() - 8);
+        int ponderX = box.x() - 4 - ponderWidth;
+        terminalPonder = addRenderableWidget(CargoPonder.button(ponderX, box.y(), ponderWidth, box.height(), false));
+        warehousePonder = addRenderableWidget(CargoPonder.button(ponderX, box.y(), ponderWidth, box.height(), true));
         actionsButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), tr("actions"),
-                () -> minecraft.setScreen(new CenterActionsScreen(this, state))).primary().hint(tr("home.actions_help")));
+                () -> {
+                    var form = buyerForm();
+                    minecraft.setScreen(form == null ? new CenterActionsScreen(this, state) : new CenterActionScreen(this, form, state.copy()));
+                }, 27).primary().hint(tr("home.actions_help")));
         mapLaunchButton = addRenderableWidget(new ActionButton(layout.left() + 16, height - 91,
-                Math.min(230, layout.area() - 32), 28, tr("ui.open_map"), this::openMap, 1).primary());
+                Math.min(230, layout.area() - 32), 28, tr("ui.open_map"), this::openMap, 1).primary().hint(tr("map_hint")));
         networkButton = addRenderableWidget(new ActionButton(s.x(), s.y(), s.width(), s.height(), tr("visual.network"),
                 () -> minecraft.setScreen(new CenterNetworkScreen(this))).hint(tr("visual.network_help")));
-        int[] targets = {6, 5, 7, 3}, symbols = {6, 5, 7, 3};
+        int[] targets = {6, 5, 7, 4}, symbols = {6, 5, 7, 4};
         for (int i = 0; i < TASKS.length; i++) {
             final int target = targets[i]; var card = layout.dashboardCard(i);
             var button = new ActionButton(card.x(), card.y(), card.width(), Math.min(34, card.height()), tr("home." + TASKS[i]), () -> {
-                if (target == 3) { networkMode = true; selectSection(target); openNetwork = true; rebuildWidgets(); }
+                if (target == 4) minecraft.setScreen(new CargoSetupScreen(this));
                 else selectSection(target);
             }, symbols[i]).hint(tr("home." + TASKS[i] + ".hint"));
             addWidget(button); dashboardButtons.add(button);
@@ -127,6 +138,10 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
         if (search == null) return;
         boolean list = section >= 2;
         networkButton.visible = section == 3;
+        terminalPonder.visible = section == 4;
+        warehousePonder.visible = section == 5;
+        sellButton.visible = section == 6;
+        mapButton.visible = !sellButton.visible;
         search.visible = list && section != 3; search.active = search.visible;
         if (!search.visible && search.isFocused()) setFocused(null);
         refreshButton.visible = sortButton.visible = problemButton.visible = list;
@@ -137,10 +152,24 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
         nextPage.active = !pending && (page + 1) * 32 < state.getInt("Total");
         actionsButton.visible = list;
         actionsButton.active = !pending && !state.getList("Forms", 10).isEmpty();
-        String hint = actionsButton.active ? "home.actions_help" : pending ? "ui.wait_actions" : "ui.no_actions";
+        boolean buying = buyerForm() != null;
+        actionsButton.setMessage(tr(buying ? "action.BUY" : "actions"));
+        String hint = buying ? "home.buy.hint" : actionsButton.active ? "home.actions_help" : pending ? "ui.wait_actions" : "ui.no_actions";
         if (!hint.equals(actionsHint)) { actionsHint = hint; actionsButton.hint(tr(hint)); }
         positionDashboard();
         positionNavigation();
+    }
+
+    private CompoundTag buyerForm() {
+        if (section != 6 || selected == null) return null;
+        var row = state.getCompound("SelectedRow");
+        if (!row.hasUUID("Id") || !selected.equals(row.getUUID("Id")) || row.getBoolean("Manage")
+                || !"QUEUED".equals(row.getString("Status")) || row.getInt("Remaining") < 1) return null;
+        for (var entry : state.getList("Forms", 10)) {
+            var form = (CompoundTag) entry;
+            if ("BUY".equals(form.getString("Action"))) return form;
+        }
+        return null;
     }
 
     private int dashboardContentBottom() {
@@ -173,7 +202,7 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
         }
     }
 
-    private static int sectionIcon(int target){return switch(target){case 9->12;case 10->2;case 11->3;case 12->6;case 13->7;case 14->13;default->target;};}
+    private static int sectionIcon(int target){return switch(target){case 9->12;case 10->2;case 11->3;case 12->22;case 13->23;case 14->23;default->target;};}
     private void rebuildNavigation(){
         for(var entry:navigationButtons)removeWidget(entry.button());navigationButtons.clear();
         for(int target:navigation()){
@@ -246,7 +275,23 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
         }
         if (reverse) Collections.reverse(rows); return rows;
     }
+    void openSetupSection(String kind) {
+        networkMode = true;
+        focusObject(kind, null);
+        minecraft.setScreen(this);
+    }
+
+    void openMarketSeller() {
+        minecraft.setScreen(this);
+        selectSection(5);
+    }
+
     private void selectSection(int next) {
+        if (next == 6) {
+            minecraft.setScreen(new CargoMarketScreen(this));
+            return;
+        }
+
         openNetwork = false; query = "";
         if (search != null) search.setValue("");
         searchChanged = 0; reverse = onlyProblems = false; section = next; selected = null;
@@ -254,7 +299,7 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
         sectionChanged = net.minecraft.Util.getMillis(); ensureNavigationVisible(); updateControls(); refresh();
     }
     private int[] navigation() {
-        int[] base=networkMode?new int[]{0,2,10,3,11,4,5,9,12,8,1,6,13,7}:new int[]{0,6,13,5,7,9,10,12,1};
+        int[] base=networkMode?new int[]{0,10,4,5,11,7,6,13,9,12,8,1,2}:new int[]{0,6,13,5,7,9,10,12,1};
         if(!operator)return base;
         int[] withOperator=java.util.Arrays.copyOf(base,base.length+1);withOperator[base.length]=14;return withOperator;
     }
@@ -264,8 +309,8 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
 
     @Override public void render(GuiGraphics g, int mx, int my, float dt) {
         background(g, width, height);
-        g.fill(0, 0, sidebar, height, 0xff0c141f); g.vLine(sidebar, 0, height, EDGE);
-        icon(g, 17, 15, 3, TEAL);
+        g.fill(0, 0, sidebar, height, SIDEBAR); g.vLine(sidebar, 0, height, EDGE);
+        icon(g, 17, 15, 4, ACCENT);
         if (!layout.compact()) { g.drawString(font, "CCEC", 39, 15, TEXT, false); g.drawString(font, text("ui.workspace"), 16, 29, MUTED, false); }
         var nav = layout.navigation();
         g.enableScissor(nav.x(), nav.y(), nav.right(), nav.bottom());
@@ -281,11 +326,11 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
         g.pose().pushPose(); g.pose().translate(left, 30, 0); g.pose().scale(1.35f, 1.35f, 1);
         g.drawString(font, fit(text("tab." + IDS[section]), (int) (area / 1.35f)), 0, 0, TEXT, false); g.pose().popPose();
         float reveal = reducedMotion() ? 1 : CenterPresentation.ease(net.minecraft.Util.getMillis() - sectionChanged, 260);
-        g.fill(left, 49, left + (int) (Math.min(area, 100) * reveal), 50, TEAL);
+        g.fill(left, 49, left + (int) (Math.min(area, 100) * reveal), 50, ACCENT);
         if (section == 0) renderDashboard(g, mx, my, dt);
         else if (section == 1) renderMapPreview(g);
         else {
-            surface(g, left, layout.toolbarY() - 6, area, 31, 0xff121e2c);
+            surface(g, left, layout.toolbarY() - 6, area, 31, RAISED);
             renderRows(g, mx, my);
             if (layout.detailWidth() > 0) renderDetails(g, layout.details(), mx, my);
         }
@@ -306,14 +351,17 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
             if (box.bottom() < viewport.y() || box.y() > viewport.bottom()) continue;
             boolean picked = row.hasUUID("Id") && row.getUUID("Id").equals(selected), hover = box.contains(mx, my);
             float enter = reducedMotion() ? 1 : CenterPresentation.ease(now - sectionChanged - Math.min(i, 8) * 22L, 240);
-            surface(g, box.x(), box.y(), box.width(), box.height(), blend(BG, picked ? 0xff1b3a3b : hover ? 0xff213446 : PANEL, enter));
-            if (picked) g.fill(box.x(), box.y() + 3, box.x() + 2, box.bottom() - 3, TEAL);
-            int symbol = switch (row.getString("Kind")) { case "station" -> 11; case "train" -> 2; case "line" -> 3; case "point" -> 4; case "warehouse" -> 5; case "offer" -> 6; case "shipment" -> 7; default -> section; };
-            icon(g, box.x() + 11, box.y() + 9, symbol, picked ? TEAL : MUTED);
+            surface(g, box.x(), box.y(), box.width(), box.height(), blend(BG, picked ? blend(RAISED, ACCENT, .17f) : hover ? RAISED : PANEL, enter));
+            if (picked) g.fill(box.x(), box.y() + 3, box.x() + 2, box.bottom() - 3, ACCENT);
+            int symbol = switch (row.getString("Kind")) { case "station" -> 11; case "train", "fleet" -> 2; case "line", "road" -> 3; case "point" -> 4; case "warehouse" -> 5; case "offer" -> 6; case "shipment" -> 7; default -> section; };
+            icon(g, box.x() + 11, box.y() + 9, symbol, picked ? ACCENT : MUTED);
             int statusWidth = Math.min(104, Math.max(50, box.width() / 3));
             g.drawString(font, fit(name(row), box.width() - statusWidth - 48), box.x() + 32, box.y() + 9, TEXT, false);
             boolean problem = CenterPresentation.problem(row.getString("Status"));
-            g.drawString(font, fit(value(row.getString("Status")), statusWidth - 8), box.right() - statusWidth, box.y() + 9, problem ? BRASS : TEAL, false);
+            boolean offer = "offer".equals(row.getString("Kind"));
+            String headline = offer ? row.getLong("Price") + " CR" : value(row.getString("Status"));
+            if (offer) g.fill(box.right() - statusWidth - 4, box.y() + 5, box.right() - 5, box.y() + 21, 0xff374030);
+            g.drawString(font, fit(headline, statusWidth - 8), box.right() - statusWidth, box.y() + 9, offer || problem ? BRASS : TEAL, false);
             g.drawString(font, fit(summary(row), box.width() - 70), box.x() + 32, box.y() + box.height() - 15, MUTED, false);
             g.drawString(font, "›", box.right() - 18, box.y() + box.height() - 16, TEAL, false);
         }
@@ -327,7 +375,7 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
                 var row = rows.get(index); var box = layout.row(index, scroll);
                 if (mx > box.right() - 28) g.renderTooltip(font, tr("ui.open_details"), mx, my);
                 else if (mx > box.right() - Math.min(104, Math.max(50, box.width() / 3)))
-                    g.renderTooltip(font, Component.literal(value(row.getString("Status"))).append(" · ").append(tr("section_hint." + IDS[section])), mx, my);
+                    g.renderTooltip(font, "offer".equals(row.getString("Kind")) ? tr("market.unit_price") : Component.literal(value(row.getString("Status"))).append(" · ").append(tr("section_hint." + IDS[section])), mx, my);
                 else if (font.width(name(row)) > box.width() - 150) g.renderTooltip(font, Component.literal(name(row)), mx, my);
             }
         }
@@ -337,7 +385,7 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
         surface(g, box.x(), box.y(), box.width(), box.height(), PANEL);
         String key = readTimedOut ? "timeout" : received == 0 ? "loading" : onlyProblems ? "filtered_empty" : !query.isBlank() ? "search_empty" : state.getBoolean("Implemented") ? "empty" : "unavailable";
         int y = box.y() + 12;
-        icon(g, box.x() + 12, y, readTimedOut ? 13 : section, readTimedOut ? BRASS : TEAL);
+        icon(g, box.x() + 12, y, readTimedOut ? 13 : sectionIcon(section), readTimedOut ? BRASS : ACCENT);
         g.drawWordWrap(font, tr(key), box.x() + 34, y, Math.max(30, box.width() - 48), MUTED);
         if (box.height() > 90 && received > 0 && query.isBlank() && !onlyProblems) {
             int hintY = y + font.wordWrapHeight(tr(key), Math.max(30, box.width() - 48)) + 20;
@@ -351,12 +399,21 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
         positionDashboard();
         g.enableScissor(left, 58, left + area, bottom);
         int maxBottom = 0;
+        int[] accents = {0xff7bd8ff, 0xffffc47c, 0xff8ce7a9, 0xffc3a9ff};
+        long elapsed = net.minecraft.Util.getMillis() - sectionChanged;
+        boolean staticMotion = reducedMotion();
         for (int i = 0; i < TASKS.length; i++) {
             var box = layout.dashboardCard(i); int y = box.y() - dashboardScroll;
             maxBottom = Math.max(maxBottom, box.bottom());
-            surface(g, box.x(), y, box.width(), box.height(), PANEL);
+            int accent = accents[i];
+            boolean hovered = mx >= box.x() && mx < box.right() && my >= Math.max(58, y)
+                    && my < Math.min(bottom, y + box.height());
+            float reveal = staticMotion ? 1 : CenterPresentation.ease(elapsed - i * 45L, 300);
+            surface(g, box.x(), y, box.width(), box.height(), blend(PANEL, accent, hovered ? .20f : .10f));
             var button = dashboardButtons.get(i);
             if (button.visible) button.render(g, mx, my, dt);
+            int accentWidth = (int) ((box.width() - 8) * reveal);
+            if (accentWidth > 0) g.fill(box.x() + 4, y + 2, box.x() + 4 + accentWidth, y + 4, accent);
             if (box.height() > 40 && y + box.height() - 6 > 58 && y + 37 < bottom) {
                 g.enableScissor(box.x() + 8, Math.max(58, y + 37), box.right() - 8, Math.max(58, Math.min(bottom, y + box.height() - 6)));
                 g.drawWordWrap(font, tr("home." + TASKS[i] + ".hint"), box.x() + 10, y + 40, box.width() - 20, MUTED);
@@ -370,7 +427,7 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
             int columns = area >= 440 ? 4 : 2, cw = (area - (columns - 1) * 8) / columns;
             for (int i = 0; i < metrics.length; i++) {
                 int x = left + i % columns * (cw + 8), y = top + 20 + i / columns * 46;
-                surface(g, x, y, cw, 39, 0xff142333); icon(g, x + 9, y + 12, symbols[i], TEAL);
+                surface(g, x, y, cw, 39, RAISED); icon(g, x + 9, y + 12, symbols[i], ACCENT);
                 g.drawString(font, received == 0 ? "—" : Integer.toString(state.getInt(metrics[i])), x + 30, y + 7, TEXT, false);
                 g.drawString(font, fit(text("metric." + metrics[i]), cw - 38), x + 30, y + 23, MUTED, false);
             }
@@ -391,7 +448,7 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
                 int p = a + (int) ((net.minecraft.Util.getMillis() % 2600) / 2600.0 * (c - a));
                 g.fill(p, cy - 1, p + 4, cy + 2, TEAL);
             }
-            for (int node : new int[]{a, b, c}) { surface(g, node - 14, cy - 14, 28, 28, 0xff203547); icon(g, node - 6, cy - 6, node == b ? 2 : 5, TEAL); }
+            for (int node : new int[]{a, b, c}) { surface(g, node - 14, cy - 14, 28, 28, RAISED); icon(g, node - 6, cy - 6, node == b ? 2 : 5, TEAL); }
             g.drawCenteredString(font, tr("ui.route_preview"), x + w / 2, top + 14, MUTED);
             g.drawWordWrap(font, tr("map_hint"), x + 16, cy + 33, w - 32, MUTED);
         } else if (height >= 220) g.drawWordWrap(font, tr("ui.map_compact"), x + 16, top + 12, w - 32, MUTED);
@@ -450,7 +507,9 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
         if (section >= 2 && layout.area() > 380) {
             String label = state.getInt("Total") > 32 ? (page + 1) + " / " + ((state.getInt("Total") + 31) / 32)
                     : Component.translatable("ccec.center.count", state.getInt("Total")).getString();
-            g.drawString(font, fit(label, 145), layout.next().right() + 12, height - 40, MUTED, false);
+            int labelX = layout.next().right() + 8;
+            int labelEnd = terminalPonder.visible || warehousePonder.visible ? terminalPonder.getX() : layout.actions().x();
+            g.drawString(font, fit(label, Math.min(145, labelEnd - labelX - 3)), labelX, height - 40, MUTED, false);
         }
     }
 

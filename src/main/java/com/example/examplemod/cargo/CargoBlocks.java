@@ -38,5 +38,10 @@ public final class CargoBlocks {
     public static final DeferredItem<BlockItem> CUSTOMS_BUFFER_ITEM = CreateCityExpansionCore.ITEMS.registerSimpleBlockItem("customs_buffer",CUSTOMS_BUFFER);
     public static final DeferredHolder<BlockEntityType<?>,BlockEntityType<com.example.examplemod.cargo.center.MasterCityCustomsBufferBlockEntity>> CUSTOMS_BUFFER_ENTITY =
             CreateCityExpansionCore.BLOCK_ENTITY_TYPES.register("customs_buffer",()->BlockEntityType.Builder.of(com.example.examplemod.cargo.center.MasterCityCustomsBufferBlockEntity::new,CUSTOMS_BUFFER.get()).build(null));
+    public static final DeferredBlock<CargoPickupBlock> PICKUP = CreateCityExpansionCore.BLOCKS.register(
+            "cargo_pickup", () -> new CargoPickupBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_CYAN)
+                    .strength(4F).requiresCorrectToolForDrops().pushReaction(PushReaction.BLOCK)));
+    public static final DeferredItem<BlockItem> PICKUP_ITEM =
+            CreateCityExpansionCore.ITEMS.registerSimpleBlockItem("cargo_pickup", PICKUP);
     public static void init() { /* force deferred entries to initialize before registers attach */ }
 }

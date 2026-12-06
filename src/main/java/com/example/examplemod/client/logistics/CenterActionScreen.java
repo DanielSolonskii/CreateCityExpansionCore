@@ -32,6 +32,13 @@ public final class CenterActionScreen extends Screen implements CenterResponseSc
     public CenterActionScreen(LogisticsCenterScreen parent,CompoundTag schema,CompoundTag snapshot){
         super(tr("action."+schema.getString("Action")));this.parent=parent;this.schema=schema.copy();this.snapshot=snapshot.copy();this.row=snapshot.getCompound("SelectedRow").copy();
     }
+    CenterActionScreen(LogisticsCenterScreen parent, CompoundTag schema, CompoundTag snapshot, CompoundTag marketValues) {
+        this(parent, schema, snapshot);
+        for (String field : List.of("Quantity", "Destination", "Owner", "Preference", "Service", "Pickup")) {
+            values.put(field, marketValues.getString(field));
+        }
+        wizardStep = 2;
+    }
     private boolean purchase(){return Set.of("BUY","SEND","CONTRACT_SUPPLY").contains(schema.getString("Action"));}
     private boolean road(){return schema.getString("Action").equals("ROAD_REGISTER");}
     public boolean busy(){return pending!=null||uncertain;}
@@ -50,7 +57,7 @@ public final class CenterActionScreen extends Screen implements CenterResponseSc
         int step=Set.of("Stock","Quantity").contains(key)?0:Set.of("Destination","Owner","Source").contains(key)?1:2;if(!purchase()||step==wizardStep)result.add(field);}return result;}
     private boolean receiver(){return schema.getString("Action").equals("WAREHOUSE_RECEIVER");}
     private List<CompoundTag> visibleOptions(){return options.getOrDefault(dropdown,List.of()).stream().filter(t->name(t).toLowerCase(Locale.ROOT).contains(dropQuery.toLowerCase(Locale.ROOT))).toList();}
-    private void invalidateQuote(){quote=null;error="";if(errorButton!=null)errorButton.visible=false;if(confirmButton!=null&&purchase())confirmButton.setMessage(tr(wizardStep<2?"wizard.next":"calculate"));}
+    private void invalidateQuote(){quote=null;error="";if(errorButton!=null)errorButton.visible=false;if(confirmButton!=null&&purchase())confirmButton.setMessage(tr(wizardStep==0?"wizard.next":"calculate"));}
     @Override public void tick(){
         super.tick();long now=net.minecraft.Util.getMillis();
         if(pending!=null&&!uncertain&&CenterPresentation.timedOut(sent,now)){uncertain=true;error=text("uncertain");rebuildWidgets();}
@@ -94,10 +101,22 @@ public final class CenterActionScreen extends Screen implements CenterResponseSc
                 edit.setEditable(pending==null);edit.visible=y>=top+20&&y+20<height-76;addRenderableWidget(edit);
             }
         }
-        errorButton=null;if(!error.isEmpty())errorButton=addRenderableWidget(new ActionButton(left+formWidth-90,height-68,90,20,tr("error.explain"),()->minecraft.setScreen(new CenterErrorScreen(this,error))));
-        var cancel=addRenderableWidget(new ActionButton(left,height-38,96,24,tr(pending!=null&&uncertain||purchase()&&wizardStep>0?"back":"cancel"),()->{if(pending==null&&purchase()&&wizardStep>0){wizardStep--;quote=null;error="";offset=0;rebuildWidgets();}else onClose();}));cancel.active=pending==null||uncertain;
-        Component label=purchase()?(quote==null?tr(wizardStep<2?"wizard.next":"calculate"):Component.literal(text("confirm_price")+" "+quote.getLong("Total")+" CR")):tr("confirm");
-        confirmButton=addRenderableWidget(new ActionButton(left+108,height-38,formWidth-108,24,label,this::submit).primary());confirmButton.active=pending==null&&!uncertain&&(quote==null||canConfirmPrepared());
+        errorButton=null;if(!error.isEmpty())errorButton=addRenderableWidget(new ActionButton(left+formWidth-90,height-68,90,20,tr("error.explain"),()->minecraft.setScreen(new CenterErrorScreen(this,error))).hint(tr("control.error")));
+        boolean previousStep = pending == null && purchase() && wizardStep > 0;
+        var cancel=addRenderableWidget(new ActionButton(left,height-38,96,24,tr(previousStep||pending!=null&&uncertain?"back":"cancel"),()->{if(pending==null&&purchase()&&wizardStep>0){wizardStep--;quote=null;error="";offset=0;rebuildWidgets();}else onClose();}).hint(tr(previousStep?"control.previous_step":"control.close_form")));cancel.active=pending==null||uncertain;
+        Component label=purchase()?(quote==null?tr(wizardStep==0?"wizard.next":"calculate"):Component.literal(text("confirm_price")+" "+quote.getLong("Total")+" CR")):tr("confirm");
+        Component confirmation = purchase() && quote == null
+                ? tr(wizardStep == 0 ? "control.next_step" : "control.calculate")
+                : actionHint(schema.getString("Action"));
+        int confirmX = left + 108;
+        String action = schema.getString("Action");
+        boolean warehouseSetup = action.equals("WAREHOUSE_REGISTER");
+        if (!busy() && (warehouseSetup || Set.of("POINT_CREATE", "POINT_BIND", "POINT_STATION", "POINT_POSTBOX").contains(action))) {
+            int ponderWidth = Math.min(82, formWidth / 4);
+            addRenderableWidget(CargoPonder.button(confirmX, height - 38, ponderWidth, 24, warehouseSetup));
+            confirmX += ponderWidth + 6;
+        }
+        confirmButton=addRenderableWidget(new ActionButton(confirmX,height-38,left+formWidth-confirmX,24,label,this::submit).primary().hint(confirmation));confirmButton.active=pending==null&&!uncertain&&(quote==null||canConfirmPrepared());
         if(receiver()){
             var pick=addRenderableWidget(new ActionButton(left+16,top+20,formWidth-32,24,tr(equipment==null?"pick.start":"pick.again"),()->{error="";sent=net.minecraft.Util.getMillis();pending=parent.mutate("PICK_RECEIVER",new CompoundTag());rebuildWidgets();},10));pick.active=pending==null;
             confirmButton.active&=equipment!=null;
@@ -112,7 +131,8 @@ public final class CenterActionScreen extends Screen implements CenterResponseSc
             if(key.equals("WaitSeconds")){long seconds=Long.parseLong(value);if(seconds<10||seconds>300){showError(text("error.schedule_conditions"));return;}}
             if(key.equals("Name")&&value.isBlank()){showError(text("required_name"));return;}
         }
-        if(purchase()&&wizardStep<2){wizardStep++;offset=0;error="";rebuildWidgets();return;}
+        if(purchase()&&wizardStep==0){wizardStep=1;offset=0;error="";rebuildWidgets();return;}
+        if(purchase()&&wizardStep==1)wizardStep=2;
         var payload=new CompoundTag();values.forEach((key,value)->payload.putString(key,key.equals("TaxBps")?Long.toString(CenterPresentation.percentBasisPoints(value.trim())):value.trim()));String action=schema.getString("Action");
         error="";sent=net.minecraft.Util.getMillis();pending=parent.mutate(road()&&quote==null?"ROAD_PREVIEW":purchase()&&quote==null?"QUOTE_"+action:action,payload,quote==null||!quote.hasUUID("Token")?null:quote.getUUID("Token"));rebuildWidgets();
     }
@@ -144,19 +164,33 @@ public final class CenterActionScreen extends Screen implements CenterResponseSc
         surface(g,left,top,formWidth,Math.max(12,height-76-top),PANEL);
         g.enableScissor(left,top,width-left,height-76);int i=0;
         for(Tag raw:fields()){
-            var field=(CompoundTag)raw;String key=field.getString("Key");int y=top+9+i++*42-offset;g.drawString(font,fit(fieldLabel(field).getString(),formWidth-60),left+16,y,MUTED,false);icon(g,left+formWidth-29,y-2,13,MUTED);
-            if(options.containsKey(key)){boolean hover=mx>=left+16&&mx<width-left-16&&my>=y+15&&my<y+35;surface(g,left+16,y+15,formWidth-32,20,hover&&pending==null?0xff233e49:0xff1a2937);String name=options.get(key).stream().filter(v->v.getString("Value").equals(values.get(key))).map(LogisticsSkin::name).findFirst().orElse(text("no_options"));g.drawString(font,fit(name,formWidth-64),left+24,y+21,options.get(key).isEmpty()?BRASS:TEXT,false);g.hLine(width-left-30,width-left-24,y+22,TEAL);g.hLine(width-left-29,width-left-25,y+23,TEAL);g.hLine(width-left-28,width-left-26,y+24,TEAL);}
+            var field=(CompoundTag)raw;String key=field.getString("Key");int y=top+9+i++*42-offset;g.drawString(font,fit(fieldLabel(field).getString(),formWidth-60),left+16,y,MUTED,false);icon(g,left+formWidth-29,y-2,24,MUTED);
+            if(options.containsKey(key)){boolean hover=mx>=left+16&&mx<width-left-16&&my>=y+15&&my<y+35;surface(g,left+16,y+15,formWidth-32,20,hover&&pending==null?blend(RAISED,ACCENT,.18f):SIDEBAR);String name=options.get(key).stream().filter(v->v.getString("Value").equals(values.get(key))).map(LogisticsSkin::name).findFirst().orElse(text("no_options"));g.drawString(font,fit(name,formWidth-64),left+24,y+21,options.get(key).isEmpty()?BRASS:TEXT,false);g.hLine(width-left-30,width-left-24,y+22,TEAL);g.hLine(width-left-29,width-left-25,y+23,TEAL);g.hLine(width-left-28,width-left-26,y+24,TEAL);}
         }
-        int y=top+10+i*42-offset;String hintKey="hint."+schema.getString("Action");Component hint=net.minecraft.client.resources.language.I18n.exists("ccec.center."+hintKey)?tr(hintKey):tr("confirm_hint");
+        int y=top+10+i*42-offset;Component hint=actionHint(schema.getString("Action"));
         if(receiver()){
             y=top+56;
             if(equipment!=null){g.drawString(font,text("pick.packager_label"),left+16,y,TEAL,false);g.drawString(font,fit(CenterText.location(equipment.getCompound("EquipmentPackager"),key->Component.translatable(key).getString()),formWidth-32),left+16,y+15,TEXT,false);g.drawString(font,text("pick.postbox_label"),left+16,y+40,TEAL,false);g.drawString(font,fit(CenterText.location(equipment.getCompound("EquipmentPostbox"),key->Component.translatable(key).getString()),formWidth-32),left+16,y+55,TEXT,false);y+=82;}
             g.drawWordWrap(font,tr("pick.review"),left+16,y,formWidth-32,MUTED);quoteContentHeight=170;
         }else if(quote==null){g.drawWordWrap(font,hint,left+16,y+4,formWidth-32,MUTED);quoteContentHeight=font.wordWrapHeight(hint,formWidth-32)+20;}else renderQuote(g,y);
         g.disableScissor();super.render(g,mx,my,partial);if(dropdown!=null)renderDropdown(g,mx,my);
-        else if(my>=top&&my<height-76){int n=0;for(var field:fields()){int fy=top+7+n++*42-offset;if(my>=fy-2&&my<fy+13&&mx>=left+12&&mx<width-left-12){g.renderTooltip(font,fieldHint(field),mx,my);break;}}}
+        else if (my >= top && my < height - 76 && mx >= left + 12 && mx < width - left - 12) {
+            int n = 0;
+            for (var field : fields()) {
+                int fy = top + 7 + n++ * 42 - offset;
+                int bottom = fy + (options.containsKey(field.getString("Key")) ? 37 : 13);
+                if (my >= fy - 2 && my < bottom) {
+                    g.renderTooltip(font, font.split(fieldHint(field), Math.min(240, width - 24)), mx, my);
+                    break;
+                }
+            }
+        }
         if(!error.isEmpty())g.drawString(font,fit(error,formWidth-100),left,height-62,BRASS,false);
         else if(pending!=null){g.drawString(font,text("sync"),left,height-57,TEAL,false);int progress=reducedMotion()?0:(int)((net.minecraft.Util.getMillis()%1100)/1100.0*(formWidth-24));g.fill(left+progress,height-44,left+progress+(reducedMotion()?formWidth:24),height-43,TEAL);}
+    }
+    static Component actionHint(String action) {
+        String key = "hint." + action;
+        return I18n.exists("ccec.center." + key) ? tr(key) : tr("confirm_hint");
     }
     private Component fieldHint(CompoundTag field){
         if(!field.getString("HintKey").isBlank())return Component.translatable(field.getString("HintKey"));
@@ -166,17 +200,17 @@ public final class CenterActionScreen extends Screen implements CenterResponseSc
     private void showError(String message){error=message;rebuildWidgets();}
     private void renderStepper(GuiGraphics g){
         int active=Math.min(3,wizardStep);
-        if(height<300){if(height>=240){g.fill(left+12,59,left+formWidth-12,61,EDGE);g.fill(left+12,59,left+12+(formWidth-24)*(active+1)/4,61,TEAL);}return;}
+        if(height<300){if(height>=240){g.fill(left+12,59,left+formWidth-12,61,EDGE);g.fill(left+12,59,left+12+(formWidth-24)*(active+1)/4,61,ACCENT);}return;}
         int cell=(formWidth-24)/4;
         for(int n=0;n<4;n++){
             int x=left+12+n*cell;boolean current=n==active,done=n<active;
-            surface(g,x,67,cell-6,29,current?0xff244239:0xff172634);
-            g.drawString(font,Integer.toString(n+1),x+8,77,current||done?TEAL:MUTED,false);
+            surface(g,x,67,cell-6,29,current?blend(RAISED,ACCENT,.22f):SIDEBAR);
+            g.drawString(font,Integer.toString(n+1),x+8,77,current?ACCENT:done?TEAL:MUTED,false);
             g.drawString(font,fit(text("ui.stage"+(n+1)),cell-33),x+23,77,current?TEXT:MUTED,false);
         }
         g.fill(left+12,103,left+formWidth-12,105,EDGE);
         float reveal=reducedMotion()?1:com.example.examplemod.client.CommunityFx.ease((net.minecraft.Util.getMillis()-opened)/260d);
-        g.fill(left+12,103,left+12+(int)((formWidth-24)*(active+1)/4f*reveal),105,TEAL);
+        g.fill(left+12,103,left+12+(int)((formWidth-24)*(active+1)/4f*reveal),105,ACCENT);
     }
     private void renderQuote(GuiGraphics g,int y){
         int start=y;g.drawString(font,text("ui.quote_ready"),left+16,y,TEAL,false);y+=18;
@@ -184,15 +218,16 @@ public final class CenterActionScreen extends Screen implements CenterResponseSc
         g.drawWordWrap(font,delivery,left+16,y,formWidth-32,TEXT);y+=font.wordWrapHeight(delivery,formWidth-32)+12;
         var costs=Component.translatable("ccec.center.quote_summary",quote.getLong("Total"),quote.getLong("Goods"),quote.getLong("Transport"));
         int costHeight=font.wordWrapHeight(costs,formWidth-56)+44;
-        surface(g,left+16,y,formWidth-32,costHeight,0xff203b3b);g.fill(left+16,y+4,left+18,y+costHeight-4,TEAL);
+        surface(g,left+16,y,formWidth-32,costHeight,blend(RAISED,ACCENT,.14f));g.fill(left+17,y+6,left+19,y+costHeight-6,ACCENT);
         g.pose().pushPose();g.pose().translate(left+28,y+12,0);g.pose().scale(1.35f,1.35f,1);
         g.drawString(font,fit(quote.getLong("Total")+" CR",(int)((formWidth-56)/1.35f)),0,0,TEXT,false);g.pose().popPose();
         g.drawWordWrap(font,costs,left+28,y+33,formWidth-56,MUTED);y+=costHeight+20;
         g.drawString(font,text("quote_route"),left+16,y,TEXT,false);y+=24;int n=1;
         for(Tag raw:quote.getList("Route",10)){
             var leg=(CompoundTag)raw;int legTop=y;
-            surface(g,left+16,y-4,22,23,0xff1b303a);g.drawString(font,Integer.toString(n++),left+24,y+3,TEAL,false);
-            var title=Component.literal(leg.getString("Name")+" · "+leg.getLong("Price")+" CR");g.drawWordWrap(font,title,left+47,y,formWidth-64,TEXT);y+=font.wordWrapHeight(title,formWidth-64)+6;
+            surface(g,left+16,y-4,22,23,RAISED);g.drawString(font,Integer.toString(n++),left+24,y+3,TEAL,false);
+            String legName=leg.getString("Phase").isBlank()?leg.getString("Name"):value("CHARTER_"+leg.getString("Phase"));
+            var title=Component.literal(legName+" · "+leg.getLong("Price")+" CR");g.drawWordWrap(font,title,left+47,y,formWidth-64,TEXT);y+=font.wordWrapHeight(title,formWidth-64)+6;
             g.drawString(font,fit(leg.getString("Carrier"),formWidth-64),left+47,y,MUTED,false);y+=18;
             if(!leg.getString("Terms").isBlank()){var terms=Component.literal(leg.getString("Terms"));g.drawWordWrap(font,terms,left+47,y,formWidth-64,MUTED);y+=font.wordWrapHeight(terms,formWidth-64)+10;}
             g.vLine(left+27,legTop+21,y+5,EDGE);
@@ -204,9 +239,9 @@ public final class CenterActionScreen extends Screen implements CenterResponseSc
     private int dropdownTop(){return Math.min(top+20,Math.max(56,height-126));}
     private int optionCount(){return Math.max(1,(height-48-dropdownTop()-32)/23);}
     private void renderDropdown(GuiGraphics g,int mx,int my){
-        int y=dropdownTop();var list=visibleOptions();g.fill(left,Math.min(top,y),width-left,height-44,0xee0a1018);surface(g,left+12,y,formWidth-24,Math.min(height-48-y,Math.max(1,Math.min(optionCount(),list.size()))*23+36),0xff1c303d);g.enableScissor(left+16,y,width-left-16,height-51);g.drawString(font,fit(dropQuery.isEmpty()?text("search"):dropQuery,formWidth-52),left+24,y+8,MUTED,false);
+        int y=dropdownTop();var list=visibleOptions();g.fill(left,Math.min(top,y),width-left,height-44,0xee101719);surface(g,left+12,y,formWidth-24,Math.min(height-48-y,Math.max(1,Math.min(optionCount(),list.size()))*23+36),RAISED);g.enableScissor(left+16,y,width-left-16,height-51);g.drawString(font,fit(dropQuery.isEmpty()?text("search"):dropQuery,formWidth-52),left+24,y+8,MUTED,false);
         if(list.isEmpty())g.drawString(font,text("no_options"),left+24,y+31,BRASS,false);
-        for(int n=dropScroll;n<Math.min(list.size(),dropScroll+optionCount());n++){int dy=y+32+(n-dropScroll)*23;g.fill(left+18,dy-3,width-left-18,dy+18,mx>=left+18&&mx<width-left-18&&my>=dy-3&&my<dy+18||n==dropCursor?0xff294b45:PANEL);g.drawString(font,fit(name(list.get(n)),formWidth-52),left+24,dy,TEXT,false);}g.disableScissor();
+        for(int n=dropScroll;n<Math.min(list.size(),dropScroll+optionCount());n++){int dy=y+32+(n-dropScroll)*23;g.fill(left+18,dy-3,width-left-18,dy+18,mx>=left+18&&mx<width-left-18&&my>=dy-3&&my<dy+18||n==dropCursor?blend(RAISED,ACCENT,.18f):PANEL);g.drawString(font,fit(name(list.get(n)),formWidth-52),left+24,dy,TEXT,false);}g.disableScissor();
     }
     private void choose(int index){var list=visibleOptions();if(index>=0&&index<list.size()){if("AssetKind".equals(dropdown))values.remove("Asset");values.put(dropdown,list.get(index).getString("Value"));invalidateQuote();}dropdown=null;rebuildWidgets();}
     @Override public boolean mouseClicked(double x,double y,int button){

@@ -17,6 +17,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
@@ -26,8 +28,10 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import java.util.List;
@@ -58,6 +62,26 @@ public final class PanelPainterItem extends Item {
 
     @Override
     public InteractionResult useOn(UseOnContext context) {
+        return paint(context, false);
+    }
+
+    @EventBusSubscriber(modid = CreateCityExpansionCore.MODID)
+    public static final class BlockInteraction {
+        @SubscribeEvent(priority = EventPriority.HIGHEST)
+        public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+            if (!(event.getItemStack().getItem() instanceof PanelPainterItem painter)) return;
+
+            // Try paint before mods can consume the click to activate a block.
+            var context = new UseOnContext(event.getEntity(), event.getHand(), event.getHitVec());
+            var result = painter.paint(context, true);
+            if (result == InteractionResult.PASS) return;
+
+            event.setCancellationResult(result);
+            event.setCanceled(true);
+        }
+    }
+
+    private InteractionResult paint(UseOnContext context, boolean allowBlockInteraction) {
         var player = context.getPlayer();
         if (player == null) return InteractionResult.PASS;
         if (player.isShiftKeyDown()) return use(context.getLevel(), player, context.getHand()).getResult();
@@ -68,8 +92,10 @@ public final class PanelPainterItem extends Item {
         var selected = color(stack);
         var sign = level.getBlockEntity(pos) instanceof SignBlockEntity target ? target : null;
         BlockState next = sign == null ? PaintableBlocks.recolor(state, selected) : null;
-        if (sign == null && next == null) return InteractionResult.PASS;
-        if (!player.mayBuild()) return InteractionResult.FAIL;
+        boolean useBlockInteraction = sign == null && next == null;
+        if (useBlockInteraction && (!allowBlockInteraction || level.isClientSide)) return InteractionResult.PASS;
+        if (!player.mayBuild() || !level.mayInteract(player, pos)
+                || !player.mayUseItemAt(pos, context.getClickedFace(), stack)) return InteractionResult.FAIL;
         if (player instanceof ServerPlayer serverPlayer) {
             if (!CityProtectionManager.canModify(serverPlayer.serverLevel(), serverPlayer, pos)) {
                 player.displayClientMessage(Component.translatable("message.createcityexpansioncore.panel_painter.denied"), true);
@@ -82,6 +108,13 @@ public final class PanelPainterItem extends Item {
                         || !DyeItem.byColor(selected).tryApplyToSign(level, sign, front, player)) {
                     return InteractionResult.CONSUME;
                 }
+            } else if (useBlockInteraction) {
+                var hit = new BlockHitResult(context.getClickLocation(), context.getClickedFace(),
+                        pos, context.isInside());
+                var dye = new ItemStack(DyeItem.byColor(selected));
+                ItemInteractionResult result = state.useItemOn(dye, level, player, context.getHand(), hit);
+                if (result == ItemInteractionResult.FAIL) return InteractionResult.FAIL;
+                if (!result.consumesAction()) return InteractionResult.PASS;
             } else {
                 if (next == state) return InteractionResult.CONSUME;
                 if (!level.setBlock(pos, next, Block.UPDATE_ALL)) return InteractionResult.FAIL;

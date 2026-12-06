@@ -85,18 +85,16 @@ public final class CenterGuideScreen extends Screen implements CenterResponseScr
         boolean reduced = reducedMotion();
         long now = net.minecraft.Util.getMillis();
         float reveal = reduced ? 1 : CenterPresentation.ease(now - changed, 280);
-        g.fillGradient(0, 0, width, height, BG, 0xff15252e);
-        for (int x = 0; x < width; x += 32) g.vLine(x, 0, height, 0x102b4954);
-        for (int y = 0; y < height; y += 32) g.hLine(0, width, y, 0x102b4954);
+        background(g, width, height);
         surface(g, left, top, panelWidth, panelHeight, PANEL);
-        g.fill(left + 2, top, left + panelWidth - 2, top + 2, TEAL);
-        g.drawString(font, fit(text("guide.title"), panelWidth - 118), left + 14, top + 13, TEAL, false);
+        icon(g, left + 14, top + 9, 15, ACCENT);
+        g.drawString(font, fit(text("guide.title"), panelWidth - 140), left + 35, top + 13, TEXT, false);
         Component count = Component.translatable("ccec.center.guide.step", step + 1, LogisticsTutorial.STEPS);
         g.drawString(font, count, left + panelWidth - 48 - font.width(count), top + 14, MUTED, false);
         int segment = Math.max(1, (panelWidth - 28 - (LogisticsTutorial.STEPS - 1) * 5) / LogisticsTutorial.STEPS);
         for (int i = 0; i < LogisticsTutorial.STEPS; i++) {
             int x = left + 14 + i * (segment + 5);
-            g.fill(x, top + 34, x + segment, top + 36, i <= step ? TEAL : EDGE);
+            g.fill(x, top + 34, x + segment, top + 36, i == step ? ACCENT : i < step ? TEAL : EDGE);
         }
         boolean wide = panelWidth >= 580;
         boolean compact = panelHeight < 230;
@@ -140,7 +138,7 @@ public final class CenterGuideScreen extends Screen implements CenterResponseScr
 
     private void diagram(GuiGraphics g, int x, int y, int w, int h, long now, boolean reduced) {
         if (w < 30 || h < 16) return;
-        surface(g, x, y, w, h, 0xff101c24);
+        surface(g, x, y, w, h, SIDEBAR);
         if (h < 44) {
             int cy = y + h / 2;
             g.hLine(x + 14, x + w - 14, cy, EDGE);
@@ -153,11 +151,11 @@ public final class CenterGuideScreen extends Screen implements CenterResponseScr
                 card(g, x + 12, y + (h + 12) / 2, w - 24, Math.max(24, (h - 36) / 2), 3, "guide.diagram.network", BRASS);
             }
             case 2 -> {
-                surface(g, x + 12, y + 12, w - 24, 20, 0xff22323c);
+                surface(g, x + 12, y + 12, w - 24, 20, RAISED);
                 g.drawString(font, fit(text("search"), w - 44), x + 20, y + 18, MUTED, false);
                 for (int i = 0; i < Math.min(3, (h - 40) / 24); i++) {
                     int yy = y + 42 + i * 24;
-                    g.fill(x + 14, yy, x + w - 14, yy + 18, i == 1 ? 0xff29332f : 0xff172833);
+                    g.fill(x + 14, yy, x + w - 14, yy + 18, i == 1 ? blend(RAISED, ACCENT, .18f) : PANEL);
                     icon(g, x + 20, yy + 3, i + 2, i == 1 ? BRASS : TEAL);
                     g.hLine(x + 44, x + w - 48, yy + 7, MUTED);
                     g.fill(x + w - 34, yy + 6, x + w - 22, yy + 11, i == 1 ? BRASS : TEAL);
@@ -179,8 +177,9 @@ public final class CenterGuideScreen extends Screen implements CenterResponseScr
                 g.fill(x + 14, y + h - 12, x + w - 14, y + h - 10, BRASS);
             }
             case 5 -> {
-                for (int xx = x + 12; xx < x + w - 8; xx += 22) g.vLine(xx, y + 8, y + h - 8, 0xff20313b);
-                for (int yy = y + 12; yy < y + h - 8; yy += 22) g.hLine(x + 8, x + w - 8, yy, 0xff20313b);
+                int grid = blend(SIDEBAR, EDGE, .42f);
+                for (int xx = x + 12; xx < x + w - 8; xx += 22) g.vLine(xx, y + 8, y + h - 8, grid);
+                for (int yy = y + 12; yy < y + h - 8; yy += 22) g.hLine(x + 8, x + w - 8, yy, grid);
                 int x1 = x + 28, x2 = x + w / 2, x3 = x + w - 30, y1 = y + h * 2 / 3, y2 = y + h / 3;
                 g.hLine(x1, x2, y1, TEAL); g.vLine(x2, y2, y1, TEAL); g.hLine(x2, x3, y2, TEAL);
                 icon(g, x1 - 6, y1 - 6, 5, BRASS); icon(g, x2 - 6, y2 - 6, 4, TEAL); icon(g, x3 - 6, y2 - 6, 5, BRASS);
@@ -197,7 +196,7 @@ public final class CenterGuideScreen extends Screen implements CenterResponseScr
     }
 
     private void card(GuiGraphics g, int x, int y, int w, int h, int glyph, String key, int color) {
-        surface(g, x, y, w, h, 0xff1c303a);
+        surface(g, x, y, w, h, RAISED);
         icon(g, x + 10, y + (h - 13) / 2, glyph, color);
         g.drawString(font, fit(text(key), w - 44), x + 32, y + (h - 8) / 2, TEXT, false);
     }
@@ -211,7 +210,7 @@ public final class CenterGuideScreen extends Screen implements CenterResponseScr
         String[] labels = {"source", "train", "destination"};
         for (int i = 0; i < 3; i++) {
             int cx = first + i * (last - first) / 2;
-            surface(g, cx - 14, cy - 15, 28, 29, i == 1 ? 0xff294138 : 0xff20333e);
+            surface(g, cx - 14, cy - 15, 28, 29, i == 1 ? blend(RAISED, ACCENT, .22f) : RAISED);
             icon(g, cx - 6, cy - 7, i == 1 ? 2 : 5, i == 1 ? BRASS : TEAL);
             if (h > 86) g.drawCenteredString(font, fit(text("guide.diagram." + labels[i]), Math.max(16, w / 3 - 6)), cx, cy + 25, MUTED);
         }

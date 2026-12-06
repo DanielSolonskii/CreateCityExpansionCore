@@ -192,8 +192,13 @@ public final class CargoWorkflowCheck {
                         && shipment.stage() == (delivered == 2 ? CargoShipmentRegistry.Stage.COMPLETED : CargoShipmentRegistry.Stage.DELIVERED)
                         && physical.inUse("warehouse", shipment.sourceWarehouse()) == (delivered != 2)
                         && accounts.balance(seller) == 10, "financial settlement releases locks only with complete physical proof and never pays twice");
+                require(book.ordersToCheck().stream().anyMatch(o -> o.id().equals(settled)) == (delivered != 2)
+                        && book.order(settled).isPresent(), "History stays visible and only unresolved work remains queued");
             }
         }
+        book.load(book.save());
+        require(book.ordersToCheck().stream().anyMatch(o -> o.id().equals(settled)),
+                "A restart rechecks terminal history against independently saved physical data");
     }
 
     private static CargoShipmentRegistry loadShipment(UUID id, net.minecraft.core.HolderLookup.Provider lookup,

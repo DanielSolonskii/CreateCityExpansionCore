@@ -77,17 +77,6 @@ public final class CargoMapView {
                 if (available) appendShipment(actor,dimension,shipment,parcel,visible,result,rails,seen);
             }
         }
-        /*
-         * Cargo lines are physical infrastructure, not a detail of the selected object. Send every
-         * line the requester may see so an atlas without focus can still draw the real network.
-         * Focused/route rails were added first, so the 2048 sample budget always favours them.
-         */
-        var allLines=new ArrayList<>(CargoLineRegistry.get(s).all());
-        allLines.sort(Comparator.comparing((CargoLineRegistry.Line line)->line.name(),String.CASE_INSENSITIVE_ORDER).thenComparing(line->line.id().toString()));
-        for(var line:allLines){
-            if(!CargoOwners.permits(s,requester,CargoLineRegistry.access(s,line)))continue;
-            for(int i=1;i<line.stops().size();i++)appendLeg(s,rails,seen,dimension,line.id(),line.stops().get(i-1).point(),line.stops().get(i).point(),false);
-        }
         // Atlas rails are physical Create infrastructure, independent of cargo line registration.
         for(var graph:RailwaySavedData.load(s).getTrackNetworks().values())for(var nodeLocation:graph.getNodes()){var node=graph.locateNode(nodeLocation);if(node==null)continue;
             if(rails.size()>=2048)break;

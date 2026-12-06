@@ -3,6 +3,7 @@ package com.example.examplemod.client.auth;
 import com.example.examplemod.auth.GameAuthPayloads;
 import com.google.gson.Gson;
 import com.google.gson.JsonParser;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.io.InputStreamReader;
 import java.io.BufferedReader;
 import java.nio.charset.StandardCharsets;
@@ -20,6 +21,13 @@ public final class ConfigurationAuthClient {
     private static final AtomicBoolean STARTED=new AtomicBoolean();
     private ConfigurationAuthClient() {}
     public static void challenge(GameAuthPayloads.Challenge challenge,IPayloadContext context) {
+        // Replay can contain the original server's challenge. Never forward it to launcher IPC.
+        if (context.connection().channel() instanceof EmbeddedChannel replayChannel) {
+            var outboundSink = replayChannel.pipeline().get("ReplayModReplay_head");
+            if (outboundSink != null && outboundSink.getClass().getName()
+                    .equals("com.replaymod.replay.ReplayHandler$DropOutboundMessagesHandler")) return;
+        }
+
         if(!GameTlsTransport.protectedConnection(context.connection()) || WAITERS.size()>=4) {
             context.disconnect(Component.literal("Нужен защищённый запуск через RE:CREATED Launcher"));return;
         }

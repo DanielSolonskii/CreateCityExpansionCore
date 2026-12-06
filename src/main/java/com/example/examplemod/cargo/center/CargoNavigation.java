@@ -8,12 +8,16 @@ import java.util.*;
 public final class CargoNavigation {
     public record Dispatch(UUID train,OwnerRef carrier,OwnerRef customer,UUID line,UUID next) {}
     private CargoNavigation() {}
+    public static boolean charterOrder(MinecraftServer server, CargoAddress address) {
+        return address != null && address.shipment() != null && CargoShipmentRegistry.get(server).find(address.shipment())
+                .filter(shipment -> shipment.trip().getBoolean("Fleet")).isPresent();
+    }
+
     public static Dispatch dispatch(MinecraftServer s,CargoRouterBlockEntity router,CargoAddress address){
-        if(!router.automaticRouting()||address==null)return null;var point=router.pointId().orElse(null);if(point==null||point.equals(address.finalPoint()))return null;
+        if(address==null||(!router.automaticRouting()&&!charterOrder(s,address)))return null;var point=router.pointId().orElse(null);if(point==null||point.equals(address.finalPoint()))return null;
         var shipment=address.shipment()==null?null:CargoShipmentRegistry.get(s).find(address.shipment()).orElse(null);
         OwnerRef customer=shipment==null?router.logisticsOwner():shipment.owner();CargoRoutePlanner.Leg leg=null;
         if(shipment!=null){if(shipment.stage()==CargoShipmentRegistry.Stage.FAILED||shipment.stage()==CargoShipmentRegistry.Stage.COMPLETED||shipment.stage()==CargoShipmentRegistry.Stage.CANCELLED||!shipment.finalPoint().equals(address.finalPoint()))return null;for(var candidate:shipment.route())if(candidate.from().equals(point)){leg=candidate;break;}}
-        else {var route=CargoRoutePlanner.plan(s,customer,point,address.finalPoint(),CargoRoutePlanner.Preference.CHEAPEST);if(route.isPresent()&&!route.get().legs().isEmpty())leg=route.get().legs().getFirst();}
         if(leg==null)return null;
         if(shipment!=null&&shipment.trip().getBoolean("Fleet")){var trip=shipment.trip();UUID train=trip.getUUID("Train");return PublicFleetRegistry.get(s).assigned(shipment.id(),train)?new Dispatch(train,OwnerRef.load(trip.getCompound("Carrier")),customer,train,leg.next()):null;}
         var line=CargoLineRegistry.get(s).find(leg.line()).orElse(null);if(line==null)return null;

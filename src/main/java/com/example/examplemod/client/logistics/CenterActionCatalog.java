@@ -20,10 +20,12 @@ public final class CenterActionCatalog {
         return 2;
     }
     public static int icon(String action) {
+        if(action.startsWith("PICKUP_"))return 7;
         if(action.startsWith("ROAD_"))return 3;
         if(action.startsWith("FLEET_"))return 2;
-        if(action.startsWith("MASTER_"))return 13;
-        if(action.equals("DEBT_PAY")||action.contains("SHARE")||action.contains("DEPOSIT")||action.contains("WITHDRAW")||action.equals("COMPANY_TAX"))return 6;
+        if(action.startsWith("MASTER_"))return 23;
+        if(action.equals("DEBT_PAY"))return 22;
+        if(action.contains("SHARE")||action.contains("DEPOSIT")||action.contains("WITHDRAW")||action.equals("COMPANY_TAX"))return 6;
         if(action.contains("CONTRACT"))return 7;
         if(action.startsWith("COMPANY_"))return 12;
         if(action.equals("LINE_SCHEDULE"))return 11;
@@ -31,7 +33,11 @@ public final class CenterActionCatalog {
         if(action.endsWith("_REMOVE")||action.equals("POINT_UNBIND"))return 10;
         if(action.equals("ACCESS")||action.startsWith("ACL_"))return 8;
         if(action.equals("BUY")||action.equals("PUBLISH")||action.equals("OFFER_CLOSE"))return 6;
-        if(action.equals("SEND")||action.equals("WAREHOUSE_RECEIVER"))return 7;
+        if(action.equals("SEND"))return 25;
+        if(action.equals("WAREHOUSE_RECEIVER"))return 31;
+        if(action.equals("POINT_BIND"))return 28;
+        if(action.equals("POINT_POSTBOX"))return 30;
+        if(action.equals("POINT_STATION"))return 11;
         if(action.startsWith("TRAIN_"))return 2;
         if(action.startsWith("LINE_")||action.equals("ROUTE_PREVIEW"))return 3;
         if(action.startsWith("POINT_"))return 4;

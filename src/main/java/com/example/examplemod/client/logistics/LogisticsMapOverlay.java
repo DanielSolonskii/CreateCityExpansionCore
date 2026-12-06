@@ -16,6 +16,9 @@ import static com.example.examplemod.client.logistics.LogisticsSkin.*;
 
 /** Existing CityMapPanel supplies projection/terrain/navigation. This is only a bounded logistics layer. */
 public final class LogisticsMapOverlay {
+    private static List<CompoundTag> pickupPoints = List.of();
+    private static java.util.function.Consumer<CompoundTag> pickupSelection;
+    private static final LinkedHashMap<View, CompoundTag> pickupHits = new LinkedHashMap<>();
     private static final String[] KINDS={"point","warehouse","station","train","line","shipment"};
     private static final Set<String> LAYERS=new HashSet<>(List.of(KINDS));
     record View(int x,int y,int width,int height) {
@@ -232,7 +235,7 @@ public final class LogisticsMapOverlay {
     private static final RailBatch railBatch=new RailBatch();
     private static final DispatchMotion.Transition deliveredBar=new DispatchMotion.Transition(0);
     private LogisticsMapOverlay() {}
-    public static void deactivate(){AtlasTradeDirectory.clear();clearDirectory();railCache.from(null);railBatch.clear();trainMotion.clear();enabled=visible=session=false;HITS.clear();selection=null;selectedMarker=null;reviewed=null;pending=null;state=new CompoundTag();fullState=new CompoundTag();route=focusLocation=null;focus=null;mapDimension=null;}
+    public static void deactivate(){pickupSelection=null;pickupPoints=List.of();pickupHits.clear();AtlasTradeDirectory.clear();clearDirectory();railCache.from(null);railBatch.clear();trainMotion.clear();enabled=visible=session=false;HITS.clear();selection=null;selectedMarker=null;reviewed=null;pending=null;state=new CompoundTag();fullState=new CompoundTag();route=focusLocation=null;focus=null;mapDimension=null;}
     public static boolean isSession(){return session;}
     public static UUID selectedTrain(ResourceLocation dimension) {
         if (!session || !hasDirectory(dimension) || !LAYERS.contains("train") || selection == null || !selection.hasUUID("Id")
@@ -274,6 +277,48 @@ public final class LogisticsMapOverlay {
         state=new CompoundTag();fullState=new CompoundTag();mapDimension=dimension;hash=0;sent=received=0;
         directoryRequested=needsDirectory;
         refresh();
+    }
+    static void openPickup(LogisticsCenterScreen parent, CargoMarketScreen market, List<CompoundTag> points,
+                           java.util.function.Consumer<CompoundTag> selected) {
+        var mc = Minecraft.getInstance();
+        if (mc.player == null || points.isEmpty()) return;
+        var dimension = mc.player.level().dimension().location().toString();
+        var first = points.stream().filter(row -> row.getCompound("Location").getString("Dimension").equals(dimension))
+                .findFirst().orElse(points.getFirst());
+        open(parent, first, null, null);
+        if (mc.screen instanceof PolishedWorldMapScreen map) {
+            map.returnToCommunity(market);
+            pickupPoints = List.copyOf(points);
+            pickupSelection = selected;
+        }
+    }
+
+    private static void renderPickup(GuiGraphics g, CityMapPanel map, ResourceLocation dimension, View viewport,
+                                     int mx, int my) {
+        g.enableScissor(viewport.x(), viewport.y(), viewport.right(), viewport.bottom());
+        CompoundTag hovered = null;
+        for (var row : pickupPoints) {
+            var location = row.getCompound("Location");
+            if (!location.getString("Dimension").equals(dimension.toString())) continue;
+            var pos = BlockPos.of(location.getLong("Pos"));
+            int x = map.worldToScreenX(pos.getX() + .5), y = map.worldToScreenY(pos.getZ() + .5);
+            if (!viewport.contains(x, y)) continue;
+            var hit = new View(x - 10, y - 10, 20, 20).clippedTo(viewport);
+            pickupHits.put(hit, row);
+            boolean over = hit.contains(mx, my);
+            boolean unavailable = row.getBoolean("Unavailable");
+            surface(g, x - 10, y - 10, 20, 20, over && !unavailable ? ACCENT : PANEL);
+            (unavailable ? LogisticsGlyph.WARNING : LogisticsGlyph.PARCEL).draw(g, x - 8, y - 8, over ? 1 : 0);
+            if (over) hovered = row;
+        }
+        g.disableScissor();
+        var font = Minecraft.getInstance().font;
+        g.drawString(font, tr("pickup.map_hint"), viewport.x() + 8, viewport.y() + 9, TEAL);
+        if (hovered != null) {
+            var label = net.minecraft.network.chat.Component.literal(hovered.getString("Name") + " · " + hovered.getString("Owner"));
+            if (hovered.getBoolean("Unavailable")) label.append(" · ").append(tr("pickup.temporarily_unavailable"));
+            g.renderTooltip(font, label, mx, my);
+        }
     }
     public static void openRoute(LogisticsCenterScreen parent,CompoundTag values,CompoundTag preview){reviewed=null;open(parent,new CompoundTag(),values,preview);}
     public static void reviewRoute(LogisticsCenterScreen parent,net.minecraft.client.gui.screens.Screen form,CompoundTag values,CompoundTag preview){reviewed=null;open(parent,new CompoundTag(),null,preview);reviewed=preview.copy();reviewExpires=net.minecraft.Util.getMillis()+15_000;route=values.copy();var mc=Minecraft.getInstance();if(mc.screen instanceof PolishedWorldMapScreen map)map.returnToCommunity(form);}
@@ -331,6 +376,8 @@ public final class LogisticsMapOverlay {
         }
         var q=new CompoundTag();pending=UUID.randomUUID();q.putUUID("Request",pending);q.putString("Action","VIEW");q.putString("Section","map");q.putInt("Hash",hash);if(mapDimension!=null)q.putString("Dimension",mapDimension.toString());if(!sentFullDirectory)q.putBoolean("RailsOnly",true);if(focus!=null && (session || inspection!=null))q.putUUID("Focus",focus);if(route!=null&&reviewed==null)q.put("MapRoute",route.copy());PacketDistributor.sendToServer(new CenterRequest(q));sent=net.minecraft.Util.getMillis();}
     public static void render(GuiGraphics g,CityMapPanel map,ResourceLocation dimension,int left,int top,int width,int height,int mx,int my,boolean active){var viewport=new View(left,top,width,height);visible=enabled&&active;HITS.clear();panels.clear();if(!visible)return;if(net.minecraft.Util.getMillis()-sent>(session && pending==null ? 1000 : 15000))refresh();
+        pickupHits.clear();
+        if (pickupSelection != null) { renderPickup(g, map, dimension, viewport, mx, my); return; }
         if (!hasDirectory(dimension)) return;
         var pinned=map.getSelection();
         selection=pinned!=null && pinned.kind()==CityMapPanel.SelectionKind.LOGISTICS ? directory.get(pinned.id()) : null;
@@ -514,6 +561,16 @@ public final class LogisticsMapOverlay {
         return true;
     }
     public static boolean click(double x,double y,int button) {
+        if (pickupSelection != null) {
+            if (!visible || button != 0) return false;
+            for (var hit : pickupHits.reversed().entrySet()) {
+                if (hit.getKey().contains(x, y)) {
+                    if (!hit.getValue().getBoolean("Unavailable")) pickupSelection.accept(hit.getValue());
+                    return true;
+                }
+            }
+            return false;
+        }
         if(!visible||!hasDirectory(mapDimension)||button!=0||activeViewport==null||!activeViewport.contains(x,y))return false;
         var panel=topPanel(x,y);
         if(toolbar!=null && panel==toolbar && x<barX+KINDS.length*27) {
