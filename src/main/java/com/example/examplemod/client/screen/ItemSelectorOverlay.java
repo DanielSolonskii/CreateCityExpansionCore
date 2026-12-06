@@ -49,6 +49,7 @@ public final class ItemSelectorOverlay {
 
     private static List<Entry> cache;
 
+    private final CommunityControlFace faces = new CommunityControlFace();
     private boolean open;
     private int x;
     private int y;
@@ -178,20 +179,18 @@ public final class ItemSelectorOverlay {
 
         // Затемнение подложки: клики по ней блокируются в mouseClicked.
         graphics.fill(0, 0, screenW, screenH, 0x96000000);
-        graphics.fill(x, y, x + w, y + h, COLOR_PANEL);
-        graphics.renderOutline(x, y, w, h, COLOR_BORDER);
-        graphics.fill(x + 1, y + 1, x + w - 1, y + 4, 0xFFD09A3A);
+        faces.beginFrame();
+        WorldMapChrome.panel(graphics,x,y,w,h);
 
         graphics.drawString(minecraft.font,
                 Component.translatable("gui.createcityexpansioncore.item_selector.title"),
                 x + PAD, y + 11, COLOR_TEXT, false);
 
         // Кнопка закрытия.
-        int closeX = x + w - 20;
-        int closeY = y + 9;
-        graphics.fill(closeX, closeY, closeX + 13, closeY + 13,
-                inside(mouseX, mouseY, closeX, closeY, 13, 13) ? 0xFF8A4B3F : 0xFF3A2A27);
-        graphics.drawCenteredString(minecraft.font, "x", closeX + 6, closeY + 3, 0xFFF0D9D4);
+        var close = closeBounds();
+        boolean closeHover = close.contains(mouseX,mouseY);
+        faces.draw(graphics,close,closeHover,false,true);
+        SocialHubIcons.Icon.CLOSE.draw(graphics,close.x()+1,close.y()+1,closeHover,0);
 
         if (search != null) search.render(graphics, mouseX, mouseY, partialTick);
 
@@ -211,8 +210,7 @@ public final class ItemSelectorOverlay {
             int cellY = gy + (cell / cols) * CELL;
             boolean hover = inside(mouseX, mouseY, cellX, cellY, CELL - 1, CELL - 1);
             if (hover) hoverIndex = index;
-            graphics.fill(cellX, cellY, cellX + CELL - 2, cellY + CELL - 2,
-                    hover ? COLOR_CELL_HOVER : COLOR_CELL);
+            faces.draw(graphics,new WorldMapUiLayout.Rect(cellX,cellY,CELL-1,CELL-1),hover,false,true);
             Entry entry = filtered.get(index);
             graphics.renderItem(new ItemStack(entry.item()), cellX + 1, cellY + 1);
         }
@@ -239,14 +237,16 @@ public final class ItemSelectorOverlay {
         }
     }
 
+    private WorldMapUiLayout.Rect closeBounds() {
+        return new WorldMapUiLayout.Rect(x+w-24,y+5,18,18);
+    }
+
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (!open) return false;
         // Перехватываем всё, чтобы не было click-through по экрану под оверлеем.
         if (search != null && search.mouseClicked(mouseX, mouseY, button)) return true;
 
-        int closeX = x + w - 20;
-        int closeY = y + 9;
-        if (inside(mouseX, mouseY, closeX, closeY, 13, 13)) {
+        if (closeBounds().contains(mouseX,mouseY)) {
             close();
             return true;
         }
@@ -259,7 +259,8 @@ public final class ItemSelectorOverlay {
             int cellY = (int) Math.floor(mouseY - gy);
             int column = cellX / CELL;
             int row = cellY / CELL;
-            if (column >= 0 && column < cols && row >= 0 && row < rows()) {
+            if (column >= 0 && column < cols && row >= 0 && row < rows()
+                    && inside(mouseX, mouseY, gx + column*CELL, gy + row*CELL, CELL-1, CELL-1)) {
                 int index = scroll + row * cols + column;
                 if (index >= 0 && index < filtered.size()) {
                     Entry entry = filtered.get(index);

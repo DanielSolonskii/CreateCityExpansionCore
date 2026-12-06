@@ -49,6 +49,7 @@ public final class ServerWelcomeEvents {
         var data = player.getPersistentData();
         boolean firstJoin = !data.getBoolean(GREETED);
         data.putBoolean(GREETED, true);
+        data.putBoolean("CCECFirstVisitSession", firstJoin);
 
         String name = com.example.examplemod.auth.PlayerNames.name(player);
 

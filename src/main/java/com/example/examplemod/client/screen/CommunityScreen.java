@@ -47,7 +47,7 @@ public final class CommunityScreen extends Screen {
     private void button(GuiGraphics g,CommunityLayout.Rect r,Component label,Runnable run,boolean enabled,boolean primary,double mx,double my){
         var bounds = new WorldMapUiLayout.Rect(r.x(),r.y(),r.width(),r.height());
         SocialHubIcons.paintButton(g,font,bounds,SocialHubIcons.buttonCaption(label),SocialHubIcons.buttonIcon(label),
-                hoverMotion,r.contains(mx,my),enabled,false,primary);
+                hoverMotion,layout.hit(r,inContent,mx,my),enabled,false,primary);
         if(inContent)contentHeight=Math.max(contentHeight,r.bottom()+scroll-layout.body().y());hits.add(new Hit(r,run,enabled,inContent));
     }
     private void row(GuiGraphics g,int y,Component title,Component subtitle,Runnable action,double mx,double my){var r=layout.row(y,42);rounded(g,r.x(),r.y(),r.width(),r.height(),4,r.contains(mx,my)?RAISED:INSET);label(g,title,r.x()+10,y+8,r.width()-20,TEXT);label(g,subtitle,r.x()+10,y+25,r.width()-20,MUTED);contentHeight=Math.max(contentHeight,r.bottom()+scroll-layout.body().y());if(action!=null)hits.add(new Hit(r,action,true,true));}
@@ -155,7 +155,9 @@ public final class CommunityScreen extends Screen {
         y += 34;
         g.drawWordWrap(font,tr("privacy"),layout.body().x()+12,y,layout.body().width()-24,MUTED);contentHeight=Math.max(contentHeight,y+80+scroll-layout.body().y());
     }
-    @Override public boolean mouseClicked(double x,double y,int button){if(button!=0)return false;double mx=layout.localX(x),my=layout.localY(y)-offset();if(membershipAction!=null){if(layout.membershipConfirm(false).contains(mx,my)){membershipAction=null;return true;}if(layout.membershipConfirm(true).contains(mx,my)&&pending==null){var action=membershipAction;membershipAction=null;action.run();}return true;}for(int i=hits.size()-1;i>=0;i--){var h=hits.get(i);if(h.enabled&&layout.hit(h.r,h.content,mx,my)){CommunityFx.sound("click");h.run.run();return true;}}return true;}
+    @Override public boolean mouseClicked(double x,double y,int button){if(button!=0)return false;
+        // Screen.render receives whole GUI pixels. Sample the same pixel before inverting the page transform.
+        double mx=layout.localX(Math.floor(x)),my=layout.localY(Math.floor(y))-offset();if(membershipAction!=null){if(layout.membershipConfirm(false).contains(mx,my)){membershipAction=null;return true;}if(layout.membershipConfirm(true).contains(mx,my)&&pending==null){var action=membershipAction;membershipAction=null;action.run();}return true;}for(int i=hits.size()-1;i>=0;i--){var h=hits.get(i);if(h.enabled&&layout.hit(h.r,h.content,mx,my)){CommunityFx.sound("click");h.run.run();return true;}}return true;}
     @Override public boolean mouseScrolled(double x,double y,double dx,double dy){if(layout.body().contains(layout.localX(x),layout.localY(y)-offset())){scroll=Math.clamp(scroll-(int)(dy*27),0,Math.max(0,contentHeight-layout.body().height()));return true;}return false;}
     @Override public boolean keyPressed(int key,int scan,int mods){if(membershipAction!=null){if(key==256)membershipAction=null;return true;}return super.keyPressed(key,scan,mods);}
     @Override public void onClose(){if(!SocialHubScreen.back(this))minecraft.setScreen(parent);}

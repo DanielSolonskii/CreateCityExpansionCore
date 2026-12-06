@@ -28,7 +28,22 @@ public final class JourneyClient {
     public static Marker completionMarker;
     public static long targetAt,completionAt;
     private static boolean ready, objectLookupSupported;
-    public static final KeyMapping JOURNAL=new KeyMapping("key.createcityexpansioncore.journal",net.neoforged.neoforge.client.settings.KeyConflictContext.IN_GAME,com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_F8,"key.categories.createcityexpansioncore");
+    public static final KeyMapping JOURNAL=new KeyMapping("key.createcityexpansioncore.journal",net.neoforged.neoforge.client.settings.KeyConflictContext.IN_GAME,com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_F9,"key.categories.createcityexpansioncore");
+    private static boolean checkedJournalBinding;
+
+    private static void migrateJournalBinding(Minecraft mc) {
+        var help = com.example.examplemod.client.OnboardingKeys.HELP;
+        var oldKey = com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F8);
+        if (!JOURNAL.getKey().equals(oldKey) || !help.isDefault() || !JOURNAL.same(help)) return;
+        var destination = JOURNAL.getDefaultKey();
+        for (KeyMapping mapping : mc.options.keyMappings) {
+            if (mapping != JOURNAL && mapping.getKey().equals(destination)) return;
+        }
+        JOURNAL.setKey(destination);
+        KeyMapping.resetMapping();
+        mc.options.save();
+    }
+
     private static Object connection;
     private static int ticks,waypoint;
     private static String routeTarget="",completed="";
@@ -244,6 +259,10 @@ public final class JourneyClient {
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         var mc=Minecraft.getInstance();if(connection!=mc.getConnection()){clear();connection=mc.getConnection();}
         if(mc.player==null||mc.getConnection()==null)return;
+        if (!checkedJournalBinding) {
+            migrateJournalBinding(mc);
+            checkedJournalBinding = true;
+        }
         if(itinerary()!=null && !riderIn(atlasGoal.dimension)){releaseTrip();atlasGoal=null;}
         if (atlasGoal != null && atlasGoal.lease != null && !JourneyPlaytest.running()) {
             String token = atlasGoal.lease.poll(net.minecraft.Util.getMillis(), ++lookupSequence);

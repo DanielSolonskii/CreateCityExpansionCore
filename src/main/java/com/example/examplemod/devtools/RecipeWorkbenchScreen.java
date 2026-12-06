@@ -1,6 +1,7 @@
 package com.example.examplemod.devtools;
 
 import com.example.examplemod.client.screen.AtlasFormStyle;
+import com.example.examplemod.client.screen.CommunityButton;
 
 import com.google.gson.*;
 import net.minecraft.client.Minecraft;
@@ -164,7 +165,7 @@ public final class RecipeWorkbenchScreen extends Screen {
     private void retain(){if(editor!=null)draft=editor.getValue();if(id!=null)recipeId=id.getValue();}
     private boolean parse(){try{document=JsonParser.parseString(editor.getValue()).getAsJsonObject();normalizeGrid();refreshSlots();return true;}catch(Exception e){status="Ошибка JSON: "+e.getMessage();return false;}}
     private void sync(){draft=RecipeWorkbenchFiles.JSON.toJson(document);editor.setValue(draft);}
-    private void button(String text,int x,int y,int w,Runnable action){addRenderableWidget(AtlasFormStyle.button(Button.builder(Component.literal(text),b->{if(!busy)action.run();}).bounds(x,y,w,20)));}
+    private void button(String text,int x,int y,int w,Runnable action){addRenderableWidget(Button.builder(Component.literal(text),b->{if(!busy)action.run();}).bounds(x,y,w,20).build(CommunityButton::new));}
     @Override protected void init(){
         uiScale=Math.min(1f,Math.min(width/680f,height/480f));
         width=Math.round(width/uiScale);height=Math.round(height/uiScale);

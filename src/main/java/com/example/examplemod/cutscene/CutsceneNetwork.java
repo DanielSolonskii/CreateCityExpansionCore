@@ -8,6 +8,9 @@ import io.netty.buffer.ByteBuf;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import net.minecraft.Util;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -16,18 +19,22 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import org.slf4j.Logger;
 
 @EventBusSubscriber(modid = CreateCityExpansionCore.MODID)
 public final class CutsceneNetwork {
+    public static final int CATALOG_MAX_ROWS = 12;
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final StreamCodec<ByteBuf, String> ID = ByteBufCodecs.stringUtf8(64);
     private static final StreamCodec<ByteBuf, String> REVISION = ByteBufCodecs.stringUtf8(64);
     private static final StreamCodec<ByteBuf, String> JSON = ByteBufCodecs
             .byteArray(CutsceneJson.MAX_JSON_BYTES)
             .map(bytes -> new String(bytes, StandardCharsets.UTF_8), value -> value.getBytes(StandardCharsets.UTF_8));
+    private static final Map<ServerPlayer, Long> NEXT_REPLAY = new WeakHashMap<>();
+    private static final Map<ServerPlayer, Long> NEXT_CATALOG = new WeakHashMap<>();
 
     private CutsceneNetwork() {
     }
@@ -44,6 +51,90 @@ public final class CutsceneNetwork {
         registrar.playToClient(SaveResult.TYPE, SaveResult.CODEC, (packet, context) -> CutsceneClientPackets.saved(packet));
         registrar.playToClient(Play.TYPE, Play.CODEC, (packet, context) -> CutsceneClientPackets.play(packet, context.connection()));
         registrar.playToClient(Stop.TYPE, Stop.CODEC, (packet, context) -> CutsceneClientPackets.stop());
+        var catalog = event.registrar("cutscene-catalog-1").optional();
+        catalog.playToServer(CatalogRequest.TYPE, CatalogRequest.CODEC, (packet, context) -> {
+            if (context.player() instanceof ServerPlayer player && !(player instanceof FakePlayer)
+                    && player.connection.hasChannel(CatalogResult.TYPE)) {
+                handleCatalog(player, packet);
+            }
+        });
+        catalog.playToServer(ReplayRequest.TYPE, ReplayRequest.CODEC, (packet, context) -> {
+            if (context.player() instanceof ServerPlayer player && !(player instanceof FakePlayer)
+                    && player.connection.hasChannel(ReplayResult.TYPE)) {
+                replayPublished(player, packet);
+            }
+        });
+        catalog.playToClient(CatalogResult.TYPE, CatalogResult.CODEC, (packet, context) -> CutsceneClientPackets.catalog(packet));
+        catalog.playToClient(ReplayResult.TYPE, ReplayResult.CODEC, (packet, context) -> CutsceneClientPackets.replay(packet));
+    }
+
+    private static void handleCatalog(ServerPlayer player, CatalogRequest request) {
+        boolean admin = request.admin();
+        if ((admin || !request.sceneId().isEmpty()) && !player.hasPermissions(2)) {
+            PacketDistributor.sendToPlayer(player, new CatalogResult(request.requestId(), 0, 0, List.of(), "denied"));
+            return;
+        }
+        long now = Util.getMillis();
+        if (!admin && now < NEXT_CATALOG.getOrDefault(player, 0L)) {
+            PacketDistributor.sendToPlayer(player, new CatalogResult(request.requestId(), 0, 0, List.of(), "wait"));
+            return;
+        }
+        if (!admin) NEXT_CATALOG.put(player, now + 250);
+        var server = player.serverLevel().getServer();
+        var publication = CutscenePublication.get(server);
+        String status = "";
+        if (admin && !request.sceneId().isEmpty()) {
+            try {
+                publication.setReady(server, request.sceneId(), request.ready());
+            } catch (IOException | IllegalArgumentException e) {
+                LOGGER.debug("Could not change publication of cutscene {}", request.sceneId(), e);
+                status = "publish_error";
+            }
+        }
+        try {
+            var entries = publication.catalog(server, admin);
+            int rows = Math.clamp(request.rows(), 1, CATALOG_MAX_ROWS);
+            int pages = Math.ceilDiv(entries.size(), rows);
+            int page = Math.clamp(request.page(), 0, Math.max(0, pages - 1));
+            int start = page * rows;
+            PacketDistributor.sendToPlayer(player, new CatalogResult(request.requestId(), page, pages,
+                    entries.subList(start, Math.min(start + rows, entries.size())), status));
+        } catch (IOException e) {
+            LOGGER.warn("Could not list cutscenes", e);
+            PacketDistributor.sendToPlayer(player, new CatalogResult(request.requestId(), 0, 0, List.of(), "error"));
+        }
+    }
+
+    private static void replayPublished(ServerPlayer player, ReplayRequest request) {
+        int requestId = request.requestId();
+        long now = Util.getMillis();
+        if (now < NEXT_REPLAY.getOrDefault(player, 0L)) {
+            sendReplayResult(player, requestId, "wait");
+            return;
+        }
+        NEXT_REPLAY.put(player, now + 2_000);
+        var server = player.serverLevel().getServer();
+        try {
+            String json = CutscenePublication.get(server).publishedJson(server, request.sceneId());
+            if (json == null) {
+                sendReplayResult(player, requestId, "missing");
+                return;
+            }
+            Cutscene scene = CutsceneJson.decode(json);
+            if (!player.isAlive() || !player.level().dimension().location().equals(scene.dimension())) {
+                sendReplayResult(player, requestId, "location");
+                return;
+            }
+            CutsceneChunks.authorize(player, json);
+            PacketDistributor.sendToPlayer(player, new ReplayResult(requestId, "", json));
+        } catch (IOException | IllegalArgumentException e) {
+            LOGGER.debug("Could not replay published cutscene {}", request.sceneId(), e);
+            sendReplayResult(player, requestId, "error");
+        }
+    }
+
+    private static void sendReplayResult(ServerPlayer player, int requestId, String status) {
+        PacketDistributor.sendToPlayer(player, new ReplayResult(requestId, status, ""));
     }
 
     public static void save(String id, Cutscene scene, String revision) {
@@ -111,6 +202,9 @@ public final class CutsceneNetwork {
             }
             String savedRevision = revision(CutsceneJson.encode(scene));
             CutsceneStore.save(server, request.id(), scene);
+            if (!savedRevision.equals(currentRevision)) {
+                CutscenePublication.get(server).setReady(server, request.id(), false);
+            }
             sendSaveResult(player, request.id(), true, "Сцена сохранена на сервере.", savedRevision);
         } catch (IllegalArgumentException e) {
             sendSaveResult(player, request.id(), false, e.getMessage(), "");
@@ -128,7 +222,7 @@ public final class CutsceneNetwork {
         PacketDistributor.sendToPlayer(player, new SaveResult(id, success, feedback, revision));
     }
 
-    private static String revision(String json) {
+    static String revision(String json) {
         return Hashing.sha256().hashString(json, StandardCharsets.UTF_8).toString();
     }
 
@@ -188,6 +282,62 @@ public final class CutsceneNetwork {
 
         @Override
         public Type<Stop> type() {
+            return TYPE;
+        }
+    }
+
+    public record CatalogEntry(String id, boolean ready) {
+        private static final StreamCodec<ByteBuf, CatalogEntry> CODEC =
+                StreamCodec.composite(ID, CatalogEntry::id, ByteBufCodecs.BOOL, CatalogEntry::ready, CatalogEntry::new);
+    }
+
+    public record CatalogRequest(int requestId, boolean admin, int page, int rows, String sceneId, boolean ready)
+            implements CustomPacketPayload {
+        public static final Type<CatalogRequest> TYPE = CutsceneNetwork.type("cutscene_catalog_request");
+        private static final StreamCodec<RegistryFriendlyByteBuf, CatalogRequest> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, CatalogRequest::requestId, ByteBufCodecs.BOOL, CatalogRequest::admin,
+                ByteBufCodecs.VAR_INT, CatalogRequest::page, ByteBufCodecs.VAR_INT, CatalogRequest::rows,
+                ID, CatalogRequest::sceneId, ByteBufCodecs.BOOL, CatalogRequest::ready, CatalogRequest::new);
+
+        @Override
+        public Type<CatalogRequest> type() {
+            return TYPE;
+        }
+    }
+
+    public record CatalogResult(int requestId, int page, int pages, List<CatalogEntry> entries, String status)
+            implements CustomPacketPayload {
+        private static final Type<CatalogResult> TYPE = CutsceneNetwork.type("cutscene_catalog_result");
+        private static final StreamCodec<RegistryFriendlyByteBuf, CatalogResult> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, CatalogResult::requestId, ByteBufCodecs.VAR_INT, CatalogResult::page,
+                ByteBufCodecs.VAR_INT, CatalogResult::pages, CatalogEntry.CODEC.apply(ByteBufCodecs.list(CATALOG_MAX_ROWS)),
+                CatalogResult::entries, ID, CatalogResult::status, CatalogResult::new);
+
+        @Override
+        public Type<CatalogResult> type() {
+            return TYPE;
+        }
+    }
+
+    public record ReplayRequest(int requestId, String sceneId) implements CustomPacketPayload {
+        public static final Type<ReplayRequest> TYPE = CutsceneNetwork.type("cutscene_replay_request");
+        private static final StreamCodec<RegistryFriendlyByteBuf, ReplayRequest> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, ReplayRequest::requestId, ID, ReplayRequest::sceneId, ReplayRequest::new);
+
+        @Override
+        public Type<ReplayRequest> type() {
+            return TYPE;
+        }
+    }
+
+    public record ReplayResult(int requestId, String status, String json) implements CustomPacketPayload {
+        private static final Type<ReplayResult> TYPE = CutsceneNetwork.type("cutscene_catalog_replay_result");
+        private static final StreamCodec<RegistryFriendlyByteBuf, ReplayResult> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, ReplayResult::requestId, ID, ReplayResult::status,
+                JSON, ReplayResult::json, ReplayResult::new);
+
+        @Override
+        public Type<ReplayResult> type() {
             return TYPE;
         }
     }
