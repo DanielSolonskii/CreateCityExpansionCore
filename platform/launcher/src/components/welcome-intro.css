@@ -1,0 +1,41 @@
+.welcome-intro[open] {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: #fff3e3;
+  background: linear-gradient(#14100dc9, #100c09e8), var(--hero-image) center / cover;
+  animation: welcome-scene 1500ms ease both;
+}
+.welcome-intro::backdrop { background: transparent; }
+.welcome-identity { display: grid; justify-items: center; gap: 7px; max-width: 90vw; }
+.welcome-identity .player-avatar {
+  width: 76px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid #ffc078;
+  border-radius: 8px;
+  background: #28211d;
+  color: #ffc078;
+  font-size: 24px;
+  margin-bottom: 12px;
+  animation: welcome-avatar 280ms ease-out both;
+}
+.welcome-identity .player-avatar canvas { width: 100%; height: 100%; image-rendering: pixelated; }
+.welcome-identity > span:not(.player-avatar), .welcome-identity strong {
+  animation: welcome-name 300ms ease-out 130ms backwards;
+}
+.welcome-identity strong { font-size: clamp(26px, 4vw, 48px); overflow-wrap: anywhere; animation-delay: 200ms; }
+@keyframes welcome-scene { 0%, 100% { opacity: 0; } 16%, 78% { opacity: 1; } }
+@keyframes welcome-avatar { from { opacity: 0; transform: scale(.96); } }
+@keyframes welcome-name { from { opacity: 0; transform: translateY(5px); } }
+html[data-motion="minimal"] .welcome-intro[open] { display: none; }

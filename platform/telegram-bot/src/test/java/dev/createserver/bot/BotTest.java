@@ -173,7 +173,7 @@ class BotTest {
     void welcomeContainsServerDescriptionAndLauncherButtonWithoutBackendMutation() throws Exception {
         handler().handle(json.readTree(update("/start", "private")));
         assertThat(messages).hasSize(1);
-        assertThat(messages.getFirst()).contains("RE:CREATED", "📥 Скачать Launcher", "🔑 У меня есть код", "inline_keyboard");
+        assertThat(messages.getFirst()).contains("RE:CREATED", "Скачать игру", "У меня есть код", "Нужна помощь", "inline_keyboard");
         assertThat(backendBodies).isEmpty();
     }
 
@@ -278,7 +278,8 @@ class BotTest {
         lookupStatus = 200;
         var handler = handler();
         handler.handle(json.readTree(update("/start", "private")));
-        assertThat(messages.getFirst()).contains("👤 Мой профиль", "🎮 Сервер", "🏙 Мои города", "🔔 Уведомления", "📥 Скачать игру", "❓ Помощь").doesNotContain("У меня есть код");
+        assertThat(messages.getFirst()).contains("Мой профиль", "Сервер", "Скачать игру", "Помощь")
+            .doesNotContain("У меня есть код", "Мои города", "Обновить");
         navigate(handler, "menu:v1:account", 1);
         assertThat(edits.getLast()).contains("Имя: engineer", "Статус: Активен", "Telegram: привязан").doesNotContain("password", "platformUserId");
         navigate(handler, "menu:v1:server", 1);
@@ -286,7 +287,7 @@ class BotTest {
         navigate(handler, "menu:v1:notifications", 1);
         assertThat(edits.getLast()).contains("Настройки уведомлений", "Выключить: Новости");
         navigate(handler, "menu:v1:launcher", 1);
-        assertThat(edits.getLast()).contains("Windows", "macOS", "← Главное меню");
+        assertThat(edits.getLast()).contains("Windows (x64)", "Назад", "https://example.com/launcher");
         navigate(handler, "menu:v1:launcher_windows", 1);
         assertThat(edits.getLast()).contains("https://example.com/launcher");
         navigate(handler, "menu:v1:help", 1);
@@ -303,7 +304,7 @@ class BotTest {
         var handler = handler();
         handler.handle(json.readTree(update("/start", "private")));
         navigate(handler, "menu:v1:code", 1);
-        assertThat(edits.getLast()).contains("/code XXXXX-XXXXX");
+        assertThat(edits.getLast()).contains("короткий код", "отсканируйте QR", "вернитесь к компьютеру");
         navigate(handler, "menu:v1:account", 1);
         assertThat(edits.getLast()).doesNotContain("Имя: engineer", "Аккаунт").contains("Создайте аккаунт");
         handler.handle(json.readTree(update("/unknown secret", "private")));
@@ -326,7 +327,7 @@ class BotTest {
         navigate(handler, "menu:v1:help", 1);
         assertThat(edits.getLast()).contains("❓ Помощь");
         navigate(handler, "menu:v1:launcher", 1);
-        assertThat(edits.getLast()).contains("Windows", "macOS");
+        assertThat(edits.getLast()).contains("Windows (x64)", "https://example.com/launcher");
         navigate(handler, "menu:v1:launcher_windows", 1);
         assertThat(edits.getLast()).contains("https://example.com/launcher");
         lookupStatus = 200; accountBody = "{}";
@@ -515,6 +516,9 @@ class BotTest {
         var handler = new BotHandler("create_test_bot", "https://example.com/windows", "https://example.com/mac", backendClient(), telegramClient(), Set.of());
         handler.handle(json.readTree(update("/start", "private")));
         backend.stop(0);
+        navigate(handler, "menu:v1:launcher", 1);
+        assertThat(edits.getLast()).contains("Windows (x64)", "macOS (Apple Silicon)", "https://example.com/windows", "https://example.com/mac")
+            .doesNotContain("menu:v1:launcher_windows", "menu:v1:launcher_macos");
         navigate(handler, "menu:v1:launcher_macos", 1);
         assertThat(edits.getLast()).contains("https://example.com/mac", "macOS").doesNotContain("https://example.com/windows");
         navigate(handler, "menu:v1:launcher_windows", 1);

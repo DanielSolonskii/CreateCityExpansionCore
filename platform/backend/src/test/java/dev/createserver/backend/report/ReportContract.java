@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.*;
 abstract class ReportContract {
     static final String GAME="test-only-game-service-independent-secret-32",BOT="test-only-bot-service-secret-at-least-32";
     @Autowired ReportService service;@Autowired JdbcTemplate db;@LocalServerPort int port;
+    @Autowired ReportTopicController topic;
     UUID user,mc;ReportService.Submission request;
     @BeforeEach void setup(){
         user=UUID.randomUUID();mc=UUID.randomUUID();Instant now=Instant.now();String username="r"+user.toString().substring(0,8);
@@ -25,10 +26,45 @@ abstract class ReportContract {
     }
     ReportService.Submission sub(UUID id,String text){return new ReportService.Submission(id,mc,"test-world",text,"minecraft:overworld",12.5,70,-8.5,Instant.now());}
     @AfterEach void cleanup(){
+        db.update("DELETE FROM report_topic_delivery WHERE report_id IN (SELECT id FROM player_report WHERE platform_user_id=?)",user);
         db.update("DELETE FROM report_notification WHERE report_id IN (SELECT id FROM player_report WHERE platform_user_id=?)",user);
         db.update("DELETE FROM report_admin_action WHERE report_id IN (SELECT id FROM player_report WHERE platform_user_id=?)",user);
         db.update("DELETE FROM player_report WHERE platform_user_id=?",user);
         db.update("DELETE FROM minecraft_identity WHERE platform_user_id=?",user);db.update("DELETE FROM account_credentials WHERE platform_user_id=?",user);db.update("DELETE FROM platform_user WHERE id=?",user);
+    }
+    @Test void topicSerializesClosedGameAndTelegramReportsAndNeverReclaimsUnknownOutcome() {
+        var game = service.submit(request);
+        service.action(game.id(),new ReportService.Action(UUID.randomUUID(),111,"CLOSE"));
+        db.update("UPDATE report_topic_delivery SET created_at=? WHERE report_id=?", Timestamp.from(Instant.EPOCH), game.id());
+        long telegram = Math.abs(user.getLeastSignificantBits() / 2) + 1;
+        var submission = new ReportTopicController.Submission(telegram, 7, "@guest", "Первый абзац\n\nВторой абзац");
+        var receipt = topic.submit(submission);
+        try {
+            assertThat(topic.submit(submission)).isEqualTo(receipt);
+            assertThat(topic.head().reportId()).isEqualTo(game.id());
+            assertThat(topic.claim(new ReportTopicController.Claim(830, game.id()))).isEmpty();
+            var claim = new ReportTopicController.Claim(829, game.id());
+            var delivery = topic.claim(claim).getFirst();
+            assertThat(delivery.player()).isEqualTo(game.username());
+            assertThat(topic.head().state()).isEqualTo("RECONCILE");
+            assertThat(topic.claim(claim)).isEmpty();
+            assertThat(topic.claim(new ReportTopicController.Claim(829, receipt.id()))).isEmpty();
+            topic.outcome(game.id(), new ReportTopicController.Outcome(delivery.attempt(), 100L, null));
+            assertThat(db.queryForObject("SELECT message_id FROM report_topic_delivery WHERE report_id=?", Long.class,
+                game.id())).isEqualTo(100L);
+            assertThat(topic.head().reportId()).isEqualTo(receipt.id());
+            assertThat(topic.head().ready()).isFalse();
+            db.update("UPDATE report_topic_destination SET next_send_at=? WHERE id=1", Timestamp.from(Instant.EPOCH));
+            var next = topic.claim(new ReportTopicController.Claim(829, receipt.id())).getFirst();
+            assertThat(next.player()).isEqualTo("@guest");
+            assertThat(next.text()).isEqualTo(submission.text());
+            topic.outcome(next.id(), new ReportTopicController.Outcome(next.attempt(), null, 30));
+            assertThat(topic.head().state()).isEqualTo("PENDING");
+            assertThat(topic.head().ready()).isFalse();
+        } finally {
+            db.update("DELETE FROM report_topic_delivery WHERE report_id=?", receipt.id());
+            db.update("UPDATE report_topic_destination SET next_send_at=? WHERE id=1", Timestamp.from(Instant.EPOCH));
+        }
     }
     @Test void persistsAuthoritativeIdentityContextAndOutbox(){var r=service.submit(request);assertThat(r.platformUserId()).isEqualTo(user);assertThat(r.minecraftUuid()).isEqualTo(mc);assertThat(r.text()).isEqualTo(request.text());assertThat(r.status()).isEqualTo("OPEN");assertThat(r.dimension()).isEqualTo("minecraft:overworld");assertThat(r.x()).isEqualTo(12.5);assertThat(db.queryForObject("SELECT COUNT(*) FROM report_notification WHERE report_id=?",Integer.class,r.id())).isEqualTo(2);}
     @Test void idempotentReplayAndChangedPayloadConflict(){assertThat(service.submit(request)).isEqualTo(service.submit(request));assertFailure(409,()->service.submit(sub(request.commandId(),"Другой текст")));assertThat(db.queryForObject("SELECT COUNT(*) FROM player_report WHERE platform_user_id=?",Integer.class,user)).isEqualTo(1);}

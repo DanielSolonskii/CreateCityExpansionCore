@@ -6,6 +6,7 @@ import java.util.*;
 public final class SocialHubCheck {
     private static int count;private static void require(boolean v,String label){count++;if(!v)throw new AssertionError(label);}
     public static void main(String[] args){
+        CommunityControlsCheck.run();
         var inbox=new CommunityInbox();UUID alice=UUID.randomUUID(),bob=UUID.randomUUID(),peer=UUID.randomUUID(),nonce=UUID.randomUUID(),alliance=UUID.randomUUID();
         inbox.add(alice,nonce,"friend_request",peer,null,null,"Player",1);require(inbox.unread(alice)==1&&inbox.history(bob).isEmpty(),"history belongs only to recipient");inbox.read(bob,nonce);require(inbox.unread(alice)==1,"foreign UUID cannot mark another inbox read");inbox.read(alice,nonce);require(inbox.unread(alice)==0,"owner can read event");
         inbox.add(alice,nonce,"friend_request",peer,null,null,"Player",2);require(inbox.history(alice).size()==1,"replayed nonce does not duplicate notice");

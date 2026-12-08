@@ -1,0 +1,40 @@
+.server-feed, .feed-story {
+  max-width: 860px;
+  margin-inline: auto;
+  color: var(--ccec-text);
+}
+.feed-heading, .feed-tools, .feed-meta, .feed-filters, .feed-back, .feed-refresh {
+  display: flex;
+  align-items: center;
+}
+.feed-heading, .feed-tools { justify-content: space-between; gap: 12px; }
+.feed-heading h1, .feed-story h1 { margin: 0; font: 800 clamp(24px, 3vw, 32px)/1.22 Manrope, sans-serif; letter-spacing: -.035em; }
+.server-feed button, .feed-story button { font-family: inherit; cursor: pointer; }
+.feed-back, .feed-refresh { gap: 7px; color: #bfb7af; background: transparent; border: 0; padding: 7px; font-size: 13px; }
+.feed-back:hover, .feed-refresh:hover { color: #ffc078; }
+.feed-tools { margin-top: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--ccec-edge); }
+.feed-filters { gap: 4px; background: #1c1a18; border-radius: 9px; padding: 3px; }
+.feed-filters button { padding: 6px 12px; border: 0; background: transparent; border-radius: 6px; color: #bfb7af; font-size: 13px; font-weight: 600; }
+.feed-filters button[aria-pressed=true] { color: #ffcb92; background: #393027; }
+.feed-refresh { justify-content: center; width: 34px; height: 34px; border-radius: 7px; }
+.feed-refresh:disabled { opacity: .55; cursor: wait; }
+.feed-posts { padding: 0; margin: 0; list-style: none; }
+.feed-post { position: relative; padding: 18px 14px 19px; border-bottom: 1px solid var(--ccec-edge); }
+.feed-post:hover, .feed-post:focus-within { background: #211e1b; }
+.feed-meta { flex-wrap: wrap; gap: 10px; min-height: 20px; font-size: 12px; color: #afa69c; }
+.feed-meta span { padding: 2px 7px; border-radius: 5px; background: #362b20; color: #f3bb7c; font-weight: 600; }
+.feed-post h2 { margin: 5px 0; font: 700 19px/1.35 Manrope, sans-serif; }
+.feed-post h2 button { padding: 0; border: 0; color: inherit; background: transparent; text-align: left; font: inherit; overflow-wrap: anywhere; }
+.feed-post h2 button::after { content: ""; position: absolute; inset: 0; }
+.feed-post p { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: #c4bfb9; font-size: 14px; line-height: 1.65; }
+.feed-status { color: #c4bfb9; padding: 12px 0; }
+.feed-story { max-width: 72ch; }
+.feed-story .feed-back { margin-bottom: 24px; padding-left: 0; }
+.feed-story h1 { margin: 9px 0 20px; overflow-wrap: anywhere; }
+.companion-shell .feed-story .news-body { border-top: 1px solid var(--ccec-edge); padding-top: 18px; line-height: 1.75; }
+.server-feed :focus-visible, .feed-story :focus-visible { outline: 2px solid #ffc078; outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .feed-post, .feed-filters button { transition: background-color 140ms ease, color 140ms ease; }
+  .feed-refresh:disabled svg { animation: feed-spin 1.2s linear infinite; }
+  @keyframes feed-spin { to { transform: rotate(360deg); } }
+}

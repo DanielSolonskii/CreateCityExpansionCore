@@ -24,23 +24,22 @@ export function LaunchBar({ authenticated, game, update, required, lastAction, o
   const stage = update.phase === "READY" && working
     ? lastAction === "check" ? "Завершаем проверку" : "Подготовка Minecraft"
     : updateLabel(update);
-  let title = update.phase === "READY" ? "Сборка готова" : "Сборка ещё не проверена";
-  let detail = update.version ?? "Проверка файлов начнётся при запуске.";
-  if (!authenticated) { title = "Первый вход"; detail = "Подтвердите устройство через Telegram."; }
-  if (required) { title = "Требуется обновление лаунчера"; detail = "Подготовка файлов игры доступна отдельно."; }
+  let title = authenticated && update.phase === "READY" ? "Сборка готова" : "";
+  let detail = title ? update.version : "";
+  if (required) { title = "Требуется обновление лаунчера"; detail = ""; }
   if (failed) { title = check ? "Проверка не завершена" : "Запуск не завершён"; detail = game.state === "FAILED" ? game.message : update.message; }
-  if (running) { title = "Minecraft запущен"; detail = "Лаунчер можно скрыть в трей."; }
+  if (running) { title = "Minecraft запущен"; detail = ""; }
   if (working) {
     title = stage;
     detail = update.phase === "DOWNLOADING" ? mb(update.downloadedBytes) + " / " + mb(update.totalBytes)
       : update.phase === "CHECKING" && update.totalFiles > 0 ? update.checkedFiles + " / " + update.totalFiles + " файлов"
-      : update.message || "Можно свернуть окно.";
+      : update.message;
   }
   const measurable = update.phase === "DOWNLOADING" && update.totalBytes > 0 || update.phase === "CHECKING" && update.totalFiles > 0;
   const label = !authenticated ? "Войти" : running ? "Игра запущена" : working ? stage : failed ? check ? "Повторить проверку" : "Повторить запуск" : "Играть";
   return <footer className="launchbar community-launch">
-    <ShieldCheck className="job-seal" aria-hidden="true" />
-    <div className="job-copy"><strong role="status">{title}</strong><small title={detail}>{detail}</small>
+    {title && <ShieldCheck className="job-seal" aria-hidden="true" />}
+    <div className="job-copy"><strong role="status">{title}</strong>{detail && <small title={detail}>{detail}</small>}
       {working && <progress aria-label="Прогресс текущего этапа" max={100} value={measurable ? updatePercent(update) : undefined} />}
     </div>
     <button className="job-details" onClick={onDetails}>Подробности</button>

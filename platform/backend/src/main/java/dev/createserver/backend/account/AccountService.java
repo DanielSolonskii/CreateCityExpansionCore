@@ -157,7 +157,7 @@ public class AccountService {
         return username.toLowerCase(Locale.ROOT);
     }
 
-    private void validatePassword(String password) {
+    public static void validatePassword(String password) {
         if (password == null || password.codePointCount(0, password.length()) < 12 ||
                 password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new AccountFailure(400, "INVALID_PASSWORD");

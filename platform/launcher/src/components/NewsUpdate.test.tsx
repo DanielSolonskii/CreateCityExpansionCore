@@ -8,7 +8,7 @@ const post = { id: "00000000-0000-4000-8000-000000000001", title: "Обновл�
 afterEach(cleanup);
 it("renders actual news as text, filters changelog and handles failures", () => {
   const retry=vi.fn();render(<NewsPage items={[post,{...post,id:"two",title:"Объявление",releaseVersion:null}]} loading={false} error="" onBack={vi.fn()} onRetry={retry} />);
-  fireEvent.click(screen.getByText("Changelog"));expect(screen.queryByText("Объявление")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Обновления" }));expect(screen.queryByText("Объявление")).toBeNull();
   fireEvent.click(screen.getByText("Обновление 1.0.18"));expect(document.querySelector("img")).toBeNull();
   expect(screen.getByText(/<img src=x/)).toBeTruthy();
 });

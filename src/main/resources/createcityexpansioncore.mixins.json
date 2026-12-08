@@ -29,6 +29,7 @@
     "TelemetryDisconnectMixin"
   ],
   "client": [
+    "PlayerSkinMixin",
     "CutsceneLevelRendererMixin",
     "JadeProjectionRayTraceMixin",
     "PaintRifleModelPoseMixin",

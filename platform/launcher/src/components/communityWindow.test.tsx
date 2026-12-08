@@ -47,18 +47,20 @@ it("opens the selected home story and keeps the full-feed action separate", () =
   expect(feed).toHaveBeenCalledOnce();
 });
 
-it("saves the existing local profile name, cover and bio from one editor", async () => {
-  const saved = vi.fn();
+it("shows the game biography while keeping the launcher cover preference local", () => {
+  const close = vi.fn();
   localStorage.setItem("recreated.profile-look.v1:account", JSON.stringify({colour:"#719b87",bio:"Старый текст",minimal:true}));
-  render(<><ProfileStudio account="account"/><EditProfileModal account="account" open username="Engineer"
-    initialSettings={{displayName:"Engineer",telegram:"@",city:""}} onSaved={saved} onClose={vi.fn()}/></>);
+  render(<><ProfileStudio profile={{minecraftUuid:"12345678-1234-1234-1234-123456789abc",username:"Engineer",
+    registeredAt:"2026-10-17T00:00:00Z",city:"",role:"",cityState:"UNKNOWN",cityObservedAt:null,playTicks:null,
+    statsObservedAt:null,skinUrl:null,about:"Строю станции",profileObservedAt:"2026-11-27T00:00:00Z"}}/>
+    <EditProfileModal account="account" open onClose={close}/></>);
   expect((screen.getByLabelText("Цвет обложки") as HTMLSelectElement).value).toBe("#719b87");
-  fireEvent.change(screen.getByLabelText("О себе"), {target:{value:"Строю станции"}});
-  fireEvent.change(screen.getByPlaceholderText("Игровой ник"), {target:{value:"Машинист"}});
+  fireEvent.change(screen.getByLabelText("Цвет обложки"), {target:{value:"#708eb5"}});
   fireEvent.click(screen.getByRole("button",{name:"Сохранить изменения"}));
-  await waitFor(() => expect(saved).toHaveBeenCalledWith(expect.objectContaining({displayName:"Машинист"})));
+  expect(close).toHaveBeenCalledOnce();
   expect(screen.getByText("Строю станции", { selector:"p" })).toBeTruthy();
-  expect(JSON.parse(localStorage.getItem("recreated.profile-look.v1:account")!).minimal).toBe(true);
+  expect(screen.queryByText("Старый текст")).toBeNull();
+  expect(JSON.parse(localStorage.getItem("recreated.profile-look.v1:account")!)).toMatchObject({colour:"#708eb5",minimal:true});
 });
 
 it("dismisses the survey even if the native feedback command fails", async () => {

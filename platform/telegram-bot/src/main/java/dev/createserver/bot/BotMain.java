@@ -23,6 +23,7 @@ public final class BotMain {
         BackendClient backend=new BackendClient(backendUri, secret, BotHttpClients.backend());
         var admins=ReportAdminPanel.configured(env);
         BotHandler handler = new BotHandler(username, launcher, macLauncher, backend, telegram, admins);
+        ReportTopic reports = new ReportTopic(username, backend, telegram, admins);
         long offset = 0;
         var broadcasts=java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"broadcast-delivery");t.setDaemon(true);return t;});
         broadcasts.scheduleWithFixedDelay(()->{
@@ -30,13 +31,22 @@ public final class BotMain {
             catch(RuntimeException failed){System.err.println("Broadcast worker deferred.");}
         },5,5,java.util.concurrent.TimeUnit.SECONDS);
         Runtime.getRuntime().addShutdownHook(new Thread(broadcasts::shutdownNow));
+        var reportWorker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread thread = new Thread(r, "report-topic-delivery");
+            thread.setDaemon(true);
+            return thread;
+        });
+        reportWorker.scheduleWithFixedDelay(() -> {
+            try { reports.deliver(); }
+            catch (InterruptedException stopped) { Thread.currentThread().interrupt(); }
+        }, 0, 4, java.util.concurrent.TimeUnit.SECONDS);
+        Runtime.getRuntime().addShutdownHook(new Thread(reportWorker::shutdownNow));
         System.out.println("Create Server Telegram bot started (long polling).");
         while (!Thread.currentThread().isInterrupted()) {
-            handler.notifyReports();
             try {
                 var updates = telegram.updates(offset);
                 for (var update : updates) {
-                    handler.handle(update);
+                    if (!reports.handle(update)) handler.handle(update);
                     offset = update.path("update_id").asLong() + 1;
                 }
             } catch (java.io.IOException | RuntimeException exception) {

@@ -29,8 +29,8 @@ record BotPage(String text, List<List<Map<String, String>>> keyboard) {
             case "server" -> notice("🎮 Сервер RE:CREATED\n\nДанные временно недоступны. Обновите меню.");
             case "notifications" -> notice("🔔 Новости RE:CREATED\n\nОбновления сборки, события и важные объявления приходят прямо в этот чат.\n\n" +
                 "Меню потерялось среди сообщений? Отправьте /menu или нажмите «Меню вниз».");
-            case "code" -> notice("🔑 Подтверждение регистрации\n\nОтправьте код из Launcher: /code XXXXX-XXXXX.\n" +
-                "Можно отправить и сам короткий код. Не отправляйте пароль или альфа-ключ.");
+            case "code" -> new BotPage("Подтверждение регистрации\n\nНа компьютере откройте экран подтверждения в лаунчере. Отправьте сюда короткий код или отсканируйте QR телефоном.\n\nПосле подтверждения вернитесь к компьютеру и войдите в лаунчер.",
+                List.of(List.of(button("Назад", "home"))));
             case "help" -> new BotPage("❓ Помощь\n\n" + (active
                 ? "С чем нужна помощь? Выберите ситуацию ниже."
                 : "Начинаете играть или возникла проблема? Выберите ситуацию ниже."), List.of(
@@ -45,22 +45,27 @@ record BotPage(String text, List<List<Map<String, String>>> keyboard) {
             case "help_login" -> help("🔐 Не получается войти\n\nПроверьте имя аккаунта и пароль в Launcher. Если запрошено подтверждение устройства, откройте свежий QR и разрешите вход в этом чате.\n\nПодтверждайте только запрос, который открыли сами. Просроченный запрос нужно обновить в Launcher.\n\nЕсли доступ восстановить не удалось, обратитесь к организатору альфы. Пароль боту не нужен.", false);
             case "help_game" -> help("🎮 Игра не запускается\n\nОткройте Launcher и дождитесь завершения обновления сборки. Проверьте статус сервера в главном меню.\n\nЕсли ошибка повторяется, сохраните её текст, укажите Windows или macOS и версию Launcher и передайте организатору альфы. Перед отправкой скриншота скройте пароли, коды и ключи доступа.", true);
             case "help_access" -> help("🎟 Доступ к альфе\n\nДля создания аккаунта нужен альфа-ключ от организатора RE:CREATED. Бот не выдаёт ключи.\n\nЕсли ключа ещё нет или он не принимается, уточните доступ у организатора. Сам ключ отправлять боту не нужно.", false);
-            case "launcher" -> new BotPage("📥 Скачать игру\n\nLauncher установит игровую сборку и будет обновлять её перед запуском.\n\nВыберите систему вашего компьютера.", List.of(
-                List.of(button("🪟 Windows", "launcher_windows"), button("🍎 macOS", "launcher_macos")),
-                List.of(button("← Главное меню", "home"))));
+            case "launcher" -> installers(launcherUrl, macLauncherUrl);
             case "launcher_windows" -> download("Windows", launcherUrl);
             case "launcher_macos" -> download("macOS", macLauncherUrl);
             default -> active ? new BotPage("RE:CREATED · Главное меню\n\nДобро пожаловать, " + account.username() + ".\nВыберите, что хотите открыть.", List.of(
-                List.of(button("👤 Мой профиль", "account"), button("🎮 Сервер", "server")),
-                List.of(button("🏙 Мои города", "cities"), button("🔔 Уведомления", "preferences")),
-                List.of(button("📥 Скачать игру", "launcher")),
-                List.of(button("❓ Помощь", "help"), button("↻ Обновить", "home")))) : new BotPage("RE:CREATED · Начать играть\n\n" +
+                List.of(button("Сервер", "server"), button("Мой профиль", "account")),
+                List.of(button("Помощь", "help"), button("Скачать игру", "launcher")))) : new BotPage("RE:CREATED · Начать играть\n\n" +
                 (account == null ? "Добро пожаловать! Создайте аккаунт в Launcher с альфа-ключом, затем подтвердите регистрацию здесь с телефона."
                     : "Telegram привязан, но аккаунт пока не активен. Проверьте Launcher или обратитесь к организатору альфы.") +
                 "\n\nУже видите QR или код в Launcher? Подтвердите регистрацию здесь.", List.of(
-                List.of(button("📥 Скачать Launcher", "launcher")),
-                List.of(button("🔑 У меня есть код", "code")), List.of(button("❓ Помощь", "help"))));
+                List.of(button("Скачать игру", "launcher"), button("У меня есть код", "code")),
+                List.of(button("Нужна помощь", "help"))));
         };
+    }
+    private static BotPage installers(String windowsUrl, String macUrl) {
+        var keys = new ArrayList<List<Map<String, String>>>();
+        if (windowsUrl != null) keys.add(List.of(Map.of("text", "Windows (x64)", "url", windowsUrl)));
+        if (macUrl != null) keys.add(List.of(Map.of("text", "macOS (Apple Silicon)", "url", macUrl)));
+        String text = keys.isEmpty() ? "Ссылки на установщики пока недоступны."
+            : "Откройте ссылку на компьютере и установите лаунчер.";
+        keys.add(List.of(button("Назад", "home")));
+        return new BotPage("Скачать игру\n\n" + text, keys);
     }
     private static BotPage help(String text, boolean download) {
         var keys = new ArrayList<List<Map<String, String>>>();

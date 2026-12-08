@@ -28,6 +28,9 @@ public final class PlayerProfileScreen extends Screen {
     private final UUID target;
     private PlayerProfileLayout layout;
     private PlayerProfile profile;
+    private UUID awardRequest;
+    private List<String> awards;
+    private boolean awardsUnavailable;
     private UUID pending;
     private long requestedAt, openedAt, switchedAt, refreshedAt;
     private String result = "loading", skinKey = "";
@@ -61,11 +64,21 @@ public final class PlayerProfileScreen extends Screen {
         screen.pending = null; screen.result = response.result(); screen.refreshedAt = net.minecraft.Util.getMillis();
         if (response.profile() == null || !screen.target.equals(response.profile().id())) return;
         screen.profile = response.profile();
+        screen.awardRequest = response.request();
+        screen.awardsUnavailable = false;
         if (response.result().equals("saved")) screen.editing = false;
         if (!screen.editing) { screen.about.setValue(screen.profile.settings().about()); screen.showcase = new ArrayList<>(screen.profile.settings().showcase()); }
         screen.about.setVisible(screen.editing);
         screen.updateSkin();
     }
+    public static void acceptAwards(com.example.examplemod.auth.AchievementNetwork.Awards response) {
+        var screen=SocialHubScreen.find(PlayerProfileScreen.class,
+                s -> response.request().equals(s.awardRequest) && response.player().equals(s.target));
+        if (screen==null) return;
+        screen.awardsUnavailable=!response.available();
+        if (response.available()) screen.awards=response.ids();
+    }
+
     public static void acceptDirectory(ProfileDirectoryPayload response) {
         var screen=SocialHubScreen.find(PlayerProfileScreen.class,s->response.request().equals(s.searchPending));if(screen==null)return;
         screen.searchPending = null;
@@ -156,7 +169,7 @@ public final class PlayerProfileScreen extends Screen {
     }
     private final SocialHubIcons.HoverMotion buttonMotion = new SocialHubIcons.HoverMotion();
     private static final SocialHubIcons.Icon[] TAB_ICONS = {
-            SocialHubIcons.Icon.PROFILE, SocialHubIcons.Icon.STATISTICS, SocialHubIcons.Icon.PROJECTS
+            SocialHubIcons.Icon.PROFILE, SocialHubIcons.Icon.STATISTICS, SocialHubIcons.Icon.PROJECTS, SocialHubIcons.Icon.MEDAL
     };
 
     private void button(GuiGraphics g, PlayerProfileLayout.Rect r, Component label, boolean primary, boolean active,
@@ -202,9 +215,9 @@ public final class PlayerProfileScreen extends Screen {
                 search.render(g, (int) mx, (int) my, partialTick);
                 button(g, layout.searchSubmit(), tr("search_submit"), SocialHubIcons.Icon.SEARCH, true, false, searchPending == null, mx, my);
             } else {
-                header(g);
-                String[] tabs = {"overview", "statistics", "projects"};
-                for (int i = 0; i < 3; i++) button(g, layout.tab(i), tr(tabs[i]), TAB_ICONS[i], false, tab == i, !editing, mx, my);
+                header(g,mx,my);
+                String[] tabs = {"overview", "statistics", "projects", "achievements"};
+                for (int i = 0; i < tabs.length; i++) button(g, layout.tab(i), tr(tabs[i]), TAB_ICONS[i], false, tab == i, !editing, mx, my);
             }
             var body = layout.body();
             var bodyClip = layout.screenBounds(body, offset);
@@ -218,7 +231,8 @@ public final class PlayerProfileScreen extends Screen {
                 } else if (editing) editor(g, mx, my, partialTick);
                 else if (tab == 0) overview(g, mx, my, delta);
                 else if (tab == 1) statistics(g, mx, my);
-                else projects(g, mx, my);
+                else if (tab == 2) projects(g, mx, my);
+                else achievements(g);
                 float transition = com.example.examplemod.client.CommunityFx.reduced?0:1 - ease((now - switchedAt) / 150f);
                 if (transition > 0) g.fill(body.x(), body.y(), body.right(), body.bottom(), ((int) (transition * 110) << 24) | (SURFACE & 0xFFFFFF));
             } finally { g.flush(); g.disableScissor(); }
@@ -232,7 +246,7 @@ public final class PlayerProfileScreen extends Screen {
         } finally { g.flush(); g.disableScissor(); g.pose().popPose(); }
         if (tooltip != null) g.renderTooltip(font, font.split(tooltip, 240), mouseX, mouseY);
     }
-    private void header(GuiGraphics g) {
+    private void header(GuiGraphics g,double mx,double my) {
         rounded(g, 14, 34, 52, 52, 6, 0xFF151D21);
         g.renderOutline(17, 37, 46, 46, 0xFF806747);
         var info = minecraft.getConnection() == null ? null : minecraft.getConnection().getPlayerInfo(target);
@@ -250,7 +264,16 @@ public final class PlayerProfileScreen extends Screen {
                 : Component.literal(profile.city()).append(" · ").append(Component.translatable("role.createcityexpansioncore." + profile.cityRole().toLowerCase(Locale.ROOT)));
         var alliance=com.example.examplemod.client.AllianceClient.forPlayer(target);
         text(g, city, 78, 73, alliance==null?330:215, MUTED);
-        if(alliance!=null){var r=layout.allianceBadge();rounded(g,r.x(),r.y(),r.width(),r.height(),4,INSET);AllianceScreen.drawEmblem(g,r.x()+2,r.y()+2,16,alliance.getInt("Color"),alliance.getInt("Emblem"));text(g,Component.literal(alliance.getString("Name")),r.x()+22,r.y()+6,r.width()-26,0xFF000000|alliance.getInt("Color"));}
+        if (alliance!=null) {
+            var r=layout.allianceBadge();
+            boolean over=!editing && r.contains(mx,my);
+            rounded(g,r.x(),r.y(),r.width(),r.height(),4,over?RAISED:INSET);
+            AllianceScreen.drawEmblem(g,r.x()+2,r.y()+2,16,alliance.getInt("Color"),alliance.getInt("Emblem"));
+            String nameOfAlliance=alliance.getString("Name");
+            text(g,Component.literal(nameOfAlliance),r.x()+22,r.y()+6,r.width()-(editing?26:42),0xFF000000|alliance.getInt("Color"));
+            if(!editing) SocialHubIcons.Icon.CHEVRON.draw(g,r.right()-18,r.y()+2,over,0);
+            if(over) tooltip=tr("open_alliance",nameOfAlliance);
+        }
     }
     private void overview(GuiGraphics g, double mx, double my, float delta) {
         var b = layout.body(); int y = b.y() - scroll;
@@ -260,18 +283,19 @@ public final class PlayerProfileScreen extends Screen {
         var lines = font.split(bio, b.width() - 24);
         for (int i = 0; i < Math.min(2, lines.size()); i++) g.drawString(font, lines.get(i), b.x() + 12, y + 25 + i * 11, profile.settings().about().isBlank() ? MUTED : TEXT, false);
         if (new PlayerProfileLayout.Rect(b.x(), y, b.width(), 54).contains(mx, my) && lines.size() > 2) tooltip = bio;
+        text(g,tr(owner()?"own_showcase":"public_showcase"),b.x()+2,y+65,b.width()-4,ACCENT);
         for (int i = 0; i < 3; i++) {
             var r = shifted(layout.metric(i)); Metric metric = profile.settings().showcase().get(i);
             boolean over = r.contains(mx, my) && b.contains(mx, my);
             hover[i] += ((over ? 1 : 0) - hover[i]) * delta;
             plate(g, r, mix(INSET, RAISED, hover[i]));
             g.fill(r.x() + 10, r.y() + 1, r.right() - 10, r.y() + 2, mix(0xFF5A5344, ACCENT, hover[i]));
-            g.renderItem(new ItemStack(icon(metric)), r.x() + 9, r.y() + 8);
+            drawMetricIcon(g,metric,r.x()+9,r.y()+8,over);
             text(g, metricLabel(metric), r.x() + 9, r.y() + 29, r.width() - 18, MUTED);
             text(g, Component.literal(format(metric, profile.values().get(metric.ordinal()))), r.x() + 9, r.y() + 46, r.width() - 18, TEXT);
             if (over) tooltip = metricHint(metric);
         }
-        y += 134;
+        y += 154;
         if (!profile.projects().isEmpty()) {
             var entry = profile.projects().getFirst();
             plate(g, new PlayerProfileLayout.Rect(b.x(), y, b.width(), 54), 0xFF242D2B);
@@ -283,14 +307,14 @@ public final class PlayerProfileScreen extends Screen {
             text(g, tr("career_start"), b.x() + 12, y + 10, b.width() - 24, TEXT);
             text(g, tr("no_projects"), b.x() + 12, y + 29, b.width() - 24, MUTED);
         }
-        text(g, tr("public_showcase"), b.x() + 2, y + 64, b.width() - 4, MUTED); contentHeight = 210;
+        contentHeight = 208;
     }
     private void statistics(GuiGraphics g, double mx, double my) {
         var b = layout.body(); int y = b.y() - scroll, count = 0;
         for (Metric metric : Metric.values()) {
             long value = profile.values().get(metric.ordinal()); if (value == HIDDEN) continue;
             var row = new PlayerProfileLayout.Rect(b.x(), y, b.width(), 34); boolean over = row.contains(mx, my) && b.contains(mx, my);
-            plate(g, row, over ? RAISED : INSET); g.renderItem(new ItemStack(icon(metric)), b.x() + 10, y + 9);
+            plate(g, row, over ? RAISED : INSET); drawMetricIcon(g,metric,b.x()+10,y+9,over);
             text(g, metricLabel(metric), b.x() + 35, y + 13, 216, TEXT);
             String formatted = format(metric, value);
             text(g, Component.literal(formatted), b.right() - 130, y + 13, 118, value < 0 ? MUTED : ACCENT);
@@ -302,6 +326,41 @@ public final class PlayerProfileScreen extends Screen {
         for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), b.x() + 10, y + 6 + i * 11, MUTED, false);
         contentHeight = count * 40 + 12 + lines.size() * 11;
     }
+    private void achievements(GuiGraphics g) {
+        var body=layout.body();
+        int y=body.y()-scroll;
+        if (awards==null || awards.isEmpty()) {
+            boolean unavailable=awardsUnavailable || awards==null && net.minecraft.Util.getMillis()-refreshedAt>=8000;
+            var message=tr(unavailable?"awards_unavailable":awards==null?"awards_loading":"awards_empty");
+            plate(g,new PlayerProfileLayout.Rect(body.x(),y,body.width(),54),INSET);
+            text(g,message,body.x()+14,y+23,body.width()-28,MUTED);
+            contentHeight=54;
+            return;
+        }
+        for (String id:awards) {
+            if (!id.equals("alpha_player")) {
+                text(g,tr("awards_update"),body.x()+12,y+10,body.width()-24,MUTED);
+                y+=30;
+                continue;
+            }
+            var description=tr("award."+id+".description");
+            int width=body.width()-96;
+            int height=Math.max(80,48+font.wordWrapHeight(description,width));
+            plate(g,new PlayerProfileLayout.Rect(body.x(),y,body.width(),height),0xFF282B29);
+            g.fill(body.x()+1,y+9,body.x()+3,y+height-9,ACCENT);
+            g.pose().pushPose();
+            try {
+                g.pose().translate(body.x()+16,y+(height-48)/2,0);
+                g.pose().scale(3,3,1);
+                SocialHubIcons.Icon.MEDAL.draw(g,0,0,true,0);
+            } finally { g.pose().popPose(); }
+            text(g,tr("award."+id+".title"),body.x()+78,y+20,width,ACCENT);
+            g.drawWordWrap(font,description,body.x()+78,y+40,width,TEXT);
+            y+=height+8;
+        }
+        contentHeight=y+scroll-body.y();
+    }
+
     private void projects(GuiGraphics g, double mx, double my) {
         var body = layout.body();
         var projects = profile.projects();
@@ -391,7 +450,10 @@ public final class PlayerProfileScreen extends Screen {
             if (my >= layout.height() - 33 && mx >= 145 && mx < 300) tooltip = tr("result." + result);
             return;
         }
-        if (owner() && profile != null) button(g, layout.footerAction(), tr("edit"), SocialHubIcons.Icon.EDIT, false, false, pending == null, mx, my);
+        if (owner() && profile != null) {
+            button(g, layout.footerAction(), tr("edit_short"), SocialHubIcons.Icon.EDIT, false, false, pending == null, mx, my);
+            if(layout.footerAction().contains(mx,my)) tooltip=tr("edit");
+        }
         else {
             button(g, layout.footerAction(), Component.translatable("gui.createcityexpansioncore.social.open_peer"), SocialHubIcons.Icon.MESSAGES, false, false, profile!=null, mx, my);
         }
@@ -446,10 +508,16 @@ public final class PlayerProfileScreen extends Screen {
         if (metric == Metric.DISTANCE) return tr("km", NumberFormat.getNumberInstance(locale).format(Math.floor(value / 10000.0) / 10.0)).getString();
         return NumberFormat.getIntegerInstance(locale).format(value);
     }
-    private static Item icon(Metric metric) { return switch (metric) {
-        case PLAY_TIME -> Items.CLOCK; case MINED -> Items.IRON_PICKAXE; case DISTANCE -> Items.COMPASS;
-        case PROJECTS -> Items.BRICKS; case JUMPS -> Items.RABBIT_FOOT; case MOB_KILLS -> Items.IRON_SWORD;
-    }; }
+    private static void drawMetricIcon(GuiGraphics g,Metric metric,int x,int y,boolean over) {
+        switch(metric) {
+            case PROJECTS -> SocialHubIcons.Icon.COMPLETED.draw(g,x,y,over,0);
+            case JUMPS -> SocialHubIcons.Icon.JUMP.draw(g,x,y,over,0);
+            case PLAY_TIME -> g.renderItem(new ItemStack(Items.CLOCK),x,y);
+            case MINED -> g.renderItem(new ItemStack(Items.IRON_PICKAXE),x,y);
+            case DISTANCE -> g.renderItem(new ItemStack(Items.COMPASS),x,y);
+            case MOB_KILLS -> g.renderItem(new ItemStack(Items.IRON_SWORD),x,y);
+        }
+    }
     private static int mix(int a, int b, float t) {
         int r = (int) (((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
         int green = (int) (((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
@@ -490,7 +558,7 @@ public final class PlayerProfileScreen extends Screen {
             }
             return layout.frame().contains(mx,my);
         }
-        if (profile != null && !editing) for (int i = 0; i < 3; i++) if (layout.tab(i).contains(mx, my)) {
+        if (profile != null && !editing) for (int i = 0; i < TAB_ICONS.length; i++) if (layout.tab(i).contains(mx, my)) {
             tab = i; scroll = 0; switchedAt = net.minecraft.Util.getMillis();
             if (i == 0 && profile.page() != 0) request(false, 0);
             return true;

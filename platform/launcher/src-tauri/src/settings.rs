@@ -2,9 +2,13 @@ use serde::{Deserialize,Serialize};
 use std::fs;
 #[derive(Clone,Deserialize,Serialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-pub struct Settings { pub memory_gb:u8,pub width:u16,pub height:u16,pub hide_after_launch:bool,#[serde(default="yes")]pub auto_start:bool,#[serde(default="yes")]pub diagnostics_enabled:bool }
+pub struct Settings { #[serde(default="default_disabled_mods")]pub disabled_mods:Vec<crate::optional_mods::Mod>, pub memory_gb:u8,pub width:u16,pub height:u16,pub hide_after_launch:bool,#[serde(default="yes")]pub auto_start:bool,#[serde(default="yes")]pub diagnostics_enabled:bool }
+fn default_disabled_mods() -> Vec<crate::optional_mods::Mod> {
+    use crate::optional_mods::Mod;
+    vec![Mod::Iris, Mod::Horizons, Mod::Replay]
+}
 fn yes()->bool{true}
-impl Default for Settings {fn default()->Self{Self{memory_gb:4,width:1280,height:720,hide_after_launch:false,auto_start:true,diagnostics_enabled:true}}}
+impl Default for Settings {fn default()->Self{Self{disabled_mods:default_disabled_mods(),memory_gb:4,width:1280,height:720,hide_after_launch:false,auto_start:true,diagnostics_enabled:true}}}
 impl Settings { fn validate(&self)->Result<(),String>{if !(4..=16).contains(&self.memory_gb) || ![(1280,720),(1600,900),(1920,1080)].contains(&(self.width,self.height)){return Err("Недопустимые параметры игры".into());}Ok(())} }
 pub fn load()->Result<Settings,String>{
     match fs::read(crate::game::root()?.join("launcher-settings.json")){Ok(bytes)=>{let value:Settings=serde_json::from_slice(&bytes).map_err(|_|"Не удалось прочитать настройки")?;value.validate()?;Ok(value)},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(Settings::default()),Err(_)=>Err("Не удалось открыть настройки".into())}
@@ -47,4 +51,18 @@ pub fn validate_memory(memory_gb:u8)->Result<(),String>{
         for(total,max,recommended)in[(4,2,2),(8,6,4),(16,12,6),(32,16,6)]{let info=memory_budget(total);assert_eq!(info.max_gb,max);assert_eq!(info.recommended_gb,recommended);}
     }
     #[test]#[cfg(windows)]fn reads_real_windows_memory(){assert!(launcher_memory().unwrap().total_gb>0);}
+}
+
+#[cfg(test)]
+mod mod_defaults {
+    use super::*;
+    #[test]
+    fn missing_selection_and_explicit_all_enabled_are_distinct() {
+        let legacy: Settings = serde_json::from_str(r#"{"memoryGb":4,"width":1280,"height":720,"hideAfterLaunch":false}"#).unwrap();
+        assert_eq!(legacy.disabled_mods, Settings::default().disabled_mods);
+        assert_eq!(serde_json::to_value(&legacy).unwrap()["disabledMods"], serde_json::json!(["iris","horizons","replay"]));
+        let chosen = Settings { disabled_mods: vec![], ..legacy };
+        let restored: Settings = serde_json::from_slice(&serde_json::to_vec(&chosen).unwrap()).unwrap();
+        assert!(restored.disabled_mods.is_empty());
+    }
 }

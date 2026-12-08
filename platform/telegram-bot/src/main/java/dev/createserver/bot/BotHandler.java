@@ -88,9 +88,13 @@ public final class BotHandler {
                             List.of(BotPage.button("Отмена","devices"))));
                     } else {
                         backend.deviceRequest("/api/internal/devices/"+id+(data.startsWith("trust:") ? "/approve" : "/revoke"),Map.of("telegramUserId",userId));
-                        page=BotPage.notice(data.startsWith("trust:") ? "Устройство подтверждено. Вернитесь в Launcher." : "Доверие устройству отозвано.");
+                        page=BotPage.notice(data.startsWith("trust:") ? "Устройство подтверждено. Вернитесь к компьютеру и продолжите вход в лаунчере." : "Доверие устройству отозвано.");
                     }
-                } catch(IOException exception) { page=BotPage.notice("Действие недоступно или запрос истёк. Проверьте Launcher и обновите список устройств."); }
+                } catch(IOException exception) {
+                    page=BotPage.notice(data.startsWith("trust:")
+                        ? "Устройство пока не подтверждено. На компьютере откройте экран входа в лаунчере и отсканируйте свежий QR."
+                        : "Действие недоступно. Откройте список устройств и проверьте, осталось ли устройство в списке.");
+                }
                 renderConfirmation(chatId,messageId,page); return;
             }
             if (data.matches("verify:[A-Za-z0-9_-]{43}")) {
@@ -101,7 +105,7 @@ public final class BotHandler {
                     int status = backend.accept(data.substring(7), userId, username);
                     checkService(status);
                     reply = status == 200 ? "✅ Аккаунт подтверждён\n\nМожно вернуться в Launcher: войдите в аккаунт и нажмите «Играть»."
-                        : status == 409 ? "Подтверждение недоступно или Telegram уже привязан. Проверьте Launcher."
+                        : status == 409 ? "Подтверждение недоступно или Telegram уже привязан. На компьютере попробуйте войти в существующий аккаунт. Если доступ потерян, откройте «Помощь» в боте."
                         : "Подтверждение недействительно или истекло. Снова откройте QR или введите код. Если срок истёк, обновите QR/код в Launcher.";
                 } catch (IOException exception) {
                     // Preserve the same sender-bound proof button during Backend downtime.
@@ -180,7 +184,7 @@ public final class BotHandler {
             List.of(Map.of("text","Подтвердить регистрацию","callback_data","verify:"+preview.ticket())),
             List.of(BotPage.button("← Главное меню","home")))));
         else showNotice(chatId, preview.status() == 429 ? "Слишком много попыток. Подождите 15 минут и повторите."
-            : "Код или ссылка недействительны, истекли или уже использованы. Проверьте Launcher.");
+            : "Код или ссылка недействительны, истекли или уже использованы. На компьютере откройте экран подтверждения в лаунчере и получите новый код или QR.");
     }
     private void show(long chatId, String action, String notice) throws IOException, InterruptedException {
         BackendClient.Account account;

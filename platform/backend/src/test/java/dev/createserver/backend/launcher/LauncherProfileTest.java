@@ -1,9 +1,27 @@
 package dev.createserver.backend.launcher;
+import dev.createserver.backend.miniapp.CompanionService;
 import dev.createserver.backend.account.*;import java.util.*;import java.time.*;import java.sql.Timestamp;
 import org.junit.jupiter.api.*;import org.springframework.beans.factory.annotation.Autowired;import org.springframework.boot.test.context.SpringBootTest;import org.springframework.jdbc.core.JdbcTemplate;import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.*;
 @SpringBootTest(properties={"GAME_SERVER_ID=launcher-test","spring.datasource.url=jdbc:h2:mem:launcher-profile;MODE=PostgreSQL;DB_CLOSE_DELAY=-1","spring.datasource.username=sa","spring.datasource.password=","spring.datasource.driver-class-name=org.h2.Driver"})
 @Transactional class LauncherProfileTest {
+ @Autowired GameAchievementsController awards;
+
+ @Test void achievementsUseMinskRegistrationAndMatchAcrossProfiles() {
+    var cutoff = Instant.parse("2026-12-11T21:00:00Z");
+    var lookup = new GameAchievementsController.Lookup("launcher-test",mc);
+    for (long offset : new long[]{-1, 0, 1}) {
+        var instant = Timestamp.from(cutoff.plusMillis(offset));
+        db.update("UPDATE platform_user SET created_at=?,updated_at=? WHERE id=?",instant,instant,owner);
+        var expected = offset < 0 ? List.of("alpha_player") : List.<String>of();
+        assertThat(controller.profile(device,"Bearer "+secret).getBody().achievements()).isEqualTo(expected);
+        assertThat(awards.lookup(lookup).achievements()).isEqualTo(expected);
+    }
+    assertThat(awards.lookup(new GameAchievementsController.Lookup("launcher-test",UUID.randomUUID())).achievements()).isEmpty();
+    assertThatThrownBy(()->awards.lookup(new GameAchievementsController.Lookup("another-server",mc)))
+        .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+ }
+
  @Autowired LauncherProfileController controller;@Autowired JdbcTemplate db;
  UUID owner=UUID.randomUUID(),mc=UUID.randomUUID(),device=UUID.randomUUID();String secret="a".repeat(43);
  @BeforeEach void fixture(){var now=Timestamp.from(Instant.now());db.update("INSERT INTO platform_user(id,status,created_at,updated_at) VALUES(?,'ACTIVE',?,?)",owner,now,now);
@@ -28,5 +46,75 @@ import static org.assertj.core.api.Assertions.*;
  var snapshot=new dev.createserver.backend.miniapp.CompanionService.Snapshot("launcher-test",UUID.randomUUID(),now,List.of(),List.of());
  db.update("INSERT INTO companion_snapshot(server_id,boot_id,observed_at,payload) VALUES('launcher-test',?,?,?)",snapshot.bootId(),t,tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(snapshot));
  assertThat(controller.profile(device,"Bearer "+secret).getBody().cityState()).isEqualTo("CURRENT");
+ }
+
+ @Test void onlyOwnMembershipsAndDescriptionReachLauncher() {
+    var now = Instant.now();
+    var other = UUID.randomUUID();
+    var me = new CompanionService.Member(mc, "ENGINEER");
+    var stranger = new CompanionService.Member(other, "OWNER");
+    var snapshot = new CompanionService.Snapshot("launcher-test", UUID.randomUUID(), now, List.of(
+        new CompanionService.City(UUID.randomUUID(), "Порт", 2, 10, 300, List.of(me, stranger), 0x3299ef),
+        new CompanionService.City(UUID.randomUUID(), "Вокзал", 1, 4, 50, List.of(me)),
+        new CompanionService.City(UUID.randomUUID(), "Чужой город", 3, 1, 30, List.of(stranger))), List.of());
+    db.update("INSERT INTO companion_snapshot(server_id,boot_id,observed_at,payload) VALUES('launcher-test',?,?,?)",
+        snapshot.bootId(),Timestamp.from(now),tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(snapshot));
+    db.update("INSERT INTO companion_profile(minecraft_uuid,about,observed_at) VALUES(?,?,?)",mc,"Строю мосты",Timestamp.from(now));
+    var profile = controller.profile(device,"Bearer "+secret).getBody();
+    assertThat(profile.platformUserId()).isEqualTo(owner);
+    assertThat(profile.about()).isEqualTo("Строю мосты");
+    assertThat(profile.cities()).extracting("name").containsExactly("Порт","Вокзал");
+    assertThat(profile.cities().getFirst().colorRgb()).isEqualTo(0x3299ef);
+    assertThat(profile.cities().getFirst().residents()).isEqualTo(2);
+    assertThat(profile.cityState()).isEqualTo("STALE");
+    assertThat(profile.onlineState()).isEqualTo("UNKNOWN");
+    assertThat(profile.toString()).doesNotContain(other.toString());
+ }
+
+ @Autowired ProfileChangesController changes;
+ @Autowired org.springframework.security.crypto.password.PasswordEncoder encoder;
+
+ @Test void renameOnlyChangesDisplayNameAndEnforcesMonthlyLimit() {
+    String auth = "Bearer " + secret;
+    var change = new ProfileChangesController.Rename(owner, "New_Name");
+    var result = changes.nickname(device, auth, change).getBody();
+    var profile = controller.profile(device,auth).getBody();
+    assertThat(profile.username()).isEqualTo("New_Name");
+    assertThat(profile.minecraftUuid()).isEqualTo(mc);
+    assertThat(profile.nextRenameAt()).isEqualTo(result.nextRenameAt());
+    assertThat(profile.nextRenameAt()).isBetween(Instant.now().plusSeconds(27*86400),Instant.now().plusSeconds(32*86400));
+    assertThat(changes.nickname(device, auth, change).getBody()).isEqualTo(result);
+    var next = new ProfileChangesController.Rename(owner, "Next_Name");
+    assertThatThrownBy(() -> changes.nickname(device,auth,next)).hasMessage("RENAME_COOLDOWN");
+    db.update("UPDATE minecraft_identity SET next_rename_at=? WHERE minecraft_uuid=?", Timestamp.from(Instant.now().minusSeconds(1)), mc);
+    assertThat(changes.nickname(device,auth,next).getBody().nickname()).isEqualTo("Next_Name");
+    assertThat(db.queryForObject("SELECT username FROM account_credentials WHERE platform_user_id=?",String.class,owner)).isEqualTo("launcherplayer");
+ }
+
+ @Test void rejectsForeignInvalidAndTakenNames() {
+    String auth = "Bearer " + secret;
+    UUID other = UUID.randomUUID();
+    var now = Timestamp.from(Instant.now());
+    db.update("INSERT INTO platform_user(id,status,created_at,updated_at) VALUES(?,'ACTIVE',?,?)",other,now,now);
+    db.update("INSERT INTO minecraft_identity(minecraft_uuid,platform_user_id,current_name) VALUES(?,?,'Taken')",UUID.randomUUID(),other);
+    assertThatThrownBy(() -> changes.nickname(device,auth,new ProfileChangesController.Rename(other,"OtherName"))).hasMessage("INVALID_DEVICE");
+    assertThatThrownBy(() -> changes.nickname(device,auth,new ProfileChangesController.Rename(owner,"tAKen"))).hasMessage("NAME_TAKEN");
+    assertThatThrownBy(() -> changes.nickname(device,auth,new ProfileChangesController.Rename(owner,"../"))).hasMessage("INVALID_NICKNAME");
+    assertThat(controller.profile(device,auth).getBody().nextRenameAt()).isNull();
+ }
+
+ @Test void passwordRequiresOwnTrustedDeviceAndCurrentSecret() {
+    String auth = "Bearer " + secret;
+    String old = "original-secret-123";
+    String fresh = "updated-secret-123";
+    db.update("UPDATE account_credentials SET password_hash=? WHERE platform_user_id=?",encoder.encode(old),owner);
+    var change = new ProfileChangesController.Password(owner, old, fresh);
+    assertThatThrownBy(() -> changes.password(device,"Bearer wrong",change)).hasMessage("INVALID_DEVICE");
+    assertThatThrownBy(() -> changes.password(device,auth,new ProfileChangesController.Password(owner, "wrong",fresh))).hasMessage("INCORRECT_PASSWORD");
+    assertThatThrownBy(() -> changes.password(device,auth,new ProfileChangesController.Password(owner, old,"short"))).hasMessage("INVALID_PASSWORD");
+    assertThat(changes.password(device,auth,change).getStatusCode().value()).isEqualTo(204);
+    var hash = db.queryForObject("SELECT password_hash FROM account_credentials WHERE platform_user_id=?",String.class,owner);
+    assertThat(encoder.matches(fresh,hash)).isTrue();
+    assertThat(encoder.matches(old,hash)).isFalse();
  }
 }

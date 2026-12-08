@@ -56,8 +56,38 @@ public final class TelegramClient {
     }
     public static final class Rejected extends IOException {
         private final int status,retryAfter;
-        Rejected(int status,int retryAfter){super("Telegram communication failed");this.status=status;this.retryAfter=retryAfter;}
+        private final boolean explicit;
+        Rejected(int status,int retryAfter){this(status,retryAfter,false);}
+        Rejected(int status,int retryAfter,boolean explicit){super("Telegram communication failed");this.status=status;this.retryAfter=retryAfter;this.explicit=explicit;}
         public int status(){return status;}public int retryAfter(){return retryAfter;}
+        boolean explicit(){return explicit;}
+    }
+    void verifyReportTopic(long chatId, long thread) throws IOException, InterruptedException {
+        var chat = post("getChat", Map.of("chat_id", chatId));
+        if (chat.path("id").asLong() != chatId || !chat.path("type").asText().equals("supergroup")
+            || !chat.path("is_forum").asBoolean()) throw new IOException("Report forum unavailable");
+        long botId = post("getMe", Map.of()).path("id").asLong();
+        if (botId <= 0) throw new IOException("Telegram bot identity unavailable");
+        var member = post("getChatMember", Map.of("chat_id", chatId, "user_id", botId));
+        boolean mayWrite = switch (member.path("status").asText()) {
+            case "creator", "administrator" -> true;
+            case "member" -> chat.path("permissions").path("can_send_messages").asBoolean();
+            case "restricted" -> member.path("is_member").asBoolean() && member.path("can_send_messages").asBoolean();
+            default -> false;
+        };
+        if (!mayWrite) throw new IOException("Bot cannot write to report forum");
+        if (!post("sendChatAction", Map.of("chat_id", chatId, "message_thread_id", thread,
+            "action", "typing")).asBoolean()) throw new IOException("Report topic unavailable");
+    }
+
+    long sendReportCard(long chatId, long thread, String html) throws IOException, InterruptedException {
+        var sent = post("sendMessage", Map.of("chat_id", chatId, "message_thread_id", thread,
+            "text", html, "parse_mode", "HTML", "link_preview_options", Map.of("is_disabled", true)), true);
+        long messageId = sent.path("message_id").asLong();
+        if (messageId <= 0 || sent.path("chat").path("id").asLong() != chatId
+            || sent.path("message_thread_id").asLong() != thread || !sent.path("is_topic_message").asBoolean())
+            throw new IOException("Unconfirmed report topic delivery");
+        return messageId;
     }
     /** False only for an explicitly missing/uneditable message, never for transport failures. */
     public boolean editPage(long chatId, long messageId, BotPage page) throws IOException, InterruptedException {
@@ -80,8 +110,20 @@ public final class TelegramClient {
         return body;
     }
     private JsonNode post(String method, Object body) throws IOException, InterruptedException {
+        return post(method, body, false);
+    }
+
+    private JsonNode post(String method, Object body, boolean oneShot) throws IOException, InterruptedException {
+        RequestBody payload = RequestBody.create(json.writeValueAsString(body), MediaType.get("application/json"));
+        // A report card must survive an ambiguous response as a single attempt, including HTTP follow-ups.
+        RequestBody requestBody = oneShot ? new RequestBody() {
+            @Override public MediaType contentType() { return payload.contentType(); }
+            @Override public long contentLength() throws IOException { return payload.contentLength(); }
+            @Override public boolean isOneShot() { return true; }
+            @Override public void writeTo(okio.BufferedSink sink) throws IOException { payload.writeTo(sink); }
+        } : payload;
         Request request = new Request.Builder().url(apiRoot.resolve(method).toString())
-                .post(RequestBody.create(json.writeValueAsString(body), MediaType.get("application/json"))).build();
+                .post(requestBody).build();
         try (Response response = http.newCall(request).execute()) {
             if (response.body() == null) { throw new IOException("Telegram request failed"); }
             JsonNode result;
@@ -94,7 +136,9 @@ public final class TelegramClient {
                     throw new EditRejected(false);
             }
             if (response.code() != 200 || !result.path("ok").asBoolean()) {
-                throw new Rejected(response.code(),Math.min(86400,Math.max(1,result.path("parameters").path("retry_after").asInt(30))));
+                boolean explicit = result.path("ok").isBoolean() && !result.path("ok").asBoolean()
+                    && result.path("error_code").asInt() == response.code();
+                throw new Rejected(response.code(),Math.min(86400,Math.max(1,result.path("parameters").path("retry_after").asInt(30))),explicit);
             }
             return result.path("result");
         } catch (EditRejected exception) {
