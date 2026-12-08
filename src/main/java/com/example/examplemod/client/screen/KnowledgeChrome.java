@@ -34,12 +34,19 @@ final class KnowledgeChrome {
         int markHeight = height * 8 / 5;
         int markWidth = markHeight * 3 / 2;
         int markY = y - (markHeight - height) / 3;
+        brainMark(g, x, markY, markWidth, markHeight);
+        int divider = x + markWidth + Math.max(3, height / 8);
+        g.fill(divider, y, divider + 1, y + height, ACCENT);
+        return divider + Math.max(4, height / 5);
+    }
+
+    static void brainMark(GuiGraphics g, int x, int y, int markWidth, int markHeight) {
         // Both textures use the same transparent padding around the 192 × 128 mark.
         int padX = Math.round(markWidth / 6f);
         int padY = Math.round(markHeight * 3 / 16f);
         int textureWidth = markWidth + padX * 2;
         int textureHeight = markHeight + padY * 2;
-        image(g, BRAIN, x - padX, markY - padY, textureWidth, textureHeight);
+        image(g, BRAIN, x - padX, y - padY, textureWidth, textureHeight);
         double glow = 0.3;
         if (!CommunityFx.reduced) {
             double phase = 2 * Math.PI * (Util.getMillis() % GLOW_PERIOD_MILLIS) / GLOW_PERIOD_MILLIS;
@@ -49,14 +56,11 @@ final class KnowledgeChrome {
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
             try {
-                image(g, BRAIN_GLOW, x - padX, markY - padY, textureWidth, textureHeight);
+                image(g, BRAIN_GLOW, x - padX, y - padY, textureWidth, textureHeight);
             } finally {
                 RenderSystem.disableBlend();
             }
         });
-        int divider = x + markWidth + Math.max(3, height / 8);
-        g.fill(divider, y, divider + 1, y + height, ACCENT);
-        return divider + Math.max(4, height / 5);
     }
 
     static void frame(GuiGraphics g, int x, int y, int width, int height) {

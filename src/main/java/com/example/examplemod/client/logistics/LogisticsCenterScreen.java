@@ -262,9 +262,9 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
         if (searchChanged > 0 && now - searchChanged > 350) { searchChanged = 0; page = scroll = 0; refresh(); }
         else if (!pending && !readTimedOut && now - sent > 3000) refresh();
         updateControls();
-        if (!guideChecked && minecraft.screen == this && minecraft.player != null && (received > 0 || readTimedOut)) {
+        if (!guideChecked && com.example.examplemod.client.OnboardingClient.stateReady() && minecraft.screen == this && minecraft.player != null && (received > 0 || readTimedOut)) {
             guideChecked = true;
-            if (LogisticsTutorial.shouldOpen()) minecraft.setScreen(new CenterGuideScreen(this));
+            if (!com.example.examplemod.client.OnboardingClient.skipped() && LogisticsTutorial.shouldOpen()) minecraft.setScreen(new CenterGuideScreen(this));
         }
     }
     private List<CompoundTag> rows() {

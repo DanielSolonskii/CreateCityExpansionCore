@@ -1,6 +1,7 @@
 package com.example.examplemod.client.logistics;
 
 import com.example.examplemod.client.CommunityFx;
+import com.example.examplemod.client.screen.GuideButton;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
@@ -14,7 +15,7 @@ public final class CenterGuideScreen extends Screen implements CenterResponseScr
     private final boolean replay;
     private int step, left, top, panelWidth, panelHeight, textScroll, textHeight, textViewport;
     private long changed = net.minecraft.Util.getMillis();
-    private ActionButton back, next;
+    private GuideButton back, next;
 
     public CenterGuideScreen(LogisticsCenterScreen parent) {
         this(parent, !LogisticsTutorial.shouldOpen());
@@ -37,11 +38,11 @@ public final class CenterGuideScreen extends Screen implements CenterResponseScr
         int gap = 6, skipWidth = panelWidth < 380 ? 56 : 82;
         int backWidth = panelWidth < 380 ? 62 : 96;
         int nextWidth = Math.min(176, panelWidth - skipWidth - backWidth - gap * 2 - 24);
-        addRenderableWidget(new ActionButton(left + 12, footer, skipWidth, 23, tr("guide.skip"), this::onClose));
-        back = addRenderableWidget(new ActionButton(left + panelWidth - nextWidth - backWidth - gap - 12,
-                footer, backWidth, 23, tr("guide.back"), () -> move(-1)));
-        next = addRenderableWidget(new ActionButton(left + panelWidth - nextWidth - 12, footer,
-                nextWidth, 23, tr(step == LogisticsTutorial.STEPS - 1 ? "guide.done" : "guide.next"), this::advance));
+        addRenderableWidget(new GuideButton(left + 12, footer, skipWidth, 23, tr("guide.skip"), GuideButton.Symbol.LATER, this::onClose));
+        back = addRenderableWidget(new GuideButton(left + panelWidth - nextWidth - backWidth - gap - 12,
+                footer, backWidth, 23, tr("guide.back"), GuideButton.Symbol.BACK, () -> move(-1)));
+        next = addRenderableWidget(new GuideButton(left + panelWidth - nextWidth - 12, footer,
+                nextWidth, 23, tr(step == LogisticsTutorial.STEPS - 1 ? "guide.done" : "guide.next"), GuideButton.Symbol.NEXT, this::advance));
         setInitialFocus(next);
         back.active = step > 0;
         var motion = addRenderableWidget(new ActionButton(left + panelWidth - 38, top + 9, 26, 18,
@@ -86,9 +87,10 @@ public final class CenterGuideScreen extends Screen implements CenterResponseScr
         long now = net.minecraft.Util.getMillis();
         float reveal = reduced ? 1 : CenterPresentation.ease(now - changed, 280);
         background(g, width, height);
-        surface(g, left, top, panelWidth, panelHeight, PANEL);
+        GuideButton.panel(g, left, top, panelWidth, panelHeight);
+        g.fill(left + 2, top, left + panelWidth - 2, top + 2, BRASS);
         icon(g, left + 14, top + 9, 15, ACCENT);
-        g.drawString(font, fit(text("guide.title"), panelWidth - 140), left + 35, top + 13, TEXT, false);
+        g.drawString(font, fit(text("guide.title"), panelWidth - 140), left + 35, top + 13, BRASS, false);
         Component count = Component.translatable("ccec.center.guide.step", step + 1, LogisticsTutorial.STEPS);
         g.drawString(font, count, left + panelWidth - 48 - font.width(count), top + 14, MUTED, false);
         int segment = Math.max(1, (panelWidth - 28 - (LogisticsTutorial.STEPS - 1) * 5) / LogisticsTutorial.STEPS);
@@ -230,7 +232,7 @@ public final class CenterGuideScreen extends Screen implements CenterResponseScr
         }
         if (key == 262) { advance(); return true; }
         if (key == 263) { move(-1); return true; }
-        if (key == 257 && !(getFocused() instanceof ActionButton)) { if (claimActivationKey(key)) advance(); return true; }
+        if (key == 257 && !(getFocused() instanceof ActionButton) && !(getFocused() instanceof GuideButton)) { if (claimActivationKey(key)) advance(); return true; }
         return super.keyPressed(key, scan, modifiers);
     }
 

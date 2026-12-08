@@ -44,11 +44,11 @@ public final class PanelPainterScreen extends Screen {
     protected void init() {
         for (var color : DyeColor.values()) {
             var name = PanelPainterItem.colorName(color);
-            addRenderableWidget(AtlasFormStyle.button(Button.builder(Component.empty(), button -> {
+            addRenderableWidget(Button.builder(Component.empty(), button -> {
                 PacketDistributor.sendToServer(new PanelPainterItem.SelectColor(hand, color.getId()));
                 onClose();
             }).bounds(x(color), y(color), 22, 22).tooltip(Tooltip.create(name))
-                    .createNarration(ignored -> name.copy())));
+                    .createNarration(ignored -> name.copy()).build(CommunityButton::new));
         }
     }
 
@@ -59,8 +59,7 @@ public final class PanelPainterScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         int left = width / 2 - 70;
         int top = height / 2 - 68;
-        graphics.fill(left, top, left + 140, top + 129, 0xFF222C30);
-        graphics.renderOutline(left, top, 140, 129, 0xFF596064);
+        WorldMapChrome.panel(graphics, left, top, 140, 129);
         graphics.drawCenteredString(font, title, width / 2, top + 8, 0xFFFFD59A);
         super.render(graphics, mouseX, mouseY, partialTick);
         for (var color : DyeColor.values()) {

@@ -1,6 +1,7 @@
 package com.example.examplemod.devtools;
 
 import com.example.examplemod.client.screen.AtlasFormStyle;
+import com.example.examplemod.client.screen.CommunityButton;
 
 import com.google.gson.*;
 import net.minecraft.client.gui.GuiGraphics;
@@ -33,9 +34,9 @@ public final class FluidRecipeScreen extends Screen {
     }
 
     private void button(String text, int x, int y, int w, Runnable action) {
-        addRenderableWidget(AtlasFormStyle.button(Button.builder(Component.literal(text), b -> {
+        addRenderableWidget(Button.builder(Component.literal(text), b -> {
             try { store(); action.run(); rebuild(); } catch (Exception e) { error = e.getMessage(); }
-        }).bounds(x, y, w, 20)));
+        }).bounds(x, y, w, 20).build(CommunityButton::new));
     }
 
     private EditBox field(String value, int x, int y, int w) {
@@ -100,7 +101,7 @@ public final class FluidRecipeScreen extends Screen {
             amountBox = field(String.valueOf(amount(obj)), 596, 100, 72);
             if (!entries.get(active).result()) button(tagMode() ? "Тег жидкости" : "Конкретная жидкость", 320, 128, 170, () -> draft.toggleTag(active));
             button("Применить", 496, 128, 80, this::write);
-            addRenderableWidget(AtlasFormStyle.button(Button.builder(Component.literal("Из ведра"), b -> { try { pickBucket(); } catch (Exception e) { error = e.getMessage(); } }).bounds(584, 128, 84, 20)));
+            addRenderableWidget(Button.builder(Component.literal("Из ведра"), b -> { try { pickBucket(); } catch (Exception e) { error = e.getMessage(); } }).bounds(584, 128, 84, 20).build(CommunityButton::new));
         }
         top = Math.min(top, Math.max(0, entries.size() - ROWS));
     }

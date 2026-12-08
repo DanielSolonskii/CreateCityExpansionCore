@@ -24,8 +24,8 @@ public final class OnboardingServer {
  public static void send(ServerPlayer player,boolean open){
   var data=OnboardingSavedData.get(player.getServer());var progress=data.progress(player.getUUID());data.put(player.getUUID(),progress);
   var city=CityManager.get(player.getServer().overworld()).getMemberCity(player.getUUID());var member=city==null?null:city.getMember(player.getUUID());
-  PacketDistributor.sendToPlayer(player,new OnboardingStatePayload(OnboardingProgress.VERSION,progress.seen(),progress.completed(),progress.skipped(),city==null?"":city.getName(),member==null?"":member.getRole().name(),open));
+  PacketDistributor.sendToPlayer(player,new OnboardingStatePayload(OnboardingProgress.VERSION,progress.seen() | (player.getPersistentData().getBoolean("CCECFirstVisitSession") ? OnboardingStatePayload.FIRST_VISIT_FLAG : 0),progress.completed(),progress.skipped(),city==null?"":city.getName(),member==null?"":member.getRole().name(),open));
  }
- @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event){if(event.getEntity() instanceof ServerPlayer p&&!(p instanceof FakePlayer))send(p,false);}
+ @SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST) public static void login(PlayerEvent.PlayerLoggedInEvent event){if(event.getEntity() instanceof ServerPlayer p&&!(p instanceof FakePlayer))send(p,false);}
  @SubscribeEvent public static void commands(RegisterCommandsEvent event){event.getDispatcher().register(Commands.literal("ccec").then(Commands.literal("guide").requires(s->s.getEntity() instanceof ServerPlayer).executes(c->{var p=c.getSource().getPlayerOrException();if(!(p instanceof FakePlayer))send(p,true);return 1;})));}
 }

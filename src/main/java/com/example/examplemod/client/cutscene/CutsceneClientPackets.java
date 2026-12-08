@@ -67,6 +67,33 @@ public final class CutsceneClientPackets {
         CutscenePlayback.stop();
     }
 
+    public static void replay(CutsceneNetwork.ReplayResult packet) {
+        Minecraft client = Minecraft.getInstance();
+        var screen = client.screen;
+        if (!(screen instanceof CutsceneCatalogClient.Host host) || !host.cutsceneCatalog().expectsReplay(packet.requestId())) {
+            return;
+        }
+        var catalog = host.cutsceneCatalog();
+        if (!packet.status().isEmpty()) {
+            catalog.complete(packet.status());
+            return;
+        }
+        try {
+            Cutscene scene = CutsceneJson.decode(packet.json());
+            intro = null;
+            catalog.complete("");
+            CutscenePlayback.start(scene, () -> client.setScreen(screen));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            catalog.complete("error");
+        }
+    }
+
+    public static void catalog(CutsceneNetwork.CatalogResult packet) {
+        if (Minecraft.getInstance().screen instanceof CutsceneCatalogClient.Host host) {
+            host.cutsceneCatalog().accept(packet);
+        }
+    }
+
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
         PendingIntro pending = intro;
