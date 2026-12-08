@@ -40,6 +40,17 @@ import static org.assertj.core.api.Assertions.*;
  .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized())
  .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code").value("INVALID_DEVICE"));
  }
+ @Test void showsTheLinkedCommunityBiographyAndDistinguishesEmptyFromMissing() {
+   assertThat(controller.profile(device,"Bearer "+secret).getBody().about()).isNull();
+   var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+   db.update("INSERT INTO companion_profile(minecraft_uuid,about,observed_at) VALUES(?,?,?)", UUID.randomUUID(), "Чужой профиль", Timestamp.from(now));
+   db.update("INSERT INTO companion_profile(minecraft_uuid,about,observed_at) VALUES(?,?,?)", mc, "Строю станции", Timestamp.from(now));
+   var profile = controller.profile(device,"Bearer "+secret).getBody();
+   assertThat(profile.about()).isEqualTo("Строю станции");
+   assertThat(profile.profileObservedAt()).isEqualTo(now);
+   db.update("UPDATE companion_profile SET about='' WHERE minecraft_uuid=?", mc);
+   assertThat(controller.profile(device,"Bearer "+secret).getBody().about()).isEmpty();
+ }
  @Test void independentCompanionBootIsFreshAfterCurrentServerStart(){
  var now=Instant.now();var t=Timestamp.from(now);
  db.update("INSERT INTO server_bridge_boot(boot_id,server_id,started_at,revision,observed_at,received_at,online,uptime_seconds,players,max_players,minecraft_version,ccec_version,server_version,dropped_events) VALUES(?,'launcher-test',?,1,?,?,TRUE,60,'',15,'1.21.1','1.0.1','test',0)",UUID.randomUUID(),Timestamp.from(now.minusSeconds(60)),t,t);

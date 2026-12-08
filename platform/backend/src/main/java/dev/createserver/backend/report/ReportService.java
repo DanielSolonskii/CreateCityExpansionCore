@@ -49,7 +49,8 @@ public class ReportService {
         db.update("""
             INSERT INTO report_topic_delivery (report_id, player, body, created_at)
             SELECT ?, COALESCE((SELECT current_name FROM minecraft_identity WHERE minecraft_uuid=?), ?), ?, ?
-            """, s.commandId(),s.minecraftUuid(),actor.getValue(),s.text(),ts(now));
+            WHERE NOT EXISTS (SELECT 1 FROM report_topic_delivery WHERE report_id=?)
+            """, s.commandId(),s.minecraftUuid(),actor.getValue(),s.text(),ts(now),s.commandId());
         for(long admin:settings.admins())db.update("INSERT INTO report_notification(report_id,admin_telegram_id,created_at) VALUES(?,?,?)",s.commandId(),admin,ts(now));
         return report(s.commandId(),false);
     }

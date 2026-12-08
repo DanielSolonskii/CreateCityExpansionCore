@@ -28,5 +28,5 @@ it("offers retry on failure and never applies while game runs", () => {
   const retry=vi.fn();const {rerender}=render(<GameUpdatePanel progress={{...idleUpdate,phase:"CHECKING"}} game={{...stopped,state:"FAILED",message:"Ошибка SHA-256"}} onRetry={retry} onClose={vi.fn()} />);
   fireEvent.click(screen.getByText("Повторить проверку сборки"));expect(retry).toHaveBeenCalledOnce();
   rerender(<GameUpdatePanel progress={idleUpdate} game={{...stopped,state:"RUNNING"}} onRetry={retry} onClose={vi.fn()} />);
-  expect(screen.queryByText("Повторить проверку сборки")).toBeNull();expect(screen.getByText(/Обновление файлов заблокировано/)).toBeTruthy();
+  expect(screen.queryByText("Повторить проверку сборки")).toBeNull();expect(screen.getByText(/Чтобы обновить игру/)).toBeTruthy();
 });

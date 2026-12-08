@@ -46,7 +46,7 @@ describe("Mandatory Launcher update", () => {
     expect((check as HTMLButtonElement).disabled).toBe(false);
     const panel = screen.getByRole("region", { name: "Обновление Launcher" });
     expect(panel.classList.contains("launcher-update")).toBe(true);
-    expect(screen.getByRole("button",{name:/Launcher 0.1.2/}).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button",{name:/Доступно обновление/}).getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(check);
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("game_prepare"));
     await vi.waitFor(() => expect(screen.queryByRole("button", { name: /Проверить сборку/ })).toBeNull());

@@ -24,7 +24,7 @@ public class CompanionService {
         public About(UUID minecraftUuid,String about){this(minecraftUuid,about,null,null);}
     }
     public record Snapshot(String serverId,UUID bootId,Instant observedAt,List<City> cities,List<About> profiles){}
-    public record CityView(String name,String role,int level,int plots,long blocks,List<String> members){}
+    public record CityView(UUID id,String name,String role,int level,int plots,long blocks,List<String> members){}
     public record ReportView(UUID id,String text,String status,Instant createdAt,Instant updatedAt){}
     public record Account(String username,boolean online,Instant lastSeen,String about,Instant profileObservedAt,
         String cityState,Instant cityObservedAt,List<CityView> cities,List<ReportView> reports,List<DeviceService.DeviceView> devices,Preferences preferences){}
@@ -91,7 +91,7 @@ public class CompanionService {
                     var mapped=db.query("SELECT a.username FROM minecraft_identity i JOIN account_credentials a ON a.platform_user_id=i.platform_user_id WHERE i.minecraft_uuid=?",(r,n)->r.getString(1),member.minecraftUuid());
                     names.add(mapped.isEmpty()?"Игрок":mapped.getFirst());
                 }
-                cities.add(new CityView(c.name(),m.role(),c.level(),c.plots(),c.blocks(),names));
+                cities.add(new CityView(c.id(),c.name(),m.role(),c.level(),c.plots(),c.blocks(),names));
             }
         }
         var about=mc==null?List.<AboutRow>of():db.query("SELECT about,observed_at FROM companion_profile WHERE minecraft_uuid=?",(r,n)->new AboutRow(r.getString(1),r.getTimestamp(2).toInstant()),mc);
@@ -105,7 +105,7 @@ public class CompanionService {
         Set<UUID> ids=new HashSet<>();
         for(City c:s.cities()){
             if(c==null||c.id()==null||!ids.add(c.id())||c.name()==null||c.name().isBlank()||c.name().length()>128||c.name().chars().anyMatch(Character::isISOControl)||(c.colorRgb()!=null && (c.colorRgb()<0 || c.colorRgb()>0xffffff))||c.level()<0||c.plots()<0||c.blocks()<0||c.members()==null||c.members().size()>1000)throw new AccountFailure(400,"INVALID_COMPANION_SNAPSHOT");
-            Set<UUID> members=new HashSet<>();for(Member m:c.members())if(m==null||m.minecraftUuid()==null||!members.add(m.minecraftUuid())||!Set.of("OWNER","ADMIN","BUILDER","RESIDENT","ENGINEER","TREASURER").contains(Objects.toString(m.role(),"")))throw new AccountFailure(400,"INVALID_COMPANION_SNAPSHOT");
+            Set<UUID> members=new HashSet<>();for(Member m:c.members())if(m==null||m.minecraftUuid()==null||!members.add(m.minecraftUuid())||!Set.of("OWNER","ADMIN","BUILDER","RESIDENT","ENGINEER","TREASURER","OPERATOR_MANAGER").contains(Objects.toString(m.role(),"")))throw new AccountFailure(400,"INVALID_COMPANION_SNAPSHOT");
         }
         for(About p:s.profiles())if(p!=null&&(p.playTicks()!=null&&(p.playTicks()<0||p.playTicks()>Integer.MAX_VALUE)||p.skinUrl()!=null&&!p.skinUrl().isEmpty()&&!p.skinUrl().matches("https://textures\\.minecraft\\.net/texture/[0-9a-f]{32,64}")))throw new AccountFailure(400,"INVALID_PROFILE_PRESENTATION");
         Set<UUID> profiles=new HashSet<>();for(About p:s.profiles())if(p==null||p.minecraftUuid()==null||!profiles.add(p.minecraftUuid())||p.about()==null||p.about().length()>180||p.about().chars().anyMatch(Character::isISOControl))throw new AccountFailure(400,"INVALID_COMPANION_SNAPSHOT");

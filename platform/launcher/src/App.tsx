@@ -1,24 +1,25 @@
 import { useSocial } from "./components/SocialPanel";
+import { PlayersPage } from "./components/PlayersPage";
+import { WelcomeIntro } from "./components/WelcomeIntro";
+import { CommunityIcon } from "./components/CommunityIcon";
 import { TelemetrySurvey } from "./components/TelemetrySurvey";
 import {CommunityLinks} from './components/CommunityLinks';
 import './profile-readable.css';
 import { readLook } from "./services/profileLook";
 import { useGameJob, type GameAction } from "./services/useGameJob";
 import { LaunchBar } from "./components/LaunchBar";
-import { roleLabel, playtime } from "./services/profileGateway";
-import { usePlayerProfile } from "./services/usePlayerProfile";
+import {roleLabel,playtime} from "./services/profileGateway";
+import {usePlayerProfile} from "./services/usePlayerProfile";
 import {PlayerAvatar} from "./components/PlayerAvatar";
-import { ArrowUpRight, Cog, House, Info, Newspaper, Users, UserRound } from "lucide-react";
+import { ArrowUpRight, Users, UserRound } from "lucide-react";
 import { WindowControls } from "./components/WindowControls";
 import { LauncherUpdate } from "./LauncherUpdate";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import cityArt from "./assets/industrial-city.jpg";
 import "./game.css";
 import "./profile-update.css";
-import { PlayersPage } from "./components/PlayersPage";
 import { AboutPage } from "./components/AboutPage";
 import { BrandMark } from "./components/BrandMark";
-import { WelcomeIntro } from "./components/WelcomeIntro";
 import { EditProfileModal } from "./components/EditProfileModal";
 import { NewsRail } from "./components/NewsRail";
 import { NewsPage } from "./components/NewsPage";
@@ -43,8 +44,8 @@ export default function App() {
   const [server, setServer] = useState({ ...unavailableStatus, label: "Проверяем сервер…" });
   const [loginName, setLoginName] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [loginOpen, setLoginOpen] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
   const [accountName, setAccountName] = useState<string | null>(() => authGateway.getSessionUsername());
   const authenticated = accountName !== null;
   const owner = authenticated ? authGateway.getPlatformUserId() ?? "" : "";
@@ -179,15 +180,15 @@ export default function App() {
         <BrandMark />
 
         <nav aria-label="Основная навигация" style={{ "--active-row": ["home", "news", "profile", "players", "about"].indexOf(page) } as React.CSSProperties}>
-          <button aria-label="Главная страница" aria-current={page==="home"?"page":undefined} className={page==="home"?"is-active":""} onClick={()=>navigate("home")}><House size={20}/><span>Главная</span></button>
-          <button aria-current={page==="news"?"page":undefined} className={page==="news"?"is-active":""} onClick={()=>navigate("news")}><Newspaper size={20}/><span>Новости</span></button>
-          <button aria-current={page==="profile"?"page":undefined} className={page==="profile"?"is-active":""} onClick={()=>navigate("profile")}><UserRound size={20}/><span>Профиль</span></button>
+          <button aria-label="Главная страница" aria-current={page==="home"?"page":undefined} className={page==="home"?"is-active":""} onClick={()=>navigate("home")}><CommunityIcon name="home"/><span>Главная</span></button>
+          <button aria-current={page==="news"?"page":undefined} className={page==="news"?"is-active":""} onClick={()=>navigate("news")}><CommunityIcon name="notifications"/><span>Новости</span></button>
+          <button aria-current={page==="profile"?"page":undefined} className={page==="profile"?"is-active":""} onClick={()=>navigate("profile")}><CommunityIcon name="profile"/><span>Профиль</span></button>
           <button aria-current={page==="players"?"page":undefined} className={page==="players"?"is-active":""} onClick={()=>navigate("players")}><Users size={20}/><span>Игроки</span>{social.unread>0 && <b className="social-count">{social.unread}</b>}</button>
-          <button aria-current={page==="about"?"page":undefined} className={page==="about"?"is-active":""} onClick={()=>navigate("about")}><Info size={20}/><span>О сервере</span></button>
+          <button aria-current={page==="about"?"page":undefined} className={page==="about"?"is-active":""} onClick={()=>navigate("about")}><CommunityIcon name="city"/><span>О сервере</span></button>
         </nav>
         <div className="companion-sidebar__bottom">
           <span className="companion-sidebar__caption">Сообщество</span><CommunityLinks/>
-          <button className="companion-settings" onClick={()=>setSettingsOpen(true)}><Cog size={20}/><span>Настройки</span></button>
+          <button className="companion-settings" onClick={()=>setSettingsOpen(true)}><CommunityIcon name="settings"/><span>Настройки</span></button>
           {authenticated && <button className="companion-account" onClick={()=>authenticated?navigate("profile"):setLoginOpen(true)}>
             <span className="companion-account__avatar">{authenticated?<PlayerAvatar skin={activeProfile.skinData} initials={activeProfile.initials}/>:<UserRound size={23}/>}</span>
             <span><strong>{authenticated?activeProfile.displayName:"Войти в аккаунт"}</strong><small>{authenticated?"Профиль RE:CREATED":"Для запуска игры"}</small></span>
@@ -221,7 +222,8 @@ export default function App() {
             </button>}
           </div>
         </div>
-        <NewsRail items={news} loading={newsLoading} error={newsError} onOpenPost={setChangelog} onOpenNews={() => navigate("news")}/>
+        <NewsRail items={news} loading={newsLoading} error={newsError} onOpenPost={setChangelog}
+            onOpenNews={() => navigate("news")} onRetry={() => setNewsAttempt(n => n + 1)}/>
         </> : page === "news" ? <NewsPage items={news} loading={newsLoading} error={newsError} onRetry={() => setNewsAttempt(n => n + 1)} onBack={() => navigate("home")} /> : page==="profile" ? <>
           {logoutError && <p role="alert">{logoutError}</p>}
           {authenticated ? <CompanionProfile key={owner} profile={activeProfile} serverProfile={character}

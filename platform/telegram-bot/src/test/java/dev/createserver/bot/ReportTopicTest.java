@@ -84,7 +84,7 @@ class ReportTopicTest {
     private ReportTopic worker() {
         URI base = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
         return new ReportTopic("test_report_bot", new BackendClient(base, "test-secret", HttpClient.newHttpClient()),
-            new TelegramClient(base.resolve("/telegram/"), new OkHttpClient()), Set.of());
+            new TopicTelegram(base.resolve("/telegram/"), new OkHttpClient()), Set.of());
     }
 
     @AfterEach void stop() { server.stop(0); }

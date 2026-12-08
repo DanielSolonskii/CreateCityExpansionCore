@@ -14,13 +14,13 @@ final class ReportTopic {
     static final long ANCHOR = 829;
     private static final String API = "/api/internal/report-topic";
     private final BackendClient backend;
-    private final TelegramClient telegram;
+    private final TopicTelegram telegram;
     private final Set<Long> admins;
     private final Pattern submit;
     private final Pattern bind;
     private Instant retryAt = Instant.MIN;
 
-    ReportTopic(String username, BackendClient backend, TelegramClient telegram, Set<Long> admins) {
+    ReportTopic(String username, BackendClient backend, TopicTelegram telegram, Set<Long> admins) {
         this.backend = backend;
         this.telegram = telegram;
         this.admins = admins;
@@ -107,7 +107,7 @@ final class ReportTopic {
             try {
                 messageId = telegram.sendReportCard(CHAT, thread,
                     card(id, claim.path("player").asText(), claim.path("text").asText()));
-            } catch (TelegramClient.Rejected rejected) {
+            } catch (TopicTelegram.Rejected rejected) {
                 if (!rejected.explicit() || !Set.of(400, 401, 403, 429).contains(rejected.status())) throw rejected;
                 int retry = rejected.status() == 429 ? Math.max(4, rejected.retryAfter()) : 60;
                 backend.deviceRequest(API + "/" + id + "/outcome", Map.of("attempt", attempt, "retrySeconds", retry));
@@ -115,7 +115,7 @@ final class ReportTopic {
                 return;
             }
             backend.deviceRequest(API + "/" + id + "/outcome", Map.of("attempt", attempt, "messageId", messageId));
-        } catch (TelegramClient.Rejected rejected) {
+        } catch (TopicTelegram.Rejected rejected) {
             defer("Telegram unavailable (HTTP " + rejected.status() + ")", Math.max(30, rejected.retryAfter()));
         } catch (IOException | RuntimeException failure) {
             defer("queue or Telegram topic unavailable, check pending delivery state", 30);

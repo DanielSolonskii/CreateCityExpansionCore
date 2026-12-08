@@ -39,6 +39,7 @@ abstract class ReportContract {
         long telegram = Math.abs(user.getLeastSignificantBits() / 2) + 1;
         var submission = new ReportTopicController.Submission(telegram, 7, "@guest", "Первый абзац\n\nВторой абзац");
         var receipt = topic.submit(submission);
+        db.update("UPDATE report_topic_delivery SET created_at=? WHERE report_id=?", Timestamp.from(Instant.EPOCH.plusSeconds(1)), receipt.id());
         try {
             assertThat(topic.submit(submission)).isEqualTo(receipt);
             assertThat(topic.head().reportId()).isEqualTo(game.id());

@@ -20,7 +20,7 @@ class ReportTopicMigrationTest {
     }
 
     private void verifyUpgrade(HikariDataSource connection) {
-        Flyway.configure().dataSource(connection).target("14").load().migrate();
+        Flyway.configure().locations("classpath:h2-migrations").dataSource(connection).target("14").load().migrate();
         var db = new JdbcTemplate(connection);
         var user = UUID.randomUUID();
         var minecraft = UUID.randomUUID();
@@ -40,7 +40,7 @@ class ReportTopicMigrationTest {
                 """, id, user, minecraft, created, created, created, "hash", id.equals(closed) ? "CLOSED" : "OPEN");
         }
 
-        Flyway latest = Flyway.configure().dataSource(connection).load();
+        Flyway latest = Flyway.configure().locations("classpath:h2-migrations").dataSource(connection).load();
         latest.migrate();
         latest.migrate();
         assertThat(db.queryForList("SELECT report_id FROM report_topic_delivery ORDER BY created_at, report_id", UUID.class))

@@ -114,7 +114,7 @@ public class AccountService {
             throw new AccountFailure(409, "REGISTRATION_UNAVAILABLE");
         }
         if (telegram.existsById(telegramUserId)) { throw new AccountFailure(409, "TELEGRAM_ALREADY_LINKED"); }
-        telegram.saveAndFlush(new TelegramIdentity(telegramUserId, user.getId(), telegramUsername, now));
+        telegram.insertBinding(telegramUserId, user.getId(), telegramUsername, now);
         user.changeStatus(UserStatus.ACTIVE);
         session.complete(now);
         return new Confirmed(user.getId());

@@ -31,4 +31,4 @@ INSERT INTO report_topic_delivery (report_id, player, body, created_at)
 SELECT r.id, COALESCE(m.current_name, r.username), r.text, r.created_at
 FROM player_report r LEFT JOIN minecraft_identity m USING (minecraft_uuid);
 
-UPDATE platform_infrastructure SET schema_version = 15 WHERE id = 1;
+UPDATE platform_infrastructure SET schema_version = 20 WHERE id = 1;

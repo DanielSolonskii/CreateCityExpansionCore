@@ -63,6 +63,24 @@ it("shows the game biography while keeping the launcher cover preference local",
   expect(JSON.parse(localStorage.getItem("recreated.profile-look.v1:account")!)).toMatchObject({colour:"#708eb5",minimal:true});
 });
 
+it("shows the three latest posts by date and offers a retry on network failure", () => {
+  const latest = {id:"new",title:"Свежая новость",body:"",releaseVersion:null,hasPhoto:false,publishedAt:"2026-11-27T12:00:00Z"};
+  const retry = vi.fn();
+  const posts = [
+    {...latest,id:"old",title:"Старое обновление",releaseVersion:"1.0.2",publishedAt:"2026-11-01T12:00:00Z"},
+    {...latest,id:"third",title:"Третья новость",publishedAt:"2026-11-20T12:00:00Z"},
+    latest,
+    {...latest,id:"second",title:"Вторая новость",publishedAt:"2026-11-22T12:00:00Z"},
+  ];
+  const props = {loading:false,onOpenNews:vi.fn(),onOpenPost:vi.fn(),onRetry:retry};
+  const {rerender} = render(<NewsRail {...props} items={posts} error=""/>);
+  const titles = screen.getAllByRole("listitem").map(row => row.querySelector("button")?.getAttribute("aria-label"));
+  expect(titles).toEqual(["Свежая новость","Вторая новость","Третья новость"]);
+  rerender(<NewsRail {...props} items={[]} error="Новости временно недоступны"/>);
+  fireEvent.click(screen.getByRole("button",{name:"Повторить"}));
+  expect(retry).toHaveBeenCalledOnce();
+});
+
 it("dismisses the survey even if the native feedback command fails", async () => {
   Object.defineProperty(window,"__TAURI_INTERNALS__",{value:{},configurable:true});
   invoke.mockImplementation(async command => {
