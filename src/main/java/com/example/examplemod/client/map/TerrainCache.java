@@ -13,7 +13,8 @@ final class TerrainCache {
     private record Scope(UUID player, UUID world, String dimension) {}
     private record TextureKey(TerrainTileStore store, int x, int z, int level) {}
     private static final Map<Scope,TerrainTileStore> stores = new LinkedHashMap<>(4,.75f,true);
-    private static final Map<TextureKey,TerrainTileTexture> textures = new LinkedHashMap<>(64,.75f,true);
+    private static final LinkedHashMap<TextureKey,TerrainTileTexture> textures = new LinkedHashMap<>(64,.75f,true);
+    private static final int MAX_RETURNED_RASTERS = 256;
 
     static TerrainTileStore store(MapViewBindings.Binding binding) {
         Minecraft mc = Minecraft.getInstance();
@@ -48,11 +49,31 @@ final class TerrainCache {
         return textures.remove(new TextureKey(owner,x,z,level));
     }
     static void keep(TerrainTileStore owner, int x, int z, int level, TerrainTileTexture texture) {
-        if (!stores.containsValue(owner)) { texture.close(); return; }
-        TerrainTileTexture old = textures.put(new TextureKey(owner,x,z,level), texture);
+        if (!stores.containsValue(owner) || texture.id() == null && !texture.hasPendingRaster()) {
+            texture.close();
+            return;
+        }
+        var key = new TextureKey(owner,x,z,level);
+        TerrainTileTexture old = textures.get(key);
+        if (old != null && old.id() != null && texture.id() == null) {
+            texture.close();
+            return;
+        }
+        textures.put(key, texture);
         if (old != null && old != texture) old.close();
-        while (textures.size() > 256) {
-            var it = textures.values().iterator(); it.next().close(); it.remove();
+    }
+
+    // Each uploaded texture already occupies one of the bounded atlas slots. Only unfinished
+    // rasters need a separate limit. Sweep once per returned panel, newest pending jobs first.
+    static void trimReturnedTextures() {
+        int pending = 0;
+        var entries = textures.reversed().values().iterator();
+        while (entries.hasNext()) {
+            var texture = entries.next();
+            if (texture.id() != null) continue;
+            if (texture.hasPendingRaster() && ++pending <= MAX_RETURNED_RASTERS) continue;
+            texture.close();
+            entries.remove();
         }
     }
     static void clearTextures(TerrainTileStore owner) {

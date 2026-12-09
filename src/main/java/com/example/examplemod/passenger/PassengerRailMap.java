@@ -67,7 +67,7 @@ public final class PassengerRailMap {
         for (var line:lines) {
             var train=RailwaySavedData.load(server).getTrains().get(line.train());
             var stops=new ArrayList<StopInfo>();
-            var saved=data.lines.get(line.id());
+            var saved=data.lines.get(line.assignment());
             int missing=0;
             for (int i=0;i<line.stops().size();i++) {
                 var id=line.stops().get(i);
@@ -88,15 +88,15 @@ public final class PassengerRailMap {
                 work(server,cache);
                 pending|=!leg.resolved;
                 if (leg.resolved && !leg.found) missing++;
-                if (!leg.strokes.isEmpty()) parts.add(new Part(line.id(),line.color(),leg.strokes));
+                if (!leg.strokes.isEmpty()) parts.add(new Part(saved.routeId,line.color(),leg.strokes));
             }
-            String status=saved.clock!=null && PassengerService.running(server,line.id(),train.id)?"active":saved.status;
-            infos.add(new LineInfo(line.id(),line.name(),line.description(),line.color(),stops,train.id,
+            String status=saved.clock!=null && PassengerService.running(server,line.assignment(),train.id)?"active":saved.status;
+            infos.add(new LineInfo(saved.routeId,line.name(),line.description(),line.color(),stops,train.id,
                     train.name.getString(96),position(train,dimension),status,missing));
         }
         var drawing=cache.drawings.get(dimension);
         if (drawing==null || !drawing.parts().equals(parts)) {
-            var segments=new ArrayList<Segment>();
+            var segments=new LinkedHashSet<Segment>();
             for (var part:parts) for (var s:part.strokes())
                 segments.add(new Segment(part.line(),part.color(),s.x(),s.z(),s.toX(),s.toZ()));
             drawing=new Drawing(List.copyOf(parts),List.copyOf(segments),++cache.sequence);

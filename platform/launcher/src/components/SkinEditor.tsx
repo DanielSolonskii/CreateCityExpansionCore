@@ -3,8 +3,21 @@ import { invoke } from "@tauri-apps/api/core";
 import { RotateCw, Shirt, Upload, X } from "lucide-react";
 import "./skin-editor.css";
 
-type Draft = { url: string; pixels: string; legacy: boolean };
+type Draft = { url: string; pixels: string; legacy: boolean; slim: boolean };
 const invalid = "Выберите PNG размером 64 × 64 или 64 × 32 пикселя.";
+
+// A slim arm has two unused columns at the end of its back face.
+function hasSlimArms(pixels: Uint8ClampedArray): boolean {
+  const alpha = (x:number,y:number) => pixels[(y*64+x)*4+3];
+  return [[54,20],[46,52]].every(([x,y]) => {
+    let painted = false;
+    for (let row=y; row<y+12; row++) {
+      if (alpha(x,row) || alpha(x+1,row)) return false;
+      if (alpha(x-1,row)) painted = true;
+    }
+    return painted;
+  });
+}
 
 export async function decodeSkin(file: File): Promise<Draft> {
   if (file.size > 131072) throw new Error("Размер файла не должен превышать 128 КБ.");
@@ -37,6 +50,7 @@ export async function decodeSkin(file: File): Promise<Draft> {
     }
   } finally { image.close(); }
   const pixels=ctx.getImageData(0,0,64,64);
+  const slim = !legacy && hasSlimArms(pixels.data);
   let visible=false;
   for (let i=0;i<pixels.data.length;i+=4) {
     const x=i/4%64, y=Math.floor(i/256);
@@ -47,7 +61,7 @@ export async function decodeSkin(file: File): Promise<Draft> {
   }
   if (!visible) throw new Error("Основной слой скина пуст.");
   ctx.putImageData(pixels,0,0);
-  return { url:canvas.toDataURL(), pixels:btoa(String.fromCharCode(...pixels.data)), legacy };
+  return { url:canvas.toDataURL(), pixels:btoa(String.fromCharCode(...pixels.data)), slim, legacy };
 }
 
 function Preview({ url, slim, back }: { url?: string | null; slim: boolean; back: boolean }) {
@@ -93,7 +107,24 @@ export function SkinEditor({owner,character,skin,custom,onRefresh}:Props) {
   const input=useRef<HTMLInputElement>(null);
   const [draft,setDraft]=useState<Draft>();
   const [back,turn]=useState(false);
-  const [slim,setSlim]=useState(false);
+  const [choice,setSlim]=useState<boolean>();
+  const [detected,setDetected]=useState({url:"",slim:false,legacy:false});
+  useEffect(()=>{
+    if (!skin || custom) return;
+    const image=new Image();
+    image.onload=()=>{
+      const canvas=document.createElement("canvas");
+      canvas.width=canvas.height=64;
+      const ctx=canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(image,0,0);
+      setDetected({url:skin,legacy:image.height===32,slim:image.height===64 && hasSlimArms(ctx.getImageData(0,0,64,64).data)});
+    };
+    image.src=skin;
+    return ()=>{image.onload=null;};
+  },[skin,custom]);
+  const slim=choice ?? draft?.slim ?? custom?.slim ?? (detected.url===skin && detected.slim);
+  const legacy=draft?.legacy ?? (detected.url===skin && detected.legacy);
   const [busy,lock]=useState(false);
   const [reset,confirmReset]=useState(false);
   const [error,fail]=useState("");
@@ -103,7 +134,7 @@ export function SkinEditor({owner,character,skin,custom,onRefresh}:Props) {
     lock(true); fail(""); confirmReset(false); setDraft(undefined);
     try {
       const next=await decodeSkin(file);
-      setDraft(next); setSlim(false); turn(false);
+      setDraft(next); setSlim(undefined); turn(false);
     } catch (e) { fail(e instanceof Error?e.message:invalid); }
     finally { lock(false); }
   }
@@ -121,7 +152,7 @@ export function SkinEditor({owner,character,skin,custom,onRefresh}:Props) {
   }
 
   return <>
-    <button onClick={()=>{setDraft(undefined); turn(false); setSlim(!!custom?.slim); confirmReset(false);
+    <button onClick={()=>{setDraft(undefined); turn(false); setSlim(undefined); confirmReset(false);
       finish(false); fail(""); dialog.current?.showModal();}}><Shirt size={16}/>Скин</button>
     <dialog className="skin-editor" ref={dialog} aria-label="Скин персонажа" onCancel={e=>{if(busy)e.preventDefault();}}>
       <header><h2>Скин персонажа</h2><button aria-label="Закрыть" disabled={busy} onClick={()=>dialog.current?.close()}><X size={17}/></button></header>
@@ -143,9 +174,9 @@ export function SkinEditor({owner,character,skin,custom,onRefresh}:Props) {
             <small>64 × 64 или 64 × 32 · до 128 КБ</small>
             <strong>Модель рук</strong>
             <div className="skin-model">{["Steve","Alex"].map((name,i)=>
-              <button key={name} disabled={busy || !draft || draft.legacy} aria-pressed={slim===!!i}
+              <button key={name} disabled={busy || (!draft && !skin) || legacy} aria-pressed={slim===!!i}
                 onClick={()=>setSlim(!!i)}>{name}</button>)}</div>
-            <small>{draft?.legacy?"Для 64 × 32 доступна только модель Steve.":"Steve — обычные, Alex — узкие."}</small>
+            <small>{legacy?"Для 64 × 32 доступна только модель Steve.":"Steve — обычные, Alex — узкие."}</small>
             {custom && <button disabled={busy} onClick={()=>{confirmReset(true);fail("");}}>Вернуть игровой скин</button>}
           </>}
           {error && <p role="alert">{error}</p>}

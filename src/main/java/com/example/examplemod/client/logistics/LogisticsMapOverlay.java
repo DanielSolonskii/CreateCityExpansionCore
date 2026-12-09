@@ -31,8 +31,13 @@ public final class LogisticsMapOverlay {
                     Math.max(0,Math.min(bottom(),clip.bottom())-top));
         }
     }
-    private record MarkerDraw(CompoundTag data, String kind, int x, int y, View bounds, boolean selected, boolean node) {}
-    private static final LinkedHashMap<View,CompoundTag> HITS=new LinkedHashMap<>();
+    private record MarkerDraw(CompoundTag data, String kind, int x, int y, View bounds,
+                              AtlasPlaceIcon texture, int radius, boolean selected, boolean node) {
+        boolean contains(double mx, double my) {
+            return bounds.contains(mx,my) && (texture == null || AtlasPlaceIcon.contains(mx,my,x,y,radius));
+        }
+    }
+    private static final List<MarkerDraw> HITS=new ArrayList<>();
     private static final List<View> panels = new ArrayList<>();
     private static View activeViewport, toolbar;
     private static View reservePanel(CityMapPanel map,View panel) {
@@ -409,37 +414,38 @@ public final class LogisticsMapOverlay {
             }
         }
         renderRoute(g,map,dimension,viewport);
-        var markers = new ArrayList<MarkerDraw>();
+        int radius = AtlasPlaceIcon.radius(map.zoom());
         Iterable<CompoundTag> displayed=session ? directory.values() : List.of(selection);
         if(session && trade!=null && selection!=null) displayed=com.google.common.collect.Iterables.concat(displayed,List.of(selection));
         for(var marker:displayed){
             var location=marker.getCompound("Location");String kind=marker.getString("Kind");
             if(session && !LAYERS.contains(kind) && !(trade!=null && marker==selection))continue;
-            var pos=BlockPos.of(location.getLong("Pos"));var smooth=trainPosition(marker,net.minecraft.Util.getMillis());int x=map.worldToScreenX(map.reducedMotion()?pos.getX()+.5:smooth[0]),y=map.worldToScreenY(map.reducedMotion()?pos.getZ()+.5:smooth[1]);if(!viewport.contains(x,y))continue;
+            var pos=BlockPos.of(location.getLong("Pos"));var smooth=trainPosition(marker,net.minecraft.Util.getMillis());int x=map.worldToScreenX(map.reducedMotion()?pos.getX()+.5:smooth[0]),y=map.worldToScreenY(map.reducedMotion()?pos.getZ()+.5:smooth[1]);
+            var texture = AtlasPlaceIcon.forTransport(kind);
+            var bounds = (texture == null ? new View(x-9,y-10,22,23) : new View(x-radius,y-radius,2*radius,2*radius)).clippedTo(viewport);
+            if(bounds.width()==0 || bounds.height()==0)continue;
             boolean selected=selection!=null && selection.hasUUID("Id") && selection.getUUID("Id").equals(marker.getUUID("Id"));
-            markers.add(new MarkerDraw(marker,kind,x,y,new View(x-9,y-10,22,23).clippedTo(viewport),selected,kind.equals("station") || kind.equals("train")));
+            HITS.add(new MarkerDraw(marker,kind,x,y,bounds,texture,radius,selected,kind.equals("station") || kind.equals("train")));
         }
-        markers.sort(Comparator.comparing(MarkerDraw::selected).thenComparing(MarkerDraw::node));
+        HITS.sort(Comparator.comparing(MarkerDraw::selected).thenComparing(MarkerDraw::node));
         MarkerDraw hover = null;
         if (topPanel(mx,my)==null) {
-            for (var marker : markers.reversed()) if (marker.bounds.contains(mx,my)) { hover=marker;break; }
+            for (var marker : HITS.reversed()) if (marker.contains(mx,my)) { hover=marker;break; }
         }
-        for (var draw : markers) {
+        for (var draw : HITS) {
             var marker=draw.data;
             String kind=draw.kind;
             int x=draw.x, y=draw.y;
             boolean hovered=draw==hover, selected=draw.selected;
             var hit=draw.bounds;
             int color=marker.getString("Status").equals("LAST_OBSERVED")?BRASS:kind.equals("train")?BRASS:TEAL;
-            var transportIcon = AtlasPlaceIcon.forTransport(kind);
-            if (transportIcon != null) {
-                transportIcon.badge(g, x+2, y+1, 11, selected, hovered);
+            if (draw.texture != null) {
+                draw.texture.badge(g, x, y, radius, selected, hovered);
             } else {
                 surface(g,x-9,y-10,22,23,selected?0xff294b45:PANEL);
                 if(hovered||selected){g.hLine(x-8,x+10,y-10,BRASS);g.hLine(x-8,x+10,y+12,BRASS);}
                 icon(g,x-4,y-6,kindIcon(kind),color);
             }
-            HITS.putLast(hit,marker);
             map.labels().reserve(hit.x,hit.y,hit.width,hit.height);
             boolean node = kind.equals("station") || kind.equals("train");
             if (hovered || selected || (node && map.zoom() >= 1)) {
@@ -448,7 +454,8 @@ public final class LogisticsMapOverlay {
                 var priority = selected ? com.example.examplemod.client.map.MapLabelLayout.Priority.SELECTED
                         : hovered ? com.example.examplemod.client.map.MapLabelLayout.Priority.HOVER
                         : com.example.examplemod.client.map.MapLabelLayout.Priority.NODE;
-                map.labels().offer("cargo/"+marker.getUUID("Id"),name,color,x,y,16,Minecraft.getInstance().font.width(name),priority);
+                int gap = draw.texture == null ? 16 : radius + 2;
+                map.labels().offer("cargo/"+marker.getUUID("Id"),name,color,x,y,gap,Minecraft.getInstance().font.width(name),priority);
             }
         }
         if (!session) { g.disableScissor(); return; }
@@ -579,9 +586,9 @@ public final class LogisticsMapOverlay {
             return true;
         }
         if (panel!=null) return true;
-        for (var hit : HITS.reversed().entrySet()) {
-            var marker=hit.getValue();
-            if (!hit.getKey().contains(x,y)) continue;
+        for (var hit : HITS.reversed()) {
+            var marker=hit.data;
+            if (!hit.contains(x,y)) continue;
             if (session && !LAYERS.contains(marker.getString("Kind")) && AtlasTradeDirectory.row(marker.getUUID("Id"),mapDimension)==null) continue;
             var atlas=PolishedWorldMapScreen.activeView();
             var current=resolveMapSelection(marker.getUUID("Id"),mapDimension);

@@ -90,13 +90,19 @@ public final class RailTrace {
             var edge=part.edge();
             if (edge.isInterDimensional() || !edge.node1.getLocation().dimension.location().equals(dimension)
                     || edge.getLength()<=0 || part.end()-part.start()<1e-7) return;
-            int samples=edge.isTurn()?Math.max(1,(int)Math.ceil((part.end()-part.start())/3)):1;
-            var start=edge.getPosition(graph,part.start()/edge.getLength());
-            for (int i=1;i<=samples;i++) {
-                var end=edge.getPosition(graph,(part.start()+(part.end()-part.start())*i/samples)/edge.getLength());
+            // Sample the whole edge on a fixed grid. A platform midway through a curve
+            // then clips the same chord that a through service uses.
+            double length=edge.getLength();
+            int samples=edge.isTurn()?Math.max(1,(int)Math.ceil(length/3)):1;
+            double begin=part.start()*samples/length, finish=part.end()*samples/length;
+            for (int i=Math.max(0,(int)Math.floor(begin));i<Math.min(samples,Math.ceil(finish));i++) {
+                var a=edge.getPosition(graph,(double)i/samples);
+                var b=edge.getPosition(graph,(double)(i+1)/samples);
+                var start=a.lerp(b,Math.max(0,begin-i));
+                var end=a.lerp(b,Math.min(1,finish-i));
                 if (start.x!=end.x || start.z!=end.z) result.add(new Stroke(start.x,start.z,end.x,end.z));
-                start=end;
             }
+
         }
         public boolean found() { return found; }
         public List<Stroke> strokes() { return strokes; }

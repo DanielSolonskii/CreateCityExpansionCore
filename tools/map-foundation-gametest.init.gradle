@@ -26,6 +26,8 @@ gradle.projectsEvaluated {
             if (!acceptance) java.include('com/example/examplemod/navigation/ProjectRouteGameTest.java',
                                           'com/example/examplemod/navigation/walk/WalkingGameTest.java',
                                           'com/example/examplemod/places/AtlasPlaceGameTest.java')
+        } else if (p.hasProperty('boardOrderChecks')) {
+            java.include('com/example/examplemod/projectboard/BoardOrdersGameTest.java')
         } else java.include('com/example/examplemod/city/TerrainSurfaceGameTest.java')
         if ((industrial || cargoPhase == 'write') && !(cargoPhase in ['read','fault']) && !navigation && !acceptance && !session) {
             java.include('com/example/examplemod/community/ProjectPlanGameTest.java',

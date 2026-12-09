@@ -56,7 +56,9 @@ public final class CommunityDashboard extends CommunityPage {
                     text(g,tr("task.invite"),r.x()+39,r.y()+28,r.width()-52,MUTED);
                     button(g,new SocialHubLayout.Rect(r.x()+13,r.y()+47,266,26),tr("decline"),()->invite(t,false),summaryRequest==null,false);var join=new SocialHubLayout.Rect(r.x()+291,r.y()+47,280,26);button(g,join,tr("join"),()->invite(t,true),t.getBoolean("Allowed")&&summaryRequest==null,true);if(!t.getBoolean("Allowed"))hint(join,tr("invite_unavailable"));y+=92;continue;}
                 Runnable action=()->{if(kind.equals("project"))ProjectWorkspaceScreen.open(this,id);else AllianceScreen.openCouncil(this,id);};task(g,y,kind.equals("project")?SocialHubIcons.Icon.PROJECTS:SocialHubIcons.Icon.ALLIANCE,Component.literal(t.getString("Name")),tr("task."+t.getString("Action")),tr("view"),t.getBoolean("Allowed")?action:null,kind.equals("project")?0xff77bdd2:ACCENT);y+=68;}
-            if(y==58){var r=row(y,100);card(g,r,0xff8cc7aa);SocialHubIcons.Icon.CHECK.draw(g,r.x()+14,r.y()+17,true,0);
+            var boards=summary.getList("BoardProjects",Tag.TAG_COMPOUND);
+            if(!boards.isEmpty())drawBoardProjects(g,y,boards);
+            if(y==58 && boards.isEmpty()){var r=row(y,100);card(g,r,0xff8cc7aa);SocialHubIcons.Icon.CHECK.draw(g,r.x()+14,r.y()+17,true,0);
                 text(g,tr("all_clear"),r.x()+42,r.y()+18,r.width()-58,TEXT);
                 text(g,tr("all_clear_hint"),r.x()+42,r.y()+40,r.width()-58,MUTED);}
         }else{
@@ -69,6 +71,35 @@ public final class CommunityDashboard extends CommunityPage {
         if(tab==0){button(g,layout.footer(0,2),tr("refresh"),this::refresh,summaryRequest==null,false);hint(layout.footer(0,2),tr(result));button(g,layout.footer(1,2),tr("my_city"),()->CommunityScreen.openOwnCity(this),true,false);}
         else {button(g,layout.footer(0,4),tr(category==6?"all_categories":"category",category==6?"":Component.translatable("gui.createcityexpansioncore.projects.category."+Project.Category.values()[category].name().toLowerCase(Locale.ROOT))),()->{category=(category+1)%7;page=0;transition();request(WorkspaceRequest.Action.DIRECTORY,0);},listRequest==null,false);button(g,layout.footer(1,4),tr(history?"active":"history"),()->{history=!history;page=0;transition();request(WorkspaceRequest.Action.DIRECTORY,0);},listRequest==null,history);button(g,layout.footer(2,4),Component.literal("‹"),()->{page--;scroll=0;request(WorkspaceRequest.Action.DIRECTORY,0);},page>0&&listRequest==null,false);button(g,layout.footer(3,4),Component.literal("›"),()->{page++;scroll=0;request(WorkspaceRequest.Action.DIRECTORY,0);},(page+1)*16<listing.getInt("Total")&&listRequest==null,false);}
         if(confirmation!=null){clearHits();g.fill(0,0,620,layout.height(),0xB00A1012);hitsForModal(g);}
+    }
+    private void drawBoardProjects(GuiGraphics g,int y,ListTag boards){
+        var heading=row(y,22);
+        text(g,Component.translatable("board.ccec.community_projects"),heading.x()+12,heading.y()+6,heading.width()-24,ACCENT);
+        y+=25;
+        for(var raw:boards){
+            var project=(CompoundTag)raw;
+            var requests=project.getList("Requests",Tag.TAG_COMPOUND);
+            int height=32+requests.size()*18;
+            var r=row(y,height);
+            card(g,r,project.getBoolean("Accepting")?ACCENT:MUTED);
+            SocialHubIcons.Icon.PROJECTS.draw(g,r.x()+10,r.y()+7,false,0);
+            var title=project.getString("Title");
+            text(g,title.isBlank()?Component.translatable("block.createcityexpansioncore.project_board"):Component.literal(title),
+                    r.x()+34,r.y()+10,r.width()-185,TEXT);
+            var dim=net.minecraft.resources.ResourceLocation.tryParse(project.getString("Dimension"));
+            button(g,new SocialHubLayout.Rect(r.right()-143,r.y()+4,135,22),Component.translatable("board.ccec.show_map"),
+                    ()->PolishedWorldMapScreen.showCommunityBoard(dim,net.minecraft.core.BlockPos.of(project.getLong("Pos"))),dim!=null,false);
+            for(int i=0;i<requests.size();i++){
+                var request=requests.getCompound(i);
+                var item=net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(request.getString("Item")));
+                var line=Component.translatable("board.ccec.supply_line",item.getDescription(),request.getInt("Remaining"),request.getLong("Price"));
+                if(request.getInt("Payable")<request.getInt("Remaining"))
+                    line.append(Component.translatable("board.ccec.supply_funded",request.getInt("Payable")));
+                text(g,line,r.x()+14,r.y()+30+i*18,r.width()-28,MUTED);
+                if(font.width(line)>r.width()-28)hint(new SocialHubLayout.Rect(r.x()+10,r.y()+26+i*18,r.width()-20,17),line);
+            }
+            y+=height+6;
+        }
     }
     private void task(GuiGraphics g,int y,SocialHubIcons.Icon icon,Component title,Component detail,Component action,Runnable run,int color){
         var r=row(y,60);

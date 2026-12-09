@@ -19,6 +19,7 @@ gradle.projectsEvaluated {
     p.tasks.named('prepareDevMods').configure { enabled = false }
     def mods = p.tasks.register('preparePresentationGpuMods', Copy) {
         from(p.configurations.devRuntimeMods)
+        from(p.configurations.tfmgDevMod)
         from(p.file('libs/electroenergetics-1.21.1-1.1.2.jar'))
         into(new File(runDirectory,'mods'))
         doLast {

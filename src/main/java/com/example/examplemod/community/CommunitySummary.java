@@ -21,6 +21,7 @@ public final class CommunitySummary {
     public static CompoundTag build(ServerPlayer p,CompoundTag out,boolean includeInbox,int page){
         var s=p.getServer();var cities=CityManager.get(s.overworld());var own=cities.getMemberCity(p.getUUID());var inbox=CommunityInbox.get(s);var social=com.example.examplemod.social.SocialSavedData.get(s).book;
         memberships(p,out,cities);
+        if(!includeInbox)out.put("BoardProjects",com.example.examplemod.projectboard.BoardMapIndex.communityFeed(s,false));
         out.putString("SelfName",PlayerNames.name(p));out.putString("OwnRole",own==null?"":own.getMember(p.getUUID()).getRole().name());
         if(own!=null){out.putUUID("OwnCity",own.getId());out.putString("OwnName",own.getName());out.putInt("OwnColor",own.getColorRgb());out.putInt("OwnMembers",own.getMemberCount());}
         out.putInt("Unread",(int)social.dialogs.keySet().stream().filter(pair->pair.includes(p.getUUID())&&social.unread(p.getUUID(),pair.other(p.getUUID()))>0).count());
