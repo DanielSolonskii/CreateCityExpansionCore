@@ -3,3 +3,10 @@
 # are changed when only line endings change.
 src/generated/**/.cache/* text eol=lf
 src/generated/**/*.json text eol=lf
+
+# Preserve exact bytes of published Flyway migrations on every platform.
+platform/backend/src/main/resources/db/migration/*.sql text eol=lf
+platform/backend/src/main/resources/db/migration/V12__community_relay.sql text eol=crlf
+platform/backend/src/main/resources/db/migration/V13__launcher_profile.sql text eol=crlf
+# Published V22 contains mixed line endings.
+platform/backend/src/main/resources/db/migration/V22__player_names.sql -text -diff

@@ -67,6 +67,27 @@ public final class TripPlannerCheck {
         require(follow.phase().equals("missed"),"missed departure preserves reason for recalculation");
         feet.number=10;
         var shortPlan=new TripPlanner.Plan(List.of(new TripPlanner.Step(List.of(),first,first.departTick(),first.arriveTick())),300,1);
+        var platformEnd = new MockObservation();
+        platformEnd.feet = first.fromEntrance().east(12);
+        var waitingAtEnd = new TripProgress(shortPlan);
+        waitingAtEnd.observe(platformEnd,50);
+        require(waitingAtEnd.phase().equals("deviated"),"leaving the entrance before the selected train arrives still deviates");
+        platformEnd.number = first.fromVisit();
+        platformEnd.station = first.from();
+        var boardingAtEnd = new TripProgress(shortPlan);
+        boardingAtEnd.observe(platformEnd,60);
+        require(boardingAtEnd.phase().equals("board"),"a passenger can walk to a far carriage while the selected train is docked");
+        platformEnd.train = first.train();
+        boardingAtEnd.observe(platformEnd,61);
+        require(boardingAtEnd.phase().equals("ride"),"boarding that carriage starts the selected ride");
+        var earlyCarriage = new TripProgress(options.getFirst());
+        earlyCarriage.observe(platformEnd,61);
+        require(earlyCarriage.phase().equals("ride") && earlyCarriage.step().ride().equals(first),
+                "confirmed boarding before reaching the marked approach advances directly to the selected ride");
+        platformEnd.number--;
+        var earlyWrongRun = new TripProgress(options.getFirst());
+        earlyWrongRun.observe(platformEnd,61);
+        require(earlyWrongRun.phase().equals("wrong_run"),"taking the same carriage one visit early during the walk is rejected");
         var closedBoarding=new TripProgress(shortPlan);
         feet.train=null;feet.station=first.from();
         feet.access=com.example.examplemod.passenger.PassengerService.Boarding.BLOCKED;

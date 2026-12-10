@@ -1,0 +1,39 @@
+.roster {max-width:940px;margin:auto;padding:26px 32px 40px;color:#faf6ef}
+.roster header,.roster button,.roster label,.roster-city,.roster-town {display:flex;align-items:center;gap:12px}
+.roster header {justify-content:space-between;margin-bottom:22px}
+.roster h1,.roster h2 {margin:0;font-size:28px;letter-spacing:-.04em}
+.roster em,.roster b {background:#392b20;color:#ffc077;font-weight:700;padding:6px 10px;border-radius:8px;font-size:15px;font-style:normal;vertical-align:middle}
+.roster button,.roster label,.roster article {background:#211f1e;border:1px solid #403832;border-radius:10px;color:inherit;padding:12px 15px;font:inherit}
+.roster button {cursor:pointer;transition:background .18s,border-color .18s}
+.roster button:hover,.roster button:focus-visible,.roster label:focus-within {background:#302720;border-color:#bc8247}
+.roster button:disabled {opacity:.5}
+.roster label {margin-bottom:18px;color:#b6aea6;background:#171615}
+.roster input {background:transparent;color:white;outline:none;border:none;font:inherit;width:100%;min-width:0}
+.roster-row {width:100%;margin:7px 0;text-align:left}
+.roster-row strong {margin-right:auto}
+.roster-city {gap:7px;color:#ddd4c9;font-size:14px;overflow-wrap:anywhere}
+.roster-city i {width:10px;height:10px;border-radius:3px;flex:none}
+.roster article {text-align:center;padding:30px}
+.roster-face {width:84px;height:84px;margin:0 auto 14px;background:#392b20;border-radius:12px;overflow:hidden;display:grid;place-items:center}
+.roster-face .player-avatar,.roster-face canvas {width:100%;height:100%;image-rendering:pixelated}
+.roster small {color:#91cf9d}
+.roster-town {margin-top:20px;padding-top:18px;border-top:1px solid #403832;flex-wrap:wrap;font-size:14px}
+.roster-town strong {margin-right:auto;color:#ffc077}
+.roster p,.roster-town>span:last-child {color:#bcb3ab}
+@media(prefers-reduced-motion:no-preference){.roster article,.roster-row {animation:roster-in .22s ease-out both}}
+@keyframes roster-in {from{opacity:0;transform:translateY(5px)}}
+
+.social-tabs,.social-actions,.social-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.social-tabs {margin-bottom:20px;border-bottom:1px solid #403832;padding-bottom:12px}
+.social-tabs button,.social-actions button,.social-row button {padding:8px 12px;font-size:14px;gap:7px}
+.social-tabs button[aria-pressed=true] {color:#ffc077;border-color:#85572d;background:#38291d}
+.social-tabs i,.social-count {background:#ffc077;color:#211710;border-radius:12px;padding:3px;margin-left:auto}
+.social-count {font-size:12px;padding:2px 7px}
+.social-actions {justify-content:center}
+.roster article .social-actions {margin:18px auto}
+.social-row {justify-content:space-between;padding:14px 16px;background:#211f1e;border:1px solid #403832;border-radius:10px;margin:7px 0;overflow-wrap:anywhere}
+.social-row small {display:block;color:#bcb3ab;margin-top:4px}
+.social-row small.live {color:#91cf9d}
+.social-row>div:first-child>button {background:none;border:none;padding:0;color:#ffc077;font-weight:700}
+.social-panel h3 {font-size:15px;margin:22px 0 10px}
+@media(prefers-reduced-motion:no-preference){.social-panel {animation:roster-in .22s ease-out both}}

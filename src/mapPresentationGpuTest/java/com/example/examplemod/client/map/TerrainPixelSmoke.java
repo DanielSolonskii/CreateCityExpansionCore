@@ -30,6 +30,8 @@ public final class TerrainPixelSmoke {
         TerrainAtlas.flush(g);
     }
     public static void run(GuiGraphics g) {
+        checkPlayerFace(g);
+        checkWarmTiles(g);
         int[] terrain=new int[1024], adjacent=new int[1024]; Arrays.fill(adjacent,GREEN);
         for (int i=0;i<terrain.length;i++) {
             int x=i%32;
@@ -46,6 +48,7 @@ public final class TerrainPixelSmoke {
             require(background!=sharp,"unknown area painted as known");
             paint(g,slot,true,false);
             int smooth=sample(31.25), edge=sample(127.25);
+            require(sample(30.75)==sharp, "smoothing blurred the interior of a magnified terrain sample");
             require((smooth>>16)>40 && (smooth&255)>30 && smooth!=sharp,"smooth mode not interpolated: "+Integer.toHexString(smooth));
             require(sample(64.25)==background && sample(95.75)==background,"smoothing disclosed an unknown texel");
             require((edge>>16)>240 && (edge&65535)<1030,"adjacent atlas cell leaked: "+Integer.toHexString(edge));
@@ -74,5 +77,85 @@ public final class TerrainPixelSmoke {
                     "world-border filter discontinuity "+Integer.toHexString(mixedA)+" / "+Integer.toHexString(mixedB));
             System.out.printf("TERRAIN_GL_PASS sharp=%06x smooth=%06x unknown=%06x edge=%06x%n",sharp,smooth,background,edge);
         } finally { slot.owner=null; neighbour.owner=null; }
+    }
+
+    private static void checkPlayerFace(GuiGraphics graphics) {
+        var mc = Minecraft.getInstance();
+        var id = mc.player.getUUID();
+        var dim = mc.level.dimension().location();
+        var skin = new int[64 * 64];
+        for (int y = 8; y < 16; y++) {
+            Arrays.fill(skin, y * 64 + 8, y * 64 + 16, GREEN);
+            Arrays.fill(skin, y * 64 + 44, y * 64 + 48, BLUE);
+        }
+        var panel = new CityMapPanel(net.minecraft.core.BlockPos.ZERO, dim, java.util.List.of());
+        var friend = new com.example.examplemod.network.NearbyScenePayload.Friend(id, 64, 64);
+        com.example.examplemod.client.LauncherSkins.receive(new com.example.examplemod.auth.LauncherSkinNetwork.Skin(id, false, skin));
+        try {
+            com.example.examplemod.client.NearbySceneClient.accept(new com.example.examplemod.network.NearbyScenePayload(
+                    dim, true, java.util.List.of(friend), true, java.util.List.of()));
+            int x = panel.worldToScreenX(64), y = panel.worldToScreenY(64);
+            graphics.drawManaged(() -> com.example.examplemod.client.screen.MapSocialLayer.render(
+                    graphics, panel, x - 24, y - 24, 48, 48, -1, -1));
+            int face = pixel(x - 3, y), hat = pixel(x + 3, y);
+            require(face == (GREEN & 0xffffff) && hat == (BLUE & 0xffffff),
+                    String.format("atlas player face or hat hidden: %06x / %06x", face, hat));
+            System.out.printf("MAP_FACE_GL_PASS face=%06x hat=%06x%n", face, hat);
+        } finally {
+            com.example.examplemod.client.NearbySceneClient.accept(new com.example.examplemod.network.NearbyScenePayload(
+                    dim, false, java.util.List.of(), true, java.util.List.of()));
+            com.example.examplemod.client.LauncherSkins.receive(new com.example.examplemod.auth.LauncherSkinNetwork.Skin(id, false, null));
+        }
+    }
+
+    private static void checkWarmTiles(GuiGraphics graphics) {
+        var binding = MapViewBindings.find(com.example.examplemod.client.CityPublicDirectory.viewId());
+        require(binding != null, "atlas has no confirmed terrain scope");
+        var store = TerrainCache.store(binding);
+        int columns = 20, rows = 16, origin = 400;
+        var tiles = new TerrainTileTexture[columns * rows];
+        var colors = new int[1024];
+        Arrays.fill(colors, GREEN);
+        var contours = new java.util.BitSet();
+        var heights = new short[0];
+        var neighbours = new TerrainTileTexture[9];
+        long deadline = System.nanoTime() + 10_000_000_000L;
+        try {
+            TerrainAtlas.begin();
+            var raw = new TerrainTileStore.Tile(colors, contours, true, 1, heights, 17, binding.worldId());
+            for (int i = 0; i < tiles.length; i++) {
+                int x = origin + i % columns, z = origin + i / columns;
+                store.put(x, z, 0, raw);
+                var tile = new TerrainTileTexture("warm-" + i);
+                tiles[i] = tile;
+                tile.useSource(17, colors);
+                while (!tile.current(17)) {
+                    require(System.nanoTime() < deadline, "timed out preparing warm tiles");
+                    tile.build(colors, contours, 1, heights, 0, neighbours);
+                    if (!tile.current(17)) java.util.concurrent.locks.LockSupport.parkNanos(100_000);
+                }
+                TerrainCache.keep(store, x, z, 0, tile);
+            }
+            for (int open = 0; open < 2; open++) {
+                var panel = new CityMapPanel(binding.anchor(), binding.dimension(), java.util.List.of());
+                panel.setDrawInternalControls(false);
+                panel.restoreView(origin * 32 + columns * 16, origin * 32 + rows * 16, 1);
+                panel.render(graphics, 0, 0, columns * 32, rows * 32, -1, -1);
+                for (int i = 0; i < tiles.length; i++) {
+                    require(TerrainCache.take(store, origin + i % columns, origin + i / columns, 0) == null,
+                            "first frame did not claim warm tile " + i);
+                }
+                panel.releaseTerrainTextures();
+            }
+            for (int i = 0; i < tiles.length; i++) {
+                int x = origin + i % columns, z = origin + i / columns;
+                TerrainCache.keep(store, x, z, 0, new TerrainTileTexture("unbuilt-" + i));
+                var restored = TerrainCache.take(store, x, z, 0);
+                require(restored == tiles[i] && restored.current(17), "lost uploaded tile on reopen at " + i);
+            }
+            System.out.println("TERRAIN_WARM_PASS 320/320 uploaded tiles reused");
+        } finally {
+            for (var tile : tiles) if (tile != null) tile.close();
+        }
     }
 }

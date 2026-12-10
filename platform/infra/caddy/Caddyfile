@@ -44,6 +44,20 @@ api.recreated.ru {
 	handle @launcherTelemetry {
 		reverse_proxy 127.0.0.1:8080
 	}
+ @launcherSocialView {
+  method GET
+  path_regexp launcherSocialView ^/api/auth/devices/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/(social|players(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?)/profile$
+ }
+ handle @launcherSocialView {
+  reverse_proxy 127.0.0.1:8080
+ }
+ @launcherSocialAction {
+  method POST
+  path_regexp launcherSocialAction ^/api/auth/devices/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/(social|skin)$
+ }
+ handle @launcherSocialAction {
+  reverse_proxy 127.0.0.1:8080
+ }
 	@launcherProfile {
 		method GET
 		path_regexp launcherProfile ^/api/auth/devices/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/profile$

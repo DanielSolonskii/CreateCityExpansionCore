@@ -7,6 +7,7 @@ import { AccessSteps, CodeLifetime } from "./AccessSteps";
 import { QRCodeSVG } from "qrcode.react";
 import "../phone-verification.css";
 import { useOverlay } from "./useOverlay";
+import { PasswordResetForm } from "./PasswordResetForm";
 
 export function LoginModal({
   open,
@@ -28,6 +29,8 @@ export function LoginModal({
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [recovering, setRecovering] = useState(false);
+  const [resetComplete, setResetComplete] = useState(false);
   const active = useRef<AbortController | null>(null);
   const [enrollment, setEnrollment] = useState<DeviceEnrollment | null>(null);
 
@@ -37,7 +40,10 @@ export function LoginModal({
 
   useEffect(() => {
     if (open) setError("");
-    else { active.current?.abort(); setPassword(""); setLoading(false); setEnrollment(null); }
+    else {
+      active.current?.abort(); setPassword(""); setLoading(false); setEnrollment(null);
+      setRecovering(false); setResetComplete(false);
+    }
     return () => { active.current?.abort(); };
   }, [open]);
 
@@ -85,12 +91,20 @@ export function LoginModal({
   return (
     <div ref={overlay} className={`login-layer ${open ? "is-open" : ""}`} aria-hidden={!open}>
       <button className="login-backdrop" onClick={onClose} aria-label="Закрыть вход" tabIndex={open ? 0 : -1} />
-      <section className="login-modal" role="dialog" aria-modal="true" aria-label="Вход в RE:CREATED">
+      <section className="login-modal" role="dialog" aria-modal="true" aria-label={recovering ? "Восстановление пароля" : "Вход в RE:CREATED"}>
         <button className="login-close" onClick={onClose} aria-label="Закрыть"><X size={18} /></button>
         <div className="login-emblem"><KeyRound size={24} /><i /><i /></div>
+        {recovering && open ? <PasswordResetForm initialUsername={username}
+          onBack={() => setRecovering(false)}
+          onComplete={(login) => {
+            setUsername(login);
+            setRecovering(false);
+            setResetComplete(true);
+          }} /> : <>
         <AccessSteps step={enrollment ? 1 : 0}/>
         <h2>{enrollment ? "Подтверждение устройства" : "Вход в аккаунт"}</h2>
         <p>Первый вход на этом ПК нужно подтвердить в Telegram. Затем Launcher будет входить автоматически.</p>
+        {resetComplete && !enrollment && <p role="status">Пароль обновлён. Войдите с новым паролем и подтвердите устройство.</p>}
 
         {!enrollment && <form onSubmit={submit}>
           <label className={error ? "has-error" : ""}>
@@ -103,7 +117,9 @@ export function LoginModal({
           </label>
           <div className="login-options">
             <button type="button" aria-pressed={remember} className={`mock-check ${remember ? "is-checked" : ""}`} onClick={() => setRemember((value) => !value)}><i /> Запомнить логин</button>
-            <button type="button" disabled title="Восстановление пароля пока недоступно">Забыли пароль?</button>
+            <button type="button" disabled={loading} onClick={() => {
+              setPassword(""); setShowPassword(false); setError(""); setResetComplete(false); setRecovering(true);
+            }}>Забыли пароль?</button>
           </div>
           <div className={`login-error ${error ? "is-visible" : ""}`}>{error || "Проверьте введённые данные"}</div>
           <button className="login-submit" disabled={loading || !username || !password}>
@@ -122,6 +138,7 @@ export function LoginModal({
 
         <button className="auth-switch" onClick={onRegister}>Нет аккаунта? <strong>Зарегистрироваться</strong></button>
         <small className="login-note">Отозвать доступ устройства можно в Telegram → Аккаунт → Устройства.</small>
+        </>}
       </section>
     </div>
   );

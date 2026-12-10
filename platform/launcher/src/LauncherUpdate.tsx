@@ -24,11 +24,11 @@ export function LauncherUpdate({ onRequired }: { onRequired: (required: boolean)
     try {
       const next = await invoke<Update>("launcher_update_check");
       candidate.current = next; verified.current = false;
-      setUpdate(next); setMessage(next.message); setDownloaded(false); setWaiting(false);
+      setUpdate(next); setMessage(next.available ? "Доступна новая версия лаунчера." : "У вас последняя версия."); setDownloaded(false); setWaiting(false);
       onRequired(next.available && next.mandatory);
       if (next.available) setExpanded(true);
       if (next.available && next.automatic !== false) await apply();
-    } catch (error) { setFailed(true); setExpanded(true); setMessage(String(error)); }
+    } catch { setFailed(true); setExpanded(true); setMessage("Не удалось проверить обновления. Попробуйте позже."); }
     finally { locked.current = false; setBusy(false); }
   }
   async function apply() {
@@ -45,9 +45,9 @@ export function LauncherUpdate({ onRequired }: { onRequired: (required: boolean)
       setWaiting(false);
       setMessage("Устанавливаем Launcher. Он автоматически откроется снова…");
       await invoke("launcher_update_install");
-    } catch (error) {
+    } catch {
       setFailed(true); setExpanded(true);
-      setWaiting(false); setMessage(String(error));
+      setWaiting(false); setMessage("Не удалось установить обновление. Попробуйте ещё раз.");
       onRequired(Boolean(candidate.current?.available && candidate.current.mandatory));
     }
   }
@@ -84,12 +84,12 @@ export function LauncherUpdate({ onRequired }: { onRequired: (required: boolean)
     </button>}
     <button className="launcher-update__summary" aria-expanded={expanded} onClick={() => setExpanded(v => !v)}>
       <span className={busy ? "status-light is-busy" : "status-light"} />
-      <span>Launcher {build.version}</span><span>{busy ? "Обновляем…" : update?.available ? "Доступно обновление" : failed ? "Нет связи" : "О приложении"}</span>
+      <span>{busy ? "Обновляем…" : update?.available ? "Доступно обновление" : failed ? "Нет связи" : "Обновления"}</span>
     </button>
     {expanded && <div className="launcher-update__body">
-      <small>Сборка {build.buildId}</small><p role="status">{message}</p>
+      <p role="status">{message}</p>
       {update?.available ? <button className="text-button" disabled={busy || waiting} onClick={() => { setFailed(false); void install(); }}>{waiting ? "Ожидаем закрытия Minecraft" : downloaded ? "Повторить установку" : "Повторить автообновление"}</button>
-        : <button className="text-button" disabled={busy} onClick={() => void check()}>Проверить Launcher</button>}
+        : <button className="text-button" disabled={busy} onClick={() => void check()}>Проверить обновления</button>}
       <button className="text-button" onClick={() => setExpanded(false)}>Скрыть</button>
     </div>}
   </section>;

@@ -25,6 +25,6 @@ import static org.assertj.core.api.Assertions.*;
  }
  @Test void adminPanelsMigrateAndRemainRestricted(){assertThatThrownBy(()->service.analytics(2,"online",null)).isInstanceOf(AccountFailure.class);
  for(String section:List.of("online","funnel","problems","retention"))assertThat(service.analytics(1,section,null)).containsKeys("title","lines");
- assertThat(db.queryForObject("SELECT schema_version FROM platform_infrastructure WHERE id=1",Integer.class)).isEqualTo(14);
+ assertThat(db.queryForObject("SELECT schema_version FROM platform_infrastructure WHERE id=1",Integer.class)).isEqualTo(23);
  }
 }

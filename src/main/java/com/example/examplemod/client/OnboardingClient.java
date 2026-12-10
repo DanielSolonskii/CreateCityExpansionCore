@@ -18,6 +18,7 @@ public final class OnboardingClient {
  private static Object world,previousScreen;
  private static OnboardingProgress progress=OnboardingProgress.fresh();
  private static boolean ready,defaultsAttempted;
+ public static boolean stateReady(){return ready;}
  private static String city="",role="";
  private static long joined,lastTick,nextState,nextHint,screenSince,dangerUntil,projectUntil;
  private static int active=-1;private static long displayed;

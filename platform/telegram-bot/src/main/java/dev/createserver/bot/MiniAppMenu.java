@@ -17,7 +17,7 @@ final class MiniAppMenu {
     }
     static void send(URI endpoint,String url,OkHttpClient http) throws IOException {
         var json=JsonMapper.builder().build();
-        var payload=Map.of("menu_button",Map.of("type","web_app","text","Открыть RE:CREATED","web_app",Map.of("url",url)));
+        var payload=Map.of("menu_button",Map.of("type","web_app","text","Открыть кабинет","web_app",Map.of("url",url)));
         try(var response=http.newCall(new Request.Builder().url(endpoint.toString()).post(RequestBody.create(json.writeValueAsString(payload),MediaType.get("application/json"))).build()).execute()){
             if(response.code()!=200 || response.body()==null || !json.readTree(response.body().byteStream().readNBytes(65536)).path("ok").asBoolean())throw new IOException();
         }catch(IOException | RuntimeException failed){throw new IOException("Mini App menu configuration unavailable");}

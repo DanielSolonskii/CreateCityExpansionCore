@@ -44,21 +44,21 @@ public final class CityIdentityEditorScreen extends Screen {
         String[] keys = {"brush", "fill", "mirror", "undo", "redo", "template"};
         int toolWidth = (span - 16) / keys.length;
         for (int i = 0; i < keys.length; i++) { final int tool = i;
-            tools[i] = addRenderableWidget(AtlasFormStyle.button(Button.builder(text(keys[i]), b -> {
+            tools[i] = addRenderableWidget(Button.builder(text(keys[i]), b -> {
                 if (waiting) return;
                 switch (tool) { case 0 -> filling = false; case 1 -> filling = true; case 2 -> mirror = !mirror;
                     case 3 -> canvas.undo(); case 4 -> canvas.redo(); case 5 -> canvas.template(++variant); }
                 discard = false;
-            }).bounds(left + 8 + i * toolWidth, height - 54, toolWidth - 2, 18)));
+            }).bounds(left + 8 + i * toolWidth, height - 54, toolWidth - 2, 18).build(CommunityButton::new));
         }
-        save = addRenderableWidget(AtlasFormStyle.button(Button.builder(text("save"), b -> {
+        save = addRenderableWidget(Button.builder(text("save"), b -> {
             canvas.end();
             if (waiting || !CityIdentity.valid(description, canvas.image())) { status = "invalid"; return; }
             waiting = true; waitTicks = 200; status = "saving"; descriptionBox.setEditable(false);
             requestId = java.util.UUID.randomUUID();
             PacketDistributor.sendToServer(new SetCityIdentityPayload(profile.id(), requestId, profile.revision(), colour, description, canvas.image()));
-        }).bounds(left + 8, height - 28, (span - 20) / 2, 20)));
-        cancel = addRenderableWidget(AtlasFormStyle.button(Button.builder(text("cancel"), b -> onClose()).bounds(left + 12 + (span - 20) / 2, height - 28, (span - 20) / 2, 20)));
+        }).bounds(left + 8, height - 28, (span - 20) / 2, 20).build(CommunityButton::new));
+        cancel = addRenderableWidget(Button.builder(text("cancel"), b -> onClose()).bounds(left + 12 + (span - 20) / 2, height - 28, (span - 20) / 2, 20).build(CommunityButton::new));
     }
     public static void accept(CityIdentityResultPayload result) {
         if (!(Minecraft.getInstance().screen instanceof CityIdentityEditorScreen screen) || !screen.profile.id().equals(result.city()) || !screen.waiting || !result.requestId().equals(screen.requestId)) return;

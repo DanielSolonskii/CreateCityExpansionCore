@@ -197,6 +197,12 @@ fn reconcile_inner(root: &Path, settings: &Settings, progress: &SharedProgress, 
         if manifest.sequence < old.sequence || (manifest.sequence == old.sequence && (manifest.version != old.version || previous.as_ref().unwrap().manifest != envelope.manifest)) { return Err("Отклонён rollback/изменение immutable release".into()); }
     }
     { let mut p = progress.lock().unwrap(); p.version = Some(manifest.version.clone()); p.total_files = manifest.files.len() as u64; }
+    // Restore only previously managed mods before the normal signed scan and stale cleanup.
+    if let Some(old) = &previous_manifest {
+        for entry in old.files.iter().filter(|entry| entry.mode == "managed") {
+            crate::optional_mods::restore(root, &entry.path)?;
+        }
+    }
     let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(4);
     let pending = cache::scan(root, &manifest.files, progress, workers, proof)?;
     let current: HashSet<_> = manifest.files.iter().map(|e| e.path.to_ascii_lowercase()).collect();
@@ -361,6 +367,25 @@ mod tests {
     }
     impl Drop for Fixture {
         fn drop(&mut self) { self.stop.store(true, Ordering::Relaxed); self.worker.take().unwrap().join().unwrap(); fs::remove_dir_all(&self.root).unwrap(); }
+    }
+    #[test]
+    fn disabled_mod_is_reused_and_replaced_by_signed_update() {
+        let fixture = Fixture::new();
+        let old = "instances/alpha/mods/iris-neoforge-1.jar";
+        let new = "instances/alpha/mods/iris-neoforge-2.jar";
+        fixture.release(1, &[(old, "managed", b"old")]);
+        fixture.apply().unwrap();
+        let disable = |path| crate::optional_mods::apply(&fixture.root, std::iter::once(path), &[crate::optional_mods::Mod::Iris]).unwrap();
+        disable(old);
+        assert_eq!(fixture.apply().unwrap().downloaded_bytes, 0);
+        disable(old);
+        fixture.release(2, &[(new, "managed", b"new")]);
+        fixture.apply().unwrap();
+        assert!(!fixture.root.join(old).exists());
+        disable(new);
+        assert!(!fixture.root.join(new).exists());
+        fixture.apply().unwrap();
+        assert_eq!(fs::read(fixture.root.join(new)).unwrap(), b"new");
     }
     #[test]
     fn fresh_install_current_noop_and_modified_missing_repair_over_real_http() {

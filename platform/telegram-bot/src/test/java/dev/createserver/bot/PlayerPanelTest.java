@@ -42,7 +42,10 @@ class PlayerPanelTest {
         "members",List.of("engineer","builder","mayor","player4","player5","player6"));}
     @Test void profileUsesActualStatisticsEscapesMarkupAndDistinguishesUnknown()throws Exception {
         var page=PlayerPanel.page(backend,123,"account");
-        assertThat(page.text()).contains("В игре","1 ч 1 мин","engineer","21:00 UTC+3","Последняя сессия: нет данных");
+        assertThat(page.text()).contains("В игре","1 ч 1 мин","engineer","на 11.11.2026").doesNotContain("среди последних","Доверенных устройств");
+        assertThat(page.keyboard().toString()).contains("support:home","menu:v1:reports","Игровые репорты","Поддержка");
+        account.put("lastSeen",java.time.Instant.now().toString());
+        assertThat(PlayerPanel.page(backend,123,"account").text()).contains("сегодня в");
         assertThat(page.html()).contains("&lt;b&gt;Инженер&lt;/b&gt; &amp;").doesNotContain("<b>Инженер");
         profile.put("onlineState","UNKNOWN");profile.put("playtimeSeconds",null);
         assertThat(PlayerPanel.page(backend,123,"account").text()).contains("Нет свежих данных","статистика ещё не получена").doesNotContain("Не в игре","0 ч");

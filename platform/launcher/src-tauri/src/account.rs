@@ -5,7 +5,7 @@ use tauri_plugin_opener::OpenerExt;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Operation { Register, Status, Login, Restart }
+pub enum Operation { Register, Status, Login, Restart, ResetStart, ResetComplete }
 
 // Deliberately no Debug: these values can contain passwords and polling secrets.
 #[derive(Deserialize, Serialize)]
@@ -23,6 +23,19 @@ pub struct AccountRequest {
     body: Option<Credentials>,
     registration_id: Option<String>,
     polling_token: Option<String>,
+    reset: Option<PasswordReset>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(untagged)]
+enum PasswordReset {
+    Complete {
+        #[serde(rename = "launcherToken")]
+        launcher_token: String,
+        code: String,
+        password: String,
+    },
+    Start { username: String },
 }
 #[derive(Serialize)]
 pub struct AccountResponse { status: u16, body: serde_json::Value }
@@ -44,6 +57,8 @@ fn request_path(request: &AccountRequest) -> Result<String, &'static str> {
     match request.operation {
         Operation::Register => Ok("/api/registrations".into()),
         Operation::Login => Ok("/api/auth/login".into()),
+        Operation::ResetStart => Ok("/api/auth/password-reset".into()),
+        Operation::ResetComplete => Ok("/api/auth/password-reset/complete".into()),
         Operation::Status | Operation::Restart => {
             let id = request.registration_id.as_deref().ok_or("Invalid registration ID")?;
             let id = uuid::Uuid::parse_str(id).map_err(|_| "Invalid registration ID")?;
@@ -70,6 +85,16 @@ pub async fn account_request(request: AccountRequest, runtime: tauri::State<'_, 
         }
         Operation::Register | Operation::Login => {
             client.post(url).json(&request.body.ok_or("Missing credentials")?)
+        }
+        Operation::ResetStart => {
+            let reset = request.reset.filter(|body| matches!(body, PasswordReset::Start { .. }))
+                .ok_or("Missing reset username")?;
+            client.post(url).json(&reset)
+        }
+        Operation::ResetComplete => {
+            let reset = request.reset.filter(|body| matches!(body, PasswordReset::Complete { .. }))
+                .ok_or("Missing reset proof")?;
+            client.post(url).json(&reset)
         }
     };
     let response = crate::network::send(builder.header("Cache-Control", "no-store")).await.map_err(|_| "Backend connection failed")?;
@@ -106,6 +131,23 @@ pub fn open_telegram(app: tauri::AppHandle, link: String) -> Result<(), &'static
 mod tests {
     use super::*;
     #[test]
+    fn password_reset_requests_keep_the_proofs_in_the_body() {
+        let start: AccountRequest = serde_json::from_value(serde_json::json!({
+            "operation": "resetstart", "reset": { "username": "engineer" }
+        })).unwrap();
+        assert_eq!(request_path(&start).unwrap(), "/api/auth/password-reset");
+        assert!(matches!(start.reset, Some(PasswordReset::Start { .. })));
+        let complete: AccountRequest = serde_json::from_value(serde_json::json!({
+            "operation": "resetcomplete",
+            "reset": { "launcherToken": "p".repeat(43), "code": "AB123-ABC45", "password": "test-password-only" }
+        })).unwrap();
+        assert_eq!(request_path(&complete).unwrap(), "/api/auth/password-reset/complete");
+        let payload = serde_json::to_value(complete.reset.unwrap()).unwrap();
+        assert_eq!(payload["launcherToken"], "p".repeat(43));
+        assert_eq!(payload["code"], "AB123-ABC45");
+        assert_eq!(payload["password"], "test-password-only");
+    }
+    #[test]
     fn registration_alpha_key_is_forwarded_and_login_stays_unchanged() {
         let body: Credentials = serde_json::from_value(serde_json::json!({
             "username": "engineer", "password": "test-password-only", "alphaKey": "k".repeat(43)
@@ -123,7 +165,7 @@ mod tests {
     }
     #[test]
     fn only_account_routes_and_uuid_status() {
-        let request = AccountRequest { operation: Operation::Status, body: None, registration_id: Some("../../internal/telegram".into()), polling_token: None };
+        let request = AccountRequest { operation: Operation::Status, body: None, registration_id: Some("../../internal/telegram".into()), polling_token: None, reset: None };
         assert!(request_path(&request).is_err());
         let request = AccountRequest { registration_id: Some("12345678-1234-1234-1234-123456789abc".into()), ..request };
         assert_eq!(request_path(&request).unwrap(), "/api/registrations/12345678-1234-1234-1234-123456789abc");

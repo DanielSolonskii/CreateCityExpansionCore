@@ -114,6 +114,19 @@ public final class CutsceneEditorScreen extends Screen {
         saveButton.setTooltip(Tooltip.create(Component.literal("Записать JSON на сервере · Ctrl+S")));
         Button copy = addButton("JSON", right - (narrow ? 104 : 166), toolbarY, narrow ? 34 : 42, false, this::copyJson);
         copy.setTooltip(Tooltip.create(Component.literal("Скопировать JSON сцены")));
+        int catalogX = durationBox.getX() + durationBox.getWidth() + 4;
+        int catalogWidth = Math.min(64, copy.getX() - catalogX - 4);
+        int catalogY = toolbarY;
+        if (catalogWidth < 18) {
+            catalogWidth = 18;
+            catalogX = right - catalogWidth;
+            catalogY = 5;
+        }
+        Component catalogLabel = CutsceneCatalogClient.text("open");
+        Button catalog = addButton(catalogWidth < font.width(catalogLabel) + 10 ? "☷" : catalogLabel.getString(),
+                catalogX, catalogY, catalogWidth, false, () -> minecraft.setScreen(new CutsceneCatalogScreen(this)));
+        catalog.setTooltip(Tooltip.create(catalogLabel));
+        catalog.active = CutsceneCatalogClient.supported();
 
         int y = timelineBottom + 7;
         tickBox = input("Позиция на шкале в тиках", MARGIN + (narrow ? 12 : 42), y, narrow ? 30 : 40, tickDraft);

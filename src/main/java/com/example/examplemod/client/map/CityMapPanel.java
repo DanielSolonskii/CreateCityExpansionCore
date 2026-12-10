@@ -1028,7 +1028,6 @@ for (int index = 0; index < this.personalPins.size(); index++) {
                     renderTerritory(guiGraphics);
                     if (!projectFocus) renderClaimHint(guiGraphics);
                 }
-                renderCityTooltips(guiGraphics, mouseX, mouseY);
                 // Рельсы — часть полотна карты, а не маркеров: города и поезда
                 // должны оставаться поверх путей.
                 if (this.showTracks && this.railOverlay != null) this.railOverlay.accept(guiGraphics, this);
@@ -1070,10 +1069,6 @@ for (int index = 0; index < this.personalPins.size(); index++) {
                 guiGraphics.drawManaged(() -> com.example.examplemod.client.journey.JourneyMapLayer.render(guiGraphics, this, dimensionId, viewportX, viewportY, viewportWidth, viewportHeight, mouseX, mouseY, hud));
             else com.example.examplemod.client.journey.JourneyMapLayer.clear(this);
             guiGraphics.drawManaged(() -> MapBorderLayer.render(guiGraphics, this, dimensionId, x, y, width, viewportHeight, mouseX, mouseY));
-            if (hud) {
-                var mc = Minecraft.getInstance();
-                MapMarkerRenderer.renderPlayer(guiGraphics, worldToScreenX(mc.player.getX()), worldToScreenY(mc.player.getZ()), this.playerIcon, false, false, mc.player.getYRot() + 180);
-            }
         } finally {
             guiGraphics.disableScissor();
         }
@@ -1291,8 +1286,7 @@ if (insideViewport(mouseX, mouseY)) {
         if (showProjects && zoom>=MIN_ZOOM) for (var project : projects.reversed()) {
             if (!dimensionId.equals(project.dimensionId())) continue;
             var point=markerPoint(SelectionKind.INDUSTRY,project.projectId(),project.controllerPos());
-            int radius=projectRadius(project);
-            if (inside(mouseX,mouseY,point.x()-radius,point.y()-radius,2*radius,2*radius)) return projectSelection(project);
+            if (AtlasPlaceIcon.contains(mouseX,mouseY,point.x(),point.y(),markerRadius)) return projectSelection(project);
         }
 
         ScreenPoint ownPoint = markerPoint(SelectionKind.CITY, null, this.pylonPos);
@@ -1343,16 +1337,17 @@ if (insideViewport(mouseX, mouseY)) {
         entries.sort(Comparator.comparingInt(MarkerEntry::priority).reversed());
         for (MarkerEntry entry : entries) {
             int x = worldToScreenX(entry.worldX()), y = worldToScreenY(entry.worldZ());
+            int radius = entry.key().kind() == SelectionKind.CITY ? TerritoryPresentation.cityRadius(zoom) + 1 : MARKER_SPACING / 2;
             var chosen = new ScreenPoint(x,y);
             for (int[] offset : MARKER_OFFSETS) {
                 int cx = x+offset[0], cy = y+offset[1];
-                if (labels.fits(cx-11,cy-11,MARKER_SPACING,MARKER_SPACING)) {
+                if (labels.fits(cx-radius,cy-radius,2*radius,2*radius)) {
                     chosen = new ScreenPoint(cx,cy);
                     break;
                 }
             }
             markerPositions.put(entry.key(),chosen);
-            labels.reserve(chosen.x()-11,chosen.y()-11,MARKER_SPACING,MARKER_SPACING);
+            labels.reserve(chosen.x()-radius,chosen.y()-radius,2*radius,2*radius);
         }
     }
 
@@ -1473,14 +1468,31 @@ if (insideViewport(mouseX, mouseY)) {
         long now=System.nanoTime(), deadline=now+2_000_000L;
         var centre=new TileKey(dimensionId,terrainCoordinate(centerX,level),terrainCoordinate(centerZ,level),level);
         budget=renderTerrainTile(centre,budget);
+        List<TileKey> dirtyEdges = smoothTerrain ? new ArrayList<>(MAX_TILE_REBUILDS_PER_FRAME) : List.of();
         for (int lod=level;lod<=7;lod++) {
             int minX=terrainCoordinate(left,lod),maxX=terrainCoordinate(right,lod);
             int minZ=terrainCoordinate(top,lod),maxZ=terrainCoordinate(bottom,lod);
             for (int z=minZ;z<=maxZ;z++) for (int x=minX;x<=maxX;x++) {
                 var key=new TileKey(dimensionId,x,z,lod);
-                if (key.equals(centre)) continue;
-                if (budget>0 && System.nanoTime()>=deadline) budget=0;
-                budget=renderTerrainTile(key,budget);
+                if (!key.equals(centre)) {
+                    // A long scan of cache hits must still reach the first tile that needs work.
+                    if (budget>0 && budget<MAX_TILE_REBUILDS_PER_FRAME && System.nanoTime()>=deadline) budget=0;
+                    budget=renderTerrainTile(key,budget);
+                }
+                if (smoothTerrain && dirtyEdges.size()<MAX_TILE_REBUILDS_PER_FRAME) {
+                    var texture = terrainTextures.get(key);
+                    if (texture != null && texture.needsGutter()) dirtyEdges.add(key);
+                }
+            }
+        }
+        // Warm neighbours reattach during the scan. Reading an edge before its neighbour
+        // has reattached would leave a replicated border between two already uploaded tiles.
+        for (var key : dirtyEdges) {
+            if (budget == 0 || budget < MAX_TILE_REBUILDS_PER_FRAME && System.nanoTime() >= deadline) break;
+            var texture = terrainTextures.get(key);
+            if (texture != null && texture.needsGutter()) {
+                texture.refreshGutter(terrainNeighbours(key));
+                budget--;
             }
         }
         int minX=terrainCoordinate(left,level),maxX=terrainCoordinate(right,level);
@@ -1551,9 +1563,6 @@ if (insideViewport(mouseX, mouseY)) {
         if(!texture.matches(1) && budget>0) {
             budget--;
             texture.build(tile.colors(),tile.contours(),1,tile.heights(),key.level(),terrainNeighbours(key));
-        } else if (smoothTerrain && budget>1 && texture.needsGutter()) {
-            budget--;
-            texture.refreshGutter(terrainNeighbours(key));
         }
         return budget;
     }
@@ -1578,13 +1587,14 @@ if (insideViewport(mouseX, mouseY)) {
     }
 
     /**
-     * Returns textures to the bounded shared pool and schedules a raw-data disk checkpoint.
+     * Returns textures to the bounded shared pool.
      * Reopening the same world reuses both samples and already uploaded textures.
      */
     public void releaseTerrainTextures() {
         requestedTiles.clear();
         this.terrainTextures.forEach((key, texture) -> TerrainCache.keep(this.terrainStore, key.tileX(), key.tileZ(),key.level(), texture));
         this.terrainTextures.clear();
+        TerrainCache.trimReturnedTextures();
     }
 
     /**
@@ -1678,7 +1688,7 @@ if (insideViewport(mouseX, mouseY)) {
      * чанков в цикле кадра не происходит.
      */
     private boolean insideCityMarker(double mx,double my,int x,int y) {
-        int r=TerritoryPresentation.cityRadius(this.zoom);return inside(mx,my,x-r,y-r,r*2,r*2);
+        return AtlasPlaceIcon.contains(mx,my,x,y,TerritoryPresentation.cityRadius(zoom));
     }
     private static final ResourceLocation CITY_MARKER=ResourceLocation.fromNamespaceAndPath(
             "createcityexpansioncore","textures/gui/map/city_marker.png");
@@ -1718,10 +1728,11 @@ if (insideViewport(mouseX, mouseY)) {
             int markerY = marker.y();
 
             // Метка целиком за вьюпортом — ничего не рисуем.
-            if (markerX < viewportX - 16
-                    || markerX > viewportX + viewportW + 16
-                    || markerY < viewportY - 8
-                    || markerY > viewportY + viewportH + 8) {
+            int radius = TerritoryPresentation.cityRadius(this.zoom);
+            // Relation and alliance badges can extend by a few pixels beyond the city.
+            int extent = radius + 5;
+            if (markerX + extent <= viewportX || markerX - extent >= viewportX + viewportW
+                    || markerY + extent <= viewportY || markerY - extent >= viewportY + viewportH) {
                 continue;
             }
 
@@ -1733,7 +1744,6 @@ if (insideViewport(mouseX, mouseY)) {
              */
 
             if (this.showRelations && !peer.own()) {
-                int radius = TerritoryPresentation.cityRadius(this.zoom);
                 CityRelationBadge.draw(guiGraphics,markerX-radius+2,markerY+radius,
                         relations.getOrDefault(peer.cityId(),CityRelationSnapshot.Status.NONE),true);
             }
@@ -1743,7 +1753,7 @@ if (insideViewport(mouseX, mouseY)) {
             renderCityMarker(guiGraphics, markerX, markerY, peer.colorRgb(),
                     matchesTargetAt(this.hoveredSelection, SelectionKind.CITY, peer.pylonX(), peer.pylonZ()),
                     matchesTargetAt(this.selection, SelectionKind.CITY, peer.pylonX(), peer.pylonZ()));
-            AllianceMapPresentation.marker(guiGraphics,markerX,markerY,peer.cityId());
+            AllianceMapPresentation.marker(guiGraphics,markerX,markerY,radius,peer.cityId());
             /*
              * Подсказка с фактами о городе — как при наведении очками Create.
              * Без неё наведение на чужой город давало только квадрат вокруг
@@ -2280,7 +2290,7 @@ if (insideViewport(mouseX, mouseY)) {
         if (this.showCities) renderCityMarker(guiGraphics, markerX, markerY, anchorPeer.map(CityMapPeersPayload.Peer::colorRgb).orElse(MapPalette.NEUTRAL),
                 matchesTarget(this.hoveredSelection, SelectionKind.CITY, null, this.pylonPos),
                 matchesTarget(this.selection, SelectionKind.CITY, null, this.pylonPos));
-        if(this.showCities)anchorPeer.ifPresent(peer->AllianceMapPresentation.marker(guiGraphics,markerX,markerY,peer.cityId()));
+        anchorPeer.ifPresent(peer->AllianceMapPresentation.marker(guiGraphics,markerX,markerY,TerritoryPresentation.cityRadius(zoom),peer.cityId()));
         String name = anchorPeer.map(CityMapPeersPayload.Peer::name)
                 .orElseGet(() -> Component.translatable("gui.createcityexpansioncore.map.city_pylon").getString());
         labels.offer("city/anchor",name,0xFFF4D49A,markerX,markerY,Math.max(14,TerritoryPresentation.cityRadius(zoom)+4),
@@ -2298,14 +2308,14 @@ if (insideViewport(mouseX, mouseY)) {
             drawMarkerLeader(guiGraphics, projectX, projectY,
                     worldToScreenX(project.controllerPos().getX() + 0.5),
                     worldToScreenY(project.controllerPos().getZ() + 0.5));
-            int markerRadius=projectRadius(project);
+            int markerRadius=AtlasPlaceIcon.radius(zoom);
             labels.reserve(projectX-markerRadius,projectY-markerRadius,2*markerRadius,2*markerRadius);
             AtlasPlaceIcon.MINE.badge(guiGraphics,projectX,projectY,markerRadius,
                     matchesTarget(this.selection, SelectionKind.INDUSTRY, project.projectId()),
                     matchesTarget(this.hoveredSelection, SelectionKind.INDUSTRY, project.projectId()));
             if(!"RUNNING".equals(project.status()))
                 MapMarkerRenderer.warningBadge(guiGraphics,projectX+markerRadius-5,projectY-markerRadius-2);
-            if (inside(mouseX,mouseY,projectX-markerRadius,projectY-markerRadius,2*markerRadius,2*markerRadius)) {
+            if (AtlasPlaceIcon.contains(mouseX,mouseY,projectX,projectY,markerRadius)) {
                 deferTooltip(mouseX, mouseY,
                         Component.translatable(
                                 "gui.createcityexpansioncore.project.industrial_mine"),
@@ -2331,11 +2341,6 @@ if (insideViewport(mouseX, mouseY)) {
         }
 
 
-    }
-
-    private int projectRadius(CityProjectSnapshot project) {
-        if (matchesTarget(selection,SelectionKind.INDUSTRY,project.projectId())) return 12;
-        return zoom>=.8 || matchesTarget(hoveredSelection,SelectionKind.INDUSTRY,project.projectId()) ? 11 : 5;
     }
 
     private void deferTooltip(int mouseX, int mouseY, Component... lines) {
@@ -2522,11 +2527,13 @@ if (insideViewport(mouseX, mouseY)) {
      * <p>Считается из того же состояния, которым слой рисуется. Отдельный набор чисел в легенде
      * рано или поздно разошёлся бы с картой, и игрок искал бы отсутствующий объект.
      */
+    private int boardPinCount;
+    public void setBoardPinCount(int count){boardPinCount=count;}
     public int overlayCount(Overlay overlay) {
         return switch (overlay) {
             case CITIES -> this.peers.size();
             case TERRITORIES -> plotCount();
-            case PROJECTS -> (int) this.projects.stream().filter(p -> this.dimensionId.equals(p.dimensionId())).count();
+            case PROJECTS -> boardPinCount+(int) this.projects.stream().filter(p -> this.dimensionId.equals(p.dimensionId())).count();
             case TRACKS -> this.trackCount;
             case RELATIONS -> (int) this.peers.stream().filter(p -> !p.own() && this.relations.getOrDefault(p.cityId(), CityRelationSnapshot.Status.NONE) != CityRelationSnapshot.Status.NONE).count();
         };

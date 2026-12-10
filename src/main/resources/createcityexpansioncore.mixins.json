@@ -13,6 +13,8 @@
     "TravellingPointRailTollMixin",
     "NavigationFleetPathMixin",
     "PackagerCargoReceiptMixin",
+    "SpoutQuestMixin",
+    "BrassCasingQuestMixin",
     "PackagerInsertMixin",
     "GlobalStationCargoMixin",
     "CarriageBogeyAccessor",
@@ -35,6 +37,8 @@
     "TelemetryDisconnectMixin"
   ],
   "client": [
+    "PlayerSkinMixin",
+    "InventoryRecipeBookMixin",
     "CutsceneLevelRendererMixin",
     "JadeProjectionRayTraceMixin",
     "PaintRifleModelPoseMixin",

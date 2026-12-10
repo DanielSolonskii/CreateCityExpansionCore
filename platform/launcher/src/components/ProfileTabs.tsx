@@ -1,0 +1,60 @@
+import { useState, type ReactNode } from "react";
+import { Medal, UserRound } from "lucide-react";
+import "./profile-tabs.css";
+
+const alpha = {
+  id: "alpha_player",
+  title: "Альфа-игрок",
+  description: "первый альфа тестер. спасибо за игру!",
+  pixels: [
+    ".+++......+++.",
+    "..+++....+++..",
+    "...+++..+++...",
+    "....++++++....",
+    "....######....",
+    "..##......##..",
+    ".##...##...##.",
+    ".#...#..#...#.",
+    "##..#....#..##",
+    "##..######..##",
+    "##..#....#..##",
+    ".#..#....#..#.",
+    ".##........##.",
+    "..##......##..",
+    "....######...."
+  ],
+};
+const medals = [alpha];
+
+function MedalArt({ pixels }: { pixels: string[] }) {
+  return <svg className="award-icon" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+    {pixels.flatMap((row, y) => Array.from(row, (ink, x) => ink === "." ? null :
+      <rect key={y * 16 + x} x={x + 1} y={y} width="1" height="1" fill={ink === "#" ? "#ffcf85" : "#83c8bb"}/>))}
+  </svg>;
+}
+
+export function ProfileTabs({ achievements, children }: { achievements?: string[]; children: ReactNode }) {
+  const [showAwards, setShowAwards] = useState(false);
+  const known = medals.filter(medal => Array.isArray(achievements) && achievements.includes(medal.id));
+  return <>
+    <div className="profile-sections" role="group" aria-label="Разделы профиля">
+      <button type="button" aria-pressed={!showAwards} onClick={() => setShowAwards(false)}>
+        <UserRound size={16}/>Обзор
+      </button>
+      <button type="button" aria-pressed={showAwards} onClick={() => setShowAwards(true)}>
+        <Medal size={17}/>Достижения
+      </button>
+    </div>
+    <div hidden={showAwards}>{children}</div>
+    {showAwards && <section className="profile-awards" aria-label="Достижения игрока">
+      {!Array.isArray(achievements) ? <p role="status">Достижения пока недоступны. Обновите профиль позже.</p>
+        : !achievements.length ? <p>Пока нет достижений.</p>
+        : known.map(medal => <div key={medal.id} className="profile-award">
+          <MedalArt pixels={medal.pixels}/>
+          <div><h3>{medal.title}</h3><p>{medal.description}</p></div>
+        </div>)}
+      {Array.isArray(achievements) && achievements.some(id => !medals.some(medal => medal.id === id)) &&
+        <p>Обновите лаунчер, чтобы увидеть новые награды.</p>}
+    </section>}
+  </>;
+}

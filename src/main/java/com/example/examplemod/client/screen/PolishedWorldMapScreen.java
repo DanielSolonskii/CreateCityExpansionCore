@@ -52,6 +52,21 @@ import java.util.Locale;
 
 /** Full-screen, map-first industrial atlas. */
 public final class PolishedWorldMapScreen extends Screen {
+    final BoardMapOverlay boardPins=new BoardMapOverlay();
+    private net.minecraft.core.BlockPos boardFocus;
+    private ResourceLocation boardDimension;
+
+    static void showCommunityBoard(ResourceLocation dimension,net.minecraft.core.BlockPos pos){
+        var client=net.minecraft.client.Minecraft.getInstance();
+        var parent=client.screen;
+        com.example.examplemod.client.CityPublicDirectory.open(dimension);
+        var atlas=new PolishedWorldMapScreen(CityWorldMapSession.INSTANCE);
+        atlas.requestedDimension=dimension;
+        atlas.boardDimension=dimension;
+        atlas.boardFocus=pos;
+        atlas.returnToCommunity(parent);
+        client.setScreen(atlas);
+    }
     /* Dispatcher surfaces share one palette. City ownership and alerts keep their map semantics. */
     private static final int PANEL_ALT = WorldMapChrome.RAISED;
     private static final int FRAME = WorldMapChrome.EDGE;
@@ -768,8 +783,17 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
                 ? com.example.examplemod.client.logistics.LogisticsMapOverlay.railCount(this.data.getDimensionId()) : 0);
         if (this.mode == Mode.CITIES) com.example.examplemod.client.logistics.LogisticsMapOverlay.prepareView(this.map,this.data.getDimensionId(),viewport.width(),viewport.height());
         this.map.deferLabels();
+        int boardCount=mode==Mode.CITIES?boardPins.update(map.dimensionId()):0;
+        if(boardFocus!=null && jumpDirectoryReady && boardDimension.equals(map.dimensionId()) && com.example.examplemod.client.CityPublicDirectory.worldId(boardDimension)!=null){
+            if(mode!=Mode.CITIES)applyMode(Mode.CITIES);
+            map.setOverlay(CityMapPanel.Overlay.PROJECTS,true);
+            map.centerOn(boardFocus);
+            boardFocus=null;
+        }
+        map.setBoardPinCount(boardCount);
         this.map.render(graphics,viewport.x(),viewport.y(),viewport.width(),viewport.height(),mapMouseX,mapMouseY);
         boolean overlaysInteractive = mode==Mode.CITIES && !modal && !layersOpen && !searchOpen && !projectWorkspace.open();
+        if(boardCount>0 && !modal)boardPins.render(graphics,map,viewport,overlaysInteractive?mapMouseX:-1,overlaysInteractive?mapMouseY:-1);
         ProjectWorkspaceClient.render(graphics,map,data.getDimensionId(),viewport,mapMouseX,mapMouseY,overlaysInteractive);
         com.example.examplemod.client.logistics.LogisticsMapOverlay.render(graphics,map,data.getDimensionId(),viewport.x(),viewport.y(),viewport.width(),viewport.height(),mapMouseX,mapMouseY,overlaysInteractive);
         if (mode == Mode.GEOLOGY && !modal && !layersOpen && !searchOpen) {

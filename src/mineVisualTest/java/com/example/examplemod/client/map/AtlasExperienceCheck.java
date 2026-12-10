@@ -46,6 +46,17 @@ public final class AtlasExperienceCheck {
         require(tracks.pick(6,6,.25,null)==null, "no imaginary diagonal through the bend");
         require(tracks.pick(-4,0,.25,null)==null, "a rail hit stops at the end of the segment");
         require(tracks.pick(4,2,.25,null)==null && tracks.pick(4,2,1,null)!=null, "hit radius follows display scale");
+        var overlap=new PassengerTrackIndex(java.util.List.of(
+                new com.example.examplemod.passenger.PassengerRailMap.Segment(red,0xff0000,0,0,16,0),
+                new com.example.examplemod.passenger.PassengerRailMap.Segment(blue,0xff0000,12,0,4,0),
+                new com.example.examplemod.passenger.PassengerRailMap.Segment(red,0xff0000,16,0,0,0)));
+        var lanes=new java.util.ArrayList<com.example.examplemod.passenger.PassengerRailMap.Segment>();
+        overlap.visit(8,0,8,0,lanes::add);
+        require(lanes.size()==2 && lanes.getFirst().color()!=lanes.getLast().color() && overlap.offset(lanes.getFirst())==-overlap.offset(lanes.getLast())
+                && Math.abs(overlap.offset(lanes.getFirst()))==1.5,"two stripes on partial shared track, same line drawn once");
+        lanes.clear();
+        overlap.visit(2,0,2,0,lanes::add);
+        require(lanes.size()==1 && overlap.offset(lanes.getFirst())==0,"single track centered outside shared interval");
         var visible=new java.util.ArrayList<com.example.examplemod.passenger.PassengerRailMap.Segment>();
         tracks.visit(10_094.5,47,10_096,49,visible::add);
         require(visible.size()==2, "off-screen tracks are culled without dropping the edge of the viewport");

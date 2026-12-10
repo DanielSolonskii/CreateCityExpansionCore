@@ -1,0 +1,1 @@
+allprojects { afterEvaluate { if (plugins.hasPlugin('java')) { tasks.register('exportCompileClasspathForPack') { doLast { new File(rootProject.buildDir,'clicksigns-cp.txt').text = sourceSets.main.compileClasspath.asPath } } } } }

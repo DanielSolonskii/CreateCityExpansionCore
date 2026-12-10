@@ -28,8 +28,10 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import java.util.List;
@@ -55,12 +57,28 @@ public final class PanelPainterItem extends Item {
 
     @Override
     public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
-        return paint(context, true);
+        return useOn(context);
     }
 
     @Override
     public InteractionResult useOn(UseOnContext context) {
         return paint(context, false);
+    }
+
+    @EventBusSubscriber(modid = CreateCityExpansionCore.MODID)
+    public static final class BlockInteraction {
+        @SubscribeEvent(priority = EventPriority.HIGHEST)
+        public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+            if (!(event.getItemStack().getItem() instanceof PanelPainterItem painter)) return;
+
+            // Try paint before mods can consume the click to activate a block.
+            var context = new UseOnContext(event.getEntity(), event.getHand(), event.getHitVec());
+            var result = painter.paint(context, true);
+            if (result == InteractionResult.PASS) return;
+
+            event.setCancellationResult(result);
+            event.setCanceled(true);
+        }
     }
 
     private InteractionResult paint(UseOnContext context, boolean allowBlockInteraction) {

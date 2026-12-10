@@ -24,11 +24,17 @@ pub(crate) async fn wire(base:&Url,path:&str,method:&str,bearer:Option<&str>,bod
     let mut request=if method=="GET" { client.get(url) } else { client.post(url) };
     if let Some(token)=bearer { request=request.bearer_auth(token); }
     if let Some(body)=body { request=request.json(&body); }
-    let response=crate::network::send(request.header("Cache-Control","no-store")).await.map_err(|_|"Backend unavailable")?;
+    let mut response=crate::network::send(request.header("Cache-Control","no-store")).await.map_err(|_|"Backend unavailable")?;
     let status=response.status().as_u16();
-    if response.content_length().is_some_and(|n|n>32768) { return Err("Invalid Backend response"); }
-    let bytes=response.bytes().await.map_err(|_|"Backend unavailable")?;
-    if bytes.len()>32768 { return Err("Invalid Backend response"); }
+    let limit = if method == "GET" && path.starts_with("/api/auth/devices/") && path.ends_with("/profile") {
+        1024 * 1024
+    } else { 32768 };
+    if response.content_length().is_some_and(|n| n > limit as u64) { return Err("Invalid Backend response"); }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| "Backend unavailable")? {
+        if chunk.len() > limit - bytes.len() { return Err("Invalid Backend response"); }
+        bytes.extend_from_slice(&chunk);
+    }
     Ok(DeviceResponse{status,body:serde_json::from_slice(&bytes).unwrap_or(Value::Null)})
 }
 async fn revoke(base:&Url,entry:&StoredDevice)->Result<bool,&'static str> {
