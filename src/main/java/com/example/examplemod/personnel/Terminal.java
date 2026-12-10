@@ -20,7 +20,7 @@ public final class Terminal extends Item {
         return StaffCatalog.profession(selected) ? selected : "Инженер";
     }
     static String model(ItemStack stack){
-        return stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag().getString("model");
+        return StaffCatalog.currentModel(stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag().getString("model"));
     }
     static boolean select(ItemStack stack,String job,String model){
         if(!StaffCatalog.profession(job) || model.length()>160 || !model.isEmpty() && !StaffCatalog.allowed(job,model))return false;

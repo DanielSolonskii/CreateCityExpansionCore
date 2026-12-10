@@ -49,7 +49,11 @@ public final class StaffNpc extends Entity {
         entityData.set(SETTINGS, settings.copy());
     }
     @Override protected void addAdditionalSaveData(CompoundTag tag) { tag.put("Personnel", settings()); }
-    @Override protected void readAdditionalSaveData(CompoundTag tag) { configure(tag.getCompound("Personnel")); }
+    @Override protected void readAdditionalSaveData(CompoundTag tag) {
+        var settings = tag.getCompound("Personnel").copy();
+        if (settings.contains("model")) settings.putString("model", StaffCatalog.currentModel(settings.getString("model")));
+        configure(settings);
+    }
     @Override public void onRemovedFromLevel(){
         super.onRemovedFromLevel();
         if(level() instanceof net.minecraft.server.level.ServerLevel level && getRemovalReason()!=null && getRemovalReason().shouldDestroy()){

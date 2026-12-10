@@ -13,7 +13,7 @@ public final class PersonnelGameTest {
         Path temp=Files.createTempDirectory("personnel-pack-test");
         Path pack=Files.createDirectory(temp.resolve("model_workers"));
         Path model=pack.resolve("worker.bbmodel"), copy=pack.resolve("guest.bbmodel"), program=pack.resolve("personnel.lua");
-        try (var data=Personnel.class.getResourceAsStream("/assets/"+Personnel.ID+"/personnel/engineer.bbmodel")) {
+        try (var data=Personnel.class.getResourceAsStream("/personnel-fixtures/worker.bbmodel")) {
             Files.copy(data,model); Files.copy(model,copy);
             Files.writeString(program,"""
                 assert(io == nil and os == nil and luajava == nil and require == nil)
@@ -307,7 +307,7 @@ public final class PersonnelGameTest {
             level.getEntitiesOfClass(StaffNpc.class,new net.minecraft.world.phys.AABB(floor.above())).getFirst().discard();
             level.setBlockAndUpdate(floor.above().north(2),StaffWorkBlocks.COMPUTER.get().defaultBlockState());
             helper.assertTrue(place.apply(owner,0),"Discard releases the slot");
-            String variant="builtin/citizen_field";
+            String variant="builtin/market_shopper";
             helper.assertTrue(Terminal.select(stack,"Горожанин",variant),"Choose citizen tile");
             helper.assertTrue(!Terminal.select(stack,"Ботаник",variant) && Terminal.profession(stack).equals("Горожанин"),"Reject foreign model atomically");
             for(int i=2;i<12;i++){
@@ -364,7 +364,7 @@ public final class PersonnelGameTest {
         var root=StaffCatalog.root(server);
         var shared=root.resolve("test-shared.bbmodel");
         var exclusive=root.resolve("Инженер/test-field.bbmodel");
-        try (var asset=Personnel.class.getResourceAsStream("/assets/"+Personnel.ID+"/personnel/engineer.bbmodel")) {
+        try (var asset=Personnel.class.getResourceAsStream("/personnel-fixtures/worker.bbmodel")) {
             byte[] bytes=asset.readAllBytes();
             Files.createDirectories(exclusive.getParent());
             Files.write(shared,bytes);
@@ -384,6 +384,12 @@ public final class PersonnelGameTest {
             var restored=Personnel.NPC.get().create(level);
             restored.load(npc.saveWithoutId(new CompoundTag()));
             helper.assertTrue(restored.settings().equals(settings),"Saved NPC retains profession, model and bone pose");
+            var legacy = npc.saveWithoutId(new CompoundTag());
+            legacy.getCompound("Personnel").putString("model", "builtin/engineer_field");
+            restored.load(legacy);
+            settings.putString("model", "builtin/plant_mechanic");
+            helper.assertTrue(restored.settings().equals(settings), "Retired built-in model is replaced without losing NPC settings");
+            helper.assertTrue(!StaffCatalog.allowed("Инженер", "builtin/engineer_field"), "Retired model is hidden from the catalog");
             helper.assertTrue(!restored.isPushable() && !restored.hurt(level.damageSources().generic(),10),"Static NPC ignores damage and pushing");
         } finally {
             Files.deleteIfExists(exclusive);
