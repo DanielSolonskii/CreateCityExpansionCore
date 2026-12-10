@@ -13,7 +13,7 @@
       "item": "minecraft:glass_pane"
     },
     "P": {
-      "item": "minecraft:spruce_planks"
+      "tag": "minecraft:planks"
     },
     "S": {
       "item": "minecraft:glass_bottle"

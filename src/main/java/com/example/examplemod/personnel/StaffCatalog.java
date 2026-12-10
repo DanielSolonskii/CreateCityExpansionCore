@@ -28,14 +28,25 @@ public final class StaffCatalog {
     static JsonObject manifest = new JsonObject();
     static boolean profession(String job) { return PROFESSIONS.contains(job); }
     private static final Map<String,List<String>> BUNDLED=Map.of(
-            "Инженер",List.of("engi","plant_mechanic","line_electrician","engineer","engineer_field","engi_female","plant_mechanic_female","line_electrician_female"),
-            "Ботаник",List.of("field_botanist","botanist","botanist_field","field_botanist_female","greenhouse_gardener_female","tree_nurser_female"),
-            "Горожанин",List.of("district_resident","citizen","citizen_field","district_resident_female","town_coat_female","market_shopper_female"),
+            "Инженер",List.of("engi","plant_mechanic","line_electrician","engi_female","plant_mechanic_female","line_electrician_female"),
+            "Ботаник",List.of("field_botanist","greenhouse_gardener","tree_nurser","field_botanist_female","greenhouse_gardener_female","tree_nurser_female"),
+            "Горожанин",List.of("district_resident","town_coat","market_shopper","district_resident_female","town_coat_female","market_shopper_female"),
             "Животновод",List.of("stockman","shepherd","dairyman","stockman_female","shepherd_female","dairyman_female"),
             "Повар",List.of("canteen_cook","baker","preserver","canteen_cook_female","baker_female","preserver_female"),
             "Оружейник",List.of("arsenal_inspector","armory_smith","armor_fitter","arsenal_inspector_female","armory_smith_female","armor_fitter_female"),
-            Merchant.JOB,List.of("district_resident","citizen","citizen_field","merchant_district_resident_female","merchant_town_coat_female","merchant_market_shopper_female"));
+            Merchant.JOB,List.of("district_resident","town_coat","market_shopper","merchant_district_resident_female","merchant_town_coat_female","merchant_market_shopper_female"));
     static String builtin(String job){return BUNDLED.getOrDefault(job,BUNDLED.get("Инженер")).getFirst();}
+    static String currentModel(String id) {
+        return switch (id) {
+            case "builtin/engineer" -> "builtin/engi";
+            case "builtin/engineer_field" -> "builtin/plant_mechanic";
+            case "builtin/botanist" -> "builtin/field_botanist";
+            case "builtin/botanist_field" -> "builtin/tree_nurser";
+            case "builtin/citizen" -> "builtin/district_resident";
+            case "builtin/citizen_field" -> "builtin/market_shopper";
+            default -> id;
+        };
+    }
     static boolean isBundled(String file){return BUNDLED.values().stream().anyMatch(models->models.contains(file));}
     static String digest(byte[] bytes) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
@@ -92,7 +103,11 @@ public final class StaffCatalog {
         Path config = root.resolve("defaults.json");
         if (Files.exists(config)) {
             var custom = JsonParser.parseString(Files.readString(config)).getAsJsonObject();
-            for (String job : PROFESSIONS) if (custom.has(job) && jobs.getAsJsonObject(job).has(custom.get(job).getAsString())) defaults.add(job, custom.get(job));
+            for (String job : PROFESSIONS) {
+                if (!custom.has(job)) continue;
+                String model = currentModel(custom.get(job).getAsString());
+                if (jobs.getAsJsonObject(job).has(model)) defaults.addProperty(job, model);
+            }
         }
         if (next.toString().getBytes(StandardCharsets.UTF_8).length > 48000) throw new IOException("Слишком большой список моделей");
         blobs = Map.copyOf(data);
