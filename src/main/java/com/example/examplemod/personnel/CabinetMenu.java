@@ -37,6 +37,8 @@ final class CabinetMenu extends ChestMenu {
         if (!(viewer instanceof net.minecraft.server.level.ServerPlayer sp) || !(getContainer() instanceof CabinetPlate cabinet)
                 || sp.tickCount%5!=0)return;
         var data=CityResearch.panel(sp.serverLevel(),cabinet);
+        var programs=CityGrowth.get(sp.serverLevel()).cabinet(sp.serverLevel(),cabinet,sp,0);
+        if(!programs.isEmpty())data.put("programs",programs);
         if(!data.equals(research)){
             research=data;
             var packet=new net.minecraft.nbt.CompoundTag();
@@ -47,6 +49,10 @@ final class CabinetMenu extends ChestMenu {
     boolean showsInstruments() { return mode.get()==1; }
 
     @Override public boolean clickMenuButton(Player player,int id) {
+        if(id>=2 && player==viewer && !player.isSpectator() && stillValid(player)
+                && player instanceof net.minecraft.server.level.ServerPlayer sp && getContainer() instanceof CabinetPlate plate){
+            CityGrowth.get(sp.serverLevel()).cabinet(sp.serverLevel(),plate,sp,id);return true;
+        }
         if ((id!=0 && id!=1) || player.isSpectator() || !stillValid(player)
                 || !(getContainer() instanceof CabinetPlate cabinet)) return false;
         cabinet.showInstruments(id==1);

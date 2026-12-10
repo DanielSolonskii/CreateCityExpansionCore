@@ -42,6 +42,8 @@ public class CityPylonMenu extends AbstractContainerMenu implements com.example.
     private boolean canManageTerritory;
     private final UUID owner;
     private final List<CityMember> members;
+    public net.minecraft.nbt.CompoundTag growth=new net.minecraft.nbt.CompoundTag();
+    // Retain the former capacity slot in the wire format for compatibility.
     private int projectCapacity;
     private List<CityProjectSnapshot> projects;
     private ResourceLocation developmentPrimaryResource;
@@ -94,7 +96,7 @@ public class CityPylonMenu extends AbstractContainerMenu implements com.example.
     }
 
     private static List<CityProjectSnapshot> readProjects(RegistryFriendlyByteBuf data) {
-        int count = Math.min(64, Math.max(0, data.readVarInt()));
+        int count = Math.clamp(data.readVarInt(), 0, data.readableBytes());
         List<CityProjectSnapshot> result = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
             result.add(new CityProjectSnapshot(
@@ -192,6 +194,7 @@ public class CityPylonMenu extends AbstractContainerMenu implements com.example.
                 containerId
         );
 
+        this.viewer = inventory.player;
         this.pylonPos = pylonPos;
         this.dimensionId = dimensionId;
         this.hasCity = hasCity;
@@ -245,6 +248,25 @@ public class CityPylonMenu extends AbstractContainerMenu implements com.example.
     }
 
     /** Может ли открывший меню игрок расширять территорию и менять цвет. */
+    private final Player viewer;
+    public com.example.examplemod.network.LandMarketPayload landMarket;
+
+    @Override public void broadcastChanges() {
+        super.broadcastChanges();
+        if (!(viewer instanceof net.minecraft.server.level.ServerPlayer server)
+                || (landMarket!=null && server.tickCount%20!=0)) return;
+        var city=com.example.examplemod.city.CityManager.get(server.serverLevel().getServer().overworld())
+                .getCityByPylon(getDimensionId(),getPylonPos());
+        if (city==null || !city.isAdmin(server.getUUID())) return;
+        var quote=new com.example.examplemod.network.LandMarketPayload(containerId,city.getClaimedPlotCount(),city.plotLimit(),
+                com.example.examplemod.economy.EconomyManager.get(server.serverLevel()).treasury(city.getId()),
+                com.example.examplemod.city.LandPrices.active());
+        if (!quote.equals(landMarket)) {
+            landMarket=quote;
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(server,quote);
+        }
+    }
+
     public boolean canManageTerritory() {
         return canManageTerritory;
     }

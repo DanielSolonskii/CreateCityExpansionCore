@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "createcityexpansioncore:block/crystallizer/large_redstone_bud"
+  }
+}

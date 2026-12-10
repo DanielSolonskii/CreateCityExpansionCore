@@ -38,6 +38,7 @@ public final class ResearchScreenRenderer implements BlockEntityRenderer<Researc
         p.translate(0,0,1);
         centered(p,b,view.getString("title"),52,6,82);
         if(view.getBoolean("structures"))arrows(p,b,6);
+        boolean locked=view.contains("requiredCityLevel");
         boolean materials=view.contains("item");
         if(materials){
             var item=BuiltInRegistries.ITEM.get(ResourceLocation.parse(view.getString("item"))).getDefaultInstance();
@@ -57,11 +58,12 @@ public final class ResearchScreenRenderer implements BlockEntityRenderer<Researc
                 centered(p,b,"Запас "+view.getString("supplyTime"),52,51,100);
             }else{
                 centered(p,b,view.getString("desc"),52,34,100);
-                centered(p,b,status,52,48,100);
+                centered(p,b,locked?"Нужен уровень города "+view.getInt("requiredCityLevel"):status,52,48,100);
             }
         }
         centered(p,b,materials?"Назад":"Состав",26,66,47);
-        centered(p,b,view.getString("action"),78,66,47);
+        if(locked)centered(p,b,"🔒",78,66,47);
+        else centered(p,b,view.getString("action"),78,66,47);
         double phase=((pc.getLevel().getGameTime()+pc.getBlockPos().asLong()%56)%56+partial)*Math.PI/28;
         int alpha=(int)(222+18*Math.sin(phase)+12*Math.sin(phase*3));
         CONTENT.endBatch();

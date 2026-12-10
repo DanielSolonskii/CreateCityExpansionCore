@@ -143,11 +143,14 @@ public final class CityResearch extends SavedData {
         return null;
     }
     void toggle(City city,String id,String profession){
-        var map=cities.computeIfAbsent(city.getId(),ignored->new HashMap<>());
-        var p=map.get(id);
+        var p=projects(city).get(id);
         var recipe=p==null?ResearchCatalog.recipes.get(id):p.recipe;
         if(recipe==null || !recipe.profession().equals(profession) || city.getUnlockedBlueprintTier(recipe.structure())!=recipe.tier()-1)return;
-        if(p==null){p=new Project(recipe);map.put(id,p);}
+        if(p==null){
+            if(city.getLevel()<recipe.requiredCityLevel())return;
+            p=new Project(recipe);
+            cities.computeIfAbsent(city.getId(),ignored->new HashMap<>()).put(id,p);
+        }
         boolean start=!p.active;
         var previous=active(city,profession);
         if(previous!=null)previous.active=false;
@@ -164,7 +167,7 @@ public final class CityResearch extends SavedData {
         var project=get(level).active(city,info.getString("profession"));
         if(project==null)return result;
         project.writeTimes(result,cabinet);
-        result.putString("title",project.recipe.title()+" "+project.recipe.structure().tierFromLevel(project.recipe.tier()).name());
+        result.putString("title",project.recipe.displayTitle()+" "+project.recipe.structure().tierFromLevel(project.recipe.tier()).name());
         var rows=new ListTag();
         for(int i=0;i<project.used.length;i++){
             var ingredient=project.recipe.materials().get(i);

@@ -30,6 +30,7 @@ public final class PersonnelClient {
     static void receive(StaffNetwork.Message p) {
         var data=p.data();
         switch (p.operation()) {
+            case "placed" -> com.example.examplemod.client.HandheldInstruments.staffPlaced(p.data().getBoolean("off"));
             case "manifest" -> {
                 JsonObject manifest=JsonParser.parseString(data.getString("manifest")).getAsJsonObject();
                 if (!manifest.has("jobs")) return;

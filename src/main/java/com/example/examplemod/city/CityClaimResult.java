@@ -36,9 +36,9 @@ public enum CityClaimResult {
     /** The plot touches the territory only at a corner, or not at all. */
     NOT_ADJACENT,
 
-    LIMIT_REACHED;
+    LIMIT_REACHED, PRICE_CHANGED, INSUFFICIENT_FUNDS, RELEASED, KEEP_PYLON, DISCONNECTED;
 
     public boolean success() {
-        return this == CLAIMED;
+        return this == CLAIMED || this == RELEASED;
     }
 }

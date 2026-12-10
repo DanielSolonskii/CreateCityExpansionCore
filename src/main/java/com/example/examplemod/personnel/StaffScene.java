@@ -59,6 +59,9 @@ final class StaffScene {
     StaffNpc npc;
     double clock;
     StaffScene(StaffModel model,CompoundTag style,float seconds) {
+        this(model,style,seconds,seconds);
+    }
+    StaffScene(StaffModel model,CompoundTag style,float seconds,float clickSeconds) {
         materials=new StaffMaterial[model.materials.size()];
         for(int i=0;i<materials.length;i++){
             var slot=model.materials.get(i);
@@ -90,7 +93,15 @@ final class StaffScene {
                 if(hidden.contains(parent))return;
             attached.computeIfAbsent(target,k->new ArrayList<>()).add(model.parts.get(source));
         });
-        for (String clip:played) StaffMotion.sample(model.clips.get(clip),seconds,style,motion);
+        for (String clip : played) {
+            var animation = model.clips.get(clip);
+            if ("click".equals(style.getString("$playback")) && clip.equals(style.getString("$clip"))) {
+                if (animation != null && clickSeconds >= 0 && (animation.length() > 0 || clickSeconds < .05f))
+                    StaffMotion.sample(animation, clickSeconds, style, motion, "once");
+            } else {
+                StaffMotion.sample(animation, seconds, style, motion, style.getString("$playback"));
+            }
+        }
         for(String key:style.getAllKeys())if(key.startsWith(StaffAttachment.PREFIX)){
             String name=style.getString(key);
             if(!key.equals(StaffAttachment.key(name)))continue;

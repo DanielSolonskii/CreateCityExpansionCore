@@ -27,6 +27,8 @@ public class City {
 
     private int level;
     private int tradeReputation;
+    private final com.example.examplemod.defense.DefenseReserve defense = new com.example.examplemod.defense.DefenseReserve();
+    public com.example.examplemod.defense.DefenseReserve defense() { return defense; }
 
     private final List<CityMember> members;
     private final List<CityInvite> invites;
@@ -40,12 +42,13 @@ public class City {
         return unlockedBlueprintTiers.getOrDefault(structure, defaultBlueprintTier(structure));
     }
 
-    public static int defaultBlueprintTier(Structure structure) { return (structure == Structure.MINE || structure == Structure.SAWMILL) ? 0 : Tier.I.level(); }
+    public static int defaultBlueprintTier(Structure structure) { return (structure == Structure.MINE || structure == Structure.SAWMILL || structure == Structure.CLIMATE || structure == Structure.DEFENSE || structure == Structure.QUARRY || structure == Structure.BARN || structure == Structure.POULTRY || structure == Structure.FISHERY || structure == Structure.AGROLAB || structure == Structure.CRYSTALLIZER) ? 0 : Tier.I.level(); }
 
     boolean setBlueprintTierLimit(Structure structure, int limit) {
         if (limit < 0 || limit > structure.maxTier().level() || limit == getUnlockedBlueprintTier(structure)) {
             return false;
         }
+        if (structure == Structure.DEFENSE) defense.restrictTier(limit);
         if (limit == defaultBlueprintTier(structure)) {
             unlockedBlueprintTiers.remove(structure);
         } else {
@@ -192,7 +195,7 @@ public class City {
         this.pylonPos = pylonPos.immutable();
         this.pylonDimension = java.util.Objects.requireNonNull(pylonDimension, "pylonDimension");
 
-        this.level = Math.max(1, Math.min(level, 2));
+        this.level = Math.max(1, Math.min(level, 3));
         this.pylonActive = pylonActive;
 
         this.members = new ArrayList<>(members);
@@ -203,9 +206,7 @@ public class City {
          * было бы невозможно — соседнего участка не от чего брать.
          *
          * Стартовый набор — один участок 50×50 вокруг пилона.
-         * Дальше город расширяется только вбок от уже занятых
-         * участков, поэтому уровень города на размер территории
-         * больше не влияет.
+         * Город расширяется по смежным участкам в пределах текущего уровня.
          */
         this.claimedPlots = new LinkedHashSet<>();
         this.claimedPlots.add(CityClaims.pylonPlot(pylonDimension, this.pylonPos));
@@ -293,7 +294,7 @@ public class City {
      */
     public void setLevel(int level) {
         int previous = this.level;
-        this.level = Math.max(1, Math.min(level, 2));
+        this.level = Math.max(1, Math.min(level, 3));
         if (previous != this.level) com.example.examplemod.auth.ServerTelemetryBridge.emit("CITY_LEVEL_CHANGED", owner, id, Integer.toString(this.level));
     }
 
@@ -496,8 +497,8 @@ public class City {
                 : CityColors.defaultColor(id);
     }
 
-    public int getProjectCapacity() {
-        return level >= 2 ? 2 : 1;
+    public int plotLimit() {
+        return com.example.examplemod.personnel.GrowthRules.plots(level);
     }
 
     public boolean isPylonActive() {
@@ -521,14 +522,10 @@ public class City {
 
     public boolean addProject(CityProject project) {
         if (!project.cityId().equals(id)
-                || projects.size() >= getProjectCapacity()
                 || getProject(project.projectId()) != null) {
             return false;
         }
         projects.add(project);
-        if (developmentPrimaryResource == null) {
-            developmentPrimaryResource = project.resourceId();
-        }
         return true;
     }
 

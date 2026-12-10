@@ -37,16 +37,18 @@ public final class AugerAnimationModels {
     @SubscribeEvent public static void wrap(ModelEvent.ModifyBakingResult event) {
         for (var entry : event.getModels().entrySet()) {
             var id = entry.getKey();
-            if (id.id().getNamespace().equals(CreateCityExpansionCore.MODID)
-                    && id.id().getPath().equals("drill_unit") && id.variant().contains("part="))
+            boolean drill = id.id().getNamespace().equals(CreateCityExpansionCore.MODID)
+                    && id.id().getPath().equals("drill_unit") && id.variant().contains("part=");
+            if (drill || (!id.variant().equals("inventory") && MineHoist.movingModel(id.id())))
                 entry.setValue(new AnimatedWorldModel(entry.getValue()));
         }
     }
     private static final class AnimatedWorldModel extends BakedModelWrapper<BakedModel> {
         private AnimatedWorldModel(BakedModel original) { super(original); }
         @Override public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
-            return super.getModelData(level, pos, state, data).derive()
-                    .with(ANIMATED, MineWorkEffects.hidden(level, pos, state)).build();
+            var original = super.getModelData(level, pos, state, data);
+            return MineWorkEffects.hidden(level, pos, state)
+                    ? original.derive().with(ANIMATED, true).build() : original;
         }
         @Override public ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource random, ModelData data) {
             return Boolean.TRUE.equals(data.get(ANIMATED)) ? ChunkRenderTypeSet.none() : super.getRenderTypes(state, random, data);

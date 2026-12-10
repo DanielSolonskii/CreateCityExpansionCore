@@ -8,16 +8,11 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 
 public final class MineGatewayBuffer {
 
-    public static final int SLOT_COUNT = 9;
-    private final ItemStackHandler handler;
+    public static final int SLOT_COUNT = GatewayInventory.CAPACITY;
+    private final GatewayInventory handler;
 
     public MineGatewayBuffer(Runnable changedCallback) {
-        handler = new ItemStackHandler(SLOT_COUNT) {
-            @Override
-            protected void onContentsChanged(int slot) {
-                changedCallback.run();
-            }
-        };
+        handler = new GatewayInventory(changedCallback);
     }
 
     public ItemStackHandler handler() {
@@ -25,10 +20,11 @@ public final class MineGatewayBuffer {
     }
 
     public boolean canInsert(ItemStack stack) {
-        return insertAcrossSlots(stack.copy(), true).isEmpty();
+        return stack.getCount() <= totalCapacity()-itemCount() && insertAcrossSlots(stack.copy(), true).isEmpty();
     }
 
     public void insertExact(ItemStack stack) {
+        if (!canInsert(stack)) throw new IllegalStateException("Gateway is full");
         ItemStack remainder = insertAcrossSlots(stack.copy(), false);
         if (!remainder.isEmpty()) {
             throw new IllegalStateException(
@@ -38,19 +34,11 @@ public final class MineGatewayBuffer {
     }
 
     public int itemCount() {
-        int count = 0;
-        for (int slot = 0; slot < handler.getSlots(); slot++) {
-            count += handler.getStackInSlot(slot).getCount();
-        }
-        return count;
+        return handler.count();
     }
 
     public int totalCapacity() {
-        int capacity = 0;
-        for (int slot = 0; slot < handler.getSlots(); slot++) {
-            capacity += handler.getSlotLimit(slot);
-        }
-        return capacity;
+        return GatewayInventory.CAPACITY;
     }
 
     public CompoundTag serialize(HolderLookup.Provider registries) {
@@ -76,7 +64,8 @@ public final class MineGatewayBuffer {
             handler.setStackInSlot(slot, ItemStack.EMPTY);
         }
         for (MineGatewayStoredStack stored : MineGatewayStorageCodec.load(tag)) {
-            BuiltInRegistries.ITEM.getOptional(stored.itemId()).ifPresent(item ->
+            if (stored.count()>totalCapacity()-itemCount()) continue;
+            BuiltInRegistries.ITEM.getOptional(stored.itemId()).filter(item -> stored.count()<=item.getDefaultMaxStackSize()).ifPresent(item ->
                     handler.setStackInSlot(
                             stored.slot(),
                             new ItemStack(item, stored.count())

@@ -1,6 +1,7 @@
 package com.example.examplemod.sawmill;
 import com.mojang.blaze3d.vertex.*;
 import com.mojang.math.Axis;
+import com.example.examplemod.client.render.MovingModels;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -34,24 +35,33 @@ public final class VineVisuals implements BlockEntityRenderer<VineNode> {
 
     private static void renderFronds(VineNode node, double time, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         var state = node.getBlockState();
-        var pos = node.getBlockPos();
         var client = Minecraft.getInstance();
         var model = client.getModelManager().getModel(FERN);
         var renderer = client.getBlockRenderer().getModelRenderer();
         var vertices = buffers.getBuffer(RenderType.cutout());
-        double phase = time * (Math.PI / 70) + pos.getX() * .61 + pos.getZ() * .39 + pos.getY() * .47;
-        for (var frond : FRONDS[state.getValue(BiotechBlock.GROWTH)]) {
-            double wave = phase + frond.y() * .37;
+        for(int i=0;i<3;i++){
             pose.pushPose();
-            pose.translate(frond.x() / 16, frond.y() / 16, frond.z() / 16);
-            pose.mulPose(Axis.YP.rotationDegrees(frond.heading()));
-            pose.mulPose(Axis.ZP.rotationDegrees((float)(4.4 * Math.sin(wave) + 1.2 * Math.sin(2 * wave))));
-            pose.mulPose(Axis.XP.rotationDegrees((float)(2.7 * Math.cos(wave))));
+            transform(node,i,time,pose);
             renderer.renderModel(pose.last(), vertices, state, model, 1, 1, 1, light, overlay, ModelData.EMPTY, RenderType.cutout());
             pose.popPose();
         }
     }
+    private static void transform(VineNode node,int index,double time,PoseStack pose){
+        var state=node.getBlockState();
+        var pos=node.getBlockPos();
+        double phase = time * (Math.PI / 70) + pos.getX() * .61 + pos.getZ() * .39 + pos.getY() * .47;
+        var frond=FRONDS[state.getValue(BiotechBlock.GROWTH)][index];
+        double wave = phase + frond.y() * .37;
+        pose.translate(frond.x() / 16, frond.y() / 16, frond.z() / 16);
+        pose.mulPose(Axis.YP.rotationDegrees(frond.heading()));
+        pose.mulPose(Axis.ZP.rotationDegrees((float)(4.4 * Math.sin(wave) + 1.2 * Math.sin(2 * wave))));
+        pose.mulPose(Axis.XP.rotationDegrees((float)(2.7 * Math.cos(wave))));
+    }
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers e){
+        MovingModels.register(Sawmill.NODE.get(),(node,index,partial,pose)->{
+            transform(node,index,Math.floorMod(node.getLevel().getGameTime(),140)+partial,pose);
+            return true;
+        },FERN,FERN,FERN);
         e.registerBlockEntityRenderer(Sawmill.NODE.get(),ctx->new VineVisuals());
         e.registerBlockEntityRenderer(Sawmill.MACHINE.get(), ctx -> new MillConsoleRenderer());
     }
@@ -59,7 +69,7 @@ public final class VineVisuals implements BlockEntityRenderer<VineNode> {
     public void render(VineNode node,float partial,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
         var level=node.getLevel();
         if(level==null)return;
-        renderFronds(node, Math.floorMod(level.getGameTime(), 140) + partial, pose, buffers, light, overlay);
+        if(!MovingModels.enabled(node))renderFronds(node, Math.floorMod(level.getGameTime(), 140) + partial, pose, buffers, light, overlay);
         for(var link:node.visible){
             int start=LevelRenderer.getLightColor(level,node.getBlockPos().relative(VineLink.side(link.socket())));
             int end=LevelRenderer.getLightColor(level,node.getBlockPos().offset(link.offset()).relative(link.face()));

@@ -23,6 +23,27 @@
     "createcityexpansioncore:workshop_computer",
     "createcityexpansioncore:sawmill_controller",
     "createcityexpansioncore:circular_saw",
-    "createcityexpansioncore:sawmill_trestle"
+    "createcityexpansioncore:sawmill_trestle",
+    "createcityexpansioncore:quarry_controller",
+    "createcityexpansioncore:quarry_cutting_head",
+    "createcityexpansioncore:crystallizer_controller",
+    "createcityexpansioncore:crystal_holder",
+    "createcityexpansioncore:budding_lapis",
+    "createcityexpansioncore:small_lapis_bud",
+    "createcityexpansioncore:medium_lapis_bud",
+    "createcityexpansioncore:large_lapis_bud",
+    "createcityexpansioncore:lapis_cluster",
+    "createcityexpansioncore:budding_redstone",
+    "createcityexpansioncore:small_redstone_bud",
+    "createcityexpansioncore:medium_redstone_bud",
+    "createcityexpansioncore:large_redstone_bud",
+    "createcityexpansioncore:redstone_cluster",
+    "createcityexpansioncore:budding_quartz",
+    "createcityexpansioncore:small_quartz_bud",
+    "createcityexpansioncore:medium_quartz_bud",
+    "createcityexpansioncore:large_quartz_bud",
+    "createcityexpansioncore:quartz_cluster",
+    "createcityexpansioncore:sprinkler",
+    "createcityexpansioncore:agrolab_controller"
   ]
 }

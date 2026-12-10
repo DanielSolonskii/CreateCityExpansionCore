@@ -309,7 +309,7 @@ public final class SawmillGameTest {
         var screens = plan.parts().stream().filter(p -> p.block() instanceof com.example.examplemod.machine.MachineDisplayBlock)
                 .map(p -> (com.example.examplemod.machine.MachineDisplayBlockEntity)world.getBlockEntity(plan.worldPosition(p.position(),controller,Direction.EAST))).toList();
         helper.assertTrue(screens.size() == 2 && screens.stream().allMatch(screen -> screen.telemetry().production().continuous()
-                && screen.telemetry().production().stored() == 576 && screen.telemetry().production().fullness() == 1
+                && screen.telemetry().production().stored() == 640 && screen.telemetry().production().fullness() == 1
                 && screen.telemetry().power().voltage() == 500), "Rotated displays report the full gateway and real port voltage");
         var reading = machine.telemetry();
         helper.assertTrue(com.example.examplemod.machine.MachineTelemetry.read(reading.save()).equals(reading)

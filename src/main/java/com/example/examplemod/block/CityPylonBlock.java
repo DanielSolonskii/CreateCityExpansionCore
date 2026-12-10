@@ -390,55 +390,12 @@ public class CityPylonBlock extends BaseEntityBlock {
                             data.writeVarInt(0);
                         }
 
-                        data.writeVarInt(city != null ? city.getProjectCapacity() : 1);
+                        data.writeVarInt(city != null ? city.plotLimit() : 1);
                         data.writeBoolean(city == null || city.isPylonActive());
-                        if (city == null) {
-                            data.writeVarInt(0);
-                        } else {
-                            data.writeVarInt(city.getProjects().size());
-                            for (var project : city.getProjects()) {
-                                data.writeUUID(project.projectId());
-                                data.writeEnum(project.projectType());
-                                data.writeResourceLocation(project.dimensionId());
-                                data.writeBlockPos(project.controllerPos());
-                                data.writeUUID(project.creatorId());
-                                data.writeResourceLocation(project.resourceId());
-                                data.writeDouble(project.richness());
-
-                                ServerLevel projectLevel = serverPlayer.getServer().getLevel(
-                                        ResourceKey.create(Registries.DIMENSION, project.dimensionId())
-                                );
-                                String status = "OFFLINE / UNLOADED";
-                                if (projectLevel != null && projectLevel.hasChunkAt(project.controllerPos())) {
-                                    if (projectLevel.getBlockEntity(project.controllerPos())
-                                            instanceof MineControllerBlockEntity controller
-                                            && controller.getProjectId()
-                                            .filter(project.projectId()::equals).isPresent()) {
-                                        status = controller.getRuntimeState().name();
-                                    } else {
-                                        status = "OFFLINE / CONTROLLER MISSING";
-                                    }
-                                }
-                                data.writeUtf(status, 128);
-                            }
-                        }
-
-                        var primary = city == null ? null : city.getDevelopmentPrimaryResource();
-                        data.writeBoolean(primary != null);
-                        if (primary != null) {
-                            data.writeResourceLocation(primary);
-                        }
-                        var requirements = primary == null
-                                ? java.util.List.<CityDevelopmentRequirements.Requirement>of()
-                                : CityDevelopmentRequirements.forLevelTwo(primary);
-                        data.writeVarInt(requirements.size());
-                        for (var requirement : requirements) {
-                            data.writeEnum(requirement.group());
-                            data.writeResourceLocation(requirement.itemId());
-                            data.writeVarLong(city == null ? 0L
-                                    : city.getDevelopmentContribution(requirement.itemId()));
-                            data.writeVarLong(requirement.amount());
-                        }
+                        // Project lists can exceed the menu opening packet. Send them in the normal state sync.
+                        data.writeVarInt(0);
+                        data.writeBoolean(false);
+                        data.writeVarInt(0);
                     }
             );
 
@@ -462,6 +419,10 @@ public class CityPylonBlock extends BaseEntityBlock {
              * пересылается после каждого claim участка и смены цвета,
              * поэтому карта обновляется без повторного открытия пилона.
              */
+            if (city != null && !city.getProjects().isEmpty()) {
+                PacketDistributor.sendToPlayer(serverPlayer, com.example.examplemod.city.CityProjectNetworkHandlers
+                        .createState(serverPlayer.server,city,serverPlayer));
+            }
             com.example.examplemod.city.CityTerritoryHandlers.sendTerritories(serverPlayer, city);
         }
 

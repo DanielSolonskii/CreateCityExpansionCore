@@ -34,6 +34,12 @@ final class MillConsoleRenderer implements BlockEntityRenderer<MillMachine> {
         }
     }
 
+    private final GreenhouseRenderer gardens = new GreenhouseRenderer();
+
+    @Override public net.minecraft.world.phys.AABB getRenderBoundingBox(MillMachine machine) {
+        return new net.minecraft.world.phys.AABB(machine.getBlockPos()).inflate(12);
+    }
+
     @Override public void render(MillMachine machine, float partial, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         var level = machine.getLevel();
         if (level == null) return;
@@ -43,6 +49,7 @@ final class MillConsoleRenderer implements BlockEntityRenderer<MillMachine> {
         double volts = needles.computeIfAbsent(machine, key -> new Needle(target, now)).advance(target, now);
         pose.pushPose();
         pose.rotateAround(Axis.YP.rotationDegrees(180-machine.getBlockState().getValue(MillController.FACING).toYRot()), .5f,.5f,.5f);
+        gardens.draw(machine,now,pose,buffers);
         pose.scale(1/16f,1/16f,1/16f);
         var wood = Timber.at(level.getBiome(machine.getBlockPos()));
         if (wood != null) {

@@ -2,6 +2,7 @@
   "profession": "Инженер",
   "structure": "MINE",
   "tier": 1,
+  "required_city_level": 1,
   "title": "Шахта",
   "description": "Добыча из залежей",
   "workstation": "createcityexpansioncore:mechanism_test_bench",

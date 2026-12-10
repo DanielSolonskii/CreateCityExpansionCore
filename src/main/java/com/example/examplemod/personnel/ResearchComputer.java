@@ -81,7 +81,7 @@ final class ResearchComputer extends BlockEntity {
                 int limit=s.city.getUnlockedBlueprintTier(r.structure());
                 var structures=choices.values().stream().map(ResearchCatalog.Recipe::structure).distinct().count();
                 var tiers=choices.values().stream().filter(q->q.structure()==r.structure()).count();
-                view.putString("title",r.title());view.putString("tier",r.structure().tierFromLevel(r.tier()).name());
+                view.putString("title",r.displayTitle());view.putString("tier",r.structure().tierFromLevel(r.tier()).name());
                 view.putBoolean("structures",structures>1);view.putBoolean("tiers",tiers>1);
                 view.putString("desc",r.description());
                 String status=limit>=r.tier()?"Открыто":limit<r.tier()-1?"Нужен тир ниже":p!=null?p.active?"Исследование":"На паузе":"К исследованию";
@@ -109,9 +109,11 @@ final class ResearchComputer extends BlockEntity {
                 if(p!=null && limit<r.tier()){
                     p.writeTimes(view,storage);
                 }
+                boolean locked=p==null && limit<r.tier() && s.city.getLevel()<r.requiredCityLevel();
+                if(locked)view.putInt("requiredCityLevel",r.requiredCityLevel());
                 view.putString("status",status);
                 view.putInt("percent",limit>=r.tier()?100:p==null?0:(int)(100L*p.elapsed/r.ticks()));
-                view.putString("action",limit==r.tier()-1?p==null?"Начать":p.active?"Пауза":"Продолжить":"");
+                view.putString("action",!locked && limit==r.tier()-1?p==null?"Начать":p.active?"Пауза":"Продолжить":"");
                 if(page>=0){
                     page=Math.min(page,r.materials().size()-1);
                     var row=r.materials().get(page);

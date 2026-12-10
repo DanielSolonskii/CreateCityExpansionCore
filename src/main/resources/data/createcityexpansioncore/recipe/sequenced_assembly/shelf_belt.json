@@ -1,0 +1,33 @@
+{
+  "type": "create:sequenced_assembly",
+  "ingredient": {
+    "item": "create:belt_connector"
+  },
+  "loops": 4,
+  "transitional_item": {
+    "id": "createcityexpansioncore:incomplete_shelf_belt"
+  },
+  "sequence": [
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "createcityexpansioncore:incomplete_shelf_belt"
+        },
+        {
+          "item": "createcityexpansioncore:steel_plate"
+        }
+      ],
+      "results": [
+        {
+          "id": "createcityexpansioncore:incomplete_shelf_belt"
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "id": "createcityexpansioncore:shelf_belt"
+    }
+  ]
+}

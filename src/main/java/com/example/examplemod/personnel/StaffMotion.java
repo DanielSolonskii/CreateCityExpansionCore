@@ -57,11 +57,10 @@ final class StaffMotion {
         try {return Math.clamp(Integer.parseInt(value),1,3600);}
         catch(NumberFormatException ignored) {return 1;}
     }
-    static void sample(Clip clip,float elapsed,net.minecraft.nbt.CompoundTag style,Map<String,Transform> out) {
+    static void sample(Clip clip,float elapsed,net.minecraft.nbt.CompoundTag style,Map<String,Transform> out,String mode) {
         if (clip==null) return;
         float t=0;
         if(clip.length>0) {
-            String mode=style.getString("$playback");
             if(!Set.of("once","loop","interval").contains(mode))mode=clip.loop;
             float speed=(float)speedSteps(style)/NORMAL_SPEED;
             float clipTime=elapsed*speed;

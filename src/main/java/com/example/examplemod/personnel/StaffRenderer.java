@@ -18,6 +18,14 @@ public final class StaffRenderer extends EntityRenderer<StaffNpc> {
     private static final class Gaze { float time,yaw,pitch; final StaffChainPhysics physics=new StaffChainPhysics(); }
     StaffRenderer(EntityRendererProvider.Context context) { super(context); }
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers e) { e.registerEntityRenderer(Personnel.NPC.get(),StaffRenderer::new); }
+    @Override public net.minecraft.world.phys.Vec3 getRenderOffset(StaffNpc npc, float partial) {
+        return new net.minecraft.world.phys.Vec3(0, npc.arrivalOffset(partial), 0);
+    }
+    @Override public boolean shouldRender(StaffNpc npc, net.minecraft.client.renderer.culling.Frustum frustum, double x, double y, double z) {
+        if (super.shouldRender(npc, frustum, x, y, z)) return true;
+        float offset = npc.arrivalOffset(0);
+        return offset > 0 && npc.shouldRender(x, y, z) && frustum.isVisible(npc.getBoundingBox().expandTowards(0, offset, 0));
+    }
     @Override public ResourceLocation getTextureLocation(StaffNpc e) { return Personnel.id("textures/item/blueprint_terminal.png"); }
     @Override public void render(StaffNpc npc,float yaw,float partial,PoseStack stack,MultiBufferSource buffers,int light) {
         var settings=npc.settings();
@@ -37,7 +45,7 @@ public final class StaffRenderer extends EntityRenderer<StaffNpc> {
         stack.pushPose(); stack.mulPose(Axis.YP.rotationDegrees(180-npc.getYRot()));
         var model=PersonnelClient.model(settings.getString("profession"),settings.getString("model"));
         float seconds=(npc.level().getGameTime()-settings.getLong("motionStart")+partial)/20f;
-        var scene=new StaffScene(model,settings.getCompound("style"),seconds);
+        var scene=new StaffScene(model,settings.getCompound("style"),seconds,npc.clickSeconds(partial));
         if(scene.hasPhysics()){
             scene.physics=gaze.physics;scene.npc=npc;
             scene.clock=(npc.level().getGameTime()-settings.getLong("motionStart")+(double)partial)/20;

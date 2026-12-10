@@ -69,8 +69,20 @@ public final class BlueprintEditorClient {
     public static void selectProject(Path path, Consumer<Component> feedback, Runnable refresh) {
         submit(player -> {
             Project selected = BlueprintEditorFiles.open(path);
+            com.example.examplemod.defense.DefensePlans.override(selected.defenseSources().isEmpty()?null:new com.example.examplemod.defense.DefensePlans(selected.defenseSources()));
+            com.example.examplemod.climate.ClimateBlueprints.override(selected.climatePlans());
             MineBlueprints.setLocalOverride(selected.layout());
-            if(selected.sawSource()!=null)com.example.examplemod.sawmill.SawmillPlan.override(com.example.examplemod.sawmill.SawmillPlan.from(MineBlueprints.decode(selected.sawSource())));
+            com.example.examplemod.crystal.CrystalPlan.override(com.example.examplemod.crystal.CrystalPlan.parse(selected.crystalSource()));
+            com.example.examplemod.agro.AgroPlan.override(selected.agroSource()==null?null:new com.example.examplemod.agro.AgroPlan(MineBlueprints.decode(selected.agroSource())));
+            com.example.examplemod.livestock.FishPlan.override(selected.fishSource()==null?null:new com.example.examplemod.livestock.FishPlan(MineBlueprints.decode(selected.fishSource())));
+            com.example.examplemod.livestock.FishPlan.overrideCoop(selected.coopSource()==null?null:new com.example.examplemod.livestock.FishPlan(MineBlueprints.decode(selected.coopSource())));
+            com.example.examplemod.livestock.FishPlan.overrideBarn(selected.barnSource()==null?null:new com.example.examplemod.livestock.FishPlan(MineBlueprints.decode(selected.barnSource())));
+            com.example.examplemod.quarry.QuarryPlan.override(selected.quarrySource()==null?null:new com.example.examplemod.quarry.QuarryPlan(MineBlueprints.decode(selected.quarrySource())));
+            var domes=new java.util.ArrayList<com.example.examplemod.multiblock.BlueprintCatalog.Plan>();
+            for(var entry:selected.sawSource().entrySet())
+                domes.add(com.example.examplemod.sawmill.SawmillPlan.from(MineBlueprints.decode(entry.getValue()),entry.getKey()));
+            com.example.examplemod.sawmill.SawmillPlan.override(null);
+            domes.forEach(com.example.examplemod.sawmill.SawmillPlan::override);
             return selected;
         }, selected -> {
             project = selected;
@@ -88,7 +100,7 @@ public final class BlueprintEditorClient {
         submit(player -> BlueprintEditorFiles.replace(selectedProject, selectedTier, capture), updated -> {
             project = updated;
             refresh.run();
-            feedback.accept(label("saved", capture.sawmill()?BlueprintEditorFiles.sawFile():BlueprintEditorFiles.relativeFile(selectedTier)));
+            feedback.accept(label("saved", BlueprintEditorFiles.relativeFile(capture.structure(),selectedTier)));
         }, feedback);
     }
 
@@ -212,6 +224,14 @@ public final class BlueprintEditorClient {
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         resetPlacement();
         project = null;
+        com.example.examplemod.defense.DefensePlans.override(null);
+        com.example.examplemod.climate.ClimateBlueprints.override(null);
+        com.example.examplemod.crystal.CrystalPlan.override(null);
+        com.example.examplemod.agro.AgroPlan.override(null);
+        com.example.examplemod.livestock.FishPlan.override(null);
+        com.example.examplemod.livestock.FishPlan.overrideCoop(null);
+        com.example.examplemod.livestock.FishPlan.overrideBarn(null);
+        com.example.examplemod.quarry.QuarryPlan.override(null);
         com.example.examplemod.sawmill.SawmillPlan.override(null);
         tier = Tier.I;
         world = null;

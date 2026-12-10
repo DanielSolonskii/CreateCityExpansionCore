@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=up": {
+      "model": "createcityexpansioncore:block/medium_lapis_bud",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down": {
+      "model": "createcityexpansioncore:block/medium_lapis_bud",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north": {
+      "model": "createcityexpansioncore:block/medium_lapis_bud",
+      "x": 90,
+      "y": 0
+    },
+    "facing=east": {
+      "model": "createcityexpansioncore:block/medium_lapis_bud",
+      "x": 90,
+      "y": 90
+    },
+    "facing=south": {
+      "model": "createcityexpansioncore:block/medium_lapis_bud",
+      "x": 90,
+      "y": 180
+    },
+    "facing=west": {
+      "model": "createcityexpansioncore:block/medium_lapis_bud",
+      "x": 90,
+      "y": 270
+    }
+  }
+}

@@ -81,7 +81,7 @@ public record CityPylonStatePayload(
         BlockPos pylonPos = BlockPos.STREAM_CODEC.decode(buffer);
         int level = buffer.readVarInt();
         int capacity = buffer.readVarInt();
-        int count = Math.min(64, Math.max(0, buffer.readVarInt()));
+        int count = Math.clamp(buffer.readVarInt(), 0, buffer.readableBytes());
         List<CityProjectSnapshot> projects = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
             projects.add(new CityProjectSnapshot(

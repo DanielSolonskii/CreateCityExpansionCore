@@ -1,0 +1,40 @@
+{
+  "type": "create:mechanical_crafting",
+  "category": "misc",
+  "pattern": [
+    "SAS",
+    "EIC",
+    "BPH"
+  ],
+  "key": {
+    "S": {
+      "item": "createcityexpansioncore:steel_plate"
+    },
+    "A": {
+      "item": "minecraft:amethyst_cluster"
+    },
+    "E": {
+      "item": "create:electron_tube"
+    },
+    "I": {
+      "item": "createcityexpansioncore:industrial_control_unit"
+    },
+    "C": {
+      "item": "electroenergetics:capacitor"
+    },
+    "B": {
+      "item": "create:brass_casing"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    },
+    "H": {
+      "item": "createcityexpansioncore:heavy_machine_frame"
+    }
+  },
+  "result": {
+    "id": "createcityexpansioncore:crystallizer_controller",
+    "count": 1
+  },
+  "accept_mirrored": false
+}

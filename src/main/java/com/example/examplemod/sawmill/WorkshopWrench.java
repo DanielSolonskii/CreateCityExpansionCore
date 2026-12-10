@@ -2,6 +2,7 @@ package com.example.examplemod.sawmill;
 
 import com.example.examplemod.block.SimulatedCompat;
 import com.example.examplemod.city.CityProtectionManager;
+import com.example.examplemod.quarry.QuarryController;
 import com.example.examplemod.electrical.DrillUnitBlock;
 import com.example.examplemod.electrical.bridge.DcBridgeBlock;
 import com.simibubi.create.content.equipment.wrench.WrenchItem;
@@ -54,6 +55,17 @@ public final class WorkshopWrench {
         var level=p.serverLevel();
         if(!allowed(p,pos,face,tool))return false;
         var next=state.setValue(property,facing);
+        if(state.getBlock() instanceof QuarryController console){
+            var root=state.getValue(QuarryController.WING)?QuarryController.other(state,pos):pos;
+            var base=level.getBlockState(root);
+            if(!base.is(console) || base.getValue(QuarryController.WING))return false;
+            var old=QuarryController.other(base,root);
+            var rotated=base.setValue(property,facing);
+            var dest=QuarryController.other(rotated,root);
+            if(!allowed(p,root,face,tool) || !allowed(p,old,face,tool) || !allowed(p,dest,face,tool)
+                    || !level.isEmptyBlock(dest) || !level.isUnobstructed(rotated,dest,net.minecraft.world.phys.shapes.CollisionContext.empty()))return false;
+            return console.turn(level,root,rotated);
+        }
         if(state.getBlock() instanceof CircularSaw){
             var mount=state.getValue(CircularSaw.MOUNT);
             if((mount==CircularSaw.Mount.WALL || mount==CircularSaw.Mount.FLAT) && face.getAxis()==state.getValue(CircularSaw.FACING).getAxis())

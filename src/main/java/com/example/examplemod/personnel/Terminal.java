@@ -89,8 +89,14 @@ public final class Terminal extends Item {
                         return InteractionResult.FAIL;
                     }
                 }
+                npc.beginArrival();
                 added=level.addFreshEntity(npc);
                 if(!added)return InteractionResult.FAIL;
+                if (player instanceof ServerPlayer sp) {
+                    var effect = new CompoundTag();
+                    effect.putBoolean("off", context.getHand() == InteractionHand.OFF_HAND);
+                    StaffNetwork.send(sp, "placed", effect);
+                }
                 if (counter != null) counter.configure(npc.getUUID(), new CompoundTag());
             } finally {
                 if(!added){

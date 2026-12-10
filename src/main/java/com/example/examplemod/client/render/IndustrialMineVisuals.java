@@ -62,6 +62,9 @@ public final class IndustrialMineVisuals {
             return;
         }
         Direction facing = controller.getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
+        Motion motion = MOTION.computeIfAbsent(pos, ignored -> new Motion());
+        if (motion.validation == validation && AssembledBlockVisibility.isActive(pos)) return;
+        motion.validation = validation;
         Map<BlockPos, BlockState> members = new HashMap<>();
         for (BlockPos member : MineMultiblock.visualMembers(pos, facing, validation.powerPort())) {
             members.put(member, level.getBlockState(member));
@@ -143,5 +146,5 @@ public final class IndustrialMineVisuals {
         trackedLevel = level;
     }
 
-    private static final class Motion { double previous; double angle; double speed; }
+    private static final class Motion { MineMultiblock.ValidationResult validation; double previous; double angle; double speed; }
 }

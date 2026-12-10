@@ -1,0 +1,36 @@
+{
+  "profession": "Инженер",
+  "structure": "MINE",
+  "tier": 3,
+  "required_city_level": 2,
+  "title": "Шахта",
+  "description": "Охлаждение",
+  "workstation": "createcityexpansioncore:mechanism_test_bench",
+  "ticks": 76800,
+  "materials": [
+    {
+      "item": "createcityexpansioncore:steel_plate",
+      "count": 128
+    },
+    {
+      "item": "createcityexpansioncore:structural_beam",
+      "count": 32
+    },
+    {
+      "item": "electroenergetics:copper_wire",
+      "count": 128
+    },
+    {
+      "item": "create:precision_mechanism",
+      "count": 8
+    },
+    {
+      "item": "createcityexpansioncore:technical_ceramic",
+      "count": 32
+    },
+    {
+      "item": "createcityexpansioncore:copper_busbar",
+      "count": 16
+    }
+  ]
+}

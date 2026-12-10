@@ -40,7 +40,7 @@ final class CabinetPlate extends BaseContainerBlockEntity {
     }
     @Override public void onLoad(){
         super.onLoad();
-        if(level instanceof ServerLevel world)connect(world,false);
+        if(level instanceof ServerLevel world){connect(world,false);CityGrowth.queue(this);}
     }
     @Override protected NonNullList<ItemStack> getItems() { return samples; }
     @Override protected void setItems(NonNullList<ItemStack> items) { samples = items; }
@@ -97,6 +97,7 @@ final class CabinetPlate extends BaseContainerBlockEntity {
     }
     @Override public void setChanged() {
         super.setChanged();
+        CityGrowth.queue(this);
         if(research!=null)research.setDirty();
         if ((level==null || !level.isClientSide) && refreshDisplay() && !instruments && level!=null)
             level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),2);

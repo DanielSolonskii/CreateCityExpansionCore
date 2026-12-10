@@ -143,13 +143,20 @@ public final class BlueprintProgressionCheck {
     }
 
     private static void checkNetworkState() {
-        var state = new BlueprintAccessNetwork.State(new UUID(0, 0),
-                Map.of(Structure.MINE, 2, Structure.VAULT, 1, Structure.TANK, 0, Structure.SAWMILL, 1));
+        var levels = new java.util.EnumMap<Structure,Integer>(Structure.class);
+        for (Structure structure : Structure.values()) levels.put(structure, City.defaultBlueprintTier(structure));
+        require(levels.get(Structure.AGROLAB) == 0, "Agrolab requires research");
+        levels.put(Structure.MINE, 2);
+        levels.put(Structure.TANK, 0);
+        levels.put(Structure.SAWMILL, 1);
+        levels.put(Structure.AGROLAB, 1);
+        var state = new BlueprintAccessNetwork.State(new UUID(0, 0), levels);
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
             BlueprintAccessNetwork.State.STREAM_CODEC.encode(buffer, state);
             var decoded = BlueprintAccessNetwork.State.STREAM_CODEC.decode(buffer);
             require(decoded.equals(state) && decoded.isCityUpdate(), "City push round-trips including hidden structures");
+            require(decoded.unlockedLevel(Structure.AGROLAB) == 1, "Agrolab research reaches the terminal");
             require(decoded.unlockedLevel(Structure.TANK) == 0, "Tier I stays locked on the client");
         } finally {
             buffer.release();
@@ -169,8 +176,9 @@ public final class BlueprintProgressionCheck {
             for (int x : new int[]{0, 150}) {
                 MineProductionProfile profile = MineProductionProfile.from(iron, x, 0, tier);
                 double expectedBasePerHour = iron.localPotentialPerHour(x, 0) * shares[index];
-                double actualBasePerHour = profile.itemsPerMinute() * 60.0 / 2.0;
-                require(Math.abs(actualBasePerHour - expectedBasePerHour) < 1e-8, "Local iron-equivalent rate for " + tier);
+                require(profile.outputPerCycle() == 5L, "Raw iron per cycle for " + tier);
+                double actualBasePerHour = profile.itemsPerMinute() * 60.0;
+                require(Math.abs(actualBasePerHour - expectedBasePerHour) < 1e-8, "Local raw iron rate for " + tier);
             }
             double watts = MinePowerAccess.requiredWatts(true, tier);
             require(watts == workingWatts[index], "Working demand for " + tier);

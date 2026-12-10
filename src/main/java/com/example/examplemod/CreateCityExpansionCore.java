@@ -729,13 +729,18 @@ public static PayloadHandler<CityInviteNotificationPayload> CITY_INVITE_NOTIFICA
          * <clinit>, регистрация предметов не произойдёт,
          * и рецепты упадут с «Unknown registry key».
          */
-        IndustrialMaterials.IRON_ORE_RAW.getClass();
+        IndustrialMaterials.STEEL_PLATE.getClass();
         com.example.examplemod.cargo.CargoBlocks.init();
 
         com.example.examplemod.auth.AuthenticationBootstrap.setup(modEventBus, modContainer);
 
         ModElectricalDevices.register(modEventBus);
+        com.example.examplemod.quarry.Quarry.register(modEventBus);
+        com.example.examplemod.agro.Agro.register(modEventBus);
+        com.example.examplemod.crystal.Crystallizer.register(modEventBus);
         com.example.examplemod.sawmill.Sawmill.register(modEventBus);
+        com.example.examplemod.climate.ClimateStation.register(modEventBus);
+        com.example.examplemod.defense.DefenseBattery.register(modEventBus);
         ModFluids.register(modEventBus);
         modEventBus.addListener(
                 this::commonSetup
@@ -772,6 +777,7 @@ modEventBus.addListener(
                 modEventBus
         );
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
+        NeoForge.EVENT_BUS.addListener((ServerStartingEvent event) -> com.example.examplemod.city.LandPrices.loadForServer());
         NeoForge.EVENT_BUS.register(
                 CityProtectionEvents.class
 
@@ -785,6 +791,8 @@ modEventBus.addListener(
                 this::addCreative
         );
 
+        modContainer.registerConfig(ModConfig.Type.COMMON, com.example.examplemod.city.LandPrices.SPEC,
+                "createcityexpansioncore-land-prices.toml");
         modContainer.registerConfig(
                 ModConfig.Type.COMMON,
                 Config.SPEC
@@ -2149,6 +2157,12 @@ registrar.playToClient(
          * смену цвета на клиенте нельзя.
          */
 
+        registrar.playToClient(com.example.examplemod.network.LandMarketPayload.TYPE,
+                com.example.examplemod.network.LandMarketPayload.CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player().containerMenu instanceof com.example.examplemod.menu.CityPylonMenu menu
+                            && menu.containerId == payload.container()) menu.landMarket = payload;
+                }));
         registrar.playToServer(
                 ClaimCityPlotPayload.TYPE,
                 ClaimCityPlotPayload.STREAM_CODEC,

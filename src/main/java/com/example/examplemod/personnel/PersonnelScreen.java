@@ -682,9 +682,9 @@ final class PersonnelScreen extends Screen {
                 if(asset.clips.values().stream().anyMatch(clip->clip.length()>0)){
                     speedRow=rows.size();labels.add("Скорость");active.add(false);rows.add(null);
                     String mode=style.getString("$playback");
-                    String label=switch(mode){case "once"->"Один раз";case "loop"->"По кругу";case "interval"->"С паузой";default->"Как в модели";};
+                    String label=switch(mode){case "once"->"Один раз";case "loop"->"По кругу";case "click"->"По ПКМ";case "interval"->"С паузой";default->"Как в модели";};
                     labels.add("Повтор · "+label);active.add(false);
-                    rows.add(()->cycle("$playback",List.of("","once","loop","interval")));
+                    rows.add(()->cycle("$playback",List.of("","once","loop","interval","click")));
                     if(mode.equals("interval")){
                         pauseRow=rows.size();labels.add("Пауза, с");active.add(false);rows.add(null);
                     }

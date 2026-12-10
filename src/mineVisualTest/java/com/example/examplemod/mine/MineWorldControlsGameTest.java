@@ -72,8 +72,11 @@ public final class MineWorldControlsGameTest {
         var controller=build(level,pos);
         var owner=player(level,pos); var stranger=player(level,pos);
         var cities=CityManager.get(level.getServer().overworld());
+        // The reset fixture also uses +2000. Adjacent tests may share a 50x50 plot.
+        var plot=h.absolutePos(new BlockPos(8000,3,0));
+        while(cities.getCityAt(level.dimension().location(),plot)!=null)plot=plot.east(50);
         var city=cities.createCity("Instruments "+owner.getUUID().toString().substring(0,8),owner.getUUID(),
-                level.dimension().location(),h.absolutePos(new BlockPos(2000,3,0)));
+                level.dimension().location(),plot);
         h.assertTrue(city!=null,"Create test city in an unclaimed plot");
         MineInteraction.placed(level,controller,owner);
         h.assertTrue(city.getId().equals(controller.placementCity()),"City captured from placer despite distant city location");

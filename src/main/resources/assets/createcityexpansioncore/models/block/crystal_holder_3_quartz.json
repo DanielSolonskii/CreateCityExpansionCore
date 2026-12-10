@@ -1,0 +1,12 @@
+{
+  "loader": "neoforge:obj",
+  "model": "createcityexpansioncore:models/block/crystal_holder_3.obj",
+  "ambientocclusion": false,
+  "automatic_culling": false,
+  "shade_quads": false,
+  "emissive_ambient": true,
+  "textures": {
+    "particle": "minecraft:block/amethyst_block"
+  },
+  "mtl_override": "createcityexpansioncore:models/block/crystal_quartz.mtl"
+}

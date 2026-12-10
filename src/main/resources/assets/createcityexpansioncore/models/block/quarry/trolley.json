@@ -1,0 +1,144 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/polished_deepslate",
+    "metal": "minecraft:block/polished_deepslate",
+    "brass": "create:block/brass_block",
+    "steel": "minecraft:block/iron_block",
+    "frame": "createcityexpansioncore:block/sawmill_enamel",
+    "black": "minecraft:block/black_concrete",
+    "ochre": "minecraft:block/yellow_terracotta",
+    "belt": "minecraft:block/gray_concrete",
+    "rim": "createcityexpansioncore:block/sawmill_rim"
+  },
+  "elements": [
+    {
+      "from": [
+        -1,
+        1,
+        1
+      ],
+      "to": [
+        17,
+        16,
+        15
+      ],
+      "faces": {
+        "up": {
+          "texture": "#rim"
+        },
+        "down": {
+          "texture": "#rim"
+        },
+        "north": {
+          "texture": "#rim"
+        },
+        "south": {
+          "texture": "#rim"
+        },
+        "east": {
+          "texture": "#rim"
+        },
+        "west": {
+          "texture": "#rim"
+        }
+      }
+    },
+    {
+      "from": [
+        1,
+        4,
+        0
+      ],
+      "to": [
+        15,
+        14,
+        3
+      ],
+      "faces": {
+        "up": {
+          "texture": "#ochre"
+        },
+        "down": {
+          "texture": "#ochre"
+        },
+        "north": {
+          "texture": "#ochre"
+        },
+        "south": {
+          "texture": "#ochre"
+        },
+        "east": {
+          "texture": "#ochre"
+        },
+        "west": {
+          "texture": "#ochre"
+        }
+      }
+    },
+    {
+      "from": [
+        5,
+        6,
+        -1
+      ],
+      "to": [
+        11,
+        12,
+        1
+      ],
+      "faces": {
+        "up": {
+          "texture": "#brass"
+        },
+        "down": {
+          "texture": "#brass"
+        },
+        "north": {
+          "texture": "#brass"
+        },
+        "south": {
+          "texture": "#brass"
+        },
+        "east": {
+          "texture": "#brass"
+        },
+        "west": {
+          "texture": "#brass"
+        }
+      }
+    },
+    {
+      "from": [
+        3,
+        16,
+        4
+      ],
+      "to": [
+        13,
+        20,
+        12
+      ],
+      "faces": {
+        "up": {
+          "texture": "#metal"
+        },
+        "down": {
+          "texture": "#metal"
+        },
+        "north": {
+          "texture": "#metal"
+        },
+        "south": {
+          "texture": "#metal"
+        },
+        "east": {
+          "texture": "#metal"
+        },
+        "west": {
+          "texture": "#metal"
+        }
+      }
+    }
+  ]
+}

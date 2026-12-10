@@ -22,6 +22,20 @@ public class MineGatewayBlock extends Block implements EntityBlock {
         builder.add(MachinePanels.COLOR);
     }
 
+    @Override protected net.minecraft.world.ItemInteractionResult useItemOn(net.minecraft.world.item.ItemStack stack,
+            BlockState state, net.minecraft.world.level.Level level, BlockPos pos, net.minecraft.world.entity.player.Player player,
+            net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.BlockHitResult hit) {
+        if (!stack.is(com.example.examplemod.defense.DefenseBattery.SHELL.get())) return super.useItemOn(stack,state,level,pos,player,hand,hit);
+        if (level instanceof net.minecraft.server.level.ServerLevel server) {
+            var city=com.example.examplemod.city.CityManager.get(server).getCityAt(level.dimension().location(),pos);
+            if(city==null || !city.hasMember(player.getUUID())) return net.minecraft.world.ItemInteractionResult.FAIL;
+            int accepted=com.example.examplemod.defense.DefenseBattery.insert(server,pos,stack,false);
+            if(accepted==0)return net.minecraft.world.ItemInteractionResult.FAIL;
+            stack.shrink(accepted);
+        }
+        return net.minecraft.world.ItemInteractionResult.sidedSuccess(level.isClientSide);
+    }
+
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new MineGatewayBlockEntity(pos, state);

@@ -5,6 +5,8 @@
   "compatibilityLevel": "JAVA_21",
   "plugin": "com.example.examplemod.mixin.TransportMixinPlugin",
   "mixins": [
+    "StructureSectionMixin",
+    "ChunkUnloadRetryMixin",
     "CutsceneChunkTrackingMixin",
     "CutsceneChunkTrackingAccess",
     "CarriageRailTravelMixin",
@@ -26,6 +28,9 @@
     "ConfigurationAdmissionAssertionMixin",
     "PrivateMinecraftTcpMixin",
     "KelpGrowthMixin",
+    "ShelfBeltMixin",
+    "ShelfArmMixin",
+    "ShelfRemovalMixin",
     "SawmillBulbMixin",
     "TelemetryDisconnectMixin"
   ],
@@ -34,6 +39,8 @@
     "JadeProjectionRayTraceMixin",
     "PaintRifleModelPoseMixin",
     "PaintRifleHeldItemMixin",
+    "ShelfPlacementPreviewMixin",
+    "QuarryFanSpeedMixin",
     "ClientTlsConnectionMixin",
     "PlayerTabPresentationMixin",
     "BossHealthOverlayAccessor",

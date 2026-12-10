@@ -9,14 +9,16 @@ import java.util.*;
 
 public final class DomeTree {
     private record Bed(Plan plan,BlockPos root,Set<BlockPos> interior){}
-    private static volatile Bed cached;
+    // Keep one entry per tier so neighboring domes do not rebuild each other's canopy bounds.
+    private static final java.util.concurrent.atomic.AtomicReferenceArray<Bed> cached =
+            new java.util.concurrent.atomic.AtomicReferenceArray<>(3);
     private DomeTree(){}
     public static boolean example(BlockState state){return state.is(BlockTags.LOGS)||state.is(BlockTags.LEAVES);}
     private static Bed bed(Plan plan){
-        var bed=cached;
+        var bed=cached.get(plan.tier().ordinal());
         if(bed!=null && bed.plan==plan)return bed;
         var soil=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.parse("farmersdelight:rich_soil"));
-        var footprint=plan.parts().stream().filter(p->p.block()==soil).map(p->p.position()).toList();
+        var footprint=plan.parts().stream().filter(p->p.block()==soil && p.addedIn().level()==1).map(p->p.position()).toList();
         if(footprint.isEmpty())return null;
         var root=BlockPos.containing(footprint.stream().mapToInt(BlockPos::getX).average().orElseThrow()+.5,
                 footprint.stream().mapToInt(BlockPos::getY).min().orElseThrow()+1,
@@ -34,7 +36,7 @@ public final class DomeTree {
             for(int x=span.getMin()+1;x<span.getMax();x++)interior.add(row.offset(x,0,0));
         });
         bed=new Bed(plan,root,Set.copyOf(interior));
-        cached=bed;
+        cached.set(plan.tier().ordinal(),bed);
         return bed;
     }
     public static boolean examplePart(Plan plan,com.example.examplemod.multiblock.BlueprintCatalog.Part part){

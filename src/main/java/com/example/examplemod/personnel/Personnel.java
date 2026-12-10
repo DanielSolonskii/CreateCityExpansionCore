@@ -7,7 +7,6 @@ import net.minecraft.world.item.*;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.registries.DeferredRegister;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import java.util.function.Supplier;
 
 @Mod(Personnel.ID)
@@ -22,10 +21,6 @@ public final class Personnel {
         StaffWorkBlocks.register(bus);
         ITEMS.register(bus);
         ENTITIES.register(bus);
-        bus.addListener(Personnel::creative);
-    }
-    private static void creative(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) event.accept(TERMINAL.get());
     }
     static ResourceLocation id(String path) { return ResourceLocation.fromNamespaceAndPath(ID, path); }
 }

@@ -64,99 +64,8 @@ public final class CityProjectNetworkHandlers {
         if (context == null || !context.city().hasMember(player.getUUID())) {
             return;
         }
-        City city = context.city();
-        if (city.getLevel() >= 2) {
-            player.sendSystemMessage(Component.translatable(
-                    "message.createcityexpansioncore.development.already_level_two"
-            ));
-            sync(player, city);
-            return;
-        }
-        var primary = city.getDevelopmentPrimaryResource();
-        var requirements = primary == null
-                ? List.<CityDevelopmentRequirements.Requirement>of()
-                : CityDevelopmentRequirements.forLevelTwo(primary);
-        if (requirements.isEmpty()) {
-            player.sendSystemMessage(Component.translatable(
-                    "message.createcityexpansioncore.development.no_primary_industry"
-            ));
-            return;
-        }
-
-        if (action == CityDevelopmentPayload.Action.CONTRIBUTE) {
-            long totalAccepted = 0L;
-            for (CityDevelopmentRequirements.Requirement requirement : requirements) {
-                Item item = BuiltInRegistries.ITEM.getOptional(requirement.itemId()).orElse(null);
-                if (item == null) {
-                    continue;
-                }
-                long remaining = Math.max(0L, requirement.amount()
-                        - city.getDevelopmentContribution(requirement.itemId()));
-                int available = player.getInventory().countItem(item);
-                int requested = (int) Math.min(Math.min(remaining, Integer.MAX_VALUE), available);
-                if (requested <= 0) {
-                    continue;
-                }
-                int removed = removeItems(player, item, requested);
-                totalAccepted += city.contribute(
-                        requirement.itemId(), removed, requirement.amount()
-                );
-            }
-            if (totalAccepted > 0L) {
-                player.getInventory().setChanged();
-                player.containerMenu.broadcastChanges();
-                context.manager().markChanged();
-                player.sendSystemMessage(Component.translatable(
-                        "message.createcityexpansioncore.development.contributed_all",
-                        totalAccepted
-                ));
-            } else {
-                player.sendSystemMessage(Component.translatable(
-                        "message.createcityexpansioncore.development.nothing_to_contribute"
-                ));
-            }
-        } else if (action == CityDevelopmentPayload.Action.COMPLETE_LEVEL_TWO) {
-            if (!city.isAdmin(player.getUUID())) {
-                player.sendSystemMessage(Component.translatable(
-                        "message.createcityexpansioncore.development.permission_denied"
-                ));
-                return;
-            }
-            if (!city.canCompleteLevelTwo()) {
-                player.sendSystemMessage(Component.translatable(
-                        "message.createcityexpansioncore.development.requirements_incomplete"
-                ));
-                return;
-            }
-            city.setLevel(2);
-            CityGazette.get(player.server).publish(CityGazette.Kind.LEVEL,city.getId(),player.getUUID(),city.getName(),
-                    Integer.toString(city.getLevel()),Integer.toString(city.getProjectCapacity()),System.currentTimeMillis());
-            context.manager().markChanged();
-            player.sendSystemMessage(Component.translatable(
-                    "message.createcityexpansioncore.development.level_two_complete"
-            ));
-            // Редкое значимое событие: уровень города повышен.
-            WorldSoundHelper.playAt(
-                    player.serverLevel(),
-                    pylonPos,
-                    ModSounds.PYLON_LEVEL_UP.get(),
-                    1.0F,
-                    1.0F
-            );
-        }
-        sync(player, city);
-    }
-
-    private static int removeItems(ServerPlayer player, Item item, int requested) {
-        int remaining = requested;
-        for (int slot = 0; slot < player.getInventory().getContainerSize() && remaining > 0; slot++) {
-            ItemStack stack = player.getInventory().getItem(slot);
-            if (!stack.is(item)) continue;
-            int removed = Math.min(remaining, stack.getCount());
-            stack.shrink(removed);
-            remaining -= removed;
-        }
-        return requested - remaining;
+        // Older clients may refresh, but cannot spend inventory or promote through legacy actions.
+        sync(player, context.city());
     }
 
     private static CityContext findCity(ServerPlayer player, BlockPos pylonPos) {
@@ -211,20 +120,9 @@ public final class CityProjectNetworkHandlers {
                     project.richness(), status
             ));
         }
-        var primary = city.getDevelopmentPrimaryResource();
-        var requirements = primary == null
-                ? List.<CityDevelopmentRequirements.Requirement>of()
-                : CityDevelopmentRequirements.forLevelTwo(primary);
-        List<CityDevelopmentRequirementSnapshot> development = requirements.stream()
-                .map(requirement -> new CityDevelopmentRequirementSnapshot(
-                        requirement.group(), requirement.itemId(),
-                        city.getDevelopmentContribution(requirement.itemId()),
-                        requirement.amount()
-                ))
-                .toList();
         return new CityPylonStatePayload(
-                city.getPylonPos(), city.getLevel(), city.getProjectCapacity(), projects,
-                primary, development,
+                city.getPylonPos(), city.getLevel(), city.plotLimit(), projects,
+                null, List.of(),
                 city.getClaimedPlotCount(), city.getColorRgb(),
                 viewer != null && city.isAdmin(viewer.getUUID())
         );

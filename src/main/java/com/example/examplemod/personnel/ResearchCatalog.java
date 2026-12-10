@@ -22,12 +22,15 @@ final class ResearchCatalog extends SimpleJsonResourceReloadListener {
         }
         net.minecraft.world.item.Item type(){return BuiltInRegistries.ITEM.get(ResourceLocation.parse(item));}
     }
-    record Recipe(String profession,Structure structure,int tier,String title,String description,String workstation,int ticks,List<Ingredient> materials) {
+    record Recipe(String profession,Structure structure,int tier,String title,String description,String workstation,int ticks,List<Ingredient> materials,
+                  @com.google.gson.annotations.SerializedName("required_city_level") int requiredCityLevel) {
+        public int requiredCityLevel(){return Math.max(1,requiredCityLevel);}
+        String displayTitle(){return structure==Structure.SAWMILL && "Лесопилка".equals(title)?"Биокупол":title;}
         int units(){return materials.stream().mapToInt(Ingredient::count).sum();}
         void validate(){
             if(profession==null || profession.isBlank() || structure==null || tier<1 || tier>structure.maxTier().level()
                     || workstation==null || !BuiltInRegistries.BLOCK.containsKey(ResourceLocation.parse(workstation)) || title==null || title.isBlank() || description==null || materials==null || materials.isEmpty()
-                    || materials.size()>64 || ticks<=0) throw new IllegalArgumentException("Invalid research definition");
+                    || materials.size()>64 || ticks<=0 || requiredCityLevel<0) throw new IllegalArgumentException("Invalid research definition");
             var ids=new HashSet<String>();
             long units=0;
             for(var row:materials){

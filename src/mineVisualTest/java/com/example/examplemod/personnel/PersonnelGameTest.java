@@ -231,6 +231,9 @@ public final class PersonnelGameTest {
             var tier=com.example.examplemod.multiblock.BlueprintCatalog.Tier.I;
             var storage=(CabinetPlate)level.getBlockEntity(floor.above().west(8));
             helper.assertTrue(city.getUnlockedBlueprintTier(mine)==0,"Mine I starts locked");
+            for (int i=0; i<ResearchCatalog.recipes.size() && !"Шахта".equals(researchPc.screen.getString("title")); i++)
+                researchPc.click(level,member,76,8);
+            helper.assertTrue("Шахта".equals(researchPc.screen.getString("title")), "Mine can be selected on the engineer monitor");
             researchPc.click(level,outsider,76,70);
             helper.assertTrue(research.active(city,"Инженер")==null,"Outsider cannot start a city research");
             researchPc.click(level,member,76,70);

@@ -25,7 +25,7 @@ import java.util.Set;
 @EventBusSubscriber(modid = CreateCityExpansionCore.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 public final class ConnectedPanelModel extends BakedModelWrapper<BakedModel> {
     private static final Set<String> MODELS = Set.of(
-            "mine_frame", "technical_block", "mine_controller", "mine_power_port", "mine_gateway", "technical_screen");
+            "mine_frame", "technical_block", "mine_controller", "mine_power_port", "mine_gateway", "technical_screen", "climate_controller", "defense_controller", "quarry_controller", "crystallizer_controller");
     private static final ModelProperty<Long> NEIGHBORS = new ModelProperty<>();
     private static final ModelProperty<BlockPos> PANEL_ORIGIN = new ModelProperty<>();
     private static final Direction[] DIRECTIONS = Direction.values();
