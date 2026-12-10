@@ -1,5 +1,8 @@
 package com.example.examplemod.client.screen;
 
+import com.example.examplemod.quarry.QuarryFloor;
+import com.example.examplemod.mine.MinePowerAccess;
+import com.example.examplemod.climate.ClimateRules;
 import com.example.examplemod.CreateCityExpansionCore;
 import com.example.examplemod.client.BlueprintPlacement;
 import com.example.examplemod.multiblock.BlueprintCatalog;
@@ -22,7 +25,14 @@ import static com.example.examplemod.client.screen.WorldMapChrome.*;
 
 public final class BlueprintTerminalScreen extends CommunityPage {
     private static final String PREFIX = "gui.createcityexpansioncore.blueprint.";
-    private static final Structure[] STRUCTURES = Structure.values();
+    private static final Structure[][] PROFESSIONS = {
+            {Structure.MINE, Structure.QUARRY, Structure.CRYSTALLIZER},
+            {Structure.SAWMILL, Structure.AGROLAB, Structure.CLIMATE},
+            {Structure.FISHERY, Structure.POULTRY, Structure.BARN},
+            {Structure.DEFENSE}
+    };
+    private static final Structure[] STRUCTURES = java.util.Arrays.stream(PROFESSIONS)
+            .flatMap(java.util.Arrays::stream).toArray(Structure[]::new);
     private static final Tier[] TIERS = Tier.values();
     private final Map<Structure, BlueprintPreview> thumbnails = new EnumMap<>(Structure.class);
     private BlueprintAccessNetwork.State access;
@@ -30,8 +40,8 @@ public final class BlueprintTerminalScreen extends CommunityPage {
     private Structure selected;
     private Plan plan;
     private BlueprintPreview preview;
-    private Map<Item, Integer> required;
-    private Map<Item, Integer> additions;
+    private Map<java.util.List<Item>, Integer> required;
+    private Map<java.util.List<Item>, Integer> additions;
     private int filter;
 
     public BlueprintTerminalScreen() {
@@ -94,9 +104,10 @@ public final class BlueprintTerminalScreen extends CommunityPage {
     }
 
     private void drawCatalog(GuiGraphics graphics) {
-        String[] labels = {"all", "extraction", "storage"};
+        String[] labels = {"all", "engineer", "botanist", "breeder", "armorer"};
         SocialHubScreen.Section[] icons = {SocialHubScreen.Section.HOME,
-                SocialHubScreen.Section.CITY, SocialHubScreen.Section.FINANCES};
+                SocialHubScreen.Section.CITY, SocialHubScreen.Section.ALLIANCE,
+                SocialHubScreen.Section.FRIENDS, SocialHubScreen.Section.PROFILE};
         for (int index = 0; index < labels.length; index++) {
             int next = index;
             tabButton(graphics, index, labels.length, label(labels[index]), icons[index], () -> {
@@ -106,8 +117,8 @@ public final class BlueprintTerminalScreen extends CommunityPage {
         }
         clip(graphics);
         int y = 0;
-        for (Structure structure : STRUCTURES) {
-            if (!canSelect(structure, Tier.I) || (filter != 0 && (filter == 1) != (structure == Structure.MINE))) {
+        for (Structure structure : filter == 0 ? STRUCTURES : PROFESSIONS[filter - 1]) {
+            if (!canSelect(structure, Tier.I)) {
                 continue;
             }
             var rect = row(y, 57);
@@ -136,7 +147,10 @@ public final class BlueprintTerminalScreen extends CommunityPage {
         }, true, false);
         text(graphics, name(selected), 136, 93, 458, TEXT);
         clip(graphics);
-        var details = row(0, Math.max(190, materialHeight()));
+        boolean tierDescription = selected == Structure.CRYSTALLIZER || selected == Structure.SAWMILL;
+        String descriptionKey = selected.key() + ".description" + (tierDescription ? plan.tier().level() : "");
+        var description = font.split(label(descriptionKey), 324);
+        var details = row(0, Math.max(157 + description.size() * 11, materialHeight()));
         int x = details.x();
         int y = details.y();
         rounded(graphics, x, y, 333, 116, 5, INSET);
@@ -160,7 +174,7 @@ public final class BlueprintTerminalScreen extends CommunityPage {
             }
         }
         int lineY = y + 157;
-        for (var line : font.split(label(selected.key() + ".description"), 324)) {
+        for (var line : description) {
             graphics.drawString(font, line, x + 3, lineY, MUTED, false);
             lineY += 11;
         }
@@ -170,7 +184,30 @@ public final class BlueprintTerminalScreen extends CommunityPage {
         section(graphics, right, y, width, 51, label("stats"), 0xff8cc7aa);
         if (selected == Structure.MINE) {
             text(graphics, label("mine.output", plan.tier().outputPercent()), right + 10, y + 22, width - 18, TEXT);
-            text(graphics, label("mine.power", plan.tier().powerPercent()), right + 10, y + 36, width - 18, TEXT);
+            long kilowatts = Math.round(MinePowerAccess.requiredWatts(true, plan.tier()) / 1000);
+            text(graphics, label("mine.power", (int) MinePowerAccess.MIN_VOLTAGE, (int) MinePowerAccess.MAX_VOLTAGE, kilowatts), right + 10, y + 36, width - 18, TEXT);
+        } else if(selected == Structure.DEFENSE){
+            text(graphics,label("defense.floor",com.example.examplemod.defense.DefenseBattery.floor(plan.tier().level())),right+10,y+22,width-18,TEXT);
+            text(graphics,label("defense.reserve"),right+10,y+36,width-18,TEXT);
+        } else if(selected == Structure.CLIMATE){
+            int range = plan.tier() == Tier.III ? 4 : plan.tier().level();
+            text(graphics,label("climate.range", range),right+10,y+22,width-18,TEXT);
+            text(graphics,label("climate.power", ClimateRules.currentAmps(0), ClimateRules.currentAmps(range)),right+10,y+36,width-18,TEXT);
+        } else if(selected == Structure.CRYSTALLIZER){
+            text(graphics,label("crystallizer.rate" + plan.tier().level()),right+10,y+22,width-18,TEXT);
+            text(graphics,label("crystallizer.power" + plan.tier().level()),right+10,y+36,width-18,TEXT);
+        } else if(selected == Structure.FISHERY || selected == Structure.BARN || selected == Structure.POULTRY){
+            text(graphics,label(selected==Structure.BARN?"barn.rate":selected==Structure.POULTRY?"poultry.rate":"fishery.rate"),right+10,y+22,width-18,TEXT);
+            text(graphics,label(selected==Structure.BARN?"barn.power":selected==Structure.POULTRY?"poultry.power":"fishery.power"),right+10,y+36,width-18,TEXT);
+        } else if(selected == Structure.AGROLAB){
+            text(graphics,label("agrolab.rate"),right+10,y+22,width-18,TEXT);
+            text(graphics,label("agrolab.power"),right+10,y+36,width-18,TEXT);
+        } else if(selected == Structure.QUARRY){
+            text(graphics,label("quarry.rate"),right+10,y+22,width-18,TEXT);
+            text(graphics,label("quarry.power"),right+10,y+36,width-18,TEXT);
+        } else if(selected == Structure.SAWMILL){
+            text(graphics,label("sawmill.rate"+plan.tier().level()),right+10,y+22,width-18,TEXT);
+            text(graphics,label("sawmill.power"+plan.tier().level()),right+10,y+36,width-18,TEXT);
         } else {
             int length = 2 * (plan.tier().ordinal() + 1);
             text(graphics, label("dimensions", selected == Structure.TANK ? "2 × " + length + " × 2"
@@ -193,12 +230,12 @@ public final class BlueprintTerminalScreen extends CommunityPage {
     }
 
     private int materials(GuiGraphics graphics, int x, int y, int width,
-                          Component title, Map<Item, Integer> items) {
+                          Component title, Map<java.util.List<Item>, Integer> items) {
         int height = 21 + items.size() * 19;
         section(graphics, x, y, width, height, title, 0xff77bdd2);
         int rowY = y + 19;
         for (var entry : items.entrySet()) {
-            ItemStack stack = entry.getKey().getDefaultInstance();
+            ItemStack stack = entry.getKey().get((int)((net.minecraft.Util.getMillis() / 2000) % entry.getKey().size())).getDefaultInstance();
             graphics.renderItem(stack, x + 8, rowY);
             text(graphics, stack.getHoverName(), x + 28, rowY + 5, width - 68, TEXT);
             String count = "×" + entry.getValue();
@@ -223,8 +260,8 @@ public final class BlueprintTerminalScreen extends CommunityPage {
         selected = structure;
         plan = BlueprintCatalog.plan(structure, tier);
         preview = new BlueprintPreview(plan);
-        required = plan.materials(false);
-        additions = plan.materials(true);
+        required = QuarryFloor.materials(plan,false);
+        additions = QuarryFloor.materials(plan,true);
         if (differentStructure) {
             transition();
         }
@@ -237,6 +274,15 @@ public final class BlueprintTerminalScreen extends CommunityPage {
     private static int accent(Structure structure) {
         return switch (structure) {
             case MINE -> ACCENT;
+            case DEFENSE -> 0xffc7a263;
+            case CLIMATE -> 0xff70c9c4;
+            case CRYSTALLIZER -> 0xffbe94ef;
+            case BARN -> 0xff98ae56;
+            case POULTRY -> 0xffdda341;
+            case FISHERY -> 0xff58b8cd;
+            case AGROLAB -> 0xff8aba65;
+            case QUARRY -> 0xffc89b52;
+            case SAWMILL -> 0xff9cbe75;
             case VAULT -> 0xff8cc7aa;
             case TANK -> 0xff77bdd2;
         };

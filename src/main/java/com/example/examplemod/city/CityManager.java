@@ -71,7 +71,7 @@ public class CityManager extends SavedData {
         return cities.values().stream().filter(c->c.hasMember(player))
                 .sorted(java.util.Comparator.comparing(City::getName).thenComparing(City::getId)).toList();
     }
-    public static final int MAX_CLAIMED_PLOTS = 25;
+
     private final Map<UUID, Set<UUID>> territoryAccess = new HashMap<>();
     private final Map<UUID, Set<UUID>> trustedCities = new HashMap<>();
 
@@ -176,10 +176,11 @@ public class CityManager extends SavedData {
             city.setPylonActive(
                     !cityTag.contains("PylonActive") || cityTag.getBoolean("PylonActive")
             );
+            city.defense().read(cityTag.getCompound("DefenseBattery"));
             city.restoreTradeReputation(cityTag.getInt("TradeReputation"));
             CompoundTag blueprintTiers = cityTag.getCompound("BlueprintTiers");
             for (Structure structure : Structure.values()) {
-                if (blueprintTiers.contains(structure.key(), Tag.TAG_INT)) {
+                if ((structure != Structure.MINE || cityTag.getBoolean("ResearchBlueprints")) && blueprintTiers.contains(structure.key(), Tag.TAG_INT)) {
                     city.setBlueprintTierLimit(structure, blueprintTiers.getInt(structure.key()));
                 }
             }
@@ -343,22 +344,6 @@ public class CityManager extends SavedData {
                     ));
                 } catch (RuntimeException ignored) {
                     // Preserve the city even if one project entry is damaged.
-                }
-            }
-
-            if (cityTag.contains("DevelopmentPrimaryResource", Tag.TAG_STRING)) {
-                city.restoreDevelopmentPrimaryResource(ResourceLocation.tryParse(
-                        cityTag.getString("DevelopmentPrimaryResource")
-                ));
-            }
-
-            ListTag development = cityTag.getList("Development", Tag.TAG_COMPOUND);
-            for (Tag progressRaw : development) {
-                CompoundTag progressTag = (CompoundTag) progressRaw;
-                ResourceLocation itemId = ResourceLocation.tryParse(progressTag.getString("Item"));
-                long amount = progressTag.getLong("Amount");
-                if (itemId != null && amount > 0L) {
-                    city.contribute(itemId, amount, Long.MAX_VALUE);
                 }
             }
 
@@ -583,15 +568,17 @@ public class CityManager extends SavedData {
             cityTag.putString("PylonDimension", city.getPylonDimension().toString());
 
             cityTag.putBoolean("PylonActive", city.isPylonActive());
+            cityTag.put("DefenseBattery", city.defense().save());
             cityTag.putInt("TradeReputation", city.getTradeReputation());
             CompoundTag blueprintTiers = new CompoundTag();
             for (Structure structure : Structure.values()) {
                 int unlocked = city.getUnlockedBlueprintTier(structure);
-                if (unlocked != Tier.I.level()) {
+                if (unlocked != City.defaultBlueprintTier(structure)) {
                     blueprintTiers.putInt(structure.key(), unlocked);
                 }
             }
             cityTag.put("BlueprintTiers", blueprintTiers);
+            cityTag.putBoolean("ResearchBlueprints",true);
 
             /*
              * Цвет города. 24 бита без альфы — ровно столько, сколько
@@ -632,21 +619,6 @@ public class CityManager extends SavedData {
                 projects.add(projectTag);
             }
             cityTag.put("Projects", projects);
-
-            ListTag development = new ListTag();
-            city.getDevelopmentContributions().forEach((itemId, amount) -> {
-                CompoundTag progressTag = new CompoundTag();
-                progressTag.putString("Item", itemId.toString());
-                progressTag.putLong("Amount", amount);
-                development.add(progressTag);
-            });
-            cityTag.put("Development", development);
-            if (city.getDevelopmentPrimaryResource() != null) {
-                cityTag.putString(
-                        "DevelopmentPrimaryResource",
-                        city.getDevelopmentPrimaryResource().toString()
-                );
-            }
 
             // -------------------------------------------------
             // MEMBERS
@@ -1513,13 +1485,56 @@ public class CityManager extends SavedData {
      *       принадлежащему участку — диагональное касание не считается.</li>
      * </ol>
      *
-     * <p>Плата за расширение не взимается; действует лимит 25 участков. Правила
+     * <p>Плата за расширение не взимается; действует лимит участков по уровню города. Правила
      * расширения сосредоточены в одном месте, поэтому добавление цены
      * или лимита позже — это ещё одно условие в этом методе, а не
      * переписывание модели.
      *
      * @param actor игрок, от имени которого выполняется claim; OWNER или ADMIN
      */
+    public CityClaimResult releasePlot(City city,UUID actor,CityPlot plot) {
+        if (city==null || cities.get(city.getId())!=city) return CityClaimResult.NO_CITY;
+        if (!city.isAdmin(actor)) return CityClaimResult.NO_PERMISSION;
+        if (!city.hasClaim(plot)) return CityClaimResult.INVALID_PLOT;
+        if (city.getPylonPlot().equals(plot)) return CityClaimResult.KEEP_PYLON;
+        var remaining=new java.util.HashSet<>(city.getClaimedPlots());
+        remaining.remove(plot);
+        if (!CityClaims.isConnected(city.getPylonPlot(),remaining)) return CityClaimResult.DISCONNECTED;
+        city.removeClaim(plot);
+        claimOwners.remove(plot,city.getId());
+        setDirty();
+        com.example.examplemod.auth.ServerTelemetryBridge.emit("CITY_PLOT_RELEASED",actor,city.getId(),plot.plotX()+":"+plot.plotZ());
+        return CityClaimResult.RELEASED;
+    }
+
+    public CityClaimResult purchasePlots(City city, UUID actor, List<CityPlot> plots, int quotedOwned,
+            long quotedPrice, java.util.function.LongPredicate charge) {
+        if (city==null || cities.get(city.getId())!=city) return CityClaimResult.NO_CITY;
+        if (!city.isAdmin(actor)) return CityClaimResult.NO_PERMISSION;
+        int owned=city.getClaimedPlotCount();
+        if (plots.isEmpty() || plots.size()>100) return CityClaimResult.INVALID_PLOT;
+        var territory=new java.util.HashSet<>(city.getClaimedPlots());
+        for (CityPlot plot:plots) {
+            if (!plot.isValid() || !plot.dimension().equals(city.getPylonDimension())) return CityClaimResult.INVALID_PLOT;
+            if (!territory.add(plot)) return CityClaimResult.ALREADY_OWNED;
+            if (claimOwners.containsKey(plot)) return CityClaimResult.OWNED_BY_OTHER_CITY;
+        }
+        if (territory.size()>Math.min(100,city.plotLimit())) return CityClaimResult.LIMIT_REACHED;
+        if (!CityClaims.isConnected(city.getPylonPlot(),territory)) return CityClaimResult.NOT_ADJACENT;
+        long cost=LandPrices.total(LandPrices.breakdown(LandPrices.active(),owned,plots.size()));
+        if (owned!=quotedOwned || cost!=quotedPrice) return CityClaimResult.PRICE_CHANGED;
+        if (!charge.test(cost)) return CityClaimResult.INSUFFICIENT_FUNDS;
+        // The entire validated batch runs on the server thread.
+        for (CityPlot plot:plots) {
+            city.addClaim(plot);
+            claimOwners.put(plot,city.getId());
+        }
+        setDirty();
+        for (CityPlot plot:plots) com.example.examplemod.auth.ServerTelemetryBridge.emit(
+                "CITY_PLOT_CLAIMED",actor,city.getId(),plot.plotX()+":"+plot.plotZ());
+        return CityClaimResult.CLAIMED;
+    }
+
     public CityClaimResult claimPlot(City city, CityPlot plot, UUID actor) {
         if (city == null || cities.get(city.getId()) != city) {
             return CityClaimResult.NO_CITY;
@@ -1545,7 +1560,7 @@ public class CityManager extends SavedData {
          * из всех, что могут отказать, и она бессмысленна, если
          * участок уже отвергнут по другой причине.
          */
-        if (city.getClaimedPlotCount() >= MAX_CLAIMED_PLOTS) return CityClaimResult.LIMIT_REACHED;
+        if (city.getClaimedPlotCount() >= city.plotLimit()) return CityClaimResult.LIMIT_REACHED;
         if (!CityClaims.touchesOwned(city.getClaimedPlots(), plot)) {
             return CityClaimResult.NOT_ADJACENT;
         }

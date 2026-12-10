@@ -191,6 +191,15 @@ public final class PolishedWorldMapScreen extends Screen {
     private static DrawingCity lastDrawingCity;
     private boolean recalculateToolVisible;
     private Screen atlasTool;
+    private boolean openClimateWhenReady;
+
+    public static PolishedWorldMapScreen climateMap(CityPylonScreen parent) {
+        var atlas = new PolishedWorldMapScreen(parent);
+        atlas.openClimateWhenReady = true;
+        return atlas;
+    }
+
+    public Screen activeAtlasTool() { return atlasTool; }
     private UUID toolWorld;
     private ResourceLocation toolDimension;
     private long toolEpoch;
@@ -517,6 +526,10 @@ private AtlasPreferences preferences;
              */
             this.map.setGuiScale(1.0F);
             requestSnapshots(false);
+        }
+        if (openClimateWhenReady && planningAvailable()) {
+            openClimateWhenReady = false;
+            handleViewAction(CLIMATE_TOOL);
         }
         if (noticeTicks > 0) noticeTicks--;
         if (directions != null && !directions.matches(map.getSelection(), map.dimensionId())) directions = null;
@@ -1709,6 +1722,11 @@ case ENERGY, GEOLOGY -> List.of();
     private boolean mouseClicked(double mouseX, double mouseY, int button, boolean shiftDown) {
         if(atlasTool!=null){atlasTool.mouseClicked(mouseX,mouseY,button);return true;}
         if(planEditor!=null){planEditor.mouseClicked(mouseX,mouseY,button);return true;}
+        if(map!=null && map.hasPendingClaim()){
+            if(readOnly) map.cancelPendingClaim();
+            else map.mouseClicked(mouseX,mouseY,button);
+            return true;
+        }
         keyboard.reset();
         // Foreground surfaces own the pointer, including their closing transition.
         if (closingModal() || map!=null && closingPopover(mouseX,mouseY)) return true;
@@ -2118,10 +2136,14 @@ private boolean handleModalClick(double mouseX, double mouseY) {
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if(atlasTool!=null){atlasTool.mouseDragged(mouseX,mouseY,button,dragX,dragY);return true;}
         if(planEditor!=null){planEditor.mouseDragged(mouseX,mouseY,button,dragX,dragY);return true;}
+        if (map != null && map.hasPendingClaim()) {
+            if (!readOnly) map.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+            return true;
+        }
         if(closingModal()||this.map!=null&&(overActivePopover(mouseX,mouseY)||closingPopover(mouseX,mouseY)))return true;
         if (this.mode==Mode.CITIES && projectWorkspace.blocksDrag(mouseX,mouseY)) return true;
         dismissTutorial();
-        if (this.pendingMutation != null || this.guideOpen || this.problemCenterOpen || this.map != null && this.map.hasPendingClaim()) return true;
+        if (this.pendingMutation != null || this.guideOpen || this.problemCenterOpen) return true;
         // Панорамировать нечего, пока панели нет: свайп по экрану загрузки.
         if (this.map == null) return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
         boolean dragged = this.map.mouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -2143,10 +2165,14 @@ private boolean handleModalClick(double mouseX, double mouseY) {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if(atlasTool!=null){atlasTool.mouseScrolled(mouseX,mouseY,scrollX,scrollY);return true;}
         if(planEditor!=null){planEditor.mouseScrolled(mouseX,mouseY,scrollX,scrollY);return true;}
+        if (map != null && map.hasPendingClaim()) {
+            if (!readOnly) map.mouseScrolled(mouseX, mouseY, scrollY);
+            return true;
+        }
         if(closingModal()||this.map!=null&&closingPopover(mouseX,mouseY))return true;
         if (this.mode==Mode.CITIES && !this.guideOpen && !this.problemCenterOpen && this.pendingMutation==null && !this.layersOpen && !this.searchOpen && projectWorkspace.scroll(mouseX,mouseY,scrollY)) return true;
         if (this.guideOpen) { this.guideScroll = Math.max(0, Math.min(this.guideMaxScroll, this.guideScroll + (scrollY > 0 ? -16 : 16))); return true; }
-        if (this.pendingMutation != null || this.map != null && this.map.hasPendingClaim()) return true;
+        if (this.pendingMutation != null) return true;
         if (this.problemCenterOpen) { this.problemOffset = Math.max(0, Math.min(Math.max(0, problemObjects().size() - problemRows()), this.problemOffset + (scrollY > 0 ? -1 : 1))); return true; }
         if (this.searchOpen && searchPanelBounds().contains(mouseX, mouseY)) {
             searchOffset=Math.clamp(searchOffset+(scrollY>0?-1:1),0,Math.max(0,allSearchRows().size()-searchRows()));
@@ -2478,13 +2504,18 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
         trainActionVisible = this.mode==Mode.CITIES && com.example.examplemod.client.logistics.LogisticsMapOverlay.selectedTrain(map.dimensionId())!=null;
         recalculateToolVisible=AtlasTripScreen.needsRecalculation();
         drawingCity=cityForDrawing();
-        int[] labels=new int[(trainActionVisible ? 7 : 6)+(recalculateToolVisible?1:0)+(PassengerLinesScreen.supported()?1:0)+(drawingCity!=null?1:0)];
+        int[] labels=new int[ordinaryViewCount()+(parent!=null ? 1 : 0)];
         for(int i=0;i<labels.length;i++)labels[i]=this.font.width(viewLabel(viewActionAt(i)));
         compactTools=WorldMapUiLayout.compactWorkspaceTools(width,height,labels);
         this.viewButtons.addAll(WorldMapUiLayout.workspaceTools(width,height,header,labels));
         return this.viewButtons.getLast().bottom();
     }
+    private static final int CLIMATE_TOOL=18;
+    private int ordinaryViewCount() {
+        return (trainActionVisible ? 7 : 6)+(recalculateToolVisible?1:0)+(PassengerLinesScreen.supported()?1:0)+(drawingCity!=null?1:0);
+    }
     private int viewActionAt(int index) {
+        if(parent!=null && index==ordinaryViewCount())return CLIMATE_TOOL;
         int action=index < 2 || trainActionVisible ? index : index + 1;
         if(action<5)return action;
         if(action==5)return PLAN_TOOL;
@@ -2493,6 +2524,7 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
         return action==7 && PassengerLinesScreen.supported()?PASSENGER_TOOL:CARTOGRAPHY_TOOL;
     }
     private Component viewLabel(int action) {
+        if(action==CLIMATE_TOOL)return atlasText("climate");
         if(action==CARTOGRAPHY_TOOL)return atlasText("drawing_tool");
         if(action==PASSENGER_TOOL)return PassengerLinesScreen.text("title");
         if(action==PLACE_TOOL || action==RECALCULATE_TOOL)return AtlasPlaces.text(action==PLACE_TOOL?"add":"recalculate");
@@ -2550,7 +2582,7 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
             int i=viewActionAt(viewIndex);
             var r=editControl("view[" + viewIndex + "]", this.viewButtons.get(viewIndex));
             boolean active=i==2&&this.map.followedTrain()!=null||i==3&&this.map.pinToolActive()||i==4&&this.map.measureToolActive();
-            boolean enabled=switch(i){case PLAN_TOOL,PASSENGER_TOOL->planningAvailable();case PLACE_TOOL->canAddPlace();default->true;};
+            boolean enabled=switch(i){case PLAN_TOOL,PASSENGER_TOOL,CLIMATE_TOOL->planningAvailable();case PLACE_TOOL->canAddPlace();default->true;};
             boolean hovered=r.contains(mx,my) && !guideOpen && !problemCenterOpen && pendingMutation==null
                     && !map.hasPendingClaim() && !closingModal() && !overActivePopover(mx,my) && !closingPopover(mx,my);
             paintControl(g,r,ControlGroup.VIEW,viewIndex,hovered,enabled,active,false,false,false);
@@ -2559,7 +2591,11 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
                 int size=SocialHubIcons.SIZE;
                 int iconX=r.x()+(r.width()-size)/2,iconY=r.y()+(r.height()-size)/2;
                 int color=!enabled?MUTED:active||hovered?ACCENT:TEXT;
-                if(i==CARTOGRAPHY_TOOL) SocialHubIcons.Icon.EDIT.draw(g,iconX,iconY,hovered,0);
+                if(i==CLIMATE_TOOL){
+                    g.renderOutline(iconX+5,iconY+1,4,10,color);
+                    g.fill(iconX+4,iconY+10,iconX+10,iconY+14,color);
+                    g.hLine(iconX+10,iconX+13,iconY+4,color);
+                }else if(i==CARTOGRAPHY_TOOL) SocialHubIcons.Icon.EDIT.draw(g,iconX,iconY,hovered,0);
                 else if(i==PASSENGER_TOOL) MapMarkerRenderer.drawGlyph(g,AtlasGlyph.TRAIN,iconX,iconY,
                         enabled && hovered?DispatchPalette.ACCENT:color);
                 else WorldMapChrome.viewIcon(g,i,iconX,iconY,color);
@@ -2567,6 +2603,7 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
             else g.drawString(this.font,WorldMapChrome.fit(this.font,label,r.width()-SECTION),r.x()+6,r.y()+(r.height()-8)/2,enabled?TEXT:MapPalette.TEXT_FAINT,false);
             if(mainControls()) {
                 var hint=switch(i){
+                    case CLIMATE_TOOL -> atlasText("climate_hint");
                     case CARTOGRAPHY_TOOL -> minecraft.player!=null && minecraft.player.hasPermissions(2)
                             ? atlasText("drawing_admin_hint") : atlasText("drawing_hint",CityPublicDirectory.profile(drawingCity).name());
                     case PLACE_TOOL -> AtlasPlaces.text(readOnly && !planningSession && mode==Mode.CITIES
@@ -2587,6 +2624,10 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
     }
 
     private void handleViewAction(int index) {
+        if(index==CLIMATE_TOOL && parent!=null){
+            openAtlasTool(new com.example.examplemod.climate.ClimatePlanner(this, map, parent.getInvitePylonPos()));
+            return;
+        }
         if(index==CARTOGRAPHY_TOOL){
             var cities=drawingCities();
             if(cities.isEmpty()) { openDrawingCity(com.example.examplemod.citymap.CityMapNetwork.OUTSIDE,null); return; }

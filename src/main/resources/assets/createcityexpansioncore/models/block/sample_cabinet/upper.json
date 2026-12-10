@@ -1,0 +1,352 @@
+{
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "rubber": "createcityexpansioncore:block/staff_rubber",
+    "cabinet_enamel": "createcityexpansioncore:block/staff_cabinet_enamel",
+    "wood": "createcityexpansioncore:block/staff_wood",
+    "cabinet_glass": "createcityexpansioncore:block/staff_cabinet_glass",
+    "brass": "createcityexpansioncore:block/staff_brass",
+    "enamel": "createcityexpansioncore:block/staff_enamel",
+    "ivory": "createcityexpansioncore:block/staff_ivory",
+    "iron": "createcityexpansioncore:block/staff_iron",
+    "gauge": "createcityexpansioncore:block/staff_gauge",
+    "particle": "createcityexpansioncore:block/staff_enamel"
+  },
+  "elements": [
+    {
+      "name": "rear lining",
+      "from": [
+        0.75,
+        0,
+        14.25
+      ],
+      "to": [
+        15.25,
+        14.899999999999999,
+        15.25
+      ],
+      "faces": {
+        "north": {
+          "texture": "#wood",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#wood",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#wood",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#wood",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#wood",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "name": "side wall",
+      "from": [
+        0.5,
+        0,
+        1.2
+      ],
+      "to": [
+        1.2,
+        15,
+        15.35
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        },
+        "south": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        },
+        "east": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        },
+        "west": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        },
+        "up": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        }
+      }
+    },
+    {
+      "name": "side wall",
+      "from": [
+        14.8,
+        0,
+        1.2
+      ],
+      "to": [
+        15.5,
+        15,
+        15.35
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        },
+        "south": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        },
+        "east": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        },
+        "west": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        },
+        "up": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        }
+      }
+    },
+    {
+      "name": "upper shelf",
+      "from": [
+        1,
+        5.199999999999999,
+        2
+      ],
+      "to": [
+        15,
+        5.850000000000001,
+        14.3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#wood",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#wood",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#wood",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#wood",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#wood",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#wood",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "name": "top rim",
+      "from": [
+        0.2,
+        14.8,
+        0.45
+      ],
+      "to": [
+        15.8,
+        16,
+        15.55
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        },
+        "south": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        },
+        "east": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        },
+        "west": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        },
+        "up": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        },
+        "down": {
+          "texture": "#cabinet_enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        }
+      }
+    }
+  ]
+}

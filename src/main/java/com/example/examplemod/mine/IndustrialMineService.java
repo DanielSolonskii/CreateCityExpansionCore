@@ -277,7 +277,7 @@ public final class IndustrialMineService {
         }
         controller.setMiningTicks(controller.getMiningTicks() + MACHINE_STEP_TICKS);
         if (controller.getMiningTicks() >= profile.exactCycleTicks()) {
-            runProductionCycle(level, controllerPos, controller, validation, profile, power);
+            runProductionCycle(level, controllerPos, controller, validation, profile, power, tier);
         }
     }
 
@@ -361,7 +361,7 @@ public final class IndustrialMineService {
             MineControllerBlockEntity controller,
             MineMultiblock.ValidationResult validation,
             MineProductionProfile profile,
-            MinePowerSnapshot power
+            MinePowerSnapshot power, Tier tier
     ) {
         MineOperationResult result = MineProductionOperation.execute(
                 validation.assembled(),
@@ -374,6 +374,9 @@ public final class IndustrialMineService {
         );
         controller.setLastResult(result);
         if (result.extractedAmount() > 0L) {
+            result.resourceId().flatMap(MineOutputMapping::outputItem).ifPresent(item ->
+                    com.example.examplemod.personnel.CityGrowth.produced(level,controller,controller.getCityId().orElse(null),
+                            "MINE",tier.level(),item,profile.itemsPerMinute()));
             controller.setMiningTicks(Math.min(MACHINE_STEP_TICKS,
                     controller.getMiningTicks() - profile.exactCycleTicks()));
             controller.setRuntimeState(IndustrialMineState.RUNNING, result.message());
@@ -471,6 +474,15 @@ public final class IndustrialMineService {
         };
     }
 
+    private static final class TierCheck {
+        final com.example.examplemod.multiblock.StructureWatch watch = new com.example.examplemod.multiblock.StructureWatch();
+        Tier unlocked;
+        Tier active;
+    }
+
+    private static final java.util.Map<MineControllerBlockEntity, TierCheck> TIER_CHECKS =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
     private static Tier operatingTier(
             ServerLevel level, BlockPos controllerPos, MineControllerBlockEntity controller,
             MineMultiblock.ValidationResult validation
@@ -480,7 +492,7 @@ public final class IndustrialMineService {
         }
         CityManager cities = CityManager.get(level.getServer().overworld());
         City city = controller.getCityId().map(cities::getCity).orElse(null);
-        int unlocked = city == null ? Tier.I.level() : city.getUnlockedBlueprintTier(Structure.MINE);
+        int unlocked = city == null ? 0 : city.getUnlockedBlueprintTier(Structure.MINE);
         if (unlocked == 0) {
             return null;
         }
@@ -488,7 +500,22 @@ public final class IndustrialMineService {
             return Tier.I;
         }
         var facing = level.getBlockState(controllerPos).getValue(BlockStateProperties.HORIZONTAL_FACING);
-        return BlueprintCatalog.mineTier(level, controllerPos, facing, Structure.MINE.tierFromLevel(unlocked));
+        var limit = Structure.MINE.tierFromLevel(unlocked);
+        var layout = com.example.examplemod.multiblock.MineBlueprints.current();
+        var check = TIER_CHECKS.computeIfAbsent(controller, ignored -> new TierCheck());
+        if (check.unlocked == limit && check.watch.fresh(level, layout, controllerPos, facing)) return check.active;
+        check.active = BlueprintCatalog.mineTier(level, controllerPos, facing, limit);
+        check.unlocked = limit;
+        // Observe future additions too, so completing a tier invalidates the previous result immediately.
+        check.watch.remember(level, layout, controllerPos, facing, add -> {
+            var origin = MineMultiblock.getOrigin(controllerPos, facing);
+            for (var tier : Tier.values()) {
+                if (tier == Tier.I) continue;
+                for (var p : layout.blocks(tier).keySet())
+                    add.accept(MineMultiblock.getWorldPosition(origin, facing, p.getX(), p.getY(), p.getZ()));
+            }
+        });
+        return check.active;
     }
 
     private static MineProductionProfile productionProfile(BlockPos controllerPos, GeologicalDeposit deposit, Tier tier) {

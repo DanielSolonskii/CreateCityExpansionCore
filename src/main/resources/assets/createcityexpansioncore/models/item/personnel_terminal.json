@@ -1,0 +1,20 @@
+{
+  "parent": "createcityexpansioncore:item/field_instruments/blueprint_terminal",
+  "textures": {
+    "panel": "createcityexpansioncore:item/field_instruments/personnel_roster"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "createcityexpansioncore:projection_lens": 0.5
+      },
+      "model": "createcityexpansioncore:item/field_instruments/personnel_terminal_aim"
+    },
+    {
+      "predicate": {
+        "createcityexpansioncore:projection_lens": 1
+      },
+      "model": "createcityexpansioncore:item/field_instruments/personnel_terminal_lock"
+    }
+  ]
+}

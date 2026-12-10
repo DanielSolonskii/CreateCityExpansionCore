@@ -4,6 +4,12 @@
     "createcityexpansioncore:city_pylon",
     "createcityexpansioncore:cargo_router",
     "createcityexpansioncore:cargo_ticker",
-    "createcityexpansioncore:cargo_pickup"
+    "createcityexpansioncore:cargo_pickup",
+    "minecraft:budding_amethyst",
+    "createcityexpansioncore:crystallizer_controller",
+    "createcityexpansioncore:crystal_holder",
+    "createcityexpansioncore:budding_lapis",
+    "createcityexpansioncore:budding_redstone",
+    "createcityexpansioncore:budding_quartz"
   ]
 }

@@ -14,34 +14,52 @@ public final class MineGatewayBlockEntity extends BlockEntity {
     private static final String OUTPUT_TAG = "Output";
     private final MineGatewayBuffer output = new MineGatewayBuffer(this::setChanged);
     private final IItemHandler externalOutput = new IItemHandler() {
+        private IItemHandler inventory() {
+            var input = com.example.examplemod.crystal.Crystallizer.inputAt(level, worldPosition);
+            if (input == null) input = com.example.examplemod.agro.Agro.inputAt(level, worldPosition);
+            if (input == null) input = com.example.examplemod.livestock.Fishery.inputAt(level,worldPosition);
+            return input == null ? output.handler() : input;
+        }
+
         @Override
         public int getSlots() {
-            return output.handler().getSlots();
+            return inventory().getSlots();
         }
 
         @Override
         public ItemStack getStackInSlot(int slot) {
-            return output.handler().getStackInSlot(slot);
+            return inventory().getStackInSlot(slot);
         }
 
         @Override
         public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            return stack;
+            var input = com.example.examplemod.crystal.Crystallizer.inputAt(level, worldPosition);
+            if (input == null) input = com.example.examplemod.agro.Agro.inputAt(level, worldPosition);
+            if (input == null) input = com.example.examplemod.livestock.Fishery.inputAt(level,worldPosition);
+            if (input != null) return input.insertItem(slot, stack, simulate);
+            if (slot != 0 || !(level instanceof net.minecraft.server.level.ServerLevel server)) return stack;
+            int accepted=com.example.examplemod.defense.DefenseBattery.insert(server,worldPosition,stack,simulate);
+            return accepted==0?stack:stack.copyWithCount(stack.getCount()-accepted);
         }
 
         @Override
         public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            return output.handler().extractItem(slot, amount, simulate);
+            return inventory().extractItem(slot, amount, simulate);
         }
 
         @Override
         public int getSlotLimit(int slot) {
-            return output.handler().getSlotLimit(slot);
+            return inventory().getSlotLimit(slot);
         }
 
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            return false;
+            var input = com.example.examplemod.crystal.Crystallizer.inputAt(level, worldPosition);
+            if (input == null) input = com.example.examplemod.agro.Agro.inputAt(level, worldPosition);
+            if (input == null) input = com.example.examplemod.livestock.Fishery.inputAt(level,worldPosition);
+            if (input != null) return input.isItemValid(slot,stack);
+            return slot==0 && level instanceof net.minecraft.server.level.ServerLevel server
+                    && com.example.examplemod.defense.DefenseBattery.insert(server,worldPosition,stack,true)>0;
         }
     };
 

@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " C ",
+    "ISI",
+    "PPP"
+  ],
+  "key": {
+    "C": {
+      "item": "create:cogwheel"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "S": {
+      "item": "create:shaft"
+    },
+    "P": {
+      "item": "minecraft:polished_andesite"
+    }
+  },
+  "result": {
+    "id": "createcityexpansioncore:mechanism_test_bench",
+    "count": 1
+  }
+}

@@ -19,16 +19,20 @@ public final class MineEffectLayout {
         if (assembled) {
             var facing = controller.getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
             var origin = MineMultiblock.getOrigin(controller.getBlockPos(), facing);
-            MineBlueprints.current().blocks(tier).forEach((local, expected) -> {
-                if (!(expected.getBlock() instanceof DrillUnitBlock) && !(expected.getBlock() instanceof TechnicalBlock)) return;
-                var pos = MineMultiblock.getWorldPosition(origin, facing, local.getX(), local.getY(), local.getZ());
-                if (!level.hasChunkAt(pos)) return;
-                var state = level.getBlockState(pos);
-                if (state.getBlock() instanceof DrillUnitBlock) {
-                    drills.add(state.getValue(DrillUnitBlock.PART) == DrillUnitBlock.Part.SINGLE
-                            ? pos : DrillUnitBlock.origin(pos, state));
-                } else if (state.getBlock() instanceof TechnicalBlock) vents.add(pos);
-            });
+            var layout = MineBlueprints.current();
+            for (Tier layer : Tier.values()) {
+                if (layer.level() > tier.level()) break;
+                layout.blocks(layer).forEach((local, expected) -> {
+                    if (!(expected.getBlock() instanceof DrillUnitBlock) && !(expected.getBlock() instanceof TechnicalBlock)) return;
+                    var pos = MineMultiblock.getWorldPosition(origin, facing, local.getX(), local.getY(), local.getZ());
+                    if (!level.hasChunkAt(pos)) return;
+                    var state = level.getBlockState(pos);
+                    if (state.getBlock() instanceof DrillUnitBlock) {
+                        drills.add(state.getValue(DrillUnitBlock.PART) == DrillUnitBlock.Part.SINGLE
+                                ? pos : DrillUnitBlock.origin(pos, state));
+                    } else if (state.getBlock() instanceof TechnicalBlock) vents.add(pos);
+                });
+            }
         }
         controller.publishEffectParts(java.util.List.copyOf(drills), java.util.List.copyOf(vents));
     }

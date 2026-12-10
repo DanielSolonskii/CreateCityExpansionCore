@@ -21,7 +21,7 @@ public final class MinePowerAccess {
     private MinePowerAccess() {
     }
 
-    static double requiredWatts(boolean workingLoad, Tier tier) {
+    public static double requiredWatts(boolean workingLoad, Tier tier) {
         return workingLoad ? NOMINAL_POWER_WATTS * tier.powerPercent() / 100.0 : STANDBY_POWER_WATTS;
     }
 

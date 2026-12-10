@@ -1,0 +1,6 @@
+{
+  "parent": "createcityexpansioncore:block/defense_controller",
+  "textures": {
+    "panel": "createcityexpansioncore:block/machine_panel/pink"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "plots": [
+    25,
+    49,
+    100
+  ],
+  "minutes": 600,
+  "programs": [
+    1,
+    3
+  ],
+  "advanced": [
+    0,
+    1
+  ],
+  "harvestPoints": 38400,
+  "crops": {
+    "minecraft:wheat": 2,
+    "minecraft:beetroot": 2,
+    "minecraft:carrot": 1,
+    "minecraft:potato": 1,
+    "minecraft:pumpkin": 3,
+    "minecraft:melon": 3,
+    "farmersdelight:cabbage": 2,
+    "farmersdelight:rice": 2,
+    "farmersdelight:onion": 1,
+    "farmersdelight:tomato": 1
+  },
+  "types": [
+    "MINE",
+    "QUARRY",
+    "SAWMILL",
+    "AGROLAB",
+    "FISHERY",
+    "POULTRY",
+    "BARN",
+    "CRYSTALLIZER"
+  ]
+}

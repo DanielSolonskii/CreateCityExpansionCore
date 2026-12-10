@@ -1,0 +1,168 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "color": "white"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_white"
+      }
+    },
+    {
+      "when": {
+        "color": "orange"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/mine_frame"
+      }
+    },
+    {
+      "when": {
+        "color": "magenta"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_magenta"
+      }
+    },
+    {
+      "when": {
+        "color": "light_blue"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_light_blue"
+      }
+    },
+    {
+      "when": {
+        "color": "yellow"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_yellow"
+      }
+    },
+    {
+      "when": {
+        "color": "lime"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_lime"
+      }
+    },
+    {
+      "when": {
+        "color": "pink"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_pink"
+      }
+    },
+    {
+      "when": {
+        "color": "gray"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_gray"
+      }
+    },
+    {
+      "when": {
+        "color": "light_gray"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_light_gray"
+      }
+    },
+    {
+      "when": {
+        "color": "cyan"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_cyan"
+      }
+    },
+    {
+      "when": {
+        "color": "purple"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_purple"
+      }
+    },
+    {
+      "when": {
+        "color": "blue"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_blue"
+      }
+    },
+    {
+      "when": {
+        "color": "brown"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_brown"
+      }
+    },
+    {
+      "when": {
+        "color": "green"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_green"
+      }
+    },
+    {
+      "when": {
+        "color": "red"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_red"
+      }
+    },
+    {
+      "when": {
+        "color": "black"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/machine_panel/mine_frame_black"
+      }
+    },
+    {
+      "when": {
+        "facing": "north"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/crystallizer_controller",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "east"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/crystallizer_controller",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/crystallizer_controller",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west"
+      },
+      "apply": {
+        "model": "createcityexpansioncore:block/crystallizer_controller",
+        "y": 270
+      }
+    }
+  ]
+}

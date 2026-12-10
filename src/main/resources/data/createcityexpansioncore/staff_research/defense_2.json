@@ -1,0 +1,24 @@
+{
+  "profession": "Оружейник",
+  "structure": "DEFENSE",
+  "tier": 2,
+  "required_city_level": 2,
+  "title": "Система обороны от мобов",
+  "description": "Защита от Y=32",
+  "workstation": "createcityexpansioncore:armorer_bench",
+  "ticks": 72000,
+  "materials": [
+    {
+      "item": "createcityexpansioncore:steel_plate",
+      "count": 128
+    },
+    {
+      "item": "create:precision_mechanism",
+      "count": 8
+    },
+    {
+      "item": "createbigcannons:solid_shot",
+      "count": 16
+    }
+  ]
+}

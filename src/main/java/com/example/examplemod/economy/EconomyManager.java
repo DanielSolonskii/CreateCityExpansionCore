@@ -143,6 +143,12 @@ public boolean depositToCity(UUID playerId, UUID cityId, long amount) {
         setDirty(); return true;
     }
 
+public boolean spendTreasury(UUID cityId,long amount) {
+        if (!debit(treasuries,cityId,amount)) return false;
+        if (amount>0) setDirty();
+        return true;
+    }
+
 public boolean withdrawFromCity(UUID cityId, UUID playerId, long amount) {
         if (!validMoney(amount) || !debit(treasuries, cityId, amount)) return false;
         try { credit(wallets, playerId, amount); }

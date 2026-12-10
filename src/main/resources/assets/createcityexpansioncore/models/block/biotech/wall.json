@@ -1,0 +1,173 @@
+{
+ "parent": "minecraft:block/block",
+ "render_type": "minecraft:cutout",
+ "ambientocclusion": false,
+ "textures": {
+  "atlas": "createcityexpansioncore:block/graft_chamber",
+  "copper": "createcityexpansioncore:block/graft_corner",
+  "botany": "createcityexpansioncore:block/graft_botany",
+  "particle": "createcityexpansioncore:block/sawmill_mount"
+ },
+ "elements": [
+  {
+   "from": [
+    0,
+    0,
+    0.49
+   ],
+   "to": [
+    16,
+    16,
+    0.57
+   ],
+   "faces": {
+    "north": {
+     "texture": "#atlas",
+     "uv": [
+      4.03,
+      4.03,
+      7.970000000000001,
+      7.970000000000001
+     ]
+    },
+    "south": {
+     "texture": "#atlas",
+     "uv": [
+      4.03,
+      4.03,
+      7.970000000000001,
+      7.970000000000001
+     ]
+    }
+   }
+  },
+  {
+   "from": [
+    3.46,
+    3.46,
+    0.34
+   ],
+   "to": [
+    4.54,
+    4.54,
+    0.72
+   ],
+   "faces": {
+    "north": {
+     "texture": "#botany",
+     "uv": [
+      4.03,
+      12.03,
+      7.970000000000001,
+      15.97
+     ]
+    },
+    "south": {
+     "texture": "#botany",
+     "uv": [
+      4.03,
+      12.03,
+      7.970000000000001,
+      15.97
+     ]
+    }
+   }
+  },
+  {
+   "from": [
+    3.46,
+    11.46,
+    0.34
+   ],
+   "to": [
+    4.54,
+    12.54,
+    0.72
+   ],
+   "faces": {
+    "north": {
+     "texture": "#botany",
+     "uv": [
+      4.03,
+      12.03,
+      7.970000000000001,
+      15.97
+     ]
+    },
+    "south": {
+     "texture": "#botany",
+     "uv": [
+      4.03,
+      12.03,
+      7.970000000000001,
+      15.97
+     ]
+    }
+   }
+  },
+  {
+   "from": [
+    11.46,
+    3.46,
+    0.34
+   ],
+   "to": [
+    12.54,
+    4.54,
+    0.72
+   ],
+   "faces": {
+    "north": {
+     "texture": "#botany",
+     "uv": [
+      4.03,
+      12.03,
+      7.970000000000001,
+      15.97
+     ]
+    },
+    "south": {
+     "texture": "#botany",
+     "uv": [
+      4.03,
+      12.03,
+      7.970000000000001,
+      15.97
+     ]
+    }
+   }
+  },
+  {
+   "from": [
+    11.46,
+    11.46,
+    0.34
+   ],
+   "to": [
+    12.54,
+    12.54,
+    0.72
+   ],
+   "faces": {
+    "north": {
+     "texture": "#botany",
+     "uv": [
+      4.03,
+      12.03,
+      7.970000000000001,
+      15.97
+     ]
+    },
+    "south": {
+     "texture": "#botany",
+     "uv": [
+      4.03,
+      12.03,
+      7.970000000000001,
+      15.97
+     ]
+    }
+   }
+  }
+ ]
+}

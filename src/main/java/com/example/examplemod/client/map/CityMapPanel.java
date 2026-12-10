@@ -135,7 +135,7 @@ private Map<UUID, CityRelationSnapshot.Status> relations = Map.of();
      * карте ничего не делает» — так ведёт себя карта, открытая не
      * из City Pylon.
      */
-    private java.util.function.LongConsumer plotClaimRequest;
+    private java.util.function.Consumer<Purchase> plotClaimRequest;
 
     /** Участок под курсором в текущем кадре. Только для подсветки, без кеширования между кадрами. */
     private CityPlot hoveredPlot;
@@ -163,6 +163,48 @@ private Map<UUID, CityRelationSnapshot.Status> relations = Map.of();
      * видеть участок и соседнюю территорию, пока решает. Отдельный экран
      * закрывал собой ровно то, ради чего игрок открыл подтверждение.
      */
+    public record Purchase(List<Long> plots,int owned,long price,boolean release) {}
+    private final java.util.LinkedHashSet<CityPlot> basket=new java.util.LinkedHashSet<>();
+    private com.example.examplemod.network.LandMarketPayload market;
+    private Purchase displayed;
+    private boolean releasing;
+    private int pricePage, pricePages=1;
+    public void updateMarket(com.example.examplemod.network.LandMarketPayload value) {
+        this.market=value;
+    }
+    private List<com.example.examplemod.city.LandPrices.Band> bands() {
+        if (market==null || basket.isEmpty() || market.owned()+basket.size()>Math.min(100,market.limit())) return List.of();
+        return com.example.examplemod.city.LandPrices.breakdown(market.prices(),market.owned(),basket.size());
+    }
+    private boolean connected() {
+        var own=ownPeer();
+        if (own==null || own.plots().isEmpty()) return false;
+        var all=new java.util.HashSet<>(own.plots());
+        all.addAll(basket);
+        return all.size()==own.plots().size()+basket.size() &&
+                com.example.examplemod.city.CityClaims.isConnected(own.plots().iterator().next(),all);
+    }
+    private Purchase offer() {
+        if(releasing && market!=null && pendingClaim!=null)
+            return new Purchase(List.of(pendingClaim.packedXZ()),market.owned(),0,true);
+        var prices=bands();
+        if (prices.isEmpty() || !connected()) return null;
+        long cost=com.example.examplemod.city.LandPrices.total(prices);
+        return cost>market.balance()?null:new Purchase(basket.stream().map(CityPlot::packedXZ).toList(),market.owned(),cost,false);
+    }
+    private boolean selectPlot(CityPlot plot,boolean multiple) {
+        if(plotClaimRequest==null || plot==null) return false;
+        if(basket.contains(plot)) {
+            if(multiple || pendingClaim!=null) basket.remove(plot);
+        } else {
+            if(!canRequestPlot(plot) || basket.size()>=100) return false;
+            basket.add(plot);
+        }
+        rebuildClaimableFrontier();
+        if (basket.isEmpty()) cancelPendingClaim();
+        else if (!multiple || pendingClaim!=null) setPendingClaim(basket.iterator().next());
+        return true;
+    }
     private CityPlot pendingClaim;
 
     /**
@@ -186,16 +228,10 @@ private Map<UUID, CityRelationSnapshot.Status> relations = Map.of();
 
     /** Подтверждает открытый участок — то же, что нажатие кнопки. */
     public void confirmPendingClaim() {
-        CityPlot plot = this.pendingClaim;
-        if (plot == null) {
-            return;
-        }
-        // Сначала снимаем, потом отправляем: отправка вызывает обработчик
-        // экрана, и при обратном порядке подтверждение мигнуло бы на кадр.
-        setPendingClaim(null);
-        if (this.plotClaimRequest != null) {
-            this.plotClaimRequest.accept(plot.packedXZ());
-            LOGGER.info("City plot claim requested: plot=({},{})", plot.plotX(), plot.plotZ());
+        Purchase quote=offer();
+        if (pendingClaim!=null && plotClaimRequest!=null && quote!=null && quote.equals(displayed)) {
+            plotClaimRequest.accept(quote);
+            displayed=null;
         }
     }
 
@@ -208,6 +244,10 @@ private Map<UUID, CityRelationSnapshot.Status> relations = Map.of();
      */
     private void setPendingClaim(CityPlot plot) {
         if (plot != null) interruptCamera();
+        if(plot==null) releasing=false;
+        if(plot==null && !basket.isEmpty()) {basket.clear();rebuildClaimableFrontier();}
+        displayed=null;
+        pricePage=0;
         this.pendingClaim = plot;
         this.overlayLines = List.of();
     }
@@ -493,11 +533,12 @@ private final ItemStack networkIcon = item("create:track");
      * вложенные экраны (Атлас мира, Управление) используют ту же панель
      * и не должны предлагать claim от имени города.
      */
-    public void setPlotClaimRequest(java.util.function.LongConsumer request) {
+    public void setPlotClaimRequest(java.util.function.Consumer<Purchase> request) {
         if (this.plotClaimRequest == request) {
             return;
         }
         this.plotClaimRequest = request;
+        if(request==null) cancelPendingClaim();
         // Право меняется по тику, а снимок приходит отдельным пакетом: без
         // пересчёта фронтир остался бы от предыдущего права и предлагал
         // участок, который сервер уже не примет.
@@ -547,6 +588,9 @@ private final ItemStack networkIcon = item("create:track");
     public void receivePeers(List<CityMapPeersPayload.Peer> peers) {
         this.territoryPeers = List.copyOf(peers);
         this.peers = CityMapCities.merge(peers, publicCities, publicDirectoryActive);
+        if(releasing && !plotOwnedBy(pendingClaim,ownPeer())) cancelPendingClaim();
+        if (!basket.isEmpty() && this.peers.stream().anyMatch(peer->peer.plots().stream().anyMatch(basket::contains)))
+            cancelPendingClaim();
         territoryEdges.clear();
         for(var peer:this.peers)territoryEdges.put(peer.cityId(),TerritoryPresentation.boundary(peer.plots()));
         if (selection != null && selection.kind() == SelectionKind.CITY && selection.id() != null) {
@@ -627,7 +671,8 @@ private final ItemStack networkIcon = item("create:track");
             this.claimableLookup = Set.of();
             return;
         }
-        Set<CityPlot> owned = own.plots();
+        Set<CityPlot> owned = new java.util.HashSet<>(own.plots());
+        owned.addAll(basket);
         Set<CityPlot> blocked = new java.util.HashSet<>();
         for (CityPlot neighbour : owned) {
             for (CityPlot adjacent : neighbour.neighbours()) {
@@ -1126,11 +1171,6 @@ for (int index = 0; index < this.personalPins.size(); index++) {
                 && com.example.examplemod.client.journey.JourneyMapLayer.click(this,mouseX,mouseY)) return true;
         if(button==1 && insideViewport(mouseX,mouseY) && !MapBorderLayer.available(dimensionId,screenToWorldX(mouseX),screenToWorldZ(mouseY))) return true;
         if(button==0&&!preciseTool()&&insideViewport(mouseX,mouseY)&&com.example.examplemod.client.screen.MapSocialLayer.click(this,mouseX,mouseY))return true;
-        /*
-         * Подтверждение claim владеет кликами, пока открыто: карта под ним
-         * не панорамируется и не выбирает объекты, иначе подтверждение
-         * можно было бы случайно отменить перетаскиванием.
-         */
         if (this.pendingClaim != null) {
             return handleClaimOverlayClick(mouseX, mouseY, button);
         }
@@ -1151,13 +1191,17 @@ for (int index = 0; index < this.personalPins.size(); index++) {
                 return false;
             }
             CityPlot plot = plotAtScreen(mouseX, mouseY);
-            boolean claimable = canRequestPlot(plot);
+            if(plotClaimRequest!=null && plot!=null && basket.isEmpty() && plotOwnedBy(plot,ownPeer())){
+                releasing=true;
+                setPendingClaim(plot);
+                return true;
+            }
+            boolean claimable = canRequestPlot(plot) || basket.contains(plot);
             if (this.plotClaimRequest == null || plot == null || !claimable) {
                 logClaimAttempt(plot, claimable, false);
                 return false;
             }
-            setPendingClaim(plot);
-            return true;
+            return selectPlot(plot,net.minecraft.client.gui.screens.Screen.hasShiftDown());
         }
         if (button != 0) {
             return false;
@@ -1369,7 +1413,13 @@ if (insideViewport(mouseX, mouseY)) {
         return false;
     }
 
+    private boolean overClaimCard(double x, double y) {
+        if (overlayLines.isEmpty()) layoutClaimOverlay();
+        return inside(x, y, overlayX, overlayY, overlayW, overlayH);
+    }
+
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
+        if (hasPendingClaim() && (releasing || overClaimCard(mouseX, mouseY))) return true;
         if (!insideViewport(mouseX, mouseY) || !Double.isFinite(scrollY) || scrollY == 0.0) {
             return false;
         }
@@ -1797,6 +1847,12 @@ if (insideViewport(mouseX, mouseY)) {
      * сервер — здесь только визуальный отказ от обещания.
      */
     private void renderClaimHint(GuiGraphics guiGraphics) {
+        for(CityPlot selected:basket) {
+            int x=worldToScreenX(selected.minX()),y=worldToScreenY(selected.minZ());
+            int right=worldToScreenX(selected.maxX()+1),bottom=worldToScreenY(selected.maxZ()+1);
+            guiGraphics.fill(x,y,right,bottom,0x809B792E);
+            guiGraphics.renderOutline(x,y,right-x,bottom-y,0xFFFFD589);
+        }
         CityPlot plot = this.hoveredPlot;
         if (plot == null) {
             return;
@@ -1861,36 +1917,36 @@ if (insideViewport(mouseX, mouseY)) {
          * если вьюпорту уже меньше, берётся он: панель шире карты вышла бы
          * за её пределы, а узкая панель — единственное, что помещается.
          */
-        this.overlayW = Math.min(this.viewportWidth,
-                Math.max(140, Math.min(300, this.viewportWidth - 16)));
-        int innerWidth = Math.max(20, this.overlayW - 2 * OVERLAY_PADDING);
-
-        /*
-         * Бюджет строк по высоте. Без него на низком экране панель с
-         * заголовком, текстом и кнопками не поместилась бы по высоте и
-         * кнопки ушли бы за нижний край. Лишние строки обрезаются с
-         * многоточием, а не теряют кнопки.
-         */
-        int lineBudget = (this.viewportHeight - OVERLAY_MIN_CHROME_H) / font.lineHeight;
-        int maxLines = Math.max(1, Math.min(OVERLAY_MAX_LINES, lineBudget));
-
-        this.overlayTitle = CityMapTextLayout.truncateWithEllipsis(
-                Component.translatable("gui.createcityexpansioncore.city.plot.claim_title").getString(),
-                innerWidth, font::width);
-        this.overlayLines = CityMapTextLayout.fit(List.of(
-                Component.translatable("gui.createcityexpansioncore.city.plot.plot_label").getString()
-                        + "  " + pendingClaim.plotX() + " : " + pendingClaim.plotZ(),
-                Component.translatable("gui.createcityexpansioncore.city.plot.blocks_label").getString()
-                        + "  " + pendingClaim.minX() + "…" + pendingClaim.maxX()
-                        + "  /  " + pendingClaim.minZ() + "…" + pendingClaim.maxZ(),
-                /*
-                 * Правило примыкания показывается в подтверждении, а не только
-                 * в подсказке вкладки: игрок смотрит в это окно в момент
-                 * решения, и именно здесь «нужно стороной, по диагонали нельзя»
-                 * отвечает на вопрос «почему сервер отказал».
-                 */
-                Component.translatable("gui.createcityexpansioncore.city.plot.claim_note").getString()),
-                innerWidth, maxLines, font::width);
+        this.overlayW=Math.min(viewportWidth,216);
+        int innerWidth=Math.max(20,overlayW-2*OVERLAY_PADDING);
+        this.overlayTitle=Component.translatable("land.selection",basket.size()).getString();
+        var lines=new java.util.ArrayList<String>();
+        lines.add(Component.translatable("land.edit").getString());
+        var prices=bands();
+        if(market==null) lines.add(Component.translatable("land.loading").getString());
+        else {
+            lines.add(Component.translatable("land.capacity",market.owned()+1,market.owned()+basket.size(),market.limit()).getString());
+            if(prices.isEmpty()) lines.add(Component.translatable("gui.createcityexpansioncore.city.plot.limit_reached").getString());
+            else {
+                for(var band:prices) lines.add(band.quantity()+" × "+band.unitPrice()+" = "+band.subtotal());
+                long total=com.example.examplemod.city.LandPrices.total(prices);
+                lines.add(Component.translatable("land.total",total,market.balance()).getString());
+                lines.add(Component.translatable(total>market.balance()?"land.short":"land.after",Math.abs(market.balance()-total)).getString());
+                if(!connected()) lines.add(Component.translatable("gui.createcityexpansioncore.city.plot.not_adjacent").getString());
+            }
+        }
+        if(releasing) {
+            overlayTitle=Component.translatable("land.release").getString();
+            lines.clear();
+            lines.add(Component.translatable("land.release_note",pendingClaim.plotX(),pendingClaim.plotZ()).getString());
+        }
+        displayed=offer();
+        var wrapped=CityMapTextLayout.wrapAll(lines,innerWidth,font::width);
+        int pageSize=Math.max(1,(viewportHeight-OVERLAY_MIN_CHROME_H-4)/font.lineHeight);
+        pricePages=Math.max(1,Math.ceilDiv(wrapped.size(),pageSize));
+        pricePage=Math.min(pricePage,pricePages-1);
+        overlayLines=wrapped.subList(pricePage*pageSize,Math.min(wrapped.size(),(pricePage+1)*pageSize));
+        if(pricePages>1) overlayTitle+="   ◀ "+(pricePage+1)+"/"+pricePages+" ▶";
 
         // Высота считается по уже обрезанным строкам, иначе панель была бы
         // на отброшенные строки выше, чем её содержимое.
@@ -1898,7 +1954,7 @@ if (insideViewport(mouseX, mouseY)) {
                 + this.overlayLines.size() * font.lineHeight
                 + OVERLAY_PADDING + BUTTON_H + OVERLAY_PADDING);
 
-        this.overlayX = this.viewportX + (this.viewportWidth - this.overlayW) / 2;
+        this.overlayX = this.viewportX + this.viewportWidth - this.overlayW;
         this.overlayY = this.viewportY + Math.max(0,
                 Math.min(OVERLAY_TOP_GAP, (this.viewportHeight - this.overlayH) / 2));
 
@@ -1924,15 +1980,6 @@ if (insideViewport(mouseX, mouseY)) {
     private static final int OVERLAY_MIN_CHROME_H =
             OVERLAY_TITLE_H + 2 + OVERLAY_PADDING + BUTTON_H + OVERLAY_PADDING;
 
-    /**
-     * Максимум строк в подтверждении до обрезки многоточием.
-     *
-     * <p>Четыре строки — это номер участка, диапазон блоков и правило
-     * примыкания. Больше не нужно, а лишние строки вытеснили бы кнопки за
-     * нижний край окна на невысоком экране.
-     */
-    private static final int OVERLAY_MAX_LINES = 4;
-
     /** Подтверждение claim поверх карты. Ничего не отправляет сама. */
     private void renderClaimOverlay(GuiGraphics guiGraphics, int mouseX, int mouseY) {
         if (this.pendingClaim == null) {
@@ -1956,8 +2003,8 @@ if (insideViewport(mouseX, mouseY)) {
         }
 
         renderOverlayButton(guiGraphics, font, this.confirmX, this.confirmY, this.buttonW,
-                Component.translatable("gui.createcityexpansioncore.city.plot.claim_confirm"),
-                true, inside(mouseX, mouseY, this.confirmX, this.confirmY, this.buttonW, BUTTON_H));
+                Component.translatable(releasing?"land.release":displayed!=null && displayed.price()==0?"land.free":"land.buy"),
+                displayed!=null, displayed!=null && inside(mouseX, mouseY, this.confirmX, this.confirmY, this.buttonW, BUTTON_H));
         renderOverlayButton(guiGraphics, font, this.cancelX, this.cancelY, this.buttonW,
                 Component.translatable("gui.createcityexpansioncore.common.cancel"),
                 false, inside(mouseX, mouseY, this.cancelX, this.cancelY, this.buttonW, BUTTON_H));
@@ -1992,7 +2039,15 @@ if (insideViewport(mouseX, mouseY)) {
         if (this.overlayLines.isEmpty()) {
             layoutClaimOverlay();
         }
+        if (button == 0 && !releasing && insideViewport(mouseX, mouseY) && !overClaimCard(mouseX, mouseY)) {
+            beginPan();
+            return true;
+        }
         if (button == 0) {
+            if(pricePages>1 && inside(mouseX,mouseY,overlayX,overlayY,overlayW,OVERLAY_TITLE_H)){
+                pricePage=Math.floorMod(pricePage+(mouseX<overlayX+overlayW/2?-1:1),pricePages);
+                return true;
+            }
             if (inside(mouseX, mouseY, this.confirmX, this.confirmY, this.buttonW, BUTTON_H)) {
                 confirmPendingClaim();
                 return true;
@@ -2003,11 +2058,7 @@ if (insideViewport(mouseX, mouseY)) {
             }
             return true;
         }
-        if (button == 1) {
-            // Правая кнопка отменяет: привычное «назад» правым щелчком.
-            setPendingClaim(null);
-            return true;
-        }
+        if (button==1 && !releasing && insideViewport(mouseX,mouseY) && !inside(mouseX,mouseY,overlayX,overlayY,overlayW,overlayH)) selectPlot(plotAtScreen(mouseX,mouseY),false);
         return true;
     }
 

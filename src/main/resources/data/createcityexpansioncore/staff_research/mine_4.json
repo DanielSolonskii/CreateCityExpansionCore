@@ -1,0 +1,36 @@
+{
+  "profession": "Инженер",
+  "structure": "MINE",
+  "tier": 4,
+  "required_city_level": 3,
+  "title": "Шахта",
+  "description": "Буровая мачта",
+  "workstation": "createcityexpansioncore:mechanism_test_bench",
+  "ticks": 96000,
+  "materials": [
+    {
+      "item": "createcityexpansioncore:steel_plate",
+      "count": 192
+    },
+    {
+      "item": "createcityexpansioncore:structural_beam",
+      "count": 48
+    },
+    {
+      "item": "electroenergetics:copper_wire",
+      "count": 192
+    },
+    {
+      "item": "create:precision_mechanism",
+      "count": 12
+    },
+    {
+      "item": "createcityexpansioncore:heavy_machine_frame",
+      "count": 4
+    },
+    {
+      "item": "createcityexpansioncore:industrial_control_unit",
+      "count": 2
+    }
+  ]
+}

@@ -22,7 +22,9 @@ sourceSets.main.resources {
     srcDir('src/generated/resources')
 
     // Exclude common development only resources from finalized outputs
-    exclude("**/*.bbmodel") // BlockBench project files
+    exclude { entry ->
+        entry.name.endsWith('.bbmodel') && !entry.path.startsWith('assets/createcityexpansioncore/personnel/')
+    }
     exclude("src/generated/**/.cache") // datagen cache files
 }
 
@@ -58,6 +60,22 @@ repositories {
 
 base {
     archivesName = mod_id
+}
+
+// The Lua VM runs in a separate bounded JVM at catalog import. Keep its classes
+// out of both the game's module path and Figura's own copy of LuaJ.
+sourceSets { personnelLua }
+def personnelLuaLibrary = files('libs/m2/org/luaj/luaj-jse/3.0.1/luaj-jse-3.0.1.jar')
+dependencies { personnelLuaImplementation personnelLuaLibrary }
+def personnelLuaCompiler = tasks.register('personnelLuaCompiler', Jar) {
+    archiveFileName = 'compiler.bin'
+    destinationDirectory = layout.buildDirectory.dir('personnel-lua-worker')
+    from(sourceSets.personnelLua.output)
+    from(zipTree(personnelLuaLibrary.singleFile)) { exclude 'META-INF/MANIFEST.MF' }
+    manifest { attributes 'Main-Class': 'StaffLuaWorker' }
+}
+tasks.named('processResources') {
+    from(personnelLuaCompiler) { into 'personnel-runtime' }
 }
 
 // Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.

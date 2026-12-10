@@ -1,0 +1,14 @@
+{
+  "seconds": 2400,
+  "water_mb": 16000,
+  "min_voltage": 500,
+  "max_voltage": 600,
+  "amps": 45,
+  "materials": {
+    "createcityexpansioncore:crystal_matrix": 1,
+    "minecraft:redstone_block": 16,
+    "minecraft:calcite": 32,
+    "minecraft:amethyst_shard": 32,
+    "minecraft:quartz": 16
+  }
+}

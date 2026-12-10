@@ -17,10 +17,16 @@ public final class MachineDisplayBlockEntity extends BlockEntity implements Mach
         if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
     }
     @Override public Role displayRole() { return getBlockState().getValue(MachineDisplayBlock.ROLE); }
+    public BlockEntity boundController() {
+        return level!=null && controller!=null && level.hasChunkAt(controller) ? level.getBlockEntity(controller) : null;
+    }
     @Override public MachineTelemetry telemetry() {
-        if (level == null || controller == null || !level.hasChunkAt(controller)
-                || !(level.getBlockEntity(controller) instanceof MachineDisplaySource source)) return MachineTelemetry.EMPTY;
+        if (!(boundController() instanceof MachineDisplaySource source)) return MachineTelemetry.EMPTY;
         if (source.displayRole() != Role.CONTROLLER) return MachineTelemetry.EMPTY;
+        if(source instanceof com.example.examplemod.sawmill.MillMachine dome){
+            var bed=dome.greenhouse(worldPosition);
+            if(bed!=null)return bed;
+        }
         return source.telemetry();
     }
     @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {

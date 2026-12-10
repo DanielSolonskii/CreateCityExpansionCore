@@ -71,24 +71,21 @@ public final class CityTerritoryHandlers {
         } else if ((city = manager.getCityByPylon(request.dimension(), request.pylonPos())) == null) {
             result = CityClaimResult.NO_CITY;
         } else {
-            var plot=request.plot();var border=player.serverLevel().getWorldBorder();
-            result = !plot.isValid() || plot.minX()<border.getMinX() || plot.maxX()+1d>border.getMaxX()
-                    || plot.minZ()<border.getMinZ() || plot.maxZ()+1d>border.getMaxZ()
-                    ? CityClaimResult.INVALID_PLOT : manager.claimPlot(city, plot, player.getUUID());
+            var plots=request.cityPlots();
+            var border=player.serverLevel().getWorldBorder();
+            boolean outside=plots.stream().anyMatch(plot->!plot.isValid() || plot.minX()<border.getMinX()
+                    || plot.maxX()+1d>border.getMaxX() || plot.minZ()<border.getMinZ() || plot.maxZ()+1d>border.getMaxZ());
+            var economy=com.example.examplemod.economy.EconomyManager.get(player.serverLevel());
+            UUID cityId=city.getId();
+            if (request.release()) {
+                result=plots.size()!=1 ? CityClaimResult.INVALID_PLOT : manager.releasePlot(city,player.getUUID(),plots.getFirst());
+            } else result=outside ? CityClaimResult.INVALID_PLOT : manager.purchasePlots(city,player.getUUID(),plots,
+                    request.owned(),request.price(),amount->economy.spendTreasury(cityId,amount));
+            if (city.hasMember(player.getUUID())) syncTerritoryViews(player,city);
         }
-        LOGGER.info("Claim request from {}: pylon={} plot=({},{}) result={}",
-                com.example.examplemod.auth.PlayerNames.name(player), request.pylonPos(),
-                request.plotX(), request.plotZ(), result);
-
-        if (result.success()) {
-            /*
-             * Всё обновляется без закрытия пилона: игрок тут же видит
-             * новый участок на карте и новое число участков во вкладке
-             * «Территория».
-             */
-            syncTerritoryViews(player, city);
-        }
-        notify(player, result, request.plot());
+        Component message=result==CityClaimResult.CLAIMED?Component.translatable("land.purchased",request.plots().size(),request.price()):
+                Component.translatable("gui.createcityexpansioncore.city.plot."+result.name().toLowerCase(java.util.Locale.ROOT));
+        sendClaimMessage(player,result,message);
     }
 
     /**
@@ -263,10 +260,7 @@ public final class CityTerritoryHandlers {
      * <p>Координаты участка подставляются в сообщение об успехе: без них
      * игрок не понимает, какой именно участок вошёл в территорию.
      */
-    private static void notify(ServerPlayer player, CityClaimResult result, CityPlot plot) {
-        Component message = Component.translatable(
-                "gui.createcityexpansioncore.city.plot." + result.name().toLowerCase(java.util.Locale.ROOT),
-                plot.plotX(), plot.plotZ());
+    private static void sendClaimMessage(ServerPlayer player, CityClaimResult result, Component message) {
         Component title = Component.translatable(result.success()
                 ? "gui.createcityexpansioncore.city.plot.title"
                 : "gui.createcityexpansioncore.city.plot.title_refused");
