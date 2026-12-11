@@ -1,7 +1,6 @@
 package com.example.examplemod.multiblock;
 
 import com.example.examplemod.CreateCityExpansionCore;
-import com.example.examplemod.machine.MachinePanels;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -313,13 +312,12 @@ public class MineMultiblock {
     private static ValidationResult validateBlueprint(Level level, BlockPos origin, Direction facing,
                                                        MineBlueprints.Layout blueprint) {
         var blocks = blueprint.blocks(BlueprintCatalog.Tier.I);
-        var rotation = MineBlueprints.rotation(facing);
         List<BlockPos> incorrect = new ArrayList<>();
         for (var entry : blocks.entrySet()) {
             BlockPos local = entry.getKey();
             BlockPos pos = getWorldPosition(origin, facing, local.getX(), local.getY(), local.getZ());
             if (!level.hasChunkAt(pos)) return ValidationResult.failed("Часть структуры не загружена.");
-            if (!matchesState(entry.getValue(), level.getBlockState(pos), rotation)) incorrect.add(pos);
+            if (!matchesState(entry.getValue(), level.getBlockState(pos))) incorrect.add(pos);
         }
         int total = blocks.size();
         if (!incorrect.isEmpty()) {
@@ -337,15 +335,13 @@ public class MineMultiblock {
         if (MineBlueprints.isInterface(local)) {
             return isCorrectInterfaceBlock(actual);
         }
-        return matchesState(blueprint.baseState(local), actual, MineBlueprints.rotation(facing));
+        return matchesState(blueprint.baseState(local), actual);
     }
 
-    private static boolean matchesState(BlockState expected, BlockState actual, net.minecraft.world.level.block.Rotation rotation) {
-        if (expected.getBlock() instanceof com.example.examplemod.electrical.DrillUnitBlock
-                || expected.getBlock() instanceof com.example.examplemod.machine.MachineDisplayBlock
-                || expected.getBlock() instanceof com.example.examplemod.electrical.MinePowerPortBlock) {
-            return MachinePanels.withoutColor(actual)
-                    == MachinePanels.withoutColor(MineBlueprints.rotate(expected, rotation));
+    public static boolean matchesState(BlockState expected, BlockState actual) {
+        if (expected.getBlock() instanceof com.example.examplemod.machine.MachineDisplayBlock) {
+            var role = com.example.examplemod.machine.MachineDisplayBlock.ROLE;
+            return actual.is(expected.getBlock()) && actual.getValue(role) == expected.getValue(role);
         }
         return expected.isAir() || BlueprintMaterials.matches(expected, actual);
     }

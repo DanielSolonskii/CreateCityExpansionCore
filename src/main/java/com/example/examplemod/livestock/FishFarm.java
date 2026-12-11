@@ -28,7 +28,7 @@ import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.Sheep;
 import static net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.*;
 
-public final class FishFarm extends BlockEntity implements MachineDisplaySource {
+public final class FishFarm extends BlockEntity implements MachineDisplaySource, com.example.examplemod.multiblock.StructureInspection {
     enum Fish {
         COD(Items.COD,Items.COD_BUCKET,32), SALMON(Items.SALMON,Items.SALMON_BUCKET,24),
         TROPICAL(Items.TROPICAL_FISH,Items.TROPICAL_FISH_BUCKET,12), PUFFER(Items.PUFFERFISH,Items.PUFFERFISH_BUCKET,8), HEN(Items.EGG,Items.AIR,12),
@@ -155,24 +155,41 @@ public final class FishFarm extends BlockEntity implements MachineDisplaySource 
         var data=city==null?null:CityManager.get(level.getServer().overworld()).getCity(city);
         return data!=null && data.getUnlockedBlueprintTier(barn?BlueprintCatalog.Structure.BARN:birds?BlueprintCatalog.Structure.POULTRY:BlueprintCatalog.Structure.FISHERY)>0;
     }
+    private FishPlan assemblyPlan() {
+        var selected = plan();
+        var window = world(new BlockPos(6,1,2));
+        if (birds && FishPlan.originalAvailable() && level.hasChunkAt(window)
+                && level.getBlockState(window).is(Blocks.WHITE_TERRACOTTA)) selected = FishPlan.originalCoop();
+        var lowerInput = world(FishPlan.INPUT.below());
+        if (!level.hasChunkAt(lowerInput)) return null;
+        return selected.withPortHeight(level.getBlockState(lowerInput).is(CreateCityExpansionCore.MINE_GATEWAY.get()));
+    }
+
+    @Override public void findErrors(java.util.List<BlockPos> errors) {
+        var selected = assemblyPlan();
+        if (selected != null) checkParts(selected, errors);
+    }
+
+    private boolean checkParts(FishPlan selected, java.util.List<BlockPos> errors) {
+        for (var part : selected.plan.parts()) {
+            var pos = world(part.position());
+            if (!level.hasChunkAt(pos)) return false;
+            var actual = level.getBlockState(pos);
+            if (!BlueprintMaterials.matches(part.state(), actual)
+                    || part.state().is(Blocks.WATER) && !actual.getFluidState().isSource()) {
+                if (errors == null) return false;
+                errors.add(pos);
+            }
+        }
+        return errors == null || errors.isEmpty();
+    }
+
     private boolean check(){
-        checkedPlan=layout=plan();
-        // Old coops retain their original windows and drive. Never relax a custom plan.
-        if (birds && FishPlan.originalAvailable()) {
-            var window=world(new BlockPos(6,1,2));
-            if(!level.hasChunkAt(window))return false;
-            if(level.getBlockState(window).is(Blocks.WHITE_TERRACOTTA))layout=FishPlan.originalCoop();
-        }
-        var lowerInput=world(FishPlan.INPUT.below());
-        if (!level.hasChunkAt(lowerInput)) return false;
-        layout=layout.withPortHeight(level.getBlockState(lowerInput).is(CreateCityExpansionCore.MINE_GATEWAY.get()));
-        for(var part:layout.plan.parts()){
-            var pos=world(part.position());
-            if(!level.hasChunkAt(pos))return false;
-            var actual=level.getBlockState(pos);
-            if(!BlueprintMaterials.matches(part.state(),actual))return false;
-            if(part.state().is(Blocks.WATER) && !actual.getFluidState().isSource())return false;
-        }
+        checkedPlan = plan();
+        var selected = assemblyPlan();
+        if (selected == null) return false;
+        layout = selected;
+        if (!checkParts(layout, null)) return false;
         for(var p:layout.screens)if(level.getBlockEntity(world(p)) instanceof MachineDisplayBlockEntity screen)screen.bind(worldPosition);
         return true;
     }

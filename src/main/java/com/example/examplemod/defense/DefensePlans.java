@@ -28,7 +28,7 @@ public final class DefensePlans {
     private static class Original {
         static final DefensePlans plans=BuiltIn.load(true);
     }
-    static Plan forAssembly(Tier tier, boolean original){
+    public static Plan forAssembly(Tier tier, boolean original){
         return original && local==null ? Original.plans.plan(tier) : current().plan(tier);
     }
     public static String file(Tier tier){return "data/createcityexpansioncore/blueprints/defense/tier_"+tier.level()+".snbt";}

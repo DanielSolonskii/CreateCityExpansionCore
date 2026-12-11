@@ -6,7 +6,6 @@ import com.example.examplemod.city.CityManager;
 import com.example.examplemod.electrical.MinePowerPortDevice;
 import com.example.examplemod.mine.MinePowerDemand;
 import com.example.examplemod.multiblock.BlueprintCatalog.Structure;
-import com.example.examplemod.multiblock.MineBlueprints;
 import com.george_vi.electroenergetics.devices.device.DevicesSavedData;
 import net.minecraft.core.*;
 import net.minecraft.nbt.CompoundTag;
@@ -48,7 +47,7 @@ public final class MillMachine extends BlockEntity implements MachineDisplaySour
     boolean fertilized(int index){ return feeding[index]; }
     MachineTelemetry bed(int index){ return beds[index].view; }
 
-    private Plan detect(ServerLevel world,Direction face){
+    public Plan detect(net.minecraft.world.level.Level world,Direction face){
         var cap=worldPosition.relative(face.getOpposite(),6).above(4);
         boolean legacy=world.hasChunkAt(cap) && BlueprintMaterials.matches(net.minecraft.world.level.block.Blocks.OXIDIZED_COPPER_GRATE.defaultBlockState(),world.getBlockState(cap))
                 && !world.getBlockState(cap.above(2)).is(net.minecraft.world.level.block.Blocks.SEA_LANTERN);
@@ -112,7 +111,6 @@ public final class MillMachine extends BlockEntity implements MachineDisplaySour
         var plan=detect(level,facing);
         int tier=plan.tier().level();
         if (fault != null || !watch.fresh(level,plan,worldPosition,facing)) {
-            var rotation=MineBlueprints.rotation(facing);
             port=outlet=saw=null;
             lamps.clear();
             screens.clear();
@@ -122,7 +120,7 @@ public final class MillMachine extends BlockEntity implements MachineDisplaySour
                 if(!level.hasChunkAt(pos)){fault="Часть биокупола не загружена";break;}
                 if(DomeTree.examplePart(plan,part))continue;
                 var actual=level.getBlockState(pos);
-                if(!BlueprintMaterials.matches(part.state(),actual) || part.block() instanceof CircularSaw && !CircularSaw.matches(actual,MineBlueprints.rotate(part.state(),rotation))){
+                if(!BlueprintMaterials.matches(part.state(),actual)){
                     fault="Не собрана · "+pos.toShortString();break;
                 }
                 if(actual.getBlock() instanceof BulbBlock) lamps.add(pos);
