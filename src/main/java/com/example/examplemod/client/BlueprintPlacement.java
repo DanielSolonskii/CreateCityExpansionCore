@@ -125,11 +125,18 @@ public final class BlueprintPlacement {
             double distance = start.distanceToSqr(hit.getLocation());
             if (distance > nearest + 1.0e-7) continue;
             BlockState installed = active.level.getBlockState(pos);
-            if (cell.quarryFloor() ? QuarryFloor.accepts(installed) : BlueprintMaterials.matchesState(cell.state(), installed)) continue;
+            if (active.matches(cell, installed)) continue;
             nearest = distance;
             result = new ProjectionHit(hit, cell.state(), installed);
         }
         return result;
+    }
+
+    private boolean matches(GhostCell cell, BlockState installed) {
+        if (cell.quarryFloor()) return QuarryFloor.accepts(installed);
+        return plan.structure() == Structure.MINE
+                ? com.example.examplemod.multiblock.MineMultiblock.matchesState(cell.state(), installed)
+                : BlueprintMaterials.matches(cell.state(), installed);
     }
 
     public static void begin(Plan plan) {
@@ -271,8 +278,7 @@ public final class BlueprintPlacement {
             }
             BlockState actual = active.level.getBlockState(pos);
             BlockState model = cell.state();
-            boolean matches = cell.quarryFloor() ? QuarryFloor.accepts(actual) : model.getBlock() instanceof com.example.examplemod.electrical.DrillUnitBlock
-                    ? actual == model : BlueprintMaterials.matches(model, actual);
+            boolean matches = active.matches(cell, actual);
             if (matches || (actual.isAir() && model.isAir())) {
                 continue;
             }

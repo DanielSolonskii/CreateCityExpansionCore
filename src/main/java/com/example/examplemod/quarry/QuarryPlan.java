@@ -36,7 +36,7 @@ public final class QuarryPlan {
     private static class Original {
         static final QuarryPlan INSTANCE=BuiltIn.read(FILE.replace("tier_1.snbt","original.snbt"));
     }
-    static QuarryPlan forAssembly(net.minecraft.server.level.ServerLevel level,BlockPos origin,Direction facing){
+    static QuarryPlan forAssembly(net.minecraft.world.level.Level level,BlockPos origin,Direction facing){
         var plan=current();
         if(override!=null)return plan;
         var cap=plan.plan.worldPosition(new BlockPos(-4,1,10),origin,facing);

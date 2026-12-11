@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.UUID;
 
-final class QuarryMachine extends BlockEntity implements MachineDisplaySource {
+final class QuarryMachine extends BlockEntity implements MachineDisplaySource, com.example.examplemod.multiblock.StructureInspection {
     private final com.example.examplemod.multiblock.PlanPositions coordinates = new com.example.examplemod.multiblock.PlanPositions();
     final QuarryBridge bridge=new QuarryBridge();
     private boolean legacyConsole;
@@ -119,6 +119,39 @@ final class QuarryMachine extends BlockEntity implements MachineDisplaySource {
     boolean paused(){return paused;}
     double animation(float partial){return machineTicks+(instruments.state().equals("RUNNING") && level!=null?Math.max(0,level.getGameTime()-stamp+partial):0);}
     private void sync(){setChanged();if(level!=null)level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),2);}
+    @Override public void findErrors(java.util.List<BlockPos> errors) {
+        var facing = getBlockState().getValue(QuarryController.FACING);
+        inspect(QuarryPlan.forAssembly(level, worldPosition, facing), facing, errors);
+    }
+
+    private boolean inspect(QuarryPlan plan, Direction facing, java.util.List<BlockPos> errors) {
+        for (int index = 0; index < plan.plan.parts().size(); index++) {
+            var part = plan.plan.parts().get(index);
+            var pos = coordinates.at(plan.plan, worldPosition, facing, index);
+            if (!level.hasChunkAt(pos)) return false;
+            var actual = level.getBlockState(pos);
+            boolean matched;
+            if (plan.moving.containsKey(part.position())) {
+                matched = bridge.pieces.containsKey(part.position()) ? actual.isAir() : bridge.matches(part.state(), actual);
+            } else if (QuarryFloor.cell(plan.plan, part)) {
+                matched = QuarryFloor.accepts(actual);
+            } else if (part.state().isAir()) {
+                matched = actual.isAir();
+            } else {
+                matched = BlueprintMaterials.matches(part.state(), actual);
+                if (matched && actual.is(Quarry.CONTROLLER.get()))
+                    matched = actual.getValue(QuarryController.WING) == part.state().getValue(QuarryController.WING);
+                if (matched && actual.getBlock() instanceof com.simibubi.create.content.kinetics.belt.BeltBlock)
+                    matched = QuarryBelt.matches(level, pos, plan, part.position(), facing);
+            }
+            if (!matched) {
+                if (errors == null) return false;
+                errors.add(pos);
+            }
+        }
+        return errors == null || errors.isEmpty();
+    }
+
     void work(ServerLevel level){
         var facing=getBlockState().getValue(QuarryController.FACING);
         var plan=QuarryPlan.forAssembly(level,worldPosition,facing);
@@ -132,32 +165,7 @@ final class QuarryMachine extends BlockEntity implements MachineDisplaySource {
         // Recheck the whole cut at 1 Hz. Check the actual energy port and gateway on every transfer.
         if(Math.floorMod(level.getGameTime()+worldPosition.hashCode(),20)==0 || !checked){
             checked=true;assembled=true;
-            for (int index=0; index<plan.plan.parts().size(); index++) {
-                var part=plan.plan.parts().get(index);
-                var pos=coordinates.at(plan.plan,worldPosition,facing,index);
-                if(!level.hasChunkAt(pos)){assembled=false;break;}
-                var actual=level.getBlockState(pos);
-                if(plan.moving.containsKey(part.position())){
-                    boolean mounted=bridge.pieces.containsKey(part.position());
-                    if(mounted ? !actual.isAir() : !bridge.matches(MineBlueprints.rotate(part.state(),MineBlueprints.rotation(facing)),actual)){
-                        assembled=false;break;
-                    }
-                    continue;
-                }
-                boolean matched=QuarryFloor.cell(plan.plan,part)?QuarryFloor.accepts(actual):
-                        part.state().isAir()?actual.isAir():BlueprintMaterials.matches(part.state(),actual);
-                if(matched && actual.is(Quarry.CONTROLLER.get()))
-                    matched=actual.getValue(QuarryController.WING)==part.state().getValue(QuarryController.WING) && actual.getValue(QuarryController.FACING)==facing;
-                if(matched && actual.getBlock() instanceof com.simibubi.create.content.kinetics.belt.BeltBlock)
-                    matched=QuarryBelt.matches(level,pos,plan,part.position(),facing);
-                if(matched && actual.getBlock() instanceof com.simibubi.create.content.kinetics.gantry.GantryShaftBlock){
-                    var direction=com.simibubi.create.content.kinetics.gantry.GantryShaftBlock.FACING;
-                    matched=actual.getValue(direction)==MineBlueprints.rotation(facing).rotate(part.state().getValue(direction));
-                }
-                if(!matched){
-                    assembled=false;break;
-                }
-            }
+            assembled = inspect(plan, facing, null);
             if(assembled)for(var cell:plan.screens){
                 var pos=plan.plan.worldPosition(cell,worldPosition,facing);
                 if(level.getBlockEntity(pos) instanceof MachineDisplayBlockEntity screen)screen.bind(worldPosition);

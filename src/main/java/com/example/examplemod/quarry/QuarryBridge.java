@@ -1,8 +1,6 @@
 package com.example.examplemod.quarry;
 
 import com.example.examplemod.multiblock.MineBlueprints;
-import com.simibubi.create.content.contraptions.gantry.GantryCarriageBlock;
-import com.simibubi.create.content.kinetics.gantry.GantryShaftBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -22,14 +20,7 @@ final class QuarryBridge {
     private Direction facing=Direction.NORTH;
 
     boolean matches(BlockState expected,BlockState actual){
-        if(!actual.is(expected.getBlock()))return false;
-        if(QuarryPlan.isVerticalRod(expected))return QuarryPlan.isVerticalRod(actual);
-        if(actual.getBlock() instanceof GantryCarriageBlock){
-            return actual.getValue(GantryCarriageBlock.FACING)==expected.getValue(GantryCarriageBlock.FACING)
-                    && GantryCarriageBlock.getValidGantryShaftAxis(actual)==GantryCarriageBlock.getValidGantryShaftAxis(expected);
-        }
-        return !(actual.getBlock() instanceof GantryShaftBlock)
-                || actual.getValue(GantryShaftBlock.FACING)==expected.getValue(GantryShaftBlock.FACING);
+        return actual.is(expected.getBlock());
     }
 
     boolean start(ServerLevel level,BlockPos controller,Direction direction,QuarryPlan plan){
@@ -39,7 +30,7 @@ final class QuarryBridge {
             var pos=plan.plan.worldPosition(part.getKey(),controller,direction);
             if(!level.hasChunkAt(pos))return false;
             var state=level.getBlockState(pos);
-            if(!matches(MineBlueprints.rotate(part.getValue(),MineBlueprints.rotation(direction)),state))return false;
+            if(!matches(part.getValue(),state))return false;
             staged.put(part.getKey(),new Piece(pos.subtract(controller),state));
         }
         facing=direction;

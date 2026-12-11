@@ -3,7 +3,6 @@ package com.example.examplemod.quarry;
 import com.example.examplemod.belt.ShelfCarrier;
 import com.example.examplemod.belt.ShelfSegment;
 import com.example.examplemod.multiblock.BlueprintCatalog.Plan;
-import com.example.examplemod.multiblock.MineBlueprints;
 import com.simibubi.create.content.kinetics.belt.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -27,11 +26,10 @@ public final class QuarryBelt {
         }
     }
 
-    static boolean matches(ServerLevel level,BlockPos pos,QuarryPlan plan,BlockPos local,Direction facing){
+    static boolean matches(net.minecraft.world.level.Level level,BlockPos pos,QuarryPlan plan,BlockPos local,Direction facing){
         if(!(level.getBlockEntity(pos) instanceof BeltBlockEntity belt) || ShelfSegment.vertical(belt)==null
                 || belt.beltLength!=plan.liftLength)return false;
         int height=local.getY()-plan.lift.getY();
-        return belt.getBlockState().getValue(BeltBlock.HORIZONTAL_FACING).getAxis()==MineBlueprints.rotation(facing).rotate(plan.liftOutput).getAxis()
-                && ShelfSegment.isEnd(belt,false)==(height==0) && ShelfSegment.isEnd(belt,true)==(height==plan.liftLength-1);
+        return ShelfSegment.isEnd(belt,false)==(height==0) && ShelfSegment.isEnd(belt,true)==(height==plan.liftLength-1);
     }
 }

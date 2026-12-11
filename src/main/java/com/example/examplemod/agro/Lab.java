@@ -22,7 +22,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import java.util.UUID;
 import static net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.*;
 
-public final class Lab extends BlockEntity implements MachineDisplaySource {
+public final class Lab extends BlockEntity implements MachineDisplaySource, com.example.examplemod.multiblock.StructureInspection {
     private final com.example.examplemod.multiblock.StructureWatch watch = new com.example.examplemod.multiblock.StructureWatch();
     private UUID city;
     private int progress;
@@ -52,7 +52,11 @@ public final class Lab extends BlockEntity implements MachineDisplaySource {
         }
         var gate=plan.plan.worldPosition(plan.gateway,worldPosition,facing);
         if (!l.hasChunkAt(gate) || l.getBlockState(gate).is(com.example.examplemod.CreateCityExpansionCore.MINE_GATEWAY.get())) return plan;
-        return AgroPlan.legacy();
+        // A missing inlet alone does not identify a legacy building.
+        var old = AgroPlan.legacy();
+        var legacyGate = old.plan.worldPosition(localGate(l, old), worldPosition, facing);
+        return l.hasChunkAt(legacyGate) && l.getBlockState(legacyGate).is(com.example.examplemod.CreateCityExpansionCore.MINE_GATEWAY.get())
+                ? old : plan;
     }
     private boolean modern;
     boolean modernEffects() { return modern && AgroPlan.current().builtIn(); }
@@ -91,28 +95,39 @@ public final class Lab extends BlockEntity implements MachineDisplaySource {
         return plan.plan.worldPosition(localGate(l,plan),worldPosition,getBlockState().getValue(Agro.Controller.FACING));
     }
 
-    private BlockPos facade(BlockPos pos, BlockPos gate) {
-        if (pos.equals(layout.gateway) || pos.equals(layout.gateway.above()))
-            return world(pos.subtract(layout.gateway).offset(gate));
-        if (gate.equals(AgroPlan.OLD_GATE) && pos.equals(AgroPlan.RECESSED_GATE.east(2))) return world(pos.north());
-        return world(pos);
+    private BlockPos facade(AgroPlan plan, BlockPos pos, BlockPos gate) {
+        if (pos.equals(plan.gateway) || pos.equals(plan.gateway.above()))
+            pos = pos.subtract(plan.gateway).offset(gate);
+        else if (gate.equals(AgroPlan.OLD_GATE) && pos.equals(AgroPlan.RECESSED_GATE.east(2)))
+            pos = pos.north();
+        return plan.plan.worldPosition(pos, worldPosition, getBlockState().getValue(Agro.Controller.FACING));
+    }
+
+    @Override public void findErrors(java.util.List<BlockPos> errors) {
+        checkParts(level, resolve(level), errors);
+    }
+
+    private boolean checkParts(net.minecraft.world.level.Level l, AgroPlan plan, java.util.List<BlockPos> errors) {
+        var gate = localGate(l, plan);
+        boolean legacy = plan.gateway.equals(AgroPlan.HIGH_GATE) && !gate.equals(plan.gateway);
+        for (var part : plan.plan.parts()) {
+            var local = part.position();
+            if (legacy && local.equals(AgroPlan.RECESSED_GATE)) continue;
+            var pos = facade(plan, local, gate);
+            if (!l.hasChunkAt(pos)) return false;
+            var actual = l.getBlockState(pos);
+            if (legacy && part.block() instanceof com.simibubi.create.content.fluids.pump.PumpBlock
+                    && actual.getBlock() instanceof com.simibubi.create.content.fluids.pipes.FluidPipeBlock) continue;
+            if (!BlueprintMaterials.matches(part.state(), actual)) {
+                if (errors == null) return false;
+                errors.add(pos);
+            }
+        }
+        return errors == null || errors.isEmpty();
     }
 
     private boolean inspect(ServerLevel l) {
-        var gate=localGate(l,layout);
-        boolean legacy=layout.gateway.equals(AgroPlan.HIGH_GATE) && !gate.equals(layout.gateway);
-        for (var part:layout.plan.parts()) {
-            var local=part.position();
-            if (legacy && local.equals(AgroPlan.RECESSED_GATE)) continue;
-            var p=facade(local,gate);
-            if (!l.hasChunkAt(p)) return false;
-            var actual=l.getBlockState(p);
-            if (part.state().getBlock() instanceof com.simibubi.create.content.fluids.pump.PumpBlock) {
-                if (legacy && actual.getBlock() instanceof com.simibubi.create.content.fluids.pipes.FluidPipeBlock) continue;
-                if (!actual.is(part.block()) || actual.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING)
-                        != part.state().getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING)) return false;
-            } else if (!BlueprintMaterials.matches(part.state(),actual)) return false;
-        }
+        if (!checkParts(l, layout, null)) return false;
         // Seed only after every part passed validation. The drawing owns the flag,
         // so replacing just one board never resets the others.
         for (var part:layout.plan.parts()) {
@@ -122,7 +137,8 @@ public final class Lab extends BlockEntity implements MachineDisplaySource {
                 drawing.initialize(pos.getX()==layout.water.getX()-1 ? 1 :
                         pos.getX()==layout.product.getX()+1 ? 2 : 3);
         }
-        for (var p:layout.screens) if (l.getBlockEntity(facade(p,gate)) instanceof MachineDisplayBlockEntity screen) screen.bind(worldPosition);
+        var gate = localGate(l, layout);
+        for (var p:layout.screens) if (l.getBlockEntity(facade(layout,p,gate)) instanceof MachineDisplayBlockEntity screen) screen.bind(worldPosition);
         return true;
     }
     private int speed(ServerLevel l,BlockPos local) {

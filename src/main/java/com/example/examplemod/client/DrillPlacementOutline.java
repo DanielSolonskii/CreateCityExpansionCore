@@ -55,6 +55,8 @@ public final class DrillPlacementOutline {
     }
 
     /** A depth-independent outline remains visible when the rejected volume is inside a wall. */
+    static RenderType outlineLayer() { return OutlineLayer.TYPE; }
+
     private static final class OutlineLayer extends RenderType {
         private static final RenderType TYPE = create("ccec_drill_placement_failure", DefaultVertexFormat.POSITION_COLOR_NORMAL,
                 VertexFormat.Mode.LINES, 256, false, false, CompositeState.builder()
