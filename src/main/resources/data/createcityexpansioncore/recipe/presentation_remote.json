@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [" B ", "CRC", " I "],
+  "key": {
+    "B": { "item": "minecraft:stone_button" },
+    "C": { "item": "minecraft:copper_ingot" },
+    "R": { "item": "minecraft:redstone" },
+    "I": { "item": "minecraft:iron_ingot" }
+  },
+  "result": { "id": "createcityexpansioncore:presentation_remote", "count": 1 }
+}

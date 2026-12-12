@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["IGI", "RPR", "ICI"],
+  "key": {
+    "I": { "item": "minecraft:iron_ingot" },
+    "G": { "item": "minecraft:glass" },
+    "R": { "item": "minecraft:redstone" },
+    "P": { "item": "createcityexpansioncore:city_poster" },
+    "C": { "item": "minecraft:copper_ingot" }
+  },
+  "result": { "id": "createcityexpansioncore:slide_projector", "count": 1 }
+}

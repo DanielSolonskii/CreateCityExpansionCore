@@ -282,6 +282,14 @@ tasks.register('checkMineVisualCoordinates', JavaExec) {
 }
 tasks.named('check') { dependsOn tasks.named('checkMineVisualCoordinates') }
 
+tasks.register('checkCityDisplays', JavaExec) {
+    dependsOn tasks.named('mineVisualTestClasses')
+    classpath = sourceSets.mineVisualTest.runtimeClasspath
+    mainClass = 'com.example.examplemod.presentation.PresentationCheck'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+tasks.named('check') { dependsOn tasks.named('checkCityDisplays') }
+
 tasks.register('checkBlueprintProgression', JavaExec) {
     dependsOn tasks.named('mineVisualTestClasses')
     classpath = sourceSets.mineVisualTest.runtimeClasspath

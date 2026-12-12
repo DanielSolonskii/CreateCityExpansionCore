@@ -1,0 +1,51 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "rim": "minecraft:block/oxidized_copper",
+    "face": "minecraft:block/quartz_block_side",
+    "ink": "minecraft:block/cyan_terracotta",
+    "margin": "minecraft:block/pink_terracotta",
+    "particle": "#rim"
+  },
+  "display": {
+    "gui": { "rotation": [12, 156, 0], "translation": [0, 0, 0], "scale": [0.87, 0.87, 0.87] },
+    "fixed": { "rotation": [0, 180, 0], "translation": [0, 0, 0], "scale": [1, 1, 1] }
+  },
+  "elements": [
+    {
+      "from": [0, 0, 7], "to": [16, 16, 9],
+      "faces": {
+        "north": { "texture": "#rim" },
+        "south": { "texture": "#rim" },
+        "east": { "texture": "#rim" },
+        "west": { "texture": "#rim" },
+        "up": { "texture": "#rim" },
+        "down": { "texture": "#rim" }
+      }
+    },
+    {
+      "from": [0.7, 0.7, 6.9], "to": [15.3, 15.3, 7],
+      "faces": { "north": { "texture": "#face" } }
+    },
+    {
+      "from": [12, 0.7, 6.8], "to": [12.5, 15.3, 6.9],
+      "faces": { "north": { "texture": "#margin" } }
+    },
+    {
+      "from": [2, 12, 6.8], "to": [11, 13, 6.9],
+      "faces": { "north": { "texture": "#ink" } }
+    },
+    {
+      "from": [4, 9, 6.8], "to": [11, 10, 6.9],
+      "faces": { "north": { "texture": "#ink" } }
+    },
+    {
+      "from": [2.5, 6, 6.8], "to": [11, 7, 6.9],
+      "faces": { "north": { "texture": "#ink" } }
+    },
+    {
+      "from": [6.5, 3, 6.8], "to": [11, 4, 6.9],
+      "faces": { "north": { "texture": "#ink" } }
+    }
+  ]
+}

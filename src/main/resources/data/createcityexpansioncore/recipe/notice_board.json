@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["SSS", "DPD", "SSS"],
+  "key": {
+    "S": { "tag": "minecraft:wooden_slabs" },
+    "P": { "item": "minecraft:paper" },
+    "D": { "item": "minecraft:green_dye" }
+  },
+  "result": { "id": "createcityexpansioncore:notice_board", "count": 4 }
+}

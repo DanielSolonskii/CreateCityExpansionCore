@@ -1,0 +1,23 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "minecraft:block/stripped_spruce_log",
+    "paper": "minecraft:block/sandstone_top",
+    "frame": "minecraft:block/stripped_spruce_log"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 14],
+      "to": [16, 16, 16],
+      "faces": {
+        "north": { "texture": "#paper" },
+        "south": { "texture": "#frame", "cullface": "south" },
+        "east": { "texture": "#frame", "cullface": "east" },
+        "west": { "texture": "#frame", "cullface": "west" },
+        "up": { "texture": "#frame", "cullface": "up" },
+        "down": { "texture": "#frame", "cullface": "down" }
+      }
+    }
+  ]
+}

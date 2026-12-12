@@ -4,6 +4,10 @@
     "createcityexpansioncore:grafting_table",
     "createcityexpansioncore:armorer_bench",
     "createcityexpansioncore:transport_registration_terminal",
-    "createcityexpansioncore:chalkboard"
+    "createcityexpansioncore:chalkboard",
+    "createcityexpansioncore:notice_board",
+    "createcityexpansioncore:city_poster",
+    "createcityexpansioncore:slide_projector",
+    "createcityexpansioncore:display_tile"
   ]
 }

@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "createcityexpansioncore:block/display_tile" },
+    "facing=east": { "model": "createcityexpansioncore:block/display_tile", "y": 90 },
+    "facing=south": { "model": "createcityexpansioncore:block/display_tile", "y": 180 },
+    "facing=west": { "model": "createcityexpansioncore:block/display_tile", "y": 270 }
+  }
+}

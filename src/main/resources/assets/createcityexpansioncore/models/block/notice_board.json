@@ -1,0 +1,23 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "minecraft:block/stripped_birch_log",
+    "rim": "minecraft:block/stripped_birch_log",
+    "face": "minecraft:block/quartz_block_side"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 14],
+      "to": [16, 16, 16],
+      "faces": {
+        "north": { "texture": "#face" },
+        "south": { "texture": "#rim", "cullface": "south" },
+        "east": { "texture": "#rim", "cullface": "east" },
+        "west": { "texture": "#rim", "cullface": "west" },
+        "up": { "texture": "#rim", "cullface": "up" },
+        "down": { "texture": "#rim", "cullface": "down" }
+      }
+    }
+  ]
+}
