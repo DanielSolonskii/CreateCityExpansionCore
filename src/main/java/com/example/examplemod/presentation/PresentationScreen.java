@@ -2,6 +2,7 @@ package com.example.examplemod.presentation;
 
 import com.example.examplemod.client.screen.AtlasFormStyle;
 import com.example.examplemod.client.screen.SlideTextures;
+import com.example.examplemod.presentation.CitySlides.Page;
 import com.example.examplemod.presentation.CitySlides.Slide;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.GuiGraphics;
@@ -34,9 +35,9 @@ public final class PresentationScreen extends Screen {
     private final List<String> original;
     private final int originalStart;
     private final BiConsumer<List<String>, Integer> save;
-    private final List<Slide> slides = new ArrayList<>();
+    private final List<Page> slides = new ArrayList<>();
     private List<Slide> results = CitySlides.ALL;
-    private Slide preview;
+    private Page preview;
     private int selected;
     private int start;
     private int listOffset;
@@ -65,7 +66,7 @@ public final class PresentationScreen extends Screen {
         this.original = List.copyOf(ids);
         this.originalStart = current;
         for (String id : ids) {
-            Slide slide = CitySlides.find(id);
+            Page slide = CitySlides.page(id);
             if (slide != null) slides.add(slide);
         }
         start = Math.clamp(current, 0, Math.max(0, slides.size() - 1));
@@ -107,9 +108,9 @@ public final class PresentationScreen extends Screen {
 
         if (!poster) {
             clearButton = button(right - 205, top, 66, text("clear"), () -> {
-                slides.clear();
+                slides.subList(1, slides.size()).clear();
                 start = 0;
-                select(-1);
+                select(0);
             });
             addButton = button(previewX(), contentBottom - BUTTON_HEIGHT, right - previewX(), text("add"), this::append);
             int y = stripY - 22;
@@ -148,12 +149,14 @@ public final class PresentationScreen extends Screen {
         saveButton.active = poster ? preview != null : !slides.isEmpty();
         if (poster) return;
         boolean full = slides.size() >= PresentationDeck.MAX_SLIDES;
-        addButton.active = !full && preview != null;
-        addButton.setMessage(text(full ? "full" : "add"));
-        moveLeft.active = selected > 0;
-        moveRight.active = selected >= 0 && selected + 1 < slides.size();
-        removeButton.active = selected >= 0;
-        clearButton.active = !slides.isEmpty();
+        addButton.active = !full && preview instanceof Slide;
+        addButton.setMessage(preview == CitySlides.COVER
+                ? Component.literal(fit(preview.summary(), addButton.getWidth() - 10))
+                : text(full ? "full" : "add"));
+        moveLeft.active = selected > 1;
+        moveRight.active = selected > 0 && selected + 1 < slides.size();
+        removeButton.active = selected > 0;
+        clearButton.active = slides.size() > 1;
         startButton.active = selected >= 0 && selected != start;
         startButton.setMessage(text(selected == start ? "start" : "first"));
         stripOffset = reveal(selected, stripOffset, visibleTiles, slides.size());
@@ -205,7 +208,7 @@ public final class PresentationScreen extends Screen {
     }
 
     private void moveSelected(int target) {
-        if (target < 0 || target >= slides.size() || selected == target) return;
+        if (selected <= 0 || target <= 0 || target >= slides.size() || selected == target) return;
         // The starting position follows that occurrence, even if an image appears several times.
         if (start == selected) start = target;
         else if (selected < start && start <= target) start--;
@@ -215,6 +218,7 @@ public final class PresentationScreen extends Screen {
     }
 
     private void removeSelected() {
+        if (selected <= 0) return;
         slides.remove(selected);
         if (start > selected) start--;
         start = Math.clamp(start, 0, Math.max(0, slides.size() - 1));
@@ -223,7 +227,7 @@ public final class PresentationScreen extends Screen {
 
     private List<String> ids() {
         if (poster) return preview == null ? original : List.of(preview.id());
-        return slides.stream().map(Slide::id).toList();
+        return slides.stream().map(Page::id).toList();
     }
 
     private void commit() {
@@ -309,14 +313,16 @@ public final class PresentationScreen extends Screen {
         graphics.fill(x, y, right, end, INSET);
         if (preview == null) return;
         int w = right - x;
-        int side = Math.max(1, Math.min(w - 6, end - y - 21));
+        int caption = preview == CitySlides.COVER ? 0 : 15;
+        int side = Math.max(1, Math.min(w - 6, end - y - caption - 6));
         int imageX = x + (w - side) / 2;
-        int imageY = y + (end - y - 15 - side) / 2;
+        int imageY = y + (end - y - caption - side) / 2;
         picture(graphics, preview, imageX, imageY, side);
-        String label = preview.title().getString();
+        if (!(preview instanceof Slide slide)) return;
+        String label = slide.title().getString();
         if (font.width(label) > w - 8) {
-            String tier = preview.structure().maxTier().level() > 1 ? " · " + preview.tier().name() : "";
-            label = fit(preview.name(), w - font.width(tier) - 8) + tier;
+            String tier = slide.structure().maxTier().level() > 1 ? " · " + slide.tier().name() : "";
+            label = fit(slide.name(), w - font.width(tier) - 8) + tier;
         }
         graphics.drawString(font, label, x + (w - font.width(label)) / 2, end - 12, TEXT, false);
         if (mouseX >= x && mouseX < right && mouseY >= end - 15 && mouseY < end) {
@@ -336,7 +342,7 @@ public final class PresentationScreen extends Screen {
         }
         int hovered = stripIndex(mouseX, mouseY);
         for (int i = stripOffset; i < Math.min(stripOffset + visibleTiles, slides.size()); i++) {
-            Slide slide = slides.get(i);
+            Page slide = slides.get(i);
             int x = stripX() + (i - stripOffset) * (tileSize + 4);
             picture(graphics, slide, x + 2, stripY + 2, tileSize - 4);
             graphics.renderOutline(x, stripY, tileSize, tileSize, i == selected ? GOLD : hovered == i ? TEXT : EDGE);
@@ -346,7 +352,7 @@ public final class PresentationScreen extends Screen {
             if (i == hovered && !draggingSlide) {
                 var hint = slide.title().copy();
                 if (i == start) hint.append("\n").append(text("start"));
-                setTooltipForNextRenderPass(hint.append("\n").append(text("drag")));
+                setTooltipForNextRenderPass(hint.append("\n").append(i == 0 ? slide.summary() : text("drag")));
             }
         }
     }
@@ -355,8 +361,8 @@ public final class PresentationScreen extends Screen {
         return previousPage.visible ? (width - visibleTiles * (tileSize + 4) + 4) / 2 : left;
     }
 
-    private void picture(GuiGraphics graphics, Slide slide, int x, int y, int size) {
-        graphics.fill(x, y, x + size, y + size, PAPER);
+    private void picture(GuiGraphics graphics, Page slide, int x, int y, int size) {
+        graphics.fill(x, y, x + size, y + size, slide == CitySlides.COVER ? INSET : PAPER);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         graphics.blit(SlideTextures.texture(slide), x, y, 0, 0, size, size, size, size);
@@ -402,7 +408,7 @@ public final class PresentationScreen extends Screen {
             if (index >= 0) {
                 clearFocus();
                 select(index);
-                draggingSlide = true;
+                draggingSlide = index > 0;
                 return true;
             }
         }

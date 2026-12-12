@@ -2,6 +2,7 @@ package com.example.examplemod.client.screen;
 
 import com.example.examplemod.multiblock.BlueprintCatalog.Plan;
 import com.example.examplemod.multiblock.BlueprintCatalog.Tier;
+import com.example.examplemod.presentation.CitySlides.Page;
 import com.example.examplemod.presentation.CitySlides.Slide;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -35,12 +36,12 @@ import java.util.Queue;
 public final class SlideTextures {
     private static final int SIZE = 512;
     private static final int MARGIN = 16;
-    private static final Map<Slide, ResourceLocation> IMAGES = new HashMap<>();
-    private static final Queue<Slide> PENDING = new ArrayDeque<>();
+    private static final Map<Page, ResourceLocation> IMAGES = new HashMap<>();
+    private static final Queue<Page> PENDING = new ArrayDeque<>();
 
     private SlideTextures() {}
 
-    public static ResourceLocation texture(Slide slide) {
+    public static ResourceLocation texture(Page slide) {
         return IMAGES.computeIfAbsent(slide, requested -> {
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(
                     "createcityexpansioncore", "presentation/" + requested.id());
@@ -57,9 +58,9 @@ public final class SlideTextures {
         if (PENDING.isEmpty()) return;
         Minecraft client = Minecraft.getInstance();
         if (client.level == null || client.getOverlay() != null) return;
-        Slide slide = PENDING.remove();
+        Page slide = PENDING.remove();
         try {
-            DynamicTexture texture = bake(client, slide.plan());
+            DynamicTexture texture = bake(client, slide);
             texture.setFilter(true, false);
             client.getTextureManager().register(IMAGES.get(slide), texture);
         } catch (RuntimeException exception) {
@@ -67,11 +68,9 @@ public final class SlideTextures {
         }
     }
 
-    private static DynamicTexture bake(Minecraft client, Plan plan) {
-        // The full set of parts is already assembled. Hide the terminal's upgrade wireframe.
-        Plan completed = new Plan(plan.structure(), Tier.I, plan.anchor(), plan.parts());
-        BlueprintPreview preview = new BlueprintPreview(completed);
-        TextureTarget target = new TextureTarget(SIZE, SIZE, true, Minecraft.ON_OSX);
+    private static DynamicTexture bake(Minecraft client, Page page) {
+        int side = page instanceof Slide ? SIZE : TitleSlide.SIZE;
+        TextureTarget target = new TextureTarget(side, side, true, Minecraft.ON_OSX);
         Matrix4f projection = RenderSystem.getProjectionMatrix();
         VertexSorting sorting = RenderSystem.getVertexSorting();
         float fogStart = RenderSystem.getShaderFogStart();
@@ -82,15 +81,23 @@ public final class SlideTextures {
             target.clear(Minecraft.ON_OSX);
             target.bindWrite(true);
             RenderSystem.setProjectionMatrix(
-                    new Matrix4f().setOrtho(0, SIZE, SIZE, 0, -2048, 2048), VertexSorting.ORTHOGRAPHIC_Z);
+                    new Matrix4f().setOrtho(0, side, side, 0, -2048, 2048), VertexSorting.ORTHOGRAPHIC_Z);
             view.identity();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.setShaderFogStart(Float.MAX_VALUE);
             var graphics = new GuiGraphics(client, new SlideBuffers(vertices));
-            preview.draw(graphics, MARGIN, MARGIN, SIZE - MARGIN * 2, SIZE - MARGIN * 2);
+            if (page instanceof Slide slide) {
+                // The full set of parts is already assembled. Hide the terminal's upgrade wireframe.
+                Plan plan = slide.plan();
+                Plan completed = new Plan(plan.structure(), Tier.I, plan.anchor(), plan.parts());
+                new BlueprintPreview(completed).draw(graphics, MARGIN, MARGIN, SIZE - MARGIN * 2, SIZE - MARGIN * 2);
+            } else {
+                TitleSlide.draw(graphics, client.font);
+            }
+            graphics.flush();
 
             RenderSystem.bindTexture(target.getColorTextureId());
-            NativeImage image = new NativeImage(SIZE, SIZE, false);
+            NativeImage image = new NativeImage(side, side, false);
             image.downloadTexture(0, false);
             image.flipY();
             return new DynamicTexture(image);

@@ -13,6 +13,8 @@ import java.util.Map;
 public final class CitySlides {
     private static final String PREFIX = "gui.createcityexpansioncore.blueprint.";
     private static final Map<String, Slide> BY_ID = new LinkedHashMap<>();
+    public static final Page COVER = new Cover();
+    /** Only structures belong in the picker. The cover occupies its own fixed slot. */
     public static final List<Slide> ALL;
 
     static {
@@ -32,7 +34,25 @@ public final class CitySlides {
         return BY_ID.get(id);
     }
 
-    public record Slide(Structure structure, Tier tier) {
+    static Page page(String id) {
+        return COVER.id().equals(id) ? COVER : find(id);
+    }
+
+    public sealed interface Page permits Cover, Slide {
+        String id();
+        Component title();
+        Component summary();
+    }
+
+    private record Cover() implements Page {
+        public String id() { return "big_city_life"; }
+        public Component title() { return Component.literal("BIG CITY LIFE"); }
+        public Component summary() {
+            return Component.translatable("gui.createcityexpansioncore.presentation.cover");
+        }
+    }
+
+    public record Slide(Structure structure, Tier tier) implements Page {
         public String id() {
             return structure.key() + "_" + tier.level();
         }

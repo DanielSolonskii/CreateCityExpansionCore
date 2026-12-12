@@ -24,6 +24,7 @@
   "presentation.denied": "You can’t modify this display",
   "presentation.stale": "The display has changed. Reopen the editor.",
   "gui.createcityexpansioncore.presentation.editor": "Presentation",
+  "gui.createcityexpansioncore.presentation.cover": "Title slide pinned at the start",
   "gui.createcityexpansioncore.presentation.poster": "Poster",
   "gui.createcityexpansioncore.presentation.save": "Save",
   "gui.createcityexpansioncore.presentation.search": "Search by name",

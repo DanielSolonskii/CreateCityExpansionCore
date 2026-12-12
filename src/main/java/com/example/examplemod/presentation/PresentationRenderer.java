@@ -69,10 +69,16 @@ public final class PresentationRenderer implements BlockEntityRenderer<Presentat
             int frame = poster ? 0xFF795139 : 0xFF213D42;
             paper.fill(0, 0, 320, 320, 0, frame);
             paper.fill(4, 4, 316, 316, 0.12f, 0xFFD8B172);
+            var imageType = NeoForgeRenderTypes.getUnlitTranslucent(SlideTextures.texture(slide), false);
+            if (slide == CitySlides.COVER) {
+                paper.fill(6, 6, 314, 314, 0.24f, 0xFF171615);
+                new Surface(buffers.getBuffer(imageType), pose.last(), illumination, overlay)
+                        .quad(6, 6, 314, 314, 0.5f, 0xFFFFFFFF, 0, 1);
+                return;
+            }
             paper.fill(6, 6, 314, 314, 0.24f, 0xFFF9F2E0);
             paper.fill(12, 277, 308, 308, 0.36f, 0xFF26474A);
             paper.fill(12, 277, 308, 279, 0.48f, 0xFFBA793E);
-            var imageType = NeoForgeRenderTypes.getUnlitTranslucent(SlideTextures.texture(slide), false);
             var image = new Surface(buffers.getBuffer(imageType), pose.last(), illumination, overlay);
             image.quad(26, 7, 294, 275, 0.5f, 0xFFFFFFFF, 0, 1);
 

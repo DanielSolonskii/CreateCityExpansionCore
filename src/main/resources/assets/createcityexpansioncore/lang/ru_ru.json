@@ -24,6 +24,7 @@
   "presentation.denied": "Нет прав на изменение этого экрана",
   "presentation.stale": "Экран изменился. Откройте редактор снова.",
   "gui.createcityexpansioncore.presentation.editor": "Презентация",
+  "gui.createcityexpansioncore.presentation.cover": "Титульный слайд закреплён в начале",
   "gui.createcityexpansioncore.presentation.poster": "Плакат",
   "gui.createcityexpansioncore.presentation.save": "Сохранить",
   "gui.createcityexpansioncore.presentation.search": "Поиск по названию",
