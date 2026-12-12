@@ -1,0 +1,94 @@
+{
+  "variants": {
+    "facing=up,mode=0": {
+      "model": "createcityexpansioncore:block/sprinkler_0",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,mode=0": {
+      "model": "createcityexpansioncore:block/sprinkler_0",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,mode=0": {
+      "model": "createcityexpansioncore:block/sprinkler_0",
+      "x": 90,
+      "y": 0
+    },
+    "facing=east,mode=0": {
+      "model": "createcityexpansioncore:block/sprinkler_0",
+      "x": 90,
+      "y": 90
+    },
+    "facing=south,mode=0": {
+      "model": "createcityexpansioncore:block/sprinkler_0",
+      "x": 90,
+      "y": 180
+    },
+    "facing=west,mode=0": {
+      "model": "createcityexpansioncore:block/sprinkler_0",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,mode=1": {
+      "model": "createcityexpansioncore:block/sprinkler_1",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,mode=1": {
+      "model": "createcityexpansioncore:block/sprinkler_1",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,mode=1": {
+      "model": "createcityexpansioncore:block/sprinkler_1",
+      "x": 90,
+      "y": 0
+    },
+    "facing=east,mode=1": {
+      "model": "createcityexpansioncore:block/sprinkler_1",
+      "x": 90,
+      "y": 90
+    },
+    "facing=south,mode=1": {
+      "model": "createcityexpansioncore:block/sprinkler_1",
+      "x": 90,
+      "y": 180
+    },
+    "facing=west,mode=1": {
+      "model": "createcityexpansioncore:block/sprinkler_1",
+      "x": 90,
+      "y": 270
+    },
+    "facing=up,mode=2": {
+      "model": "createcityexpansioncore:block/sprinkler_2",
+      "x": 0,
+      "y": 0
+    },
+    "facing=down,mode=2": {
+      "model": "createcityexpansioncore:block/sprinkler_2",
+      "x": 180,
+      "y": 0
+    },
+    "facing=north,mode=2": {
+      "model": "createcityexpansioncore:block/sprinkler_2",
+      "x": 90,
+      "y": 0
+    },
+    "facing=east,mode=2": {
+      "model": "createcityexpansioncore:block/sprinkler_2",
+      "x": 90,
+      "y": 90
+    },
+    "facing=south,mode=2": {
+      "model": "createcityexpansioncore:block/sprinkler_2",
+      "x": 90,
+      "y": 180
+    },
+    "facing=west,mode=2": {
+      "model": "createcityexpansioncore:block/sprinkler_2",
+      "x": 90,
+      "y": 270
+    }
+  }
+}

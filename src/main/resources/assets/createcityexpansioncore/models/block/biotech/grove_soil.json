@@ -1,0 +1,219 @@
+{
+ "parent": "minecraft:block/block",
+ "render_type": "minecraft:cutout",
+ "ambientocclusion": false,
+ "textures": {
+  "atlas": "createcityexpansioncore:block/graft_chamber",
+  "copper": "createcityexpansioncore:block/graft_corner",
+  "botany": "createcityexpansioncore:block/graft_botany",
+  "particle": "createcityexpansioncore:block/sawmill_mount",
+  "epiphytes": "createcityexpansioncore:block/terrarium_epiphytes"
+ },
+ "elements": [
+  {
+   "from": [
+    0.75,
+    1.72,
+    4.6
+   ],
+   "to": [
+    8.05,
+    8.62,
+    4.613
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      12.016,
+      0.016,
+      15.984,
+      3.984
+     ],
+     "texture": "#epiphytes"
+    },
+    "south": {
+     "uv": [
+      12.016,
+      0.016,
+      15.984,
+      3.984
+     ],
+     "texture": "#epiphytes"
+    }
+   },
+   "rotation": {
+    "axis": "y",
+    "angle": -22.5,
+    "origin": [
+     4.4,
+     1.72,
+     4.6
+    ]
+   }
+  },
+  {
+   "from": [
+    4.4,
+    1.732,
+    1.15
+   ],
+   "to": [
+    4.413,
+    7.332,
+    8.05
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      12.016,
+      4.016,
+      15.984,
+      7.984
+     ],
+     "texture": "#epiphytes"
+    },
+    "west": {
+     "uv": [
+      12.016,
+      4.016,
+      15.984,
+      7.984
+     ],
+     "texture": "#epiphytes"
+    }
+   },
+   "rotation": {
+    "axis": "y",
+    "angle": 22.5,
+    "origin": [
+     4.4,
+     1.732,
+     4.6
+    ]
+   }
+  },
+  {
+   "from": [
+    10.8,
+    1.744,
+    6.9
+   ],
+   "to": [
+    10.813,
+    8.544,
+    14.9
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      4.016,
+      0.016,
+      7.984,
+      3.984
+     ],
+     "texture": "#epiphytes"
+    },
+    "west": {
+     "uv": [
+      4.016,
+      0.016,
+      7.984,
+      3.984
+     ],
+     "texture": "#epiphytes"
+    }
+   },
+   "rotation": {
+    "axis": "y",
+    "angle": -22.5,
+    "origin": [
+     10.8,
+     1.744,
+     10.9
+    ]
+   }
+  },
+  {
+   "from": [
+    6.9,
+    1.756,
+    10.9
+   ],
+   "to": [
+    14.7,
+    7.756,
+    10.913
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      0.016,
+      4.016,
+      3.984,
+      7.984
+     ],
+     "texture": "#epiphytes"
+    },
+    "south": {
+     "uv": [
+      0.016,
+      4.016,
+      3.984,
+      7.984
+     ],
+     "texture": "#epiphytes"
+    }
+   },
+   "rotation": {
+    "axis": "y",
+    "angle": 22.5,
+    "origin": [
+     10.8,
+     1.756,
+     10.9
+    ]
+   }
+  },
+  {
+   "from": [
+    4.35,
+    1.768,
+    3.7
+   ],
+   "to": [
+    12.05,
+    6.368,
+    3.713
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      0.016,
+      8.016,
+      3.984,
+      11.984
+     ],
+     "texture": "#epiphytes"
+    },
+    "south": {
+     "uv": [
+      0.016,
+      8.016,
+      3.984,
+      11.984
+     ],
+     "texture": "#epiphytes"
+    }
+   },
+   "rotation": {
+    "axis": "y",
+    "angle": -22.5,
+    "origin": [
+     8.2,
+     1.768,
+     3.7
+    ]
+   }
+  }
+ ]
+}

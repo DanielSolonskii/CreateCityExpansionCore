@@ -1,0 +1,1 @@
+{"variants":{"facing=north":{"model":"createcityexpansioncore:block/armorer_bench","y":0},"facing=east":{"model":"createcityexpansioncore:block/armorer_bench","y":90},"facing=south":{"model":"createcityexpansioncore:block/armorer_bench","y":180},"facing=west":{"model":"createcityexpansioncore:block/armorer_bench","y":270}}}

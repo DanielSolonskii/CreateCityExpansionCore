@@ -67,14 +67,25 @@ fn probe(host:&str,port:u16)->Result<ServerStatus,String>{
     let pong=packet(&mut stream)?;if pong!=ping{return Err("Invalid pong".into())}
     Ok(ServerStatus {state:"online",label:"Сервер работает",players_online:Some(online),players_max:Some(maximum),ping:Some(start.elapsed().as_millis() as u64),message:"Альфа тестирование"})
 }
+static POPULATION: std::sync::Mutex<Option<(Instant, u32, u32)>> = std::sync::Mutex::new(None);
+
+pub(crate) fn recent_population() -> Option<(u32, u32)> {
+    let (at, online, max) = (*POPULATION.lock().ok()?)?;
+    (at.elapsed() < Duration::from_secs(90)).then_some((online, max))
+}
+
 #[tauri::command]
 pub async fn server_status()->ServerStatus {
-    tauri::async_runtime::spawn_blocking(|| {
+    let status = tauri::async_runtime::spawn_blocking(|| {
         if let Ok(status)=https_status(){return status}
         let host=option_env!("RECREATED_GAME_TLS_HOST").unwrap_or("");
         let port=option_env!("RECREATED_GAME_TLS_PORT").unwrap_or("25565").parse().unwrap_or(0);
         probe(host,port).unwrap_or_else(|_|unavailable())
-    }).await.unwrap_or_else(|_|unavailable())
+    }).await.unwrap_or_else(|_|unavailable());
+    if let Ok(mut cache) = POPULATION.lock() {
+        *cache = status.players_online.zip(status.players_max).map(|(n, max)| (Instant::now(), n, max));
+    }
+    status
 }
 fn https_status()->Result<ServerStatus,String>{
     let client=reqwest::blocking::Client::builder().redirect(reqwest::redirect::Policy::none())

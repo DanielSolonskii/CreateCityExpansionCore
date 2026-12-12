@@ -1,0 +1,3 @@
+newmtl canopy
+Kd 1 1 1
+map_Kd createcityexpansioncore:block/terrarium_crowns

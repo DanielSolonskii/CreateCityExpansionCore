@@ -1,0 +1,30 @@
+{
+  "type": "create:mechanical_crafting",
+  "category": "misc",
+  "pattern": [
+    "SKSKS",
+    "KAAAK",
+    "SAPAS",
+    "KAAAK",
+    "SKSKS"
+  ],
+  "key": {
+    "S": {
+      "item": "createcityexpansioncore:steel_plate"
+    },
+    "A": {
+      "item": "minecraft:amethyst_block"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    },
+    "K": {
+      "item": "minecraft:calcite"
+    }
+  },
+  "result": {
+    "id": "createcityexpansioncore:crystal_matrix",
+    "count": 1
+  },
+  "accept_mirrored": false
+}

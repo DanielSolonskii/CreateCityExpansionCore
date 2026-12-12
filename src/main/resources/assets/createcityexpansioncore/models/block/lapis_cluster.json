@@ -1,0 +1,221 @@
+{
+  "loader": "neoforge:composite",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "createcityexpansioncore:block/crystallizer/lapis_cluster"
+  },
+  "children": {
+    "mineral": {
+      "textures": {
+        "cross": "createcityexpansioncore:block/crystallizer/lapis_cluster",
+        "particle": "createcityexpansioncore:block/crystallizer/lapis_cluster"
+      },
+      "ambientocclusion": false,
+      "render_type": "minecraft:cutout",
+      "elements": [
+        {
+          "from": [
+            0.8,
+            0,
+            8
+          ],
+          "to": [
+            15.2,
+            16,
+            8
+          ],
+          "shade": false,
+          "faces": {
+            "north": {
+              "uv": [
+                0,
+                0,
+                16,
+                16
+              ],
+              "texture": "#cross",
+              "neoforge_data": {
+                "block_light": 12,
+                "sky_light": 10,
+                "ambient_occlusion": false
+              }
+            },
+            "south": {
+              "uv": [
+                0,
+                0,
+                16,
+                16
+              ],
+              "texture": "#cross",
+              "neoforge_data": {
+                "block_light": 12,
+                "sky_light": 10,
+                "ambient_occlusion": false
+              }
+            }
+          },
+          "rotation": {
+            "origin": [
+              8,
+              8,
+              8
+            ],
+            "axis": "y",
+            "angle": 45,
+            "rescale": true
+          }
+        },
+        {
+          "from": [
+            8,
+            0,
+            0.8
+          ],
+          "to": [
+            8,
+            16,
+            15.2
+          ],
+          "shade": false,
+          "faces": {
+            "east": {
+              "uv": [
+                0,
+                0,
+                16,
+                16
+              ],
+              "texture": "#cross",
+              "neoforge_data": {
+                "block_light": 12,
+                "sky_light": 10,
+                "ambient_occlusion": false
+              }
+            },
+            "west": {
+              "uv": [
+                0,
+                0,
+                16,
+                16
+              ],
+              "texture": "#cross",
+              "neoforge_data": {
+                "block_light": 12,
+                "sky_light": 10,
+                "ambient_occlusion": false
+              }
+            }
+          },
+          "rotation": {
+            "origin": [
+              8,
+              8,
+              8
+            ],
+            "axis": "y",
+            "angle": 45,
+            "rescale": true
+          }
+        }
+      ]
+    },
+    "halo": {
+      "textures": {
+        "cross": "createcityexpansioncore:block/crystallizer/lapis_halo",
+        "particle": "createcityexpansioncore:block/crystallizer/lapis_halo"
+      },
+      "ambientocclusion": false,
+      "render_type": "minecraft:translucent",
+      "elements": [
+        {
+          "from": [
+            -3,
+            0,
+            8
+          ],
+          "to": [
+            19,
+            16,
+            8
+          ],
+          "shade": false,
+          "faces": {
+            "north": {
+              "uv": [
+                0,
+                0,
+                16,
+                16
+              ],
+              "texture": "#cross",
+              "neoforge_data": {
+                "block_light": 13,
+                "sky_light": 10,
+                "ambient_occlusion": false
+              }
+            },
+            "south": {
+              "uv": [
+                0,
+                0,
+                16,
+                16
+              ],
+              "texture": "#cross",
+              "neoforge_data": {
+                "block_light": 13,
+                "sky_light": 10,
+                "ambient_occlusion": false
+              }
+            }
+          }
+        },
+        {
+          "from": [
+            8,
+            0,
+            -3
+          ],
+          "to": [
+            8,
+            16,
+            19
+          ],
+          "shade": false,
+          "faces": {
+            "east": {
+              "uv": [
+                0,
+                0,
+                16,
+                16
+              ],
+              "texture": "#cross",
+              "neoforge_data": {
+                "block_light": 13,
+                "sky_light": 10,
+                "ambient_occlusion": false
+              }
+            },
+            "west": {
+              "uv": [
+                0,
+                0,
+                16,
+                16
+              ],
+              "texture": "#cross",
+              "neoforge_data": {
+                "block_light": 13,
+                "sky_light": 10,
+                "ambient_occlusion": false
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

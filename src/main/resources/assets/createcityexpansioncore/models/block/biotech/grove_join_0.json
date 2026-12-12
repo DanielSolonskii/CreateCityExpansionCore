@@ -1,0 +1,64 @@
+{
+ "parent": "minecraft:block/block",
+ "render_type": "minecraft:cutout",
+ "ambientocclusion": false,
+ "textures": {
+  "atlas": "createcityexpansioncore:block/graft_chamber",
+  "copper": "createcityexpansioncore:block/graft_corner",
+  "botany": "createcityexpansioncore:block/graft_botany",
+  "particle": "createcityexpansioncore:block/sawmill_mount",
+  "epiphytes": "createcityexpansioncore:block/terrarium_epiphytes"
+ },
+ "elements": [
+  {
+   "from": [
+    7.53,
+    14,
+    8.73
+   ],
+   "to": [
+    10.07,
+    16,
+    11.27
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      8.016,
+      8.016,
+      11.984,
+      11.984
+     ],
+     "texture": "#epiphytes"
+    },
+    "south": {
+     "uv": [
+      8.016,
+      8.016,
+      11.984,
+      11.984
+     ],
+     "texture": "#epiphytes"
+    },
+    "east": {
+     "uv": [
+      8.016,
+      8.016,
+      11.984,
+      11.984
+     ],
+     "texture": "#epiphytes"
+    },
+    "west": {
+     "uv": [
+      8.016,
+      8.016,
+      11.984,
+      11.984
+     ],
+     "texture": "#epiphytes"
+    }
+   }
+  }
+ ]
+}

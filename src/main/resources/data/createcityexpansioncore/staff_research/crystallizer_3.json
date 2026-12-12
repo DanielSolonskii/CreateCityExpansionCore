@@ -1,0 +1,36 @@
+{
+  "profession": "Инженер",
+  "structure": "CRYSTALLIZER",
+  "tier": 3,
+  "required_city_level": 3,
+  "title": "Кристаллизатор",
+  "description": "Редстоун",
+  "workstation": "createcityexpansioncore:mechanism_test_bench",
+  "ticks": 96000,
+  "materials": [
+    {
+      "item": "createcityexpansioncore:steel_plate",
+      "count": 192
+    },
+    {
+      "item": "electroenergetics:copper_wire",
+      "count": 128
+    },
+    {
+      "item": "create:precision_mechanism",
+      "count": 16
+    },
+    {
+      "item": "minecraft:calcite",
+      "count": 192
+    },
+    {
+      "item": "minecraft:amethyst_block",
+      "count": 64
+    },
+    {
+      "item": "minecraft:redstone_block",
+      "count": 64
+    }
+  ]
+}

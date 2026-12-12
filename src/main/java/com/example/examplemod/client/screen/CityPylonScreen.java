@@ -300,6 +300,8 @@ private int helpContentHeight;
     }
 
     private int lastObservedCityLevel;
+    private final GrowthPanel growthPanel=new GrowthPanel();
+    private int projectScroll;
     private int developmentAnimationTicks = -1;
 
     private final CityMapPanel mapPanel;
@@ -372,7 +374,7 @@ private int helpContentHeight;
      * участков только при смене права. Лямбда каждый кадр сравнивалась бы
      * как «новая» и пересчитывала бы обход участков 20 раз в секунду.
      */
-    private final java.util.function.LongConsumer plotClaimHandler = this::requestPlotClaim;
+    private final java.util.function.Consumer<CityMapPanel.Purchase> plotClaimHandler = this::requestPlotClaim;
 
     void refreshMapClaimAccess() {
         var screen = this.minecraft == null ? null : this.minecraft.screen;
@@ -382,6 +384,7 @@ private int helpContentHeight;
                 && minecraft.level!=null && minecraft.level.dimension().location().equals(this.menu.getDimensionId())
                 && CityMapClaimAccess.allowed(this.menu.hasCity(),this.menu.canManageTerritory(),
                 screen == this,CityPylonWorkspace.isEmbedded(this),owningAtlas,readOnlyAtlas);
+        this.mapPanel.updateMarket(this.menu.landMarket);
         this.mapPanel.setPlotClaimRequest(interactive ? this.plotClaimHandler : null);
     }
 
@@ -396,7 +399,7 @@ private int helpContentHeight;
      * <p>Допустимость участка решает сервер: клиент рисует фронтир по
      * снимку, но не является источником правды.
      */
-    private void requestPlotClaim(long packedPlot) {
+    private void requestPlotClaim(CityMapPanel.Purchase purchase) {
         if (this.minecraft == null || this.minecraft.getConnection() == null) {
             return;
         }
@@ -404,8 +407,7 @@ private int helpContentHeight;
         this.minecraft.getConnection().send(new ClaimCityPlotPayload(
                 this.menu.getPylonPos(),
                 this.menu.getDimensionId(),
-                (int) (packedPlot >> 32),
-                (int) packedPlot
+                purchase.plots(),purchase.owned(),purchase.price(),purchase.release()
         ));
     }
 
@@ -489,6 +491,7 @@ public CityPylonScreen(
             case 1->renderTerritory(graphics,left,top,mouseX,mouseY);
             case 2->renderMembers(graphics,left,top,mouseX,mouseY);
             case 3->renderProjects(graphics,left,top);
+            case 5->renderDevelopment(graphics,left,top,mouseX,mouseY);
 
             default->{}
         }
@@ -502,19 +505,19 @@ public CityPylonScreen(
     boolean workspaceProjects() { return this.activeTab == 3; }
 
     private CityPylonUiLayout.Rect workspaceTab(int index, int left, int top) {
-        int w = (CONTENT_WIDTH - 6) / 2;
+        int w = (CONTENT_WIDTH - 12) / 3;
         return workspaceControl("management.tab[" + (index+1) + "]",left + index*(w+6),
                 CityPylonUiLayout.navTop(top),w,CityPylonUiLayout.ROW_HEIGHT);
     }
 
     private void drawWorkspaceTabs(GuiGraphics graphics, int left, int top, int mx, int my) {
         workspaceMotion.beginFrame();
-        for (int i=0;i<2;i++) {
+        for (int i=0;i<3;i++) {
             var tab = workspaceTab(i,left,top);
             var bounds = new WorldMapUiLayout.Rect(tab.x(),tab.y(),tab.width(),tab.height());
-            SocialHubIcons.paintButton(graphics,font,bounds,Component.literal(managementTabName(i+1)),
-                    i==0?SocialHubIcons.Icon.CITY:SocialHubIcons.Icon.FRIENDS,workspaceMotion,
-                    tab.contains(mx,my),true,this.activeTab==i+1,false);
+            SocialHubIcons.paintButton(graphics,font,bounds,Component.literal(managementTabName(i==2?5:i+1)),
+                    i==0?SocialHubIcons.Icon.CITY:i==2?SocialHubIcons.Icon.CHECK:SocialHubIcons.Icon.FRIENDS,workspaceMotion,
+                    tab.contains(mx,my),true,this.activeTab==(i==2?5:i+1),false);
         }
     }
 
@@ -854,6 +857,11 @@ private String managementTabName(int tab) {
         mouseX /= this.interfaceScale;
         mouseY /= this.interfaceScale;
 
+        if(activeTab==5)return growthPanel.scroll(menu,mouseX,scrollY);
+        if(activeTab==3){
+            projectScroll=Math.clamp(projectScroll-(int)Math.signum(scrollY),0,Math.max(0,menu.getProjects().size()-2));
+            decommissionConfirmation=null;return true;
+        }
         /*
          * Если открыто приглашение,
          * скроллим список игроков.
@@ -1156,10 +1164,10 @@ return super.mouseScrolled(
         }
 
         boolean embedded = CityPylonWorkspace.isEmbedded(this);
-        if (embedded && button==0 && (this.activeTab==1 || this.activeTab==2)) {
-            for (int i=0;i<2;i++) {
+        if (embedded && button==0 && (this.activeTab==1 || this.activeTab==2 || this.activeTab==5)) {
+            for (int i=0;i<3;i++) {
                 if (workspaceTab(i,this.contentLeft(),this.contentTop()).contains(mouseX,mouseY)) {
-                    workspaceSelect(i+1);
+                    workspaceSelect(i==2?5:i+1);
                     return true;
                 }
             }
@@ -1186,6 +1194,11 @@ return super.mouseScrolled(
             return true;
         }
 
+        if (this.activeTab == 4 && button == 0 && inside(mouseX, mouseY,
+                this.contentLeft() + CONTENT_WIDTH - 182, this.contentTop() - 3, 74, 20)) {
+            this.minecraft.setScreen(PolishedWorldMapScreen.climateMap(this));
+            return true;
+        }
         if (this.activeTab == 4 && button == 0
                 && inside(mouseX, mouseY, this.contentLeft() + CONTENT_WIDTH - 104,
                 this.contentTop() - 3, 104, 20)) {
@@ -1198,6 +1211,8 @@ if (this.activeTab == 3 && button == 0) {
             // The same body-relative origin renderProjects() paints, so hit and paint agree.
             int body = managementBody(this.contentTop()).top();
             List<CityProjectSnapshot> projects = this.menu.getProjects();
+            projectScroll=Math.clamp(projectScroll,0,Math.max(0,projects.size()-2));
+            projects=projects.subList(projectScroll,projects.size());
             for (int index = 0; index < Math.min(2, projects.size()); index++) {
                 int cardY = body + PROJECT_CARD_TOP + index * PROJECT_CARD_PITCH;
                 if (projectAction(contentLeft, cardY, index).contains(mouseX, mouseY)) {
@@ -1216,27 +1231,8 @@ if (this.activeTab == 3 && button == 0) {
 
         }
 
-        if (this.activeTab == 5 && button == 0) {
-            if (this.developmentAnimationTicks >= 0) {
-                return true;
-            }
-            int contentLeft = this.contentLeft();
-            // Same footer the painter uses: bottom-anchored to the content bottom of the body frame.
-            int buttonY = managementBody(this.contentTop()).bottom() - DEV_BUTTON_H;
-            if (developmentAction(contentLeft, buttonY, false).contains(mouseX, mouseY)) {
-                PacketDistributor.sendToServer(new CityDevelopmentPayload(
-                        this.menu.getPylonPos(), CityDevelopmentPayload.Action.CONTRIBUTE
-                ));
-                return true;
-            }
-            if (developmentAction(contentLeft, buttonY, true).contains(mouseX, mouseY)
-                    && this.menu.areDevelopmentRequirementsComplete() && this.menu.getCityLevel() < 2) {
-                PacketDistributor.sendToServer(new CityDevelopmentPayload(
-                        this.menu.getPylonPos(), CityDevelopmentPayload.Action.COMPLETE_LEVEL_TWO
-                ));
-                return true;
-            }
-        }
+        if (this.activeTab == 5 && button == 0)
+            return developmentAnimationTicks>=0 || growthPanel.click(this,mouseX,mouseY);
 
         /*
          * =========================================
@@ -1819,6 +1815,9 @@ default ->
                     );
                     int atlasX = contentLeft + CONTENT_WIDTH - 104;
                     int atlasY = contentTop - 3;
+                    guiGraphics.fill(atlasX - 78, atlasY, atlasX - 4, atlasY + 20, 0xFF30463D);
+                    guiGraphics.renderOutline(atlasX - 78, atlasY, 74, 20, 0xFF668775);
+                    guiGraphics.drawCenteredString(this.font, "Климат", atlasX - 41, atlasY + 6, 0xFFD3E8D8);
                     boolean atlasHover = inside(mouseX, mouseY, atlasX, atlasY, 104, 20);
                     guiGraphics.fill(atlasX, atlasY, atlasX + 104, atlasY + 20,
                             atlasHover ? 0xFF4A3A20 : 0xFF303638);
@@ -2352,7 +2351,7 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
         guiGraphics.drawString(
                 this.font,
                 Component.translatable("gui.createcityexpansioncore.city.plots_value",
-                        this.menu.getPlotCount()),
+                        this.menu.getPlotCount(),this.menu.getProjectCapacity()),
                 left + 220,
                 row,
                 0xFFFFFF
@@ -2983,10 +2982,14 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
                 left, body + 0, 0xFFFFFFFF);
         guiGraphics.drawString(this.font, Component.translatable(
                         "gui.createcityexpansioncore.city.project_capacity",
-                        this.menu.getProjects().size(), this.menu.getProjectCapacity()),
+                        this.menu.getPlotCount(), this.menu.getProjectCapacity()),
                 left + 125, body + 0, 0xFFB78A43);
 
         List<CityProjectSnapshot> projects = this.menu.getProjects();
+        projectScroll=Math.clamp(projectScroll,0,Math.max(0,projects.size()-2));
+        if(projects.size()>2)guiGraphics.drawString(font,"↕ "+(projectScroll+1)+"–"+(projectScroll+2)+" / "+projects.size(),
+                left+CONTENT_WIDTH-86,body,0xffefc480,false);
+        projects=projects.subList(projectScroll,projects.size());
         for (int index = 0; index < Math.min(2, projects.size()); index++) {
             CityProjectSnapshot project = projects.get(index);
             int cardY = body + PROJECT_CARD_TOP + index * PROJECT_CARD_PITCH;
@@ -3022,203 +3025,14 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
         }
     }
 
-    private void renderDevelopment(
-            GuiGraphics guiGraphics,
-            int left,
-            int top,
-            int mouseX,
-            int mouseY
-    ) {
-        if (developmentAnimationTicks >= 0) {
-            renderDevelopmentAnimation(guiGraphics, left, top);
+    private void renderDevelopment(GuiGraphics g,int left,int top,int mx,int my) {
+        var body=managementBody(top);
+        if(developmentAnimationTicks>=0){
+            g.drawCenteredString(font,"Город достиг уровня "+menu.getCityLevel(),left+CONTENT_WIDTH/2,body.top()+60,0xffefc480);
+            g.drawCenteredString(font,"Доступно участков: "+menu.getProjectCapacity(),left+CONTENT_WIDTH/2,body.top()+82,0xff87d5ad);
             return;
         }
-
-        /*
-         * Верхние элементы — от bodyTop, нижняя полоса прогресса и кнопки — от
-         * нижней границы контента. Раньше всё считалось от contentTop, поэтому
-         * блок требований наезжал на второй ряд tabs.
-         */
-        CityPylonUiLayout.ManagementBody body = managementBody(top);
-        int bodyTop = body.top();
-        int bodyBottom = body.bottom();
-
-        if (this.menu.getCityLevel() >= 2) {
-            guiGraphics.drawCenteredString(this.font, Component.translatable(
-                            "gui.createcityexpansioncore.development.complete"),
-                    left + CONTENT_CENTER, bodyTop + 20, 0xFF77C98D);
-            guiGraphics.drawCenteredString(this.font, Component.translatable(
-                            "gui.createcityexpansioncore.development.reward_capacity", 1, 2),
-                    left + CONTENT_CENTER, bodyTop + 42, 0xFFB78A43);
-            return;
-        }
-
-        List<CityDevelopmentRequirementSnapshot> requirements =
-                this.menu.getDevelopmentRequirements();
-        if (requirements.isEmpty()) {
-            guiGraphics.drawString(this.font, Component.translatable(
-                            "gui.createcityexpansioncore.development.register_mine_first"),
-                    left, bodyTop + 7, 0xFFFFA060);
-            return;
-        }
-
-        CityProjectSnapshot primaryMine = this.menu.getProjects().stream()
-                .filter(project -> project.resourceId().equals(
-                        this.menu.getDevelopmentPrimaryResource()))
-                .findFirst().orElse(null);
-        guiGraphics.drawString(this.font, Component.translatable(
-                        "gui.createcityexpansioncore.development.level_transition"),
-                left, bodyTop + 0, 0xFFB78A43);
-        guiGraphics.drawString(this.font, Component.translatable(
-                        "gui.createcityexpansioncore.development.primary_industry"),
-                left, bodyTop + 13, 0xFF9EADB3);
-        if (primaryMine != null) {
-            guiGraphics.drawString(this.font, Component.translatable(
-                            "gui.createcityexpansioncore.development.primary_mine",
-                            resourceName(primaryMine.resourceId()),
-                            Math.round(primaryMine.richness() * 100.0)),
-                    left + 128, bodyTop + 13, 0xFFFFFFFF);
-        }
-        guiGraphics.drawString(this.font, Component.translatable(
-                        "gui.createcityexpansioncore.development.reward_level"),
-                left + 186, bodyTop + 0, 0xFF77C98D);
-
-        CityDevelopmentRequirementSnapshot primary = requirements.stream()
-                .filter(value -> value.group()
-                        == CityDevelopmentRequirements.RequirementGroup.PRIMARY_INDUSTRY)
-                .findFirst().orElse(null);
-        if (primary != null) {
-            renderRequirement(guiGraphics, primary, left, bodyTop + DEV_PRIMARY_TOP,
-                    CONTENT_WIDTH, mouseX, mouseY, true);
-        }
-
-        guiGraphics.drawString(this.font, Component.translatable(
-                        "gui.createcityexpansioncore.development.electrical"),
-                left, bodyTop + DEV_ELECTRICAL_TOP, 0xFF9EADB3);
-        List<CityDevelopmentRequirementSnapshot> electrical = requirements.stream()
-                .filter(value -> value.group()
-                        == CityDevelopmentRequirements.RequirementGroup.ELECTRICAL_INFRASTRUCTURE)
-                .toList();
-
-        /*
-         * Список требований не должен доезжать до полосы прогресса: при переносе
-         * navigation тело становится ниже, и без ограничения последняя строка
-         * закрывала бы прогресс.
-         */
-        int electricalLimit = bodyBottom - DEV_FOOTER_TOP - 6;
-        int visible = Math.max(0, Math.min(
-                electrical.size(),
-                (electricalLimit - (bodyTop + DEV_ELECTRICAL_TOP + 13)) / DEV_ELECTRICAL_PITCH));
-        for (int index = 0; index < visible; index++) {
-            renderRequirement(guiGraphics, electrical.get(index), left,
-                    bodyTop + DEV_ELECTRICAL_TOP + 13 + index * DEV_ELECTRICAL_PITCH,
-                    CONTENT_WIDTH, mouseX, mouseY, false);
-        }
-
-        double progress = requirements.stream()
-                .mapToDouble(CityDevelopmentRequirementSnapshot::progress)
-                .average().orElse(0.0);
-        guiGraphics.drawString(this.font, Component.translatable(
-                        "gui.createcityexpansioncore.development.total_progress",
-                        Math.round(progress * 100.0)),
-                left, bodyBottom - DEV_FOOTER_TOP, 0xFFFFFFFF);
-        guiGraphics.fill(left, bodyBottom - DEV_FOOTER_TOP + 10, left + CONTENT_WIDTH,
-                bodyBottom - DEV_FOOTER_TOP + 16, 0xFF252B2E);
-        guiGraphics.fill(left, bodyBottom - DEV_FOOTER_TOP + 10,
-                left + (int) Math.round(CONTENT_WIDTH * progress),
-                bodyBottom - DEV_FOOTER_TOP + 16, 0xFFB78A43);
-
-        int buttonY = bodyBottom - DEV_BUTTON_H;
-        var contribute = developmentAction(left, buttonY, false);
-        guiGraphics.fill(contribute.x(), contribute.y(), contribute.right(), contribute.bottom(), 0xFF30434A);
-        guiGraphics.drawCenteredString(this.font, Component.translatable(
-                        "gui.createcityexpansioncore.development.contribute_all"),
-                contribute.x() + contribute.width()/2, contribute.y() + (contribute.height()-8)/2, 0xFFFFFFFF);
-        boolean complete = this.menu.areDevelopmentRequirementsComplete();
-        var confirm = developmentAction(left, buttonY, true);
-        guiGraphics.fill(confirm.x(), confirm.y(), confirm.right(), confirm.bottom(),
-                complete ? 0xFF32633C : 0xFF273036);
-        guiGraphics.drawCenteredString(this.font, Component.translatable(
-                        "gui.createcityexpansioncore.development.confirm"),
-                confirm.x() + confirm.width()/2, confirm.y() + (confirm.height()-8)/2, complete ? 0xFFFFFFFF : 0xFF777777);
-    }
-
-    private void renderRequirement(
-            GuiGraphics graphics,
-            CityDevelopmentRequirementSnapshot requirement,
-            int x,
-            int y,
-            int width,
-            int mouseX,
-            int mouseY,
-            boolean prominent
-    ) {
-        ItemStack stack = BuiltInRegistries.ITEM.getOptional(requirement.itemId())
-                .map(ItemStack::new).orElse(ItemStack.EMPTY);
-        int height = prominent ? 28 : 19;
-        graphics.fill(x, y, x + width, y + height,
-                requirement.complete() ? 0xFF1D3028 : 0xFF192125);
-        graphics.renderOutline(x, y, width, height,
-                requirement.complete() ? 0xFF557D68 : 0xFF3F4A50);
-        if (!stack.isEmpty()) {
-            graphics.renderItem(stack, x + 3, y + (height - 16) / 2);
-        }
-        graphics.drawString(this.font, stack.isEmpty()
-                        ? Component.literal(requirement.itemId().toString())
-                        : stack.getHoverName(),
-                x + 23, y + 4, requirement.complete() ? 0xFFB8D8C4 : 0xFFFFFFFF);
-        graphics.drawString(this.font, Component.literal(
-                        formatCount(requirement.current()) + " / " + formatCount(requirement.required())
-                                + (requirement.complete() ? " ?" : "")),
-                x + width - 88, y + 4, requirement.complete() ? 0xFF77C98D : 0xFFB78A43);
-        if (prominent) {
-            int barX = x + 23;
-            int barY = y + 18;
-            int barWidth = width - 28;
-            graphics.fill(barX, barY, barX + barWidth, barY + 5, 0xFF252B2E);
-            graphics.fill(barX, barY, barX + (int) Math.round(barWidth * requirement.progress()),
-                    barY + 5, requirement.complete() ? 0xFF557D68 : 0xFFB78A43);
-        }
-        if (!stack.isEmpty() && mouseX >= x + 2 && mouseX < x + 21
-                && mouseY >= y && mouseY < y + height) {
-            deferTooltip(stack);
-        }
-    }
-
-    private void renderDevelopmentAnimation(GuiGraphics graphics, int left, int top) {
-        // The overlay covers exactly the management body: below the tabs, down to the content bottom.
-        CityPylonUiLayout.ManagementBody body = managementBody(top);
-        int overlayTop = body.top() + DEV_ANIMATION_TOP;
-        graphics.fill(left, overlayTop, left + CONTENT_WIDTH, body.bottom(), 0xEE111719);
-        graphics.renderOutline(left, overlayTop, CONTENT_WIDTH, body.bottom() - overlayTop, 0xFFB78A43);
-        int phase = Math.min(3, developmentAnimationTicks / 30);
-        Component[] checks = {
-                Component.translatable("gui.createcityexpansioncore.development.animation.industry"),
-                Component.translatable("gui.createcityexpansioncore.development.animation.electrical"),
-                Component.translatable("gui.createcityexpansioncore.development.animation.systems")
-        };
-        for (int index = 0; index < checks.length; index++) {
-            int color = phase > index ? 0xFF77C98D
-                    : phase == index ? 0xFFB78A43 : 0xFF667176;
-            Component line = phase > index
-                    ? Component.translatable(
-                    "gui.createcityexpansioncore.development.animation.done", checks[index])
-                    : checks[index];
-            graphics.drawString(this.font, line, left + 18, overlayTop + 24 + index * 28,
-                    color, false);
-        }
-        if (phase >= 3) {
-            graphics.hLine(left + 18, left + 282, overlayTop + 115, 0xFF596064);
-            graphics.drawCenteredString(this.font, Component.translatable(
-                            "gui.createcityexpansioncore.development.animation.complete"),
-                    left + 150, overlayTop + 129, 0xFF77C98D);
-            graphics.drawCenteredString(this.font, Component.translatable(
-                            "gui.createcityexpansioncore.development.level_transition"),
-                    left + 150, overlayTop + 150, 0xFFFFFFFF);
-            graphics.drawCenteredString(this.font, Component.translatable(
-                            "gui.createcityexpansioncore.development.reward_capacity", 1, 2),
-                    left + 150, overlayTop + 171, 0xFFB78A43);
-        }
+        growthPanel.render(g,font,menu,left,body.top(),CONTENT_WIDTH,body.bottom(),mx,my);
     }
 
 /**
@@ -3253,13 +3067,13 @@ private static boolean inside(double mouseX, double mouseY, int x, int y, int wi
     protected void containerTick() {
         super.containerTick();
         int currentLevel = this.menu.getCityLevel();
-        if (lastObservedCityLevel < 2 && currentLevel >= 2) {
+        if (lastObservedCityLevel > 0 && currentLevel > lastObservedCityLevel) {
             developmentAnimationTicks = 0;
             activeTab = 5;
             updateTabButtons();
         }
         lastObservedCityLevel = currentLevel;
-        if (developmentAnimationTicks >= 0 && ++developmentAnimationTicks > 125) {
+        if (developmentAnimationTicks >= 0 && ++developmentAnimationTicks > 45) {
             developmentAnimationTicks = -1;
         }
         this.mapPanel.setProjects(this.menu.getProjects());
@@ -3303,7 +3117,7 @@ if (this.activeTab == 4 && this.minecraft != null
     }
 
     private static String romanLevel(int level) {
-        return level >= 2 ? "II" : "I";
+        return level >= 3 ? "III" : level == 2 ? "II" : "I";
     }
 
     private static String formatCount(long value) {

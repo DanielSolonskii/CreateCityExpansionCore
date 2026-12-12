@@ -80,6 +80,12 @@ public class CityProtectionEvents {
             return;
         }
 
+        if (com.example.examplemod.personnel.TradeCounter.handleTradeClick(player, event.getHand(),
+                event.getPos(), event.getHitVec())) {
+            event.setCancellationResult(net.minecraft.world.InteractionResult.CONSUME);
+            event.setCanceled(true);
+            return;
+        }
         if (!CityProtectionManager.canInteract(
                 player.serverLevel(),
                 player,

@@ -1,0 +1,22 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "  S",
+  " C ",
+  "W  "
+ ],
+ "key": {
+  "S": {
+   "item": "minecraft:shears"
+  },
+  "C": {
+   "item": "minecraft:copper_ingot"
+  },
+  "W": {
+   "item": "minecraft:stick"
+  }
+ },
+ "result": {
+  "id": "createcityexpansioncore:grafting_tool"
+ }
+}

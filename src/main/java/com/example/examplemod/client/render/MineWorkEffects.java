@@ -33,6 +33,7 @@ import java.util.*;
 public final class MineWorkEffects {
     private static final Map<BlockPos, MineControllerBlockEntity> CONTROLLERS = new HashMap<>();
     private static final Map<BlockPos, MineWorkMotion> MOTIONS = new HashMap<>();
+    private static final Map<BlockPos, MineHoist> HOISTS = new HashMap<>();
     private static Map<BlockPos, Auger> augers = Map.of();
     private static volatile Map<BlockPos, BlockState> hidden = Map.of();
     private static ClientLevel tracked;
@@ -53,7 +54,7 @@ public final class MineWorkEffects {
 
     private static void ensureLevel(ClientLevel level) {
         if (tracked == level) return;
-        CONTROLLERS.clear(); MOTIONS.clear(); augers = Map.of(); hidden = Map.of(); tracked = level;
+        CONTROLLERS.clear(); MOTIONS.clear(); HOISTS.clear(); augers = Map.of(); hidden = Map.of(); tracked = level;
     }
 
     @SubscribeEvent public static void load(ChunkEvent.Load event) {
@@ -84,6 +85,10 @@ public final class MineWorkEffects {
                     controller.getRuntimeState(), controller.getVisualElectricalState());
             MOTIONS.computeIfAbsent(owner, ignored -> new MineWorkMotion()).tick(running);
             if (!controller.isVisualAssembled()) continue;
+            if (controller.telemetry().tier() == 5) {
+                var hoist = HOISTS.computeIfAbsent(owner, ignored -> new MineHoist());
+                if (!hoist.update(level, controller, running, nextHidden)) HOISTS.remove(owner);
+            }
             for (BlockPos pos : controller.effectDrills()) {
                 if (!level.hasChunkAt(pos) || nextAugers.containsKey(pos)) continue;
                 var state = level.getBlockState(pos);
@@ -104,6 +109,10 @@ public final class MineWorkEffects {
             }
             if (running) dust(level, controller);
         }
+        HOISTS.keySet().removeIf(pos -> {
+            var controller = CONTROLLERS.get(pos);
+            return controller == null || !controller.isVisualAssembled() || controller.telemetry().tier() != 5;
+        });
         augers = Map.copyOf(nextAugers);
         if (!nextHidden.equals(hidden)) {
             Set<BlockPos> changed = new HashSet<>(hidden.keySet()); changed.addAll(nextHidden.keySet());
@@ -174,5 +183,6 @@ public final class MineWorkEffects {
             pose.popPose();
         }
         buffers.endBatch(RenderType.solid());
+        for (MineHoist hoist : HOISTS.values()) hoist.render(mc, level, event, partial, buffers);
     }
 }

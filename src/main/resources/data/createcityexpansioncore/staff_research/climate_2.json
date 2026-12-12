@@ -1,0 +1,32 @@
+{
+  "profession": "Ботаник",
+  "structure": "CLIMATE",
+  "tier": 2,
+  "required_city_level": 3,
+  "title": "Климатическая станция",
+  "description": "Изменение биомов",
+  "workstation": "createcityexpansioncore:grafting_table",
+  "ticks": 108000,
+  "materials": [
+    {
+      "item": "createcityexpansioncore:steel_plate",
+      "count": 128
+    },
+    {
+      "item": "electroenergetics:copper_wire",
+      "count": 128
+    },
+    {
+      "item": "farmersdelight:rich_soil",
+      "count": 64
+    },
+    {
+      "item": "minecraft:lightning_rod",
+      "count": 32
+    },
+    {
+      "item": "create:electron_tube",
+      "count": 16
+    }
+  ]
+}

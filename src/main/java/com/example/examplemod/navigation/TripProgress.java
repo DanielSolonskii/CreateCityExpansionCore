@@ -73,7 +73,7 @@ public final class TripProgress {
             var path=step.path();
             var feet=actor.feet();
             if (actor.vehicle()!=null) {
-                if(stage+1<plan.steps().size() && node>=path.size()-2) {
+                if(stage+1<plan.steps().size()) {
                     var ride=plan.steps().get(stage+1).ride();
                     if(ride!=null && actor.vehicle().equals(ride.train())) {
                         if(!actor.mountedAt(ride)){replan="wrong_run";return;}
@@ -110,7 +110,7 @@ public final class TripProgress {
                 if(!ride.train().equals(aboard)){replan="wrong_train";return;}
                 if(!actor.mountedAt(ride)){replan="wrong_run";return;}
                 boarded=true;
-            }else if(actor.feet().distSqr(ride.fromEntrance())>64)replan="deviated";
+            }else if(!ready && actor.feet().distSqr(ride.fromEntrance())>64)replan="deviated";
         }else{
             if(aboard==null){
                 if(!dismounted && !actor.leftAt(ride)){replan="wrong_exit";return;}

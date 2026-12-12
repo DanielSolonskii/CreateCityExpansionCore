@@ -347,7 +347,32 @@ public final class MapPresentationCheck {
         require(!plateauMarked.get(8 * size + 8), "the middle of a flat plateau must carry no line");
     }
 
-    public static void main(String[] args) {
+    private static void checkMarkerFootprints(String file, int firstRow, int columns) throws java.io.IOException {
+        var path = "/assets/createcityexpansioncore/textures/gui/map/" + file;
+        try (var stream = MapPresentationCheck.class.getResourceAsStream(path)) {
+            var sheet = javax.imageio.ImageIO.read(java.util.Objects.requireNonNull(stream, path));
+            for (double zoom : new double[]{.1, .6, 1, 3}) {
+                int radius = firstRow == 0 ? TerritoryPresentation.cityRadius(zoom) : AtlasPlaceIcon.radius(zoom);
+                for (int row = firstRow; row < sheet.getHeight() / 20; row++) {
+                    for (int col = 0; col < columns; col++) {
+                        for (int y = 0; y < 20; y++) for (int x = 0; x < 20; x++) {
+                            boolean painted = (sheet.getRGB(col * 20 + x, row * 20 + y) >>> 24) >= 26;
+                            double mx = -radius + (x + .5) * radius / 10;
+                            double my = -radius + (y + .5) * radius / 10;
+                            if (AtlasPlaceIcon.contains(mx, my, 0, 0, radius) != painted)
+                                throw new AssertionError(file + " hit mask at texel " + x + "," + y + " zoom=" + zoom);
+                        }
+                    }
+                }
+                require(!AtlasPlaceIcon.contains(radius, 0, 0, 0, radius)
+                        && !AtlasPlaceIcon.contains(0, -radius - .01, 0, 0, radius), "outside marker");
+            }
+        }
+    }
+
+    public static void main(String[] args) throws java.io.IOException {
+        checkMarkerFootprints("place_markers.png", 1, AtlasPlaceIcon.values().length);
+        checkMarkerFootprints("city_marker.png", 0, 1);
         checkPalette();
         System.out.println("palette: " + checks + " checks");
         checkSurveyTransform();

@@ -1,0 +1,29 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "item": "createcityexpansioncore:barn_feed"
+    },
+    {
+      "item": "createcityexpansioncore:barn_feed"
+    },
+    {
+      "item": "createcityexpansioncore:barn_feed"
+    },
+    {
+      "item": "createcityexpansioncore:barn_feed"
+    },
+    {
+      "item": "minecraft:carrot"
+    },
+    {
+      "item": "minecraft:apple"
+    }
+  ],
+  "results": [
+    {
+      "id": "createcityexpansioncore:rich_barn_feed",
+      "count": 4
+    }
+  ]
+}

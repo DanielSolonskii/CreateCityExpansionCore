@@ -717,6 +717,53 @@ abstract class AccountDatabaseContract {
         assertThat(devices.list(telegram)).hasSize(20);
     }
 
+    @Test
+    void passwordRecoveryRequiresLinkedTelegramAndConsumesTheRequest() throws Exception {
+        String username = username();
+        long telegram = telegramId();
+        var registration = register(username);
+        var account = service.confirm(token(registration), telegram, "DisplayOnly");
+        var device = devices.begin(username, PASSWORD, "Recovery test");
+        String startPath = "/api/auth/password-reset";
+        String codePath = "/api/internal/telegram/password-reset/code";
+        String completePath = startPath + "/complete";
+        try {
+            var started = http("POST", startPath, """
+                    {"username":"%s"}
+                    """.formatted(username.toUpperCase(Locale.ROOT)), null, null);
+            assertThat(started.statusCode()).isEqualTo(200);
+            String launcherToken = JsonPath.read(started.body(), "$.launcherToken");
+            String link = JsonPath.read(started.body(), "$.telegramDeepLink");
+            String telegramToken = URI.create(link).getQuery().substring("start=pw_".length());
+            String proof = """
+                    {"token":"%s","telegramUserId":%d}
+                    """.formatted(telegramToken, telegram);
+            assertThat(http("POST", codePath, proof, null, null).statusCode()).isEqualTo(401);
+            assertThat(http("POST", codePath, proof.replace(Long.toString(telegram), "1"), null, SECRET).statusCode())
+                    .isEqualTo(400);
+            var verified = http("POST", codePath, proof, null, SECRET);
+            assertThat(verified.statusCode()).isEqualTo(200);
+            String code = JsonPath.read(verified.body(), "$.code");
+            String newPassword = "new-test-password-123";
+            String completion = """
+                    {"launcherToken":"%s","code":"%s","password":"%s"}
+                    """.formatted(launcherToken, code, newPassword);
+            assertThat(http("POST", completePath, completion.replace(launcherToken, telegramToken), null, null).statusCode())
+                    .isEqualTo(400);
+            assertThat(http("POST", completePath, completion.replace(code, "WRONG"), null, null).statusCode())
+                    .isEqualTo(400);
+            assertThat(http("POST", completePath, completion, null, null).statusCode()).isEqualTo(200);
+            assertThat(http("POST", completePath, completion, null, null).statusCode()).isEqualTo(400);
+            fails(401, () -> service.login(username, PASSWORD));
+            assertThat(service.login(username, newPassword).platformUserId()).isEqualTo(account.platformUserId());
+            assertThat(jdbc.queryForObject("SELECT state FROM trusted_device WHERE id=?", String.class, device.deviceId()))
+                    .isEqualTo("REVOKED");
+        } finally {
+            jdbc.update("DELETE FROM password_reset WHERE username=?", username);
+            jdbc.update("DELETE FROM trusted_device WHERE id=?", device.deviceId());
+        }
+    }
+
     private AccountService.Started register(String username) {
         var result = service.register(username, PASSWORD, key());
         fixtures.add(credentials.findByUsername(username.toLowerCase(Locale.ROOT)).orElseThrow().getPlatformUserId());

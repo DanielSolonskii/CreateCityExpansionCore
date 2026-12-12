@@ -149,7 +149,7 @@ abstract class CompanionContract extends MiniAppContract {
     }
     @Test void botProfileMarksStaleOnlineAndPriorBootCitySnapshots() {
         Instant now=Instant.now();
-        companion.receive(new CompanionService.Snapshot("mini-test",UUID.randomUUID(),now,List.of(),List.of(new CompanionService.About(mc,"Описание",72000L,null))));
+        companion.receive(new CompanionService.Snapshot("mini-test",UUID.randomUUID(),now.minusSeconds(30),List.of(),List.of(new CompanionService.About(mc,"Описание",72000L,null))));
         assertThat(companion.account(telegram).cityState()).isEqualTo("STALE");
         assertThat(telegramCompanion.profile(telegram).playtimeSeconds()).isEqualTo(3600L);
         db.update("UPDATE server_bridge_boot SET observed_at=? WHERE boot_id=?",Timestamp.from(now.minusSeconds(150)),boot);

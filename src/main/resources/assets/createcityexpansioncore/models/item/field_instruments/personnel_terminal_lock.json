@@ -1,0 +1,6 @@
+{
+  "parent": "createcityexpansioncore:item/field_instruments/blueprint_terminal_lock",
+  "textures": {
+    "panel": "createcityexpansioncore:item/field_instruments/personnel_roster"
+  }
+}

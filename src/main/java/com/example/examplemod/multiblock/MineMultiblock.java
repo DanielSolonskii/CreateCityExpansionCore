@@ -1,7 +1,6 @@
 package com.example.examplemod.multiblock;
 
 import com.example.examplemod.CreateCityExpansionCore;
-import com.example.examplemod.machine.MachinePanels;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -58,7 +57,46 @@ public class MineMultiblock {
      * =========================================================
      */
 
-    public static ValidationResult validate(
+    private static final class Memo {
+        final StructureWatch watch = new StructureWatch();
+        ValidationResult result;
+    }
+
+    // Server and client validate independently. Values never hold a controller or its level.
+    private static final ThreadLocal<java.util.WeakHashMap<net.minecraft.world.level.block.entity.BlockEntity, Memo>>
+            VALIDATIONS = ThreadLocal.withInitial(java.util.WeakHashMap::new);
+
+    public static ValidationResult validate(Level level, BlockPos controllerPos) {
+        var controller = level.getChunkSource().getChunkNow(controllerPos.getX() >> 4, controllerPos.getZ() >> 4);
+        if (controller == null) return ValidationResult.failed("Часть структуры не загружена.");
+        var entity = controller.getBlockEntity(controllerPos, net.minecraft.world.level.chunk.LevelChunk.EntityCreationType.CHECK);
+        var state = level.getBlockState(controllerPos);
+        if (entity == null || !state.is(CreateCityExpansionCore.MINE_CONTROLLER.get()))
+            return scan(level, controllerPos);
+        var layout = MineBlueprints.current();
+        var face = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+        var memo = VALIDATIONS.get().computeIfAbsent(entity, ignored -> new Memo());
+        if (memo.result != null && memo.watch.fresh(level, layout, controllerPos, face)) return memo.result;
+        var result = scan(level, controllerPos);
+        memo.result = result.assembled() ? result : null;
+        if (memo.result != null) {
+            var origin = getOrigin(controllerPos, face);
+            memo.watch.remember(level, layout, controllerPos, face, add -> {
+                if (layout.legacyBase()) {
+                    for (int x = 0; x < WIDTH; x++)
+                        for (int z = 0; z < DEPTH; z++)
+                            for (int y = 0; y < HEIGHT; y++)
+                                add.accept(getWorldPosition(origin, face, x, y, z));
+                } else {
+                    for (var p : layout.blocks(BlueprintCatalog.Tier.I).keySet())
+                        add.accept(getWorldPosition(origin, face, p.getX(), p.getY(), p.getZ()));
+                }
+            });
+        }
+        return result;
+    }
+
+    private static ValidationResult scan(
             Level level,
             BlockPos controllerPos
     ) {
@@ -274,13 +312,12 @@ public class MineMultiblock {
     private static ValidationResult validateBlueprint(Level level, BlockPos origin, Direction facing,
                                                        MineBlueprints.Layout blueprint) {
         var blocks = blueprint.blocks(BlueprintCatalog.Tier.I);
-        var rotation = MineBlueprints.rotation(facing);
         List<BlockPos> incorrect = new ArrayList<>();
         for (var entry : blocks.entrySet()) {
             BlockPos local = entry.getKey();
             BlockPos pos = getWorldPosition(origin, facing, local.getX(), local.getY(), local.getZ());
             if (!level.hasChunkAt(pos)) return ValidationResult.failed("Часть структуры не загружена.");
-            if (!matchesState(entry.getValue(), level.getBlockState(pos), rotation)) incorrect.add(pos);
+            if (!matchesState(entry.getValue(), level.getBlockState(pos))) incorrect.add(pos);
         }
         int total = blocks.size();
         if (!incorrect.isEmpty()) {
@@ -298,17 +335,15 @@ public class MineMultiblock {
         if (MineBlueprints.isInterface(local)) {
             return isCorrectInterfaceBlock(actual);
         }
-        return matchesState(blueprint.baseState(local), actual, MineBlueprints.rotation(facing));
+        return matchesState(blueprint.baseState(local), actual);
     }
 
-    private static boolean matchesState(BlockState expected, BlockState actual, net.minecraft.world.level.block.Rotation rotation) {
-        if (expected.getBlock() instanceof com.example.examplemod.electrical.DrillUnitBlock
-                || expected.getBlock() instanceof com.example.examplemod.machine.MachineDisplayBlock
-                || expected.getBlock() instanceof com.example.examplemod.electrical.MinePowerPortBlock) {
-            return MachinePanels.withoutColor(actual)
-                    == MachinePanels.withoutColor(MineBlueprints.rotate(expected, rotation));
+    public static boolean matchesState(BlockState expected, BlockState actual) {
+        if (expected.getBlock() instanceof com.example.examplemod.machine.MachineDisplayBlock) {
+            var role = com.example.examplemod.machine.MachineDisplayBlock.ROLE;
+            return actual.is(expected.getBlock()) && actual.getValue(role) == expected.getValue(role);
         }
-        return expected.isAir() || actual.is(expected.getBlock());
+        return expected.isAir() || BlueprintMaterials.matches(expected, actual);
     }
 
     private static boolean isCorrectInterfaceBlock(BlockState state) {

@@ -24,7 +24,8 @@ public final class FieldInstrumentHands {
     public static void render(RenderHandEvent event) {
         var mc = Minecraft.getInstance();
         var stack = event.getItemStack();
-        boolean tablet = stack.is(CreateCityExpansionCore.BLUEPRINT_TERMINAL.get());
+        boolean tablet = stack.is(CreateCityExpansionCore.BLUEPRINT_TERMINAL.get())
+                || stack.is(com.example.examplemod.personnel.Personnel.TERMINAL.get());
         if (mc.player == null || (!tablet && !stack.is(CreateCityExpansionCore.MAGNETIC_ANALYZER.get()))) return;
 
         event.setCanceled(true);

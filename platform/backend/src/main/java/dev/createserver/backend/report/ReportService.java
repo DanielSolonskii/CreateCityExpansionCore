@@ -37,6 +37,8 @@ public class ReportService {
         if(actors.isEmpty())throw fail(403,"REPORT_IDENTITY_UNAVAILABLE");var actor=actors.getFirst();
         var old=db.query("SELECT request_hash FROM player_report WHERE id=?",(r,n)->r.getString(1),s.commandId());
         if(!old.isEmpty()){if(!old.getFirst().equals(hash))throw fail(409,"REPORT_COMMAND_CONFLICT");return report(s.commandId(),false);}
+        // Share the destination lock with Telegram intake and the delivery worker.
+        db.queryForObject("SELECT thread_id FROM report_topic_destination WHERE id=1 FOR UPDATE", Long.class);
         Instant now=clock.instant();
         if(s.occurredAt().isBefore(now.minusSeconds(600)) || s.occurredAt().isAfter(now.plusSeconds(60)))throw fail(400,"INVALID_REPORT_TIME");
         int recent=db.queryForObject("SELECT COUNT(*) FROM player_report WHERE platform_user_id=? AND created_at>?",Integer.class,actor.getKey(),ts(now.minusSeconds(60)));
@@ -44,6 +46,11 @@ public class ReportService {
         if(recent>0 || hourly>=10)throw fail(429,"REPORT_COOLDOWN");
         db.update("INSERT INTO player_report(id,platform_user_id,minecraft_uuid,username,server_id,text,dimension,x,y,z,occurred_at,created_at,updated_at,request_hash,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'OPEN')",
             s.commandId(),actor.getKey(),s.minecraftUuid(),actor.getValue(),s.serverId(),s.text(),s.dimension(),s.x(),s.y(),s.z(),ts(s.occurredAt()),ts(now),ts(now),hash);
+        db.update("""
+            INSERT INTO report_topic_delivery (report_id, player, body, created_at)
+            SELECT ?, COALESCE((SELECT current_name FROM minecraft_identity WHERE minecraft_uuid=?), ?), ?, ?
+            WHERE NOT EXISTS (SELECT 1 FROM report_topic_delivery WHERE report_id=?)
+            """, s.commandId(),s.minecraftUuid(),actor.getValue(),s.text(),ts(now),s.commandId());
         for(long admin:settings.admins())db.update("INSERT INTO report_notification(report_id,admin_telegram_id,created_at) VALUES(?,?,?)",s.commandId(),admin,ts(now));
         return report(s.commandId(),false);
     }

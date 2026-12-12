@@ -1,13 +1,9 @@
+import launcherLogo from "../assets/launcher-logo.png";
+
 export function BrandMark() {
   return (
-    <div className="brand" aria-label="RE:CREATED">
-      <div className="brand__monogram" aria-hidden="true">
-        <span>R:R</span>
-      </div>
-      <div>
-        <strong>RE:CREATED</strong>
-        <small>COMPANION</small>
-      </div>
+    <div className="brand">
+      <img src={launcherLogo} alt="RE:CREATED Launcher" width={80} height={80} />
     </div>
   );
 }

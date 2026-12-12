@@ -4,6 +4,7 @@ import com.example.examplemod.block.TransportProtection;
 import com.example.examplemod.cargo.CargoTrainRegistry;
 import com.example.examplemod.cargo.center.*;
 import com.example.examplemod.city.CityManager;
+import com.example.examplemod.city.CityProtectionManager;
 import com.example.examplemod.citymap.CityMapFeature;
 import com.example.examplemod.citymap.CityMapService;
 import com.example.examplemod.policy.GameplayRestrictions;
@@ -31,7 +32,10 @@ import java.util.*;
 public final class PassengerService {
     public static final int MAX_DESCRIPTION = 180;
     public record Stop(UUID id, String name, ResourceLocation dimension, BlockPos entrance, BlockPos stationPos, UUID feature) {}
-    public record MapLine(UUID id, String name, String description, int color, List<UUID> stops, UUID train) {
+    public record MapLine(UUID id, String name, String description, int color, List<UUID> stops, UUID train, UUID assignment) {
+        public MapLine(UUID id,String name,String description,int color,List<UUID> stops,UUID train) {
+            this(id,name,description,color,stops,train,id);
+        }
         public MapLine(UUID id, String name, int color, List<UUID> stops, UUID train) {
             this(id, name, "", color, stops, train);
         }
@@ -48,8 +52,8 @@ public final class PassengerService {
             if (first == null || !dimension.equals(first.dimension())) continue;
             var train = active(server, line);
             if (train == null || !publishedStops(server, data, line, train) || !matchingNames(data,line,train)) continue;
-            lines.add(new MapLine(line.id, line.name, line.description, line.color.getTextureDiffuseColor() & 0xffffff,
-                    List.copyOf(line.stops), line.train));
+            lines.add(new MapLine(line.routeId, line.name, line.description, line.color.getTextureDiffuseColor() & 0xffffff,
+                    List.copyOf(line.stops), line.train,line.id));
         }
         return List.copyOf(lines);
     }
@@ -188,6 +192,10 @@ public final class PassengerService {
         var cities = CityManager.get(server.overworld());
         var stationCity = cities.getCityAt(p.dimension(),pos);
         var entranceCity = cities.getCityAt(p.dimension(),p.entrance());
+        if (p.territoryPublished()) {
+            return (stationCity == null || cities.allowsTerritoryAction(stationCity,owner,true))
+                    && (entranceCity == null || cities.allowsTerritoryAction(entranceCity,owner,true));
+        }
         if (stationCity != null && stationCity.canBuild(owner) && (entranceCity == null || entranceCity.canBuild(owner))) return true;
         var host = server.getSingleplayerProfile();
         var profile = host != null && owner.equals(host.getId()) ? host : new GameProfile(owner,"PassengerOperator");
@@ -235,6 +243,39 @@ public final class PassengerService {
         var binding = CargoRailConnections.station(player.getServer(), station.id);
         if (binding == null) throw fail("look");
         publishPlatform(player, data, binding, pos);
+    }
+
+    /** A physical notebook click reuses a public stop without modifying its owner, entrance or city binding. */
+    public static Stop markRoutePlatform(ServerPlayer actor, BlockPos stationPos) {
+        var data = routeData(actor);
+        var level = actor.serverLevel();
+        if (!actor.canInteractWithBlock(stationPos,0) || !level.hasChunkAt(stationPos)
+                || !(level.getBlockEntity(stationPos) instanceof StationBlockEntity block)
+                || block.getStation() == null || block.getStation().assembling) throw fail("look");
+        var station = block.getStation();
+        var existing = data.platforms.get(station.id);
+        if (existing != null) {
+            var stop = publicStop(actor.getServer(),existing);
+            if (stop == null) throw fail("platform");
+            return stop;
+        }
+        var feet = actor.blockPosition();
+        if (actor.isPassenger() || !actor.onGround() || !walkable(level,feet)
+                || !GameplayRestrictions.trainsAllowedIn(level)) throw fail("platform_ground");
+        if (!actor.mayBuild() || !level.mayInteract(actor,stationPos) || !level.mayInteract(actor,feet)
+                || !CityProtectionManager.canModify(level,actor,stationPos)
+                || !CityProtectionManager.canModify(level,actor,feet)) throw fail("permission");
+        var binding = CargoRailConnections.station(actor.getServer(),station.id);
+        if (binding == null || binding.station() != station || !stationPos.equals(station.getBlockEntityPos())
+                || !level.dimension().equals(station.getBlockEntityDimension())) throw fail("platform");
+        if (station.name.isBlank() || station.name.length() > 96
+                || station.name.contains("*") || station.name.contains("?")) throw fail("ambiguous");
+        if (data.platforms.size() >= PassengerData.MAX_PLATFORMS) throw fail("limit");
+        var platform = new PassengerData.Platform(station.id,actor.getUUID(),level.dimension().location(),
+                feet.immutable(),stationPos.immutable(),binding.graph().id,null,true);
+        data.platforms.put(station.id,platform);
+        data.setDirty();
+        return new Stop(station.id,station.name,platform.dimension(),platform.entrance(),platform.stationPos(),null);
     }
 
     /** Registers the physical rail stop at the saved map entrance without bringing any chunks into memory. */
@@ -308,7 +349,7 @@ public final class PassengerService {
         var station = binding.station();
         var old = data.platforms.get(station.id);
         var platform = new PassengerData.Platform(station.id, actor.getUUID(), actor.level().dimension().location(),
-                entrance.immutable(), station.getBlockEntityPos().immutable(), binding.graph().id, old == null ? null : old.feature());
+                entrance.immutable(), station.getBlockEntityPos().immutable(), binding.graph().id, old == null ? null : old.feature(), false);
         if (old != null && old.graph().equals(platform.graph()) && old.dimension().equals(platform.dimension())
                 && old.stationPos().equals(platform.stationPos()) && old.entrance().equals(entrance)
                 && publicStop(actor.getServer(), old) != null) return;
@@ -344,6 +385,7 @@ public final class PassengerService {
         var data = writable(player);
         if (data.lines.size() >= PassengerData.MAX_LINES) throw fail("limit");
         var line = new PassengerData.Line(UUID.randomUUID(),player.getUUID(),name.strip());
+        line.color = nextLineColor(data);
         data.lines.put(line.id,line); data.setDirty();
         return line.id;
     }
@@ -352,13 +394,14 @@ public final class PassengerService {
         var line=managed(player,data,id);
         var color=net.minecraft.world.item.DyeColor.byName(name,null);
         if (color==null) throw fail("unavailable");
-        line.color=color;
+        for (var service : data.lines.values()) if (service.routeId.equals(line.routeId)) service.color=color;
         data.setDirty();
     }
     public static void setDescription(ServerPlayer player, UUID id, String expected, String description) {
         var data = writable(player);
         var line = managed(player, data, id);
         line.changeDescription(expected, description);
+        for (var service : data.lines.values()) if (service.routeId.equals(line.routeId)) service.description=line.description;
         data.setDirty();
     }
     static void chooseTrain(ServerPlayer player,UUID lineId,UUID trainId) {
@@ -421,6 +464,145 @@ public final class PassengerService {
         start(actor,id,dwellSeconds,null);
     }
 
+    public record TrainRoute(UUID line, UUID generation, String name, List<UUID> stops, int dwellSeconds) {
+        public TrainRoute { stops = List.copyOf(stops); }
+    }
+
+    private static PassengerData routeData(ServerPlayer actor) {
+        var data = PassengerData.get(actor.getServer());
+        if (data.unavailable != null || !actor.isAlive() || actor.isSpectator()) throw fail("unavailable");
+        return data;
+    }
+
+    private static Train editableTrain(ServerPlayer actor, UUID trainId) {
+        var server = actor.getServer();
+        var train = RailwaySavedData.load(server).getTrains().get(trainId);
+        if (train == null) throw fail("train_changed");
+        if (!trainManager(server,actor.getUUID(),train) || !TransportProtection.canModifyTrain(actor,train))
+            throw fail("permission");
+        return train;
+    }
+
+    private static PassengerData.Line tabletLine(ServerPlayer actor, PassengerData data, Train train) {
+        for (var line : data.lines.values()) {
+            if (!train.id.equals(line.train)) continue;
+            var user = actor.getUUID();
+            if (!user.equals(line.owner) && !user.equals(line.trainOperator) && !user.equals(train.owner))
+                throw fail("permission");
+            return line;
+        }
+        return null;
+    }
+
+    /** The generated native schedule is also the source of dwell time for existing v1 lines. */
+    private static int dwell(PassengerData.Line line) {
+        var entry = line.schedule.getList("Entries", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);
+        var conditions = entry.getList("Conditions", net.minecraft.nbt.Tag.TAG_LIST).getList(0);
+        int seconds = conditions.getCompound(0).getCompound("Data").getInt("Value");
+        return seconds >= 10 && seconds <= 120 ? seconds : 20;
+    }
+
+    public static TrainRoute routeForTrain(ServerPlayer actor, UUID trainId) {
+        var data = routeData(actor);
+        var train = editableTrain(actor,trainId);
+        var line = tabletLine(actor,data,train);
+        return line == null ? null : new TrainRoute(line.id,line.generation,line.name,line.stops,dwell(line));
+    }
+
+    private static void checkGeneration(PassengerData.Line current, UUID expectedLine, UUID expectedGeneration) {
+        if (!Objects.equals(current == null ? null : current.id, expectedLine)
+                || !Objects.equals(current == null ? null : current.generation, expectedGeneration))
+            throw fail("stale");
+    }
+
+    public static UUID saveTrainRoute(ServerPlayer actor, UUID trainId, UUID expectedLine, UUID expectedGeneration,
+                                      String name, List<UUID> stops, int dwellSeconds) {
+        var data = routeData(actor);
+        var train = editableTrain(actor,trainId);
+        var current = tabletLine(actor,data,train);
+        checkGeneration(current,expectedLine,expectedGeneration);
+        if (name == null || name.isBlank() || name.length() > 64
+                || name.codePoints().anyMatch(c -> Character.isISOControl(c) || c == 0xa7)) throw fail("line_name");
+        name = name.strip();
+        if (stops == null || stops.size() < 2 || stops.size() > PassengerTimetable.MAX_STOPS
+                || dwellSeconds < 10 || dwellSeconds > 120) throw fail("stops");
+        if (new HashSet<>(stops).size() != stops.size()) throw fail("duplicate_stop");
+        if (current == null && data.lines.size() >= PassengerData.MAX_LINES) throw fail("limit");
+        if (train.graph == null || train.derailed || train.invalid) throw fail("train");
+        for (var id : stops) {
+            var platform = data.platforms.get(id);
+            if (platform == null) throw fail("platform");
+            if (!platform.dimension().equals(actor.level().dimension().location())) throw fail("other_dimension");
+            if (train.graph.getPoint(EdgePointType.STATION,id) == null) throw fail("different_network");
+        }
+        if (current != null) {
+            if (!owns(actor.getServer(),current,train)) throw fail("schedule");
+            if (current.name.equals(name) && current.stops.equals(stops) && dwell(current) == dwellSeconds
+                    && active(actor.getServer(),current) != null
+                    && publishedStops(actor.getServer(),data,current,train) && matchingNames(data,current,train))
+                return current.id;
+        }
+        // Build against a detached record. A failed edit leaves both the previous service and the train intact.
+        var next = new PassengerData.Line(current == null ? UUID.randomUUID() : current.id,
+                current == null ? actor.getUUID() : current.owner, name);
+        if (current != null) {
+            next.routeId = (!hasOtherTrains(data,current) || current.name.equals(name) && current.stops.equals(stops))
+                    ? current.routeId : UUID.randomUUID();
+            next.color = current.color;
+            next.description = current.description;
+            next.firstServicePending = current.firstServicePending;
+        }
+        if (current == null) next.color = nextLineColor(data);
+        next.chosenTrain = train.id;
+        next.stops.addAll(stops);
+        launch(actor,data,next,dwellSeconds,train.id,current);
+        return next.id;
+    }
+
+    private static net.minecraft.world.item.DyeColor nextLineColor(PassengerData data) {
+        var used = java.util.EnumSet.noneOf(net.minecraft.world.item.DyeColor.class);
+        for (var service : data.lines.values()) used.add(service.color);
+        for (var color : List.of(net.minecraft.world.item.DyeColor.ORANGE,net.minecraft.world.item.DyeColor.CYAN,
+                net.minecraft.world.item.DyeColor.LIME,net.minecraft.world.item.DyeColor.RED,
+                net.minecraft.world.item.DyeColor.PURPLE,net.minecraft.world.item.DyeColor.YELLOW))
+            if (!used.contains(color)) return color;
+        for (var color : net.minecraft.world.item.DyeColor.values()) if (!used.contains(color)) return color;
+        return net.minecraft.world.item.DyeColor.ORANGE;
+    }
+
+    private static boolean hasOtherTrains(PassengerData data, PassengerData.Line line) {
+        return data.lines.values().stream().anyMatch(other -> other!=line && other.routeId.equals(line.routeId));
+    }
+
+    static void joinRoute(ServerPlayer actor, UUID sourceId) {
+        var data = routeData(actor);
+        var draft = TrainRouteDraft.get(actor);
+        if (draft == null) throw fail("select_train_first");
+        if (!actor.isHolding(stack -> stack.getItem() instanceof RailwayBinder)) throw fail("tablet_required");
+        if (draft.line()!=null || routeForTrain(actor,draft.train())!=null) throw fail("in_use");
+        var source = data.lines.values().stream().filter(s -> sourceId.equals(s.generation)).findFirst().orElse(null);
+        if (source==null || source.train==null || active(actor.getServer(),source)==null || !source.owner.equals(actor.getUUID())) throw fail("permission");
+        UUID assignment = saveTrainRoute(actor,draft.train(),null,null,source.name,List.copyOf(source.stops),dwell(source));
+        var member = data.lines.get(assignment);
+        member.routeId = source.routeId;
+        member.color = source.color;
+        member.description = source.description;
+        member.firstServicePending = false;
+        TrainRouteDraft.select(actor,draft.train());
+        PassengerRouteNetwork.invalidate(actor);
+    }
+
+    public static void removeTrainRoute(ServerPlayer actor, UUID trainId, UUID expectedLine, UUID expectedGeneration) {
+        var data = routeData(actor);
+        var train = editableTrain(actor,trainId);
+        var current = tabletLine(actor,data,train);
+        checkGeneration(current,expectedLine,expectedGeneration);
+        if (current == null) throw fail("stale");
+        release(actor.getServer(),current,actor.getUUID());
+        data.lines.remove(current.id);
+        data.setDirty();
+    }
+
     static GlobalStation departureStation(ServerPlayer actor, PassengerData data, PassengerData.Line line) {
         if (line.stops.isEmpty()) return null;
         var platform = data.platforms.get(line.stops.getFirst());
@@ -431,9 +613,14 @@ public final class PassengerService {
     }
 
     static void start(ServerPlayer actor, UUID id, int dwellSeconds, UUID expectedTrain) {
-        var server = actor.getServer();
         var data = writable(actor);
         var line = managed(actor,data,id);
+        launch(actor,data,line,dwellSeconds,expectedTrain,null);
+    }
+
+    private static void launch(ServerPlayer actor, PassengerData data, PassengerData.Line line, int dwellSeconds,
+                               UUID expectedTrain, PassengerData.Line replaced) {
+        var server = actor.getServer();
         if (line.train != null || line.stops.size() < 2 || dwellSeconds < 10 || dwellSeconds > 120) throw fail("stops");
         var origin = departureStation(actor,data,line);
         if (origin == null || origin.getPresentTrain() == null) throw fail("no_docked_train");
@@ -445,21 +632,25 @@ public final class PassengerService {
         if (!(train.hasForwardConductor() || train.doubleEnded && train.hasBackwardConductor())) throw fail("no_driver");
         UUID operator = trainManager(server,actor.getUUID(),train) ? actor.getUUID() : line.owner;
         if (!trainManager(server,operator,train) || !TransportProtection.canModifyTrain(actor,train)) throw fail("permission");
-        if (assigned(server,train.id) || CargoCharters.get(server).reservesTrain(server,train.id) ||
+        if (replaced == null && assigned(server,train.id) || CargoCharters.get(server).reservesTrain(server,train.id) ||
                 PublicFleetRegistry.get(server).hasJob(train.id) || PublicFleetRegistry.get(server).service(train.id).filter(PublicFleetRegistry.Service::enabled).isPresent() ||
                 CargoShipmentRegistry.get(server).inUse("train",train.id)) throw fail("in_use");
-        if (train.runtime.getSchedule() != null) throw fail("schedule");
+        if (replaced == null ? train.runtime.getSchedule() != null : !owns(server,replaced,train)) throw fail("schedule");
         if (!publishedStops(server,data,line,train)) throw fail("platform");
         var names = names(data,line,train);
         if (names.isEmpty()) throw fail("ambiguous");
         var schedule = CargoSchedules.build(server.registryAccess(), names, dwellSeconds);
+        var shape = CargoSchedulePlan.shape(schedule.write(server.registryAccess()));
+        var clock = new PassengerTimetable(line.stops.size());
+        long now = server.overworld().getGameTime();
+        clock.observe(0,now);
         train.runtime.setSchedule(schedule,true);
         line.train = train.id; line.generation = UUID.randomUUID();
         line.trainOperator = operator;
-        line.schedule = CargoSchedulePlan.shape(schedule.write(server.registryAccess()));
-        line.clock = new PassengerTimetable(line.stops.size());
-        line.verifiedPlatforms[0] = server.overworld().getGameTime();
-        line.clock.observe(0,line.verifiedPlatforms[0]);
+        line.schedule = shape;
+        line.clock = clock;
+        line.verifiedPlatforms[0] = now;
+        data.lines.put(line.id,line);
         data.setDirty(); RailwaySavedData.load(server).setDirty();
     }
     private static boolean trainManager(MinecraftServer server, UUID operator, Train train) {
@@ -476,12 +667,17 @@ public final class PassengerService {
         data.setDirty();
     }
     private static void release(MinecraftServer server, PassengerData.Line line) {
+        release(server,line,line.trainOperator);
+    }
+
+    private static void release(MinecraftServer server, PassengerData.Line line, UUID operator) {
         if (line.train != null) {
             var train = RailwaySavedData.load(server).getTrains().get(line.train);
-            if (train != null && trainManager(server,line.trainOperator,train) && owns(server,line,train)) {
+            if (train != null && trainManager(server,operator,train) && owns(server,line,train)) {
                 train.runtime.discardSchedule();
                 RailwaySavedData.load(server).setDirty();
             }
+            if (hasOtherTrains(PassengerData.get(server),line)) line.routeId=UUID.randomUUID();
             line.release();
         }
     }

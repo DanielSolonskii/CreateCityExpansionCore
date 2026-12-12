@@ -14,7 +14,7 @@ public final class FluidRecipeCheck {
         check(FluidRecipeDraft.supportsResult("create:emptying") && !FluidRecipeDraft.supportsInput("create:emptying"));
         check(!FluidRecipeDraft.supportsInput("create:cutting") && !FluidRecipeDraft.supportsResult("create:cutting"));
 
-        var json = JsonParser.parseString("{\"type\":\"create:mixing\",\"ingredients\":[{\"item\":\"minecraft:iron_ingot\"}],\"results\":[{\"id\":\"createcityexpansioncore:iron_concentrate\",\"count\":1}],\"processing_time\":100}").getAsJsonObject();
+        var json = JsonParser.parseString("{\"type\":\"create:mixing\",\"ingredients\":[{\"item\":\"minecraft:iron_ingot\"}],\"results\":[{\"id\":\"minecraft:iron_block\",\"count\":1}],\"processing_time\":100}").getAsJsonObject();
         var draft = new FluidRecipeDraft(json);
         check(draft.entries().isEmpty());
         draft.add(false);draft.add(true);

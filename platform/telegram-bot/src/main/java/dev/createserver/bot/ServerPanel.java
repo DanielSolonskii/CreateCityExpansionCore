@@ -1,41 +1,191 @@
 package dev.createserver.bot;
+
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 import tools.jackson.databind.JsonNode;
-import java.util.*;
+
 public final class ServerPanel {
-    private ServerPanel(){}
-    public static String summary(BackendClient backend)throws IOException,InterruptedException {
-        var status=backend.deviceRequest("/api/internal/bridge/status",null);
-        return switch(status.path("state").asText()) {
-            case "ONLINE" -> "🟢 Сервер онлайн · "+status.path("playerCount").asInt()+" / "+status.path("maxPlayers").asInt()+" игроков";
-            case "OFFLINE" -> "⚫ Сервер остановлен";
-            default -> "⚪ Нет свежих данных о сервере";
-        };
-    }
-    static Map<String,String> adminButton(String text,String action){return Map.of("text",text,"callback_data","admin:"+action);}
-    public static BotPage players(BackendClient backend,long admin)throws IOException,InterruptedException {
-        var data=backend.deviceRequest("/api/internal/bridge/admin?telegramUserId="+admin,null);
-        var rows=data.path("players");if(!rows.isArray()||rows.size()>100)throw new IOException("Invalid bridge players");
-        String text="👥 Игроки RE:CREATED\n\n";
-        if(!data.path("status").path("state").asText().equals("ONLINE"))text+="Нет свежего online-списка.";
-        else if(rows.isEmpty())text+="Сейчас игроков нет.";
-        else {int shown=0;for(var row:rows){if(shown++==30){text+="…";break;}String name=row.path("username").asText();if(name.length()>32)throw new IOException("Invalid bridge player");text+="• "+name+"\n";}}
-        return new BotPage(text,List.of(List.of(adminButton("↻ Обновить","players"),adminButton("📊 Статистика","stats")),List.of(adminButton("← Администрирование","home"))));
-    }
-    public static BotPage page(BackendClient backend,Long admin)throws IOException,InterruptedException {
-        JsonNode data=backend.deviceRequest(admin==null?"/api/internal/bridge/status":"/api/internal/bridge/admin?telegramUserId="+admin,null);
-        JsonNode status=admin==null?data:data.path("status");
-        String state=status.path("state").asText();
-        String text="🎮 Сервер RE:CREATED\n\n"+switch(state){case "ONLINE"->"🟢 Онлайн";case "OFFLINE"->"⚫ Остановлен";default->"⚪ Нет свежих данных";};
-        if(state.equals("ONLINE"))text+="\nИгроков: "+status.path("playerCount").asInt()+" / "+status.path("maxPlayers").asInt()+"\nUptime: "+status.path("uptimeSeconds").asLong()/60+" мин";
-        if(!status.path("minecraftVersion").asText().isBlank())text+="\nMinecraft: "+status.path("minecraftVersion").asText()+"\nCCEC: "+status.path("ccecVersion").asText()+"\nСервер: "+status.path("serverVersion").asText();
-        if(admin!=null){
-            text+="\n\n📊 События за 24 ч: "+data.path("events24h").asLong()+"\nСессии: "+data.path("sessions").asLong()+"\nУчтено игрового времени: "+data.path("playtimeSeconds").asLong()/60+" мин\nПропущено событий в текущем boot: "+status.path("droppedEvents").asLong()+"\n\nТекущие игроки:";
-            var players=data.path("players");if(!players.isArray()||players.size()>100)throw new IOException("Invalid bridge players");
-            if(players.isEmpty())text+="\n—";
-            int shown=0;for(var player:players){if(shown++==30){text+="\n…";break;}String name=player.path("username").asText();if(name.length()>32)throw new IOException("Invalid bridge player");text+="\n• "+name;}
-        }
-        return new BotPage(text,admin==null ? List.of(List.of(BotPage.button("↻ Обновить","server")),List.of(BotPage.button("← Главное меню","home")))
-            : List.of(List.of(adminButton("↻ Обновить","stats")),List.of(adminButton("← Администрирование","home"))));
-    }
+   private ServerPanel() {
+   }
+
+   public static String summary(BackendClient backend) throws IOException, InterruptedException {
+      JsonNode status = backend.deviceRequest("/api/internal/bridge/status", null);
+      String var2 = status.path("state").asText();
+
+      return switch (var2) {
+         case "ONLINE" -> {
+            ServerPanel.Capacity capacity = capacity(status);
+            yield capacity == null
+               ? "\ud83d\udfe2 Сервер онлайн · число игроков недоступно"
+               : "\ud83d\udfe2 Сервер онлайн · " + capacity.players() + " / " + capacity.maximum() + " игроков";
+         }
+         case "OFFLINE" -> "⚫ Сервер остановлен";
+         default -> "⚪ Нет свежих данных о сервере";
+      };
+   }
+
+   static Map<String, String> adminButton(String text, String action) {
+      return Map.of("text", text, "callback_data", "admin:" + action);
+   }
+
+   public static BotPage players(BackendClient backend, long admin) throws IOException, InterruptedException {
+      JsonNode data = backend.deviceRequest("/api/internal/bridge/admin?telegramUserId=" + admin, null);
+      JsonNode rows = data.path("players");
+      if (rows.isArray() && rows.size() <= 100) {
+         String text = "\ud83d\udc65 Игроки RE:CREATED\n\n";
+         if (!data.path("status").path("state").asText().equals("ONLINE")) {
+            text = text + "Нет свежего online-списка.";
+         } else if (rows.isEmpty()) {
+            text = text + "Сейчас игроков нет.";
+         } else {
+            int shown = 0;
+
+            for (JsonNode row : rows) {
+               if (shown++ == 30) {
+                  text = text + "…";
+                  break;
+               }
+
+               String name = row.path("username").asText();
+               if (name.length() > 32) {
+                  throw new IOException("Invalid bridge player");
+               }
+
+               text = text + "• " + name + "\n";
+            }
+         }
+
+         return new BotPage(
+            text,
+            List.of(
+               List.of(adminButton("↻ Обновить", "players"), adminButton("\ud83d\udcca Статистика", "stats")),
+               List.of(adminButton("← Администрирование", "home"))
+            )
+         );
+      } else {
+         throw new IOException("Invalid bridge players");
+      }
+   }
+
+   public static BotPage page(BackendClient backend, Long admin) throws IOException, InterruptedException {
+      JsonNode data = backend.deviceRequest(admin == null ? "/api/internal/bridge/status" : "/api/internal/bridge/admin?telegramUserId=" + admin, null);
+      JsonNode status = admin == null ? data : data.path("status");
+      String state = status.path("state").asText();
+      if (admin == null) {
+         String content = "\ud83c\udf10 Сервер RE:CREATED\n\n" + switch (state) {
+            case "ONLINE" -> "\ud83d\udfe2 Сервер в сети\n\n" + population(status);
+            case "OFFLINE" -> "⚫ Сервер остановлен\n\nЗайти пока не получится. Обновите статус немного позже.";
+            default -> "⚪ Нет свежих данных о сервере\n\nНе удалось проверить, можно ли зайти. Обновите статус немного позже.";
+         };
+         if (!status.path("minecraftVersion").asText().isBlank()) {
+            content = content + "\n\nMinecraft " + status.path("minecraftVersion").asText();
+         }
+
+         var keys = new java.util.ArrayList<List<Map<String,String>>>();
+         if (state.equals("OFFLINE")) keys.add(List.of(Map.of("text","🔔 Сообщить, когда сервер заработает","callback_data","support:availability:on")));
+         keys.add(List.of(BotPage.button("↻ Обновить","server"),BotPage.button("← Назад","home")));
+         return new BotPage(content,keys);
+      } else {
+         String text = "\ud83c\udfae Сервер RE:CREATED\n\n" + switch (state) {
+            case "ONLINE" -> "\ud83d\udfe2 Онлайн";
+            case "OFFLINE" -> "⚫ Остановлен";
+            default -> "⚪ Нет свежих данных";
+         };
+         if (state.equals("ONLINE")) {
+            text = text
+               + "\nИгроков: "
+               + status.path("playerCount").asInt()
+               + " / "
+               + status.path("maxPlayers").asInt()
+               + "\nUptime: "
+               + status.path("uptimeSeconds").asLong() / 60L
+               + " мин";
+         }
+
+         if (!status.path("minecraftVersion").asText().isBlank()) {
+            text = text
+               + "\nMinecraft: "
+               + status.path("minecraftVersion").asText()
+               + "\nCCEC: "
+               + status.path("ccecVersion").asText()
+               + "\nСервер: "
+               + status.path("serverVersion").asText();
+         }
+
+         if (admin != null) {
+            text = text
+               + "\n\n\ud83d\udcca События за 24 ч: "
+               + data.path("events24h").asLong()
+               + "\nСессии: "
+               + data.path("sessions").asLong()
+               + "\nУчтено игрового времени: "
+               + data.path("playtimeSeconds").asLong() / 60L
+               + " мин\nПропущено событий в текущем boot: "
+               + status.path("droppedEvents").asLong()
+               + "\n\nТекущие игроки:";
+            JsonNode players = data.path("players");
+            if (!players.isArray() || players.size() > 100) {
+               throw new IOException("Invalid bridge players");
+            }
+
+            if (players.isEmpty()) {
+               text = text + "\n—";
+            }
+
+            int shown = 0;
+
+            for (JsonNode player : players) {
+               if (shown++ == 30) {
+                  text = text + "\n…";
+                  break;
+               }
+
+               String name = player.path("username").asText();
+               if (name.length() > 32) {
+                  throw new IOException("Invalid bridge player");
+               }
+
+               text = text + "\n• " + name;
+            }
+         }
+
+         return new BotPage(text, List.of(List.of(adminButton("↻ Обновить", "stats")), List.of(adminButton("← Администрирование", "home"))));
+      }
+   }
+
+   private static ServerPanel.Capacity capacity(JsonNode status) {
+      JsonNode players = status.path("playerCount");
+      JsonNode maximum = status.path("maxPlayers");
+      if (players.isIntegralNumber() && maximum.isIntegralNumber() && players.canConvertToInt() && maximum.canConvertToInt()) {
+         int count = players.asInt();
+         int limit = maximum.asInt();
+         return count >= 0 && limit > 0 && count <= limit ? new ServerPanel.Capacity(count, limit) : null;
+      } else {
+         return null;
+      }
+   }
+
+   private static String population(JsonNode status) {
+      ServerPanel.Capacity capacity = capacity(status);
+      if (capacity == null) {
+         return "Число игроков пока недоступно.\nОбновите статус немного позже.";
+      } else {
+         int count = capacity.players();
+         int limit = capacity.maximum();
+         int filled = count == 0 ? 0 : (count == limit ? 10 : Math.max(1, Math.min(9, (int)Math.round(10.0 * count / limit))));
+         long percent = count == limit ? 100L : Math.min(99L, Math.round(100.0 * count / limit));
+         String percentage = count > 0 && percent == 0L ? "<1%" : percent + "%";
+         String text = "\ud83d\udc65 Игроки · " + count + " из " + limit + "\n" + "■".repeat(filled) + "□".repeat(10 - filled) + "  " + percentage;
+         return text
+            + (
+               count == limit
+                  ? "\n\nВсе места заняты.\nОбновите статус немного позже."
+                  : "\nСвободных мест: " + (limit - count) + "\n\nОткройте лаунчер и нажмите «Играть»."
+            );
+      }
+   }
+
+   private record Capacity(int players, int maximum) {
+   }
 }

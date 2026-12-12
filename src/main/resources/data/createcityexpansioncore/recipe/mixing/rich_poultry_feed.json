@@ -1,0 +1,29 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "item": "createcityexpansioncore:poultry_feed"
+    },
+    {
+      "item": "createcityexpansioncore:poultry_feed"
+    },
+    {
+      "item": "createcityexpansioncore:poultry_feed"
+    },
+    {
+      "item": "createcityexpansioncore:poultry_feed"
+    },
+    {
+      "item": "minecraft:carrot"
+    },
+    {
+      "item": "minecraft:pumpkin_seeds"
+    }
+  ],
+  "results": [
+    {
+      "id": "createcityexpansioncore:rich_poultry_feed",
+      "count": 4
+    }
+  ]
+}

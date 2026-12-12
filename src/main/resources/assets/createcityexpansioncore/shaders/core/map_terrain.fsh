@@ -7,6 +7,9 @@ out vec4 fragColor;
 
 void main() {
     vec2 position = texCoord0 * vec2(textureSize(Sampler0, 0));
+    // At high magnification keep the centre of each block its measured colour.
+    // At one texel per pixel and below, retain the full bilinear footprint.
+    vec2 blendWidth = clamp(fwidth(position), vec2(0.5), vec2(1.0));
     ivec2 slotOrigin = ivec2(position) / 34 * 34;
     ivec2 nearest = clamp(ivec2(floor(position)), slotOrigin + 1, slotOrigin + 32);
     vec4 cell = texelFetch(Sampler0, nearest, 0);
@@ -17,7 +20,7 @@ void main() {
         // The gutter holds the true world neighbour, or replicates this edge until it arrives.
         vec2 samplePosition = position - 0.5;
         ivec2 origin = ivec2(floor(samplePosition));
-        vec2 f = fract(samplePosition);
+        vec2 f = clamp((fract(samplePosition) - 0.5) / blendWidth + 0.5, 0.0, 1.0);
         vec4 sum = vec4(0.0);
         for (int y = 0; y < 2; ++y) for (int x = 0; x < 2; ++x) {
             vec4 p = texelFetch(Sampler0, origin + ivec2(x,y), 0);

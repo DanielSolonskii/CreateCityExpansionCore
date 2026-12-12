@@ -1,0 +1,12 @@
+[
+  {
+    "file": "markdown-it-15.0.3.min.js",
+    "sha256": "391f2aa638e75e6c7859d0a5c5650ef0956722a45998f17e05b83bc655778e1e",
+    "license": "markdown-it-LICENSE.txt"
+  },
+  {
+    "file": "dompurify-3.4.18.min.js",
+    "sha256": "8053ee2a6a09f9d50f7fcd6fb7f07072f52c7f3fa9aa12147cab4feaf65ee970",
+    "license": "dompurify-LICENSE.txt"
+  }
+]

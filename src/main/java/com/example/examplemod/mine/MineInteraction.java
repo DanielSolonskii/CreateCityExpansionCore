@@ -79,7 +79,6 @@ public final class MineInteraction {
             City city = cities.getCity(controller.placementCity());
             if (city == null) return "Город контроллера недоступен.";
             if (city.getUnlockedBlueprintTier(BlueprintCatalog.Structure.MINE) < 1) return "Чертёж шахты закрыт для города.";
-            if (city.getProjects().size() >= city.getProjectCapacity()) return "Достигнут лимит проектов города.";
             if (!GeologyManager.get(level).isStorageAvailable()) return "Геология недоступна.";
             var deposit = GeologyManager.getRegion(level, pos).getDeposits().stream()
                     .filter(d -> d.localPotentialPerHour(pos.getX(), pos.getZ()) > 0).findFirst().orElse(null);

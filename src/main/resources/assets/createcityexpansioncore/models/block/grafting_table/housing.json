@@ -1,0 +1,1444 @@
+{
+ "parent": "minecraft:block/block",
+ "textures": {
+  "wood": "createcityexpansioncore:block/staff_wood",
+  "brass": "createcityexpansioncore:block/staff_brass",
+  "enamel": "createcityexpansioncore:block/staff_enamel",
+  "drawer": "createcityexpansioncore:block/staff_drawer",
+  "clay": "createcityexpansioncore:block/staff_clay",
+  "soil": "createcityexpansioncore:block/staff_soil",
+  "leaf": "createcityexpansioncore:block/staff_leaf",
+  "linen": "createcityexpansioncore:block/staff_linen",
+  "seed": "createcityexpansioncore:block/staff_seed",
+  "red": "createcityexpansioncore:block/staff_red",
+  "iron": "createcityexpansioncore:block/staff_iron",
+  "particle": "createcityexpansioncore:block/staff_wood"
+ },
+ "elements": [
+  {
+   "name": "timber leg",
+   "from": [
+    1,
+    0,
+    1
+   ],
+   "to": [
+    2.9,
+    8.25,
+    2.9
+   ],
+   "faces": {
+    "north": {
+     "texture": "#wood"
+    },
+    "south": {
+     "texture": "#wood"
+    },
+    "east": {
+     "texture": "#wood"
+    },
+    "west": {
+     "texture": "#wood"
+    },
+    "up": {
+     "texture": "#wood"
+    },
+    "down": {
+     "texture": "#wood"
+    }
+   }
+  },
+  {
+   "name": "brass ferrule",
+   "from": [
+    0.9,
+    0,
+    0.9
+   ],
+   "to": [
+    3,
+    0.8,
+    3
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "timber leg",
+   "from": [
+    1,
+    0,
+    13
+   ],
+   "to": [
+    2.9,
+    8.25,
+    14.9
+   ],
+   "faces": {
+    "north": {
+     "texture": "#wood"
+    },
+    "south": {
+     "texture": "#wood"
+    },
+    "east": {
+     "texture": "#wood"
+    },
+    "west": {
+     "texture": "#wood"
+    },
+    "up": {
+     "texture": "#wood"
+    },
+    "down": {
+     "texture": "#wood"
+    }
+   }
+  },
+  {
+   "name": "brass ferrule",
+   "from": [
+    0.9,
+    0,
+    12.9
+   ],
+   "to": [
+    3,
+    0.8,
+    15
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "timber leg",
+   "from": [
+    13,
+    0,
+    1
+   ],
+   "to": [
+    14.9,
+    8.25,
+    2.9
+   ],
+   "faces": {
+    "north": {
+     "texture": "#wood"
+    },
+    "south": {
+     "texture": "#wood"
+    },
+    "east": {
+     "texture": "#wood"
+    },
+    "west": {
+     "texture": "#wood"
+    },
+    "up": {
+     "texture": "#wood"
+    },
+    "down": {
+     "texture": "#wood"
+    }
+   }
+  },
+  {
+   "name": "brass ferrule",
+   "from": [
+    12.9,
+    0,
+    0.9
+   ],
+   "to": [
+    15,
+    0.8,
+    3
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "timber leg",
+   "from": [
+    13,
+    0,
+    13
+   ],
+   "to": [
+    14.9,
+    8.25,
+    14.9
+   ],
+   "faces": {
+    "north": {
+     "texture": "#wood"
+    },
+    "south": {
+     "texture": "#wood"
+    },
+    "east": {
+     "texture": "#wood"
+    },
+    "west": {
+     "texture": "#wood"
+    },
+    "up": {
+     "texture": "#wood"
+    },
+    "down": {
+     "texture": "#wood"
+    }
+   }
+  },
+  {
+   "name": "brass ferrule",
+   "from": [
+    12.9,
+    0,
+    12.9
+   ],
+   "to": [
+    15,
+    0.8,
+    15
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "lower shelf",
+   "from": [
+    1.4,
+    2,
+    1.5
+   ],
+   "to": [
+    14.6,
+    2.6,
+    14.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#wood"
+    },
+    "south": {
+     "texture": "#wood"
+    },
+    "east": {
+     "texture": "#wood"
+    },
+    "west": {
+     "texture": "#wood"
+    },
+    "up": {
+     "texture": "#wood"
+    },
+    "down": {
+     "texture": "#wood"
+    }
+   }
+  },
+  {
+   "name": "seed drawer",
+   "from": [
+    2.9,
+    5.4,
+    1.15
+   ],
+   "to": [
+    13.1,
+    8,
+    12
+   ],
+   "faces": {
+    "north": {
+     "texture": "#drawer",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    },
+    "south": {
+     "texture": "#enamel"
+    },
+    "east": {
+     "texture": "#enamel"
+    },
+    "west": {
+     "texture": "#enamel"
+    },
+    "up": {
+     "texture": "#enamel"
+    },
+    "down": {
+     "texture": "#enamel"
+    }
+   }
+  },
+  {
+   "name": "drawer pull",
+   "from": [
+    7,
+    6.3,
+    0.75
+   ],
+   "to": [
+    9,
+    6.8,
+    1.15
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "hardwood slab",
+   "from": [
+    0,
+    8,
+    0
+   ],
+   "to": [
+    16,
+    9.3,
+    16
+   ],
+   "faces": {
+    "north": {
+     "texture": "#wood"
+    },
+    "south": {
+     "texture": "#wood"
+    },
+    "east": {
+     "texture": "#wood"
+    },
+    "west": {
+     "texture": "#wood"
+    },
+    "up": {
+     "texture": "#wood"
+    },
+    "down": {
+     "texture": "#wood"
+    }
+   }
+  },
+  {
+   "name": "stored clay pot",
+   "from": [
+    3.4,
+    2.6,
+    4.2
+   ],
+   "to": [
+    5.6,
+    4.1,
+    6.4
+   ],
+   "faces": {
+    "north": {
+     "texture": "#clay"
+    },
+    "south": {
+     "texture": "#clay"
+    },
+    "east": {
+     "texture": "#clay"
+    },
+    "west": {
+     "texture": "#clay"
+    },
+    "up": {
+     "texture": "#clay"
+    },
+    "down": {
+     "texture": "#clay"
+    }
+   }
+  },
+  {
+   "name": "stacking lip",
+   "from": [
+    3.26,
+    4.1,
+    4.0600000000000005
+   ],
+   "to": [
+    5.74,
+    4.5,
+    6.54
+   ],
+   "faces": {
+    "north": {
+     "texture": "#clay"
+    },
+    "south": {
+     "texture": "#clay"
+    },
+    "east": {
+     "texture": "#clay"
+    },
+    "west": {
+     "texture": "#clay"
+    },
+    "up": {
+     "texture": "#clay"
+    },
+    "down": {
+     "texture": "#clay"
+    }
+   }
+  },
+  {
+   "name": "stored clay pot",
+   "from": [
+    6.3,
+    2.6,
+    4.4
+   ],
+   "to": [
+    8.5,
+    4.1,
+    6.6000000000000005
+   ],
+   "faces": {
+    "north": {
+     "texture": "#clay"
+    },
+    "south": {
+     "texture": "#clay"
+    },
+    "east": {
+     "texture": "#clay"
+    },
+    "west": {
+     "texture": "#clay"
+    },
+    "up": {
+     "texture": "#clay"
+    },
+    "down": {
+     "texture": "#clay"
+    }
+   }
+  },
+  {
+   "name": "stacking lip",
+   "from": [
+    6.16,
+    4.1,
+    4.260000000000001
+   ],
+   "to": [
+    8.64,
+    4.5,
+    6.74
+   ],
+   "faces": {
+    "north": {
+     "texture": "#clay"
+    },
+    "south": {
+     "texture": "#clay"
+    },
+    "east": {
+     "texture": "#clay"
+    },
+    "west": {
+     "texture": "#clay"
+    },
+    "up": {
+     "texture": "#clay"
+    },
+    "down": {
+     "texture": "#clay"
+    }
+   }
+  },
+  {
+   "name": "stored clay pot",
+   "from": [
+    9.2,
+    2.6,
+    5.4
+   ],
+   "to": [
+    11.399999999999999,
+    4.1,
+    7.6000000000000005
+   ],
+   "faces": {
+    "north": {
+     "texture": "#clay"
+    },
+    "south": {
+     "texture": "#clay"
+    },
+    "east": {
+     "texture": "#clay"
+    },
+    "west": {
+     "texture": "#clay"
+    },
+    "up": {
+     "texture": "#clay"
+    },
+    "down": {
+     "texture": "#clay"
+    }
+   }
+  },
+  {
+   "name": "stacking lip",
+   "from": [
+    9.059999999999999,
+    4.1,
+    5.260000000000001
+   ],
+   "to": [
+    11.54,
+    4.5,
+    7.74
+   ],
+   "faces": {
+    "north": {
+     "texture": "#clay"
+    },
+    "south": {
+     "texture": "#clay"
+    },
+    "east": {
+     "texture": "#clay"
+    },
+    "west": {
+     "texture": "#clay"
+    },
+    "up": {
+     "texture": "#clay"
+    },
+    "down": {
+     "texture": "#clay"
+    }
+   }
+  },
+  {
+   "name": "propagation tray",
+   "from": [
+    0.9,
+    9.3,
+    1.2
+   ],
+   "to": [
+    8.75,
+    9.8,
+    10.7
+   ],
+   "faces": {
+    "north": {
+     "texture": "#wood"
+    },
+    "south": {
+     "texture": "#wood"
+    },
+    "east": {
+     "texture": "#wood"
+    },
+    "west": {
+     "texture": "#wood"
+    },
+    "up": {
+     "texture": "#wood"
+    },
+    "down": {
+     "texture": "#wood"
+    }
+   }
+  },
+  {
+   "name": "compost",
+   "from": [
+    1.2,
+    9.8,
+    1.55
+   ],
+   "to": [
+    8.4,
+    10.15,
+    10.35
+   ],
+   "faces": {
+    "north": {
+     "texture": "#soil"
+    },
+    "south": {
+     "texture": "#soil"
+    },
+    "east": {
+     "texture": "#soil"
+    },
+    "west": {
+     "texture": "#soil"
+    },
+    "up": {
+     "texture": "#soil"
+    },
+    "down": {
+     "texture": "#soil"
+    }
+   }
+  },
+  {
+   "name": "tray side",
+   "from": [
+    1,
+    9.8,
+    1.2
+   ],
+   "to": [
+    1.4,
+    10.55,
+    10.7
+   ],
+   "faces": {
+    "north": {
+     "texture": "#clay"
+    },
+    "south": {
+     "texture": "#clay"
+    },
+    "east": {
+     "texture": "#clay"
+    },
+    "west": {
+     "texture": "#clay"
+    },
+    "up": {
+     "texture": "#clay"
+    },
+    "down": {
+     "texture": "#clay"
+    }
+   }
+  },
+  {
+   "name": "tray side",
+   "from": [
+    8.3,
+    9.8,
+    1.2
+   ],
+   "to": [
+    8.700000000000001,
+    10.55,
+    10.7
+   ],
+   "faces": {
+    "north": {
+     "texture": "#clay"
+    },
+    "south": {
+     "texture": "#clay"
+    },
+    "east": {
+     "texture": "#clay"
+    },
+    "west": {
+     "texture": "#clay"
+    },
+    "up": {
+     "texture": "#clay"
+    },
+    "down": {
+     "texture": "#clay"
+    }
+   }
+  },
+  {
+   "name": "tray rim",
+   "from": [
+    1.4,
+    9.8,
+    1.25
+   ],
+   "to": [
+    8.3,
+    10.5,
+    1.65
+   ],
+   "faces": {
+    "north": {
+     "texture": "#clay"
+    },
+    "south": {
+     "texture": "#clay"
+    },
+    "east": {
+     "texture": "#clay"
+    },
+    "west": {
+     "texture": "#clay"
+    },
+    "up": {
+     "texture": "#clay"
+    },
+    "down": {
+     "texture": "#clay"
+    }
+   }
+  },
+  {
+   "name": "tray rim",
+   "from": [
+    1.4,
+    9.8,
+    10.25
+   ],
+   "to": [
+    8.3,
+    10.5,
+    10.65
+   ],
+   "faces": {
+    "north": {
+     "texture": "#clay"
+    },
+    "south": {
+     "texture": "#clay"
+    },
+    "east": {
+     "texture": "#clay"
+    },
+    "west": {
+     "texture": "#clay"
+    },
+    "up": {
+     "texture": "#clay"
+    },
+    "down": {
+     "texture": "#clay"
+    }
+   }
+  },
+  {
+   "name": "seedling",
+   "from": [
+    2.6,
+    10.15,
+    3
+   ],
+   "to": [
+    2.93,
+    11.15,
+    3.35
+   ],
+   "faces": {
+    "north": {
+     "texture": "#leaf"
+    },
+    "south": {
+     "texture": "#leaf"
+    },
+    "east": {
+     "texture": "#leaf"
+    },
+    "west": {
+     "texture": "#leaf"
+    },
+    "up": {
+     "texture": "#leaf"
+    },
+    "down": {
+     "texture": "#leaf"
+    }
+   }
+  },
+  {
+   "name": "seedling",
+   "from": [
+    5.9,
+    10.15,
+    3.9
+   ],
+   "to": [
+    6.23,
+    11.55,
+    4.25
+   ],
+   "faces": {
+    "north": {
+     "texture": "#leaf"
+    },
+    "south": {
+     "texture": "#leaf"
+    },
+    "east": {
+     "texture": "#leaf"
+    },
+    "west": {
+     "texture": "#leaf"
+    },
+    "up": {
+     "texture": "#leaf"
+    },
+    "down": {
+     "texture": "#leaf"
+    }
+   }
+  },
+  {
+   "name": "seedling",
+   "from": [
+    3.2,
+    10.15,
+    6.5
+   ],
+   "to": [
+    3.5300000000000002,
+    11.75,
+    6.85
+   ],
+   "faces": {
+    "north": {
+     "texture": "#leaf"
+    },
+    "south": {
+     "texture": "#leaf"
+    },
+    "east": {
+     "texture": "#leaf"
+    },
+    "west": {
+     "texture": "#leaf"
+    },
+    "up": {
+     "texture": "#leaf"
+    },
+    "down": {
+     "texture": "#leaf"
+    }
+   }
+  },
+  {
+   "name": "seedling",
+   "from": [
+    6.3,
+    10.15,
+    8.2
+   ],
+   "to": [
+    6.63,
+    12.15,
+    8.549999999999999
+   ],
+   "faces": {
+    "north": {
+     "texture": "#leaf"
+    },
+    "south": {
+     "texture": "#leaf"
+    },
+    "east": {
+     "texture": "#leaf"
+    },
+    "west": {
+     "texture": "#leaf"
+    },
+    "up": {
+     "texture": "#leaf"
+    },
+    "down": {
+     "texture": "#leaf"
+    }
+   }
+  },
+  {
+   "name": "plant label",
+   "from": [
+    2,
+    10.15,
+    9
+   ],
+   "to": [
+    2.3,
+    12.1,
+    9.24
+   ],
+   "faces": {
+    "north": {
+     "texture": "#wood"
+    },
+    "south": {
+     "texture": "#wood"
+    },
+    "east": {
+     "texture": "#wood"
+    },
+    "west": {
+     "texture": "#wood"
+    },
+    "up": {
+     "texture": "#wood"
+    },
+    "down": {
+     "texture": "#wood"
+    }
+   }
+  },
+  {
+   "name": "label card",
+   "from": [
+    1.5,
+    11.65,
+    8.9
+   ],
+   "to": [
+    3,
+    12.6,
+    9.2
+   ],
+   "faces": {
+    "north": {
+     "texture": "#linen"
+    },
+    "south": {
+     "texture": "#linen"
+    },
+    "east": {
+     "texture": "#linen"
+    },
+    "west": {
+     "texture": "#linen"
+    },
+    "up": {
+     "texture": "#linen"
+    },
+    "down": {
+     "texture": "#linen"
+    }
+   }
+  },
+  {
+   "name": "plant label",
+   "from": [
+    6.8,
+    10.15,
+    5.8
+   ],
+   "to": [
+    7.1,
+    12.1,
+    6.04
+   ],
+   "faces": {
+    "north": {
+     "texture": "#wood"
+    },
+    "south": {
+     "texture": "#wood"
+    },
+    "east": {
+     "texture": "#wood"
+    },
+    "west": {
+     "texture": "#wood"
+    },
+    "up": {
+     "texture": "#wood"
+    },
+    "down": {
+     "texture": "#wood"
+    }
+   }
+  },
+  {
+   "name": "label card",
+   "from": [
+    6.3,
+    11.65,
+    5.7
+   ],
+   "to": [
+    7.8,
+    12.6,
+    6.0
+   ],
+   "faces": {
+    "north": {
+     "texture": "#linen"
+    },
+    "south": {
+     "texture": "#linen"
+    },
+    "east": {
+     "texture": "#linen"
+    },
+    "west": {
+     "texture": "#linen"
+    },
+    "up": {
+     "texture": "#linen"
+    },
+    "down": {
+     "texture": "#linen"
+    }
+   }
+  },
+  {
+   "name": "nursery pot",
+   "from": [
+    10.6,
+    9.3,
+    10.4
+   ],
+   "to": [
+    14,
+    11.8,
+    13.8
+   ],
+   "faces": {
+    "north": {
+     "texture": "#clay"
+    },
+    "south": {
+     "texture": "#clay"
+    },
+    "east": {
+     "texture": "#clay"
+    },
+    "west": {
+     "texture": "#clay"
+    },
+    "up": {
+     "texture": "#clay"
+    },
+    "down": {
+     "texture": "#clay"
+    }
+   }
+  },
+  {
+   "name": "rolled pot rim",
+   "from": [
+    10.3,
+    11.65,
+    10.1
+   ],
+   "to": [
+    14.3,
+    12.35,
+    14.1
+   ],
+   "faces": {
+    "north": {
+     "texture": "#clay"
+    },
+    "south": {
+     "texture": "#clay"
+    },
+    "east": {
+     "texture": "#clay"
+    },
+    "west": {
+     "texture": "#clay"
+    },
+    "up": {
+     "texture": "#clay"
+    },
+    "down": {
+     "texture": "#clay"
+    }
+   }
+  },
+  {
+   "name": "potted soil",
+   "from": [
+    10.65,
+    12.35,
+    10.45
+   ],
+   "to": [
+    13.95,
+    12.45,
+    13.75
+   ],
+   "faces": {
+    "north": {
+     "texture": "#soil"
+    },
+    "south": {
+     "texture": "#soil"
+    },
+    "east": {
+     "texture": "#soil"
+    },
+    "west": {
+     "texture": "#soil"
+    },
+    "up": {
+     "texture": "#soil"
+    },
+    "down": {
+     "texture": "#soil"
+    }
+   }
+  },
+  {
+   "name": "rootstock",
+   "from": [
+    12,
+    12.45,
+    11.65
+   ],
+   "to": [
+    12.65,
+    15.45,
+    12.35
+   ],
+   "faces": {
+    "north": {
+     "texture": "#wood"
+    },
+    "south": {
+     "texture": "#wood"
+    },
+    "east": {
+     "texture": "#wood"
+    },
+    "west": {
+     "texture": "#wood"
+    },
+    "up": {
+     "texture": "#wood"
+    },
+    "down": {
+     "texture": "#wood"
+    }
+   }
+  },
+  {
+   "name": "linen graft binding",
+   "from": [
+    11.86,
+    13.2,
+    11.5
+   ],
+   "to": [
+    12.8,
+    13.95,
+    12.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#linen"
+    },
+    "south": {
+     "texture": "#linen"
+    },
+    "east": {
+     "texture": "#linen"
+    },
+    "west": {
+     "texture": "#linen"
+    },
+    "up": {
+     "texture": "#linen"
+    },
+    "down": {
+     "texture": "#linen"
+    }
+   }
+  },
+  {
+   "name": "seed envelope",
+   "from": [
+    2,
+    9.3,
+    12.05
+   ],
+   "to": [
+    6.5,
+    9.65,
+    15.4
+   ],
+   "faces": {
+    "north": {
+     "texture": "#linen"
+    },
+    "south": {
+     "texture": "#linen"
+    },
+    "east": {
+     "texture": "#linen"
+    },
+    "west": {
+     "texture": "#linen"
+    },
+    "up": {
+     "texture": "#seed",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    },
+    "down": {
+     "texture": "#linen"
+    }
+   }
+  },
+  {
+   "name": "pruner grip",
+   "from": [
+    10.2,
+    9.3,
+    2
+   ],
+   "to": [
+    10.92,
+    9.85,
+    5.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#red"
+    },
+    "south": {
+     "texture": "#red"
+    },
+    "east": {
+     "texture": "#red"
+    },
+    "west": {
+     "texture": "#red"
+    },
+    "up": {
+     "texture": "#red"
+    },
+    "down": {
+     "texture": "#red"
+    }
+   },
+   "rotation": {
+    "origin": [
+     10.2,
+     9.6,
+     5.5
+    ],
+    "axis": "y",
+    "angle": -22.5
+   }
+  },
+  {
+   "name": "pruner grip",
+   "from": [
+    12,
+    9.3,
+    2
+   ],
+   "to": [
+    12.72,
+    9.85,
+    5.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#red"
+    },
+    "south": {
+     "texture": "#red"
+    },
+    "east": {
+     "texture": "#red"
+    },
+    "west": {
+     "texture": "#red"
+    },
+    "up": {
+     "texture": "#red"
+    },
+    "down": {
+     "texture": "#red"
+    }
+   },
+   "rotation": {
+    "origin": [
+     12,
+     9.6,
+     5.5
+    ],
+    "axis": "y",
+    "angle": 22.5
+   }
+  },
+  {
+   "name": "steel jaw",
+   "from": [
+    11.2,
+    9.35,
+    5.15
+   ],
+   "to": [
+    12.05,
+    9.78,
+    8.45
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   },
+   "rotation": {
+    "origin": [
+     11.5,
+     9.55,
+     5.15
+    ],
+    "axis": "y",
+    "angle": -22.5
+   }
+  },
+  {
+   "name": "pruner pivot",
+   "from": [
+    11.35,
+    9.6,
+    5.25
+   ],
+   "to": [
+    12,
+    10,
+    5.95
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,57 @@
+[
+  {
+    "item": "minecraft:stone",
+    "per_minute": 64,
+    "sample": false
+  },
+  {
+    "item": "minecraft:deepslate",
+    "per_minute": 64,
+    "sample": false
+  },
+  {
+    "item": "minecraft:diorite",
+    "per_minute": 64,
+    "sample": false
+  },
+  {
+    "item": "minecraft:andesite",
+    "per_minute": 64,
+    "sample": false
+  },
+  {
+    "item": "minecraft:granite",
+    "per_minute": 64,
+    "sample": false
+  },
+  {
+    "item": "minecraft:tuff",
+    "per_minute": 64,
+    "sample": false
+  },
+  {
+    "item": "minecraft:dripstone_block",
+    "per_minute": 64,
+    "sample": false
+  },
+  {
+    "item": "create:asurine",
+    "per_minute": 16,
+    "sample": true
+  },
+  {
+    "item": "create:crimsite",
+    "per_minute": 16,
+    "sample": true
+  },
+  {
+    "item": "create:ochrum",
+    "per_minute": 16,
+    "sample": true
+  },
+  {
+    "item": "create:veridium",
+    "per_minute": 16,
+    "sample": true
+  }
+]

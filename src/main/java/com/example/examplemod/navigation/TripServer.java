@@ -297,8 +297,7 @@ public final class TripServer {
         if(e.isMounting()){s.mounted=null;s.left=null;} else s.left=null;
         if(ride==null || !ride.train().equals(car.trainId))return;
         var visit=PassengerService.visit(p.getServer(),ride);
-        if(e.isMounting() && visit.number()==ride.fromVisit() && ride.from().equals(visit.station()) &&
-                p.blockPosition().equals(ride.fromEntrance()))s.mounted=ride;
+        if(e.isMounting() && visit.number()==ride.fromVisit() && ride.from().equals(visit.station()))s.mounted=ride;
         if(e.isDismounting() && visit.number()==ride.toVisit() && ride.to().equals(visit.station()))s.left=ride;
     }
     static void advance(ServerPlayer p) {

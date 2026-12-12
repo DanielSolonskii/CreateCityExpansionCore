@@ -81,6 +81,7 @@ public class GameSessionService {
         StringBuilder alias=new StringBuilder("cs");String alphabet="abcdefghijklmnopqrstuvwxyz0123456789";
         for(int i=0;i<14;i++)alias.append(alphabet.charAt(RANDOM.nextInt(alphabet.length())));
         String join=alias.toString();UUID mc=offlineUuid(join);String display=username.substring(0,Math.min(16,username.length()));
+        display = PlayerNames.initial(jdbc, user, display);
         jdbc.update("INSERT INTO minecraft_identity(minecraft_uuid,platform_user_id,current_name,join_name) VALUES(?,?,?,?)",mc,user,display,join);
         return new Profile(mc,join,display);
     }

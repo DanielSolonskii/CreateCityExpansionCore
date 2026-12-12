@@ -20,6 +20,7 @@ public abstract class LevelBlockGrantMixin {
                                       int flags, int recursionLeft, CallbackInfo ci) {
         if (!((Object) this instanceof ServerLevel level) || previous.getBlock() == next.getBlock()
                 || level.restoringBlockSnapshots || level.getBlockState(pos) != next) return;
+        com.example.examplemod.defense.DefenseBattery.changed(level,pos,next);
         CityProtectionEvents.onBlockChanged(level, pos, previous, next);
     }
 }

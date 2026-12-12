@@ -21,7 +21,7 @@ public final class BlueprintCatalog {
     private BlueprintCatalog() {}
 
     public enum Structure {
-        MINE("mine", Tier.V), VAULT("vault", Tier.III), TANK("tank", Tier.III);
+        MINE("mine", Tier.V), VAULT("vault", Tier.III), TANK("tank", Tier.III), SAWMILL("sawmill", Tier.III), CLIMATE("climate", Tier.III), DEFENSE("defense",Tier.IV), QUARRY("quarry",Tier.I), CRYSTALLIZER("crystallizer",Tier.IV), AGROLAB("agrolab",Tier.I), FISHERY("fishery",Tier.I), POULTRY("poultry",Tier.I), BARN("barn",Tier.I);
 
         private final String key;
         private final Tier maxTier;
@@ -93,8 +93,23 @@ public final class BlueprintCatalog {
             Map<Item, Integer> counts = new LinkedHashMap<>();
             for (Part part : parts) {
                 if (!part.state().isAir() && (!additionsOnly || part.addedIn() == tier)
+                        && (!(part.block() instanceof com.example.examplemod.sawmill.CircularSaw) || com.example.examplemod.sawmill.CircularSaw.isFoot(part.state()))
+                        && (!(part.block() instanceof net.minecraft.world.level.block.DoorBlock)
+                            || part.state().getValue(net.minecraft.world.level.block.DoorBlock.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER)
+                        && (!(part.block() instanceof com.example.examplemod.quarry.QuarryController) || !part.state().getValue(com.example.examplemod.quarry.QuarryController.WING))
                         && (!(part.block() instanceof DrillUnitBlock) || DrillUnitBlock.isItemPart(part.state()))) {
-                    counts.merge(part.block().asItem(), 1, Integer::sum);
+                    if ((structure == Structure.CRYSTALLIZER || structure == Structure.FISHERY) && part.state().is(net.minecraft.world.level.block.Blocks.WATER)) {
+                        counts.put(net.minecraft.world.item.Items.WATER_BUCKET, 2);
+                    } else if ((structure==Structure.AGROLAB || structure==Structure.SAWMILL) && (part.block() instanceof com.simibubi.create.content.fluids.pipes.GlassFluidPipeBlock
+                            || part.block() instanceof com.simibubi.create.content.fluids.pipes.EncasedPipeBlock)) {
+                        counts.merge(createBlock("fluid_pipe").asItem(),1,Integer::sum);
+                    } else if(structure==Structure.QUARRY && part.block() instanceof com.simibubi.create.content.kinetics.belt.BeltBlock){
+                        var segment=part.state().getValue(com.simibubi.create.content.kinetics.belt.BeltBlock.PART);
+                        if(segment!=com.simibubi.create.content.kinetics.belt.BeltPart.MIDDLE)
+                            counts.merge(createBlock("shaft").asItem(),1,Integer::sum);
+                        if(segment==com.simibubi.create.content.kinetics.belt.BeltPart.START)
+                            counts.merge(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(com.example.examplemod.belt.ShelfConnector.ID),1,Integer::sum);
+                    }else counts.merge(part.block().asItem(), 1, Integer::sum);
                 }
             }
             return Collections.unmodifiableMap(counts);
@@ -106,7 +121,16 @@ public final class BlueprintCatalog {
             throw new IllegalArgumentException("Unsupported blueprint tier for " + structure);
         }
         return switch (structure) {
+            case BARN -> com.example.examplemod.livestock.FishPlan.barn().plan;
+            case POULTRY -> com.example.examplemod.livestock.FishPlan.poultry().plan;
+            case FISHERY -> com.example.examplemod.livestock.FishPlan.current().plan;
+            case AGROLAB -> com.example.examplemod.agro.AgroPlan.current().plan;
+            case CRYSTALLIZER -> com.example.examplemod.crystal.CrystalPlan.current(tier).plan;
+            case QUARRY -> com.example.examplemod.quarry.QuarryPlan.current().plan;
             case MINE -> minePlan(tier);
+            case DEFENSE -> com.example.examplemod.defense.DefenseBattery.plan(tier);
+            case CLIMATE -> com.example.examplemod.climate.ClimateStation.plan(tier);
+            case SAWMILL -> com.example.examplemod.sawmill.SawmillPlan.current(tier);
             case VAULT -> createPlan(structure, tier, createBlock("item_vault"));
             case TANK -> createPlan(structure, tier, createBlock("fluid_tank"));
         };
@@ -140,7 +164,7 @@ public final class BlueprintCatalog {
                 BlockPos offset = entry.getKey();
                 BlockPos position = MineMultiblock.getWorldPosition(origin, facing,
                         offset.getX(), offset.getY(), offset.getZ());
-                if (!level.hasChunkAt(position) || !level.getBlockState(position).is(entry.getValue().getBlock())) {
+                if (!level.hasChunkAt(position) || !BlueprintMaterials.matches(entry.getValue(), level.getBlockState(position))) {
                     return active;
                 }
             }

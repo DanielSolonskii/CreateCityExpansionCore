@@ -1,0 +1,6 @@
+{
+  "parent": "createcityexpansioncore:block/sample_cabinet/engineer",
+  "textures": {
+    "detail": "createcityexpansioncore:block/staff_cabinet_blank"
+  }
+}

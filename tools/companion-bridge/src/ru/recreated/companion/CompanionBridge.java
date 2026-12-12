@@ -54,7 +54,7 @@ public final class CompanionBridge {
                 if(c.getMembers().size()>1000)return;
                 var members=c.getMembers().stream().map(m->{players.add(m.getPlayerId());return Map.of("minecraftUuid",m.getPlayerId(),"role",m.getRole().name());}).toList();
                 if(players.size()>1000)return;
-                rows.add(Map.of("id",c.getId(),"name",c.getName(),"level",c.getLevel(),"plots",c.getClaimedPlotCount(),"blocks",c.getTerritoryBlockCount(),"members",members));
+                rows.add(Map.of("id",c.getId(),"name",c.getName(),"colorRgb",c.getColorRgb() & 0xFFFFFF,"level",c.getLevel(),"plots",c.getClaimedPlotCount(),"blocks",c.getTerritoryBlockCount(),"members",members));
             }
             e.getServer().getPlayerList().getPlayers().forEach(p->players.add(p.getUUID()));
             if(players.size()>1000)return;

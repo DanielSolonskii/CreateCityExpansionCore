@@ -1,0 +1,24 @@
+{
+  "type": "create:mechanical_crafting",
+  "pattern": [
+    "L",
+    "S",
+    "W"
+  ],
+  "key": {
+    "L": {
+      "item": "create:electron_tube"
+    },
+    "W": {
+      "item": "electroenergetics:copper_wire"
+    },
+    "S": {
+      "item": "createbigcannons:solid_shot"
+    }
+  },
+  "result": {
+    "id": "createcityexpansioncore:ward_shell",
+    "count": 1
+  },
+  "accept_mirrored": false
+}

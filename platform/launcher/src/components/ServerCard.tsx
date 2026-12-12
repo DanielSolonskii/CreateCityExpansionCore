@@ -1,4 +1,4 @@
-import { Activity, Radio, Users } from "lucide-react";
+import { Radio, Users } from "lucide-react";
 import type { ServerStatus } from "../types/launcher";
 
 export function ServerCard({ status }: { status: ServerStatus }) {
@@ -14,7 +14,6 @@ export function ServerCard({ status }: { status: ServerStatus }) {
         </div>
         <span className="ping"><Radio size={13} /> {status.ping === null ? "—" : `${status.ping} мс`}</span>
       </div>
-      <div className="server-card__message"><Activity size={15} /> {status.message}</div>
       <div className="server-card__players">
         <Users size={16} />
         <span>{status.playersOnline === null || status.playersMax === null ? "Игроки: нет данных" : <><strong>{status.playersOnline}</strong> / {status.playersMax} игроков</>}</span>

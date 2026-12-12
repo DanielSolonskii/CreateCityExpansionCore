@@ -1,0 +1,40 @@
+{
+  "profession": "Инженер",
+  "structure": "MINE",
+  "tier": 5,
+  "required_city_level": 3,
+  "title": "Шахта",
+  "description": "Подъёмный узел",
+  "workstation": "createcityexpansioncore:mechanism_test_bench",
+  "ticks": 115200,
+  "materials": [
+    {
+      "item": "createcityexpansioncore:steel_plate",
+      "count": 256
+    },
+    {
+      "item": "createcityexpansioncore:structural_beam",
+      "count": 64
+    },
+    {
+      "item": "electroenergetics:copper_wire",
+      "count": 256
+    },
+    {
+      "item": "create:precision_mechanism",
+      "count": 16
+    },
+    {
+      "item": "createcityexpansioncore:heavy_machine_frame",
+      "count": 8
+    },
+    {
+      "item": "createcityexpansioncore:industrial_control_unit",
+      "count": 4
+    },
+    {
+      "item": "createcityexpansioncore:power_distribution_module",
+      "count": 2
+    }
+  ]
+}

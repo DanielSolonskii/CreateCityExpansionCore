@@ -1,0 +1,36 @@
+{
+  "profession": "Ботаник",
+  "structure": "AGROLAB",
+  "tier": 1,
+  "required_city_level": 1,
+  "title": "Агролаборатория",
+  "description": "Минеральное удобрение",
+  "workstation": "createcityexpansioncore:grafting_table",
+  "ticks": 19200,
+  "materials": [
+    {
+      "item": "create:limestone",
+      "count": 64
+    },
+    {
+      "item": "create:copper_sheet",
+      "count": 16
+    },
+    {
+      "item": "create:andesite_alloy",
+      "count": 16
+    },
+    {
+      "item": "create:mechanical_mixer",
+      "count": 1
+    },
+    {
+      "item": "farmersdelight:organic_compost",
+      "count": 8
+    },
+    {
+      "item": "create:mechanical_pump",
+      "count": 2
+    }
+  ]
+}

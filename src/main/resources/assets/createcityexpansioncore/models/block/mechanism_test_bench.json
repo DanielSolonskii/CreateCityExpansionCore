@@ -1,0 +1,2364 @@
+{
+ "parent": "minecraft:block/block",
+ "textures": {
+  "rubber": "createcityexpansioncore:block/staff_rubber",
+  "enamel": "createcityexpansioncore:block/staff_enamel",
+  "iron": "createcityexpansioncore:block/staff_iron",
+  "brass": "createcityexpansioncore:block/staff_brass",
+  "ivory": "createcityexpansioncore:block/staff_ivory",
+  "gauge": "createcityexpansioncore:block/staff_gauge",
+  "red": "createcityexpansioncore:block/staff_red",
+  "particle": "createcityexpansioncore:block/staff_enamel"
+ },
+ "elements": [
+  {
+   "name": "mounting foot",
+   "from": [
+    1,
+    0,
+    1
+   ],
+   "to": [
+    4,
+    0.6,
+    4
+   ],
+   "faces": {
+    "north": {
+     "texture": "#rubber"
+    },
+    "south": {
+     "texture": "#rubber"
+    },
+    "east": {
+     "texture": "#rubber"
+    },
+    "west": {
+     "texture": "#rubber"
+    },
+    "up": {
+     "texture": "#rubber"
+    },
+    "down": {
+     "texture": "#rubber"
+    }
+   }
+  },
+  {
+   "name": "mounting foot",
+   "from": [
+    1,
+    0,
+    12
+   ],
+   "to": [
+    4,
+    0.6,
+    15
+   ],
+   "faces": {
+    "north": {
+     "texture": "#rubber"
+    },
+    "south": {
+     "texture": "#rubber"
+    },
+    "east": {
+     "texture": "#rubber"
+    },
+    "west": {
+     "texture": "#rubber"
+    },
+    "up": {
+     "texture": "#rubber"
+    },
+    "down": {
+     "texture": "#rubber"
+    }
+   }
+  },
+  {
+   "name": "mounting foot",
+   "from": [
+    12,
+    0,
+    1
+   ],
+   "to": [
+    15,
+    0.6,
+    4
+   ],
+   "faces": {
+    "north": {
+     "texture": "#rubber"
+    },
+    "south": {
+     "texture": "#rubber"
+    },
+    "east": {
+     "texture": "#rubber"
+    },
+    "west": {
+     "texture": "#rubber"
+    },
+    "up": {
+     "texture": "#rubber"
+    },
+    "down": {
+     "texture": "#rubber"
+    }
+   }
+  },
+  {
+   "name": "mounting foot",
+   "from": [
+    12,
+    0,
+    12
+   ],
+   "to": [
+    15,
+    0.6,
+    15
+   ],
+   "faces": {
+    "north": {
+     "texture": "#rubber"
+    },
+    "south": {
+     "texture": "#rubber"
+    },
+    "east": {
+     "texture": "#rubber"
+    },
+    "west": {
+     "texture": "#rubber"
+    },
+    "up": {
+     "texture": "#rubber"
+    },
+    "down": {
+     "texture": "#rubber"
+    }
+   }
+  },
+  {
+   "name": "cast base",
+   "from": [
+    0.25,
+    0.6,
+    0.7
+   ],
+   "to": [
+    15.75,
+    2.4,
+    15.3
+   ],
+   "faces": {
+    "north": {
+     "texture": "#enamel"
+    },
+    "south": {
+     "texture": "#enamel"
+    },
+    "east": {
+     "texture": "#enamel"
+    },
+    "west": {
+     "texture": "#enamel"
+    },
+    "up": {
+     "texture": "#enamel"
+    },
+    "down": {
+     "texture": "#enamel"
+    }
+   }
+  },
+  {
+   "name": "slide bed",
+   "from": [
+    1,
+    2.4,
+    4.6
+   ],
+   "to": [
+    15,
+    3.15,
+    11.7
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "mounting bolt",
+   "from": [
+    1.3,
+    2.4,
+    2
+   ],
+   "to": [
+    2.4000000000000004,
+    2.8,
+    3.1
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "mounting bolt",
+   "from": [
+    1.3,
+    2.4,
+    12.6
+   ],
+   "to": [
+    2.4000000000000004,
+    2.8,
+    13.7
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "mounting bolt",
+   "from": [
+    13,
+    2.4,
+    2
+   ],
+   "to": [
+    14.1,
+    2.8,
+    3.1
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "mounting bolt",
+   "from": [
+    13,
+    2.4,
+    12.6
+   ],
+   "to": [
+    14.1,
+    2.8,
+    13.7
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "bearing pedestal",
+   "from": [
+    3.8499999999999996,
+    3.15,
+    8.7
+   ],
+   "to": [
+    6.35,
+    9.4,
+    11.2
+   ],
+   "faces": {
+    "north": {
+     "texture": "#enamel"
+    },
+    "south": {
+     "texture": "#enamel"
+    },
+    "east": {
+     "texture": "#enamel"
+    },
+    "west": {
+     "texture": "#enamel"
+    },
+    "up": {
+     "texture": "#enamel"
+    },
+    "down": {
+     "texture": "#enamel"
+    }
+   }
+  },
+  {
+   "name": "bearing cap",
+   "from": [
+    3.55,
+    8.9,
+    8.45
+   ],
+   "to": [
+    6.6499999999999995,
+    9.85,
+    11.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#ivory"
+    },
+    "south": {
+     "texture": "#ivory"
+    },
+    "east": {
+     "texture": "#ivory"
+    },
+    "west": {
+     "texture": "#ivory"
+    },
+    "up": {
+     "texture": "#ivory"
+    },
+    "down": {
+     "texture": "#ivory"
+    }
+   }
+  },
+  {
+   "name": "transmission shaft",
+   "from": [
+    4.449999999999999,
+    7.75,
+    5
+   ],
+   "to": [
+    5.75,
+    9.05,
+    12.2
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    3.5999999999999996,
+    4.4,
+    5.7
+   ],
+   "to": [
+    4.6,
+    4.9,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    5.6,
+    4.4,
+    5.7
+   ],
+   "to": [
+    6.6,
+    4.9,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    3.5999999999999996,
+    4.9,
+    5.7
+   ],
+   "to": [
+    4.6,
+    5.4,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    5.6,
+    4.9,
+    5.7
+   ],
+   "to": [
+    6.6,
+    5.4,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    3.5999999999999996,
+    5.4,
+    5.7
+   ],
+   "to": [
+    6.6,
+    5.9,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    1.5999999999999996,
+    5.9,
+    5.7
+   ],
+   "to": [
+    2.5999999999999996,
+    6.4,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    3.0999999999999996,
+    5.9,
+    5.7
+   ],
+   "to": [
+    7.1,
+    6.4,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    7.6,
+    5.9,
+    5.7
+   ],
+   "to": [
+    8.6,
+    6.4,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    1.5999999999999996,
+    6.4,
+    5.7
+   ],
+   "to": [
+    8.6,
+    6.9,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    2.0999999999999996,
+    6.9,
+    5.7
+   ],
+   "to": [
+    8.1,
+    7.4,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    2.0999999999999996,
+    7.4,
+    5.7
+   ],
+   "to": [
+    8.1,
+    7.9,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    1.0999999999999996,
+    7.9,
+    5.7
+   ],
+   "to": [
+    9.1,
+    8.4,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    1.0999999999999996,
+    8.4,
+    5.7
+   ],
+   "to": [
+    9.1,
+    8.9,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    2.0999999999999996,
+    8.9,
+    5.7
+   ],
+   "to": [
+    8.1,
+    9.4,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    2.0999999999999996,
+    9.4,
+    5.7
+   ],
+   "to": [
+    8.1,
+    9.9,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    1.5999999999999996,
+    9.9,
+    5.7
+   ],
+   "to": [
+    8.6,
+    10.4,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    1.5999999999999996,
+    10.4,
+    5.7
+   ],
+   "to": [
+    2.5999999999999996,
+    10.9,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    3.0999999999999996,
+    10.4,
+    5.7
+   ],
+   "to": [
+    7.1,
+    10.9,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    7.6,
+    10.4,
+    5.7
+   ],
+   "to": [
+    8.6,
+    10.9,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    3.5999999999999996,
+    10.9,
+    5.7
+   ],
+   "to": [
+    6.6,
+    11.4,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    3.5999999999999996,
+    11.4,
+    5.7
+   ],
+   "to": [
+    4.6,
+    11.9,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    5.6,
+    11.4,
+    5.7
+   ],
+   "to": [
+    6.6,
+    11.9,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    3.5999999999999996,
+    11.9,
+    5.7
+   ],
+   "to": [
+    4.6,
+    12.4,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    5.6,
+    11.9,
+    5.7
+   ],
+   "to": [
+    6.6,
+    12.4,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "gear hub",
+   "from": [
+    4.119999999999999,
+    7.42,
+    5.25
+   ],
+   "to": [
+    6.08,
+    9.38,
+    5.7
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "keyed spindle",
+   "from": [
+    4.58,
+    7.880000000000001,
+    5.0
+   ],
+   "to": [
+    5.619999999999999,
+    8.92,
+    5.25
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "bearing pedestal",
+   "from": [
+    10.55,
+    3.15,
+    8.7
+   ],
+   "to": [
+    13.05,
+    8.6,
+    11.2
+   ],
+   "faces": {
+    "north": {
+     "texture": "#enamel"
+    },
+    "south": {
+     "texture": "#enamel"
+    },
+    "east": {
+     "texture": "#enamel"
+    },
+    "west": {
+     "texture": "#enamel"
+    },
+    "up": {
+     "texture": "#enamel"
+    },
+    "down": {
+     "texture": "#enamel"
+    }
+   }
+  },
+  {
+   "name": "bearing cap",
+   "from": [
+    10.25,
+    8.1,
+    8.45
+   ],
+   "to": [
+    13.350000000000001,
+    9.049999999999999,
+    11.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#ivory"
+    },
+    "south": {
+     "texture": "#ivory"
+    },
+    "east": {
+     "texture": "#ivory"
+    },
+    "west": {
+     "texture": "#ivory"
+    },
+    "up": {
+     "texture": "#ivory"
+    },
+    "down": {
+     "texture": "#ivory"
+    }
+   }
+  },
+  {
+   "name": "transmission shaft",
+   "from": [
+    11.15,
+    6.949999999999999,
+    5
+   ],
+   "to": [
+    12.450000000000001,
+    8.25,
+    12.2
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    11.3,
+    4.1,
+    5.7
+   ],
+   "to": [
+    12.8,
+    4.6,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    9.8,
+    4.6,
+    5.7
+   ],
+   "to": [
+    10.3,
+    5.1,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    11.3,
+    4.6,
+    5.7
+   ],
+   "to": [
+    12.3,
+    5.1,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    9.3,
+    5.1,
+    5.7
+   ],
+   "to": [
+    14.3,
+    5.6,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    9.8,
+    5.6,
+    5.7
+   ],
+   "to": [
+    14.3,
+    6.1,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    8.3,
+    6.1,
+    5.7
+   ],
+   "to": [
+    8.8,
+    6.6,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    9.3,
+    6.1,
+    5.7
+   ],
+   "to": [
+    14.3,
+    6.6,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    8.3,
+    6.6,
+    5.7
+   ],
+   "to": [
+    15.3,
+    7.1,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    8.3,
+    7.1,
+    5.7
+   ],
+   "to": [
+    15.3,
+    7.6,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    8.8,
+    7.6,
+    5.7
+   ],
+   "to": [
+    14.8,
+    8.1,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    9.3,
+    8.1,
+    5.7
+   ],
+   "to": [
+    14.3,
+    8.6,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    8.3,
+    8.6,
+    5.7
+   ],
+   "to": [
+    14.8,
+    9.1,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    8.8,
+    9.1,
+    5.7
+   ],
+   "to": [
+    9.3,
+    9.6,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    9.8,
+    9.1,
+    5.7
+   ],
+   "to": [
+    14.8,
+    9.6,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    10.3,
+    9.6,
+    5.7
+   ],
+   "to": [
+    13.3,
+    10.1,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    9.8,
+    10.1,
+    5.7
+   ],
+   "to": [
+    13.3,
+    10.6,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    10.3,
+    10.6,
+    5.7
+   ],
+   "to": [
+    10.8,
+    11.1,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "machined gear teeth",
+   "from": [
+    12.3,
+    10.6,
+    5.7
+   ],
+   "to": [
+    13.3,
+    11.1,
+    7.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "gear hub",
+   "from": [
+    10.82,
+    6.619999999999999,
+    5.25
+   ],
+   "to": [
+    12.780000000000001,
+    8.58,
+    5.7
+   ],
+   "faces": {
+    "north": {
+     "texture": "#iron"
+    },
+    "south": {
+     "texture": "#iron"
+    },
+    "east": {
+     "texture": "#iron"
+    },
+    "west": {
+     "texture": "#iron"
+    },
+    "up": {
+     "texture": "#iron"
+    },
+    "down": {
+     "texture": "#iron"
+    }
+   }
+  },
+  {
+   "name": "keyed spindle",
+   "from": [
+    11.280000000000001,
+    7.08,
+    5.0
+   ],
+   "to": [
+    12.32,
+    8.12,
+    5.25
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "gauge riser",
+   "from": [
+    2,
+    2.4,
+    12
+   ],
+   "to": [
+    3,
+    12.5,
+    13
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "dial brass rim",
+   "from": [
+    0.65,
+    10.6,
+    11.65
+   ],
+   "to": [
+    5.15,
+    15.15,
+    13.4
+   ],
+   "faces": {
+    "north": {
+     "texture": "#gauge",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "name": "handwheel bracket",
+   "from": [
+    12,
+    2.4,
+    2.6
+   ],
+   "to": [
+    13.5,
+    5.1,
+    4.7
+   ],
+   "faces": {
+    "north": {
+     "texture": "#enamel"
+    },
+    "south": {
+     "texture": "#enamel"
+    },
+    "east": {
+     "texture": "#enamel"
+    },
+    "west": {
+     "texture": "#enamel"
+    },
+    "up": {
+     "texture": "#enamel"
+    },
+    "down": {
+     "texture": "#enamel"
+    }
+   }
+  },
+  {
+   "name": "handwheel",
+   "from": [
+    11.35,
+    3.45,
+    1.5
+   ],
+   "to": [
+    14.2,
+    4.05,
+    2.1
+   ],
+   "faces": {
+    "north": {
+     "texture": "#red"
+    },
+    "south": {
+     "texture": "#red"
+    },
+    "east": {
+     "texture": "#red"
+    },
+    "west": {
+     "texture": "#red"
+    },
+    "up": {
+     "texture": "#red"
+    },
+    "down": {
+     "texture": "#red"
+    }
+   }
+  },
+  {
+   "name": "handwheel",
+   "from": [
+    11.35,
+    6.15,
+    1.5
+   ],
+   "to": [
+    14.2,
+    6.75,
+    2.1
+   ],
+   "faces": {
+    "north": {
+     "texture": "#red"
+    },
+    "south": {
+     "texture": "#red"
+    },
+    "east": {
+     "texture": "#red"
+    },
+    "west": {
+     "texture": "#red"
+    },
+    "up": {
+     "texture": "#red"
+    },
+    "down": {
+     "texture": "#red"
+    }
+   }
+  },
+  {
+   "name": "handwheel",
+   "from": [
+    10.9,
+    4.05,
+    1.5
+   ],
+   "to": [
+    11.55,
+    6.15,
+    2.1
+   ],
+   "faces": {
+    "north": {
+     "texture": "#red"
+    },
+    "south": {
+     "texture": "#red"
+    },
+    "east": {
+     "texture": "#red"
+    },
+    "west": {
+     "texture": "#red"
+    },
+    "up": {
+     "texture": "#red"
+    },
+    "down": {
+     "texture": "#red"
+    }
+   }
+  },
+  {
+   "name": "handwheel",
+   "from": [
+    14,
+    4.05,
+    1.5
+   ],
+   "to": [
+    14.65,
+    6.15,
+    2.1
+   ],
+   "faces": {
+    "north": {
+     "texture": "#red"
+    },
+    "south": {
+     "texture": "#red"
+    },
+    "east": {
+     "texture": "#red"
+    },
+    "west": {
+     "texture": "#red"
+    },
+    "up": {
+     "texture": "#red"
+    },
+    "down": {
+     "texture": "#red"
+    }
+   }
+  },
+  {
+   "name": "handwheel",
+   "from": [
+    11.55,
+    4.8,
+    1.75
+   ],
+   "to": [
+    14,
+    5.35,
+    2.1
+   ],
+   "faces": {
+    "north": {
+     "texture": "#red"
+    },
+    "south": {
+     "texture": "#red"
+    },
+    "east": {
+     "texture": "#red"
+    },
+    "west": {
+     "texture": "#red"
+    },
+    "up": {
+     "texture": "#red"
+    },
+    "down": {
+     "texture": "#red"
+    }
+   }
+  },
+  {
+   "name": "wheel spindle",
+   "from": [
+    12.45,
+    4.65,
+    1.35
+   ],
+   "to": [
+    13.1,
+    5.45,
+    4.7
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  }
+ ]
+}

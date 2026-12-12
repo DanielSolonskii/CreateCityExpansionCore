@@ -577,7 +577,7 @@ public class MultiblockPreviewRenderer {
             int x = delta.getX() * right.getStepX() + delta.getZ() * right.getStepZ();
             int z = delta.getX() * back.getStepX() + delta.getZ() * back.getStepZ();
             BlockState required = MineBlueprints.current().baseState(new BlockPos(x, delta.getY(), z));
-            boolean matches = actual == MineBlueprints.rotate(required, MineBlueprints.rotation(facing));
+            boolean matches = MineMultiblock.matchesState(required, actual);
             return matches ? new float[]{.10F, 1F, .30F, .30F} : new float[]{1F, .08F, .08F, .40F};
         }
 

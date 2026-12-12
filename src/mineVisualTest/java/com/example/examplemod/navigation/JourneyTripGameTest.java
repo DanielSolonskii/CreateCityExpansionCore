@@ -415,6 +415,25 @@ public final class JourneyTripGameTest {
         // Station administration uses the same actor, eye ray, ownership and feet checks as the commands.
         level.getServer().getPlayerList().getOps().add(new net.minecraft.server.players.ServerOpListEntry(actor.getGameProfile(),2,false));
         test.assertTrue(actor.hasPermissions(2),"QA operator has explicit publication authority");
+        if (!interactiveRun && !lines.isEmpty()) {
+            var ops = level.getServer().getPlayerList().getOps();
+            var hand = actor.getMainHandItem();
+            ops.remove(actor.getGameProfile());
+            try {
+                test.assertFalse(actor.hasPermissions(2),"The train owner uses the tablet in survival without OP");
+                actor.setItemInHand(InteractionHand.MAIN_HAND,com.example.examplemod.CreateCityExpansionCore.RAILWAY_BINDER.get().getDefaultInstance());
+                standAt(platformB); face(b.getBlockPos());
+                var remote = PassengerService.markRoutePlatform(actor,b.getBlockPos());
+                standAt(platformA); face(a.getBlockPos());
+                var id = PassengerRestartCheck.tabletRoute(actor,member,train,s.name,a.getBlockPos(),remote.id());
+                lines.put(s,id);
+            } finally {
+                actor.setItemInHand(InteractionHand.MAIN_HAND,hand);
+                ops.add(new net.minecraft.server.players.ServerOpListEntry(actor.getGameProfile(),2,false));
+            }
+            standAt(start);
+            return;
+        }
         if (!interactiveRun && lines.isEmpty()) registerMapStation(s);
         else {standAt(platformA);face(a.getBlockPos());PassengerService.platform(actor,false);}
         standAt(platformB);face(b.getBlockPos());PassengerService.platform(actor,false);
@@ -703,11 +722,19 @@ public final class JourneyTripGameTest {
             var ride=itinerary.get(Math.min(exited.size(),1));
             var train=ride.train;
             UUID dock=PassengerService.stoppedAt(level.getServer(),train.id);
-            if("board".equals(phase) && !actor.isPassenger() && ride.from.equals(dock)
-                    ){
+            if("board".equals(phase) && !actor.isPassenger() && ride.from.equals(dock)){
                 var mounted=train.carriages.getFirst().getDimensionalIfPresent(level.dimension()).entity.get();
                 var carriage=(CarriageContraption)mounted.getContraption();
                 var seat=carriage.getSeats().stream().filter(p->!carriage.conductorSeats.containsKey(p)).findFirst().orElseThrow();
+                if(boarded.isEmpty()){
+                    var booked=expectedRuns.get(train.id);
+                    test.assertTrue(booked!=null && actor.blockPosition().equals(booked.fromEntrance()),
+                            "Walk to the booked platform before moving along it to board");
+                    var adjacent=booked.fromEntrance().east();
+                    level.setBlockAndUpdate(adjacent.below(),Blocks.STONE.defaultBlockState());
+                    actor.move(MoverType.SELF,new Vec3(1,0,0));
+                    test.assertTrue(actor.blockPosition().equals(adjacent),"Step one block along the platform to the seat");
+                }
                 test.assertTrue(actor.getEyePosition().distanceTo(mounted.toGlobalVector(Vec3.atCenterOf(seat),1))<=4.5,
                         "Actor reached the selected train's seat");
                 mounted.handlePlayerInteraction(actor,seat,Direction.UP,InteractionHand.MAIN_HAND);

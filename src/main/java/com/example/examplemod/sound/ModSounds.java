@@ -63,6 +63,9 @@ public final class ModSounds {
      * =========================================
      */
 
+    public static final DeferredHolder<SoundEvent, SoundEvent> CLIMATE_HUM = sound("climate.hum");
+    public static final DeferredHolder<SoundEvent, SoundEvent> CLIMATE_ARC = sound("climate.arc");
+
     public static final DeferredHolder<SoundEvent, SoundEvent> UI_BUTTON_PRESS = sound("ui.button_press");
     public static final DeferredHolder<SoundEvent, SoundEvent> UI_BUTTON_CONFIRM = sound("ui.button_confirm");
     public static final DeferredHolder<SoundEvent, SoundEvent> UI_BUTTON_DENY = sound("ui.button_deny");

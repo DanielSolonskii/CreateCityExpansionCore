@@ -1,0 +1,24 @@
+{
+  "profession": "Инженер",
+  "structure": "QUARRY",
+  "tier": 1,
+  "required_city_level": 1,
+  "title": "Карьер",
+  "description": "Заготовка камня",
+  "workstation": "createcityexpansioncore:mechanism_test_bench",
+  "ticks": 38400,
+  "materials": [
+    {
+      "item": "createcityexpansioncore:steel_plate",
+      "count": 64
+    },
+    {
+      "item": "create:mechanical_drill",
+      "count": 8
+    },
+    {
+      "item": "minecraft:polished_andesite",
+      "count": 32
+    }
+  ]
+}

@@ -195,6 +195,7 @@ impl GameRuntime {
         for key in ["JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "CLASSPATH"] { command.env_remove(key); }
         #[cfg(windows)] { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
         if authentication.is_some()&&(*self.account.lock().unwrap()!=expected_account||expected_account.is_none()){return Err("Аккаунт отключён; запуск отменён".into());}
+        crate::optional_mods::apply(&root, manifest.mods.iter().map(|a| a.path.as_str()), &settings.disabled_mods)?;
         let mut child = command.spawn().map_err(|_| "Не удалось запустить Minecraft; проверьте Java и logs")?;
         drop(command);
         if let Err(error)=crate::game_lock::retain(&lock,child.id()){let _=child.kill();let _=child.wait();return Err(error);}

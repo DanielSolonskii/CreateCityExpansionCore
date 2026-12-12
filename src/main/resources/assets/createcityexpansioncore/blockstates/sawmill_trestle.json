@@ -1,0 +1,3471 @@
+{
+ "multipart": [
+  {
+   "when": {
+    "north": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/wall"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "white"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_white"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "orange"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_orange"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "magenta"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_magenta"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "light_blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_light_blue"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "yellow"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_yellow"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "lime"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_lime"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "pink"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_pink"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_gray"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "light_gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_light_gray"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "cyan"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/sill"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "purple"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_purple"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_blue"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "brown"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_brown"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "green"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_green"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "red"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_red"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "color": "black"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_black"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "west": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/sill_splice_left"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "east": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/sill_splice_right"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "white"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_white"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "orange"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_orange"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "magenta"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_magenta"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "light_blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_light_blue"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "yellow"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_yellow"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "lime"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_lime"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "pink"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_pink"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_gray"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "light_gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_light_gray"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "cyan"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/header"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "purple"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_purple"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_blue"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "brown"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_brown"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "green"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_green"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "red"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_red"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "color": "black"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_black"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "west": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/header_splice_left"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "east": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/header_splice_right"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "white"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_white"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "orange"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_orange"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "magenta"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_magenta"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "light_blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_light_blue"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "yellow"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_yellow"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "lime"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_lime"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "pink"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_pink"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_gray"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "light_gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_light_gray"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "cyan"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/post"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "purple"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_purple"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_blue"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "brown"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_brown"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "green"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_green"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "red"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_red"
+   }
+  },
+  {
+   "when": {
+    "north": "false",
+    "west": "false",
+    "color": "black"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_black"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "west": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/foot"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "north": "false",
+    "west": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/knuckle"
+   }
+  },
+  {
+   "when": {
+    "east": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/wall",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "white"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_white",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "orange"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_orange",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "magenta"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_magenta",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "light_blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_light_blue",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "yellow"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_yellow",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "lime"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_lime",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "pink"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_pink",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_gray",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "light_gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_light_gray",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "cyan"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/sill",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "purple"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_purple",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_blue",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "brown"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_brown",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "green"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_green",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "red"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_red",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "color": "black"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_black",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "north": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/sill_splice_left",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "south": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/sill_splice_right",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "white"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_white",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "orange"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_orange",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "magenta"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_magenta",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "light_blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_light_blue",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "yellow"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_yellow",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "lime"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_lime",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "pink"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_pink",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_gray",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "light_gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_light_gray",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "cyan"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/header",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "purple"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_purple",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_blue",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "brown"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_brown",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "green"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_green",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "red"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_red",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "color": "black"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_black",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "north": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/header_splice_left",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "south": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/header_splice_right",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "white"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_white",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "orange"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_orange",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "magenta"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_magenta",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "light_blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_light_blue",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "yellow"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_yellow",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "lime"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_lime",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "pink"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_pink",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_gray",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "light_gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_light_gray",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "cyan"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/post",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "purple"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_purple",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_blue",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "brown"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_brown",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "green"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_green",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "red"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_red",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "east": "false",
+    "north": "false",
+    "color": "black"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_black",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "east": "false",
+    "north": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/foot",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "east": "false",
+    "north": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/knuckle",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "south": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/wall",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "white"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_white",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "orange"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_orange",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "magenta"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_magenta",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "light_blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_light_blue",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "yellow"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_yellow",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "lime"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_lime",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "pink"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_pink",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_gray",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "light_gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_light_gray",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "cyan"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/sill",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "purple"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_purple",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_blue",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "brown"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_brown",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "green"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_green",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "red"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_red",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "color": "black"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_black",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "east": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/sill_splice_left",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "west": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/sill_splice_right",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "white"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_white",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "orange"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_orange",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "magenta"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_magenta",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "light_blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_light_blue",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "yellow"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_yellow",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "lime"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_lime",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "pink"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_pink",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_gray",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "light_gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_light_gray",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "cyan"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/header",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "purple"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_purple",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_blue",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "brown"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_brown",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "green"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_green",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "red"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_red",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "color": "black"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_black",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "east": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/header_splice_left",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "west": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/header_splice_right",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "white"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_white",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "orange"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_orange",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "magenta"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_magenta",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "light_blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_light_blue",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "yellow"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_yellow",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "lime"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_lime",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "pink"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_pink",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_gray",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "light_gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_light_gray",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "cyan"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/post",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "purple"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_purple",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_blue",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "brown"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_brown",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "green"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_green",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "red"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_red",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "south": "false",
+    "east": "false",
+    "color": "black"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_black",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "south": "false",
+    "east": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/foot",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "south": "false",
+    "east": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/knuckle",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "west": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/wall",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "white"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_white",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "orange"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_orange",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "magenta"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_magenta",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "light_blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_light_blue",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "yellow"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_yellow",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "lime"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_lime",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "pink"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_pink",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_gray",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "light_gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_light_gray",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "cyan"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/sill",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "purple"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_purple",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_blue",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "brown"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_brown",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "green"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_green",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "red"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_red",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "color": "black"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/sill_black",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "south": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/sill_splice_left",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "north": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/sill_splice_right",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "white"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_white",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "orange"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_orange",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "magenta"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_magenta",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "light_blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_light_blue",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "yellow"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_yellow",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "lime"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_lime",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "pink"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_pink",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_gray",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "light_gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_light_gray",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "cyan"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/header",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "purple"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_purple",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_blue",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "brown"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_brown",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "green"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_green",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "red"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_red",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "color": "black"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/header_black",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "south": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/header_splice_left",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "north": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/header_splice_right",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "white"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_white",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "orange"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_orange",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "magenta"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_magenta",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "light_blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_light_blue",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "yellow"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_yellow",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "lime"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_lime",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "pink"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_pink",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_gray",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "light_gray"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_light_gray",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "cyan"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/post",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "purple"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_purple",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "blue"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_blue",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "brown"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_brown",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "green"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_green",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "red"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_red",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "west": "false",
+    "south": "false",
+    "color": "black"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/paint/post_black",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "west": "false",
+    "south": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/foot",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "west": "false",
+    "south": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/knuckle",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "up": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/roof"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "east": "false",
+    "south": "false",
+    "west": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_isolated"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "true",
+    "east": "false",
+    "south": "false",
+    "west": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_end"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "east": "true",
+    "south": "false",
+    "west": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_end",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "east": "false",
+    "south": "true",
+    "west": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_end",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "east": "false",
+    "south": "false",
+    "west": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_end",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "true",
+    "east": "true",
+    "south": "false",
+    "west": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_corner"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "east": "true",
+    "south": "true",
+    "west": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_corner",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "east": "false",
+    "south": "true",
+    "west": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_corner",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "true",
+    "east": "false",
+    "south": "false",
+    "west": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_corner",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "true",
+    "east": "false",
+    "south": "true",
+    "west": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_straight"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "east": "true",
+    "south": "false",
+    "west": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_straight",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "true",
+    "east": "true",
+    "south": "true",
+    "west": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_tee"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "false",
+    "east": "true",
+    "south": "true",
+    "west": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_tee",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "true",
+    "east": "false",
+    "south": "true",
+    "west": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_tee",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "true",
+    "east": "true",
+    "south": "false",
+    "west": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_tee",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "north": "true",
+    "east": "true",
+    "south": "true",
+    "west": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/seedbed_interior"
+   }
+  },
+  {
+   "when": {
+    "down": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/soil"
+   }
+  },
+  {
+   "when": {
+    "growth": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/shoot_0"
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "up": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/join_0"
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "up": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/tip_0"
+   }
+  },
+  {
+   "when": {
+    "growth": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/shoot_1"
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "up": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/join_1"
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "up": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/tip_1"
+   }
+  },
+  {
+   "when": {
+    "growth": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/shoot_2"
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "up": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/join_2"
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "up": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/tip_2"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_soil"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_soil",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_soil",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_shoot_0"
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_shoot_0",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_shoot_0",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_shoot_0"
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_shoot_0",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_shoot_0",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "up": "true",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_join_0"
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "up": "true",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_join_0",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "up": "true",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_join_0",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "up": "false",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_tip_0"
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "up": "false",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_tip_0",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "up": "false",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_tip_0",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "up": "false",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_tip_0"
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "up": "false",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_tip_0",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "up": "false",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_tip_0",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_shoot_1"
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_shoot_1",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_shoot_1",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_shoot_1"
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_shoot_1",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_shoot_1",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "up": "true",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_join_1"
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "up": "true",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_join_1",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "up": "true",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_join_1",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "up": "false",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_tip_1"
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "up": "false",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_tip_1",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "up": "false",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_tip_1",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "up": "false",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_tip_1"
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "up": "false",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_tip_1",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "up": "false",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_tip_1",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_shoot_2"
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_shoot_2",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_shoot_2",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_shoot_2"
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_shoot_2",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_shoot_2",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "up": "true",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_join_2"
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "up": "true",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_join_2",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "up": "true",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_join_2",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "up": "false",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_tip_2"
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "up": "false",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_tip_2",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "up": "false",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/grove_tip_2",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "2",
+    "up": "false",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_tip_2"
+   }
+  },
+  {
+   "when": {
+    "growth": "0",
+    "up": "false",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_tip_2",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "growth": "1",
+    "up": "false",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/bloom_tip_2",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "planting": "0",
+    "growth": "0",
+    "up": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_0_crown",
+    "y": 0
+   }
+  },
+  {
+   "when": {
+    "planting": "0",
+    "growth": "0",
+    "up": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_0_through",
+    "y": 0
+   }
+  },
+  {
+   "when": {
+    "planting": "0",
+    "growth": "1",
+    "up": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_1_crown",
+    "y": 0
+   }
+  },
+  {
+   "when": {
+    "planting": "0",
+    "growth": "1",
+    "up": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_1_through",
+    "y": 0
+   }
+  },
+  {
+   "when": {
+    "planting": "0",
+    "growth": "2",
+    "up": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_2_crown",
+    "y": 0
+   }
+  },
+  {
+   "when": {
+    "planting": "0",
+    "growth": "2",
+    "up": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_2_through",
+    "y": 0
+   }
+  },
+  {
+   "when": {
+    "planting": "1",
+    "growth": "0",
+    "up": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_2_crown",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "planting": "1",
+    "growth": "0",
+    "up": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_2_through",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "planting": "1",
+    "growth": "1",
+    "up": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_0_crown",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "planting": "1",
+    "growth": "1",
+    "up": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_0_through",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "planting": "1",
+    "growth": "2",
+    "up": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_1_crown",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "planting": "1",
+    "growth": "2",
+    "up": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_1_through",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "planting": "2",
+    "growth": "0",
+    "up": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_1_crown",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "planting": "2",
+    "growth": "0",
+    "up": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_1_through",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "planting": "2",
+    "growth": "1",
+    "up": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_2_crown",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "planting": "2",
+    "growth": "1",
+    "up": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_2_through",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "planting": "2",
+    "growth": "2",
+    "up": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_0_crown",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "planting": "2",
+    "growth": "2",
+    "up": "true"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/climbers_0_through",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "planting": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/understorey_0"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "planting": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/understorey_1"
+   }
+  },
+  {
+   "when": {
+    "down": "false",
+    "planting": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/understorey_2"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "planting": "0",
+    "growth": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/fern_parasol_0"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "planting": "0",
+    "growth": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/fern_parasol_1"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "planting": "0",
+    "growth": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/fern_parasol_2"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "planting": "1",
+    "growth": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/copper_rosette_0"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "planting": "1",
+    "growth": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/copper_rosette_1"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "planting": "1",
+    "growth": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/copper_rosette_2"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "planting": "2",
+    "growth": "0"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/orchid_spray_0"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "planting": "2",
+    "growth": "1"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/orchid_spray_1"
+   }
+  },
+  {
+   "when": {
+    "up": "false",
+    "planting": "2",
+    "growth": "2"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/orchid_spray_2"
+   }
+  },
+  {
+   "when": {
+    "down": "false"
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/biotech/tray_sheet"
+   }
+  }
+ ]
+}

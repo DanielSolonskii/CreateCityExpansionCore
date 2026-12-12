@@ -1,0 +1,6 @@
+{
+  "parent": "createcityexpansioncore:block/climate_controller",
+  "textures": {
+    "panel": "createcityexpansioncore:block/machine_panel/light_blue"
+  }
+}

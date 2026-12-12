@@ -8,7 +8,10 @@ public final class TerritoryPresentation {
     private TerritoryPresentation() {}
     public record Style(int fillAlpha,int borderAlpha) {}
     public record Edge(int x1,int z1,int x2,int z2) {}
-    public static int cityRadius(double zoom){return zoom>=1.6?8:11;}
+    public static int cityRadius(double zoom) {
+        if (zoom >= 1.6) return 8;
+        return zoom < .8 ? 9 : 10;
+    }
     public static Style style(double zoom,int mode,boolean projects,boolean picking) {
         if(mode==2&&!picking)return new Style(0,0);
         double region=smooth(.12,.38,zoom),detail=smooth(1.1,2.4,zoom);

@@ -1,0 +1,165 @@
+{
+ "parent": "minecraft:block/block",
+ "textures": {
+  "particle": "createcityexpansioncore:block/staff_leaf",
+  "leaf": "createcityexpansioncore:block/staff_leaf"
+ },
+ "elements": [
+  {
+   "name": "veined leaf",
+   "from": [
+    0,
+    0,
+    -0.315
+   ],
+   "to": [
+    1.4,
+    0.24,
+    0.315
+   ],
+   "faces": {
+    "north": {
+     "texture": "#leaf",
+     "uv": [
+      0,
+      4,
+      16,
+      7
+     ]
+    },
+    "south": {
+     "texture": "#leaf",
+     "uv": [
+      0,
+      4,
+      16,
+      7
+     ]
+    },
+    "east": {
+     "texture": "#leaf",
+     "uv": [
+      0,
+      4,
+      16,
+      7
+     ]
+    },
+    "west": {
+     "texture": "#leaf",
+     "uv": [
+      0,
+      4,
+      16,
+      7
+     ]
+    },
+    "up": {
+     "texture": "#leaf",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    },
+    "down": {
+     "texture": "#leaf",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    }
+   },
+   "rotation": {
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "axis": "z",
+    "angle": 22.5
+   }
+  },
+  {
+   "name": "veined leaf",
+   "from": [
+    -1.22,
+    0,
+    -0.315
+   ],
+   "to": [
+    0,
+    0.24,
+    0.315
+   ],
+   "faces": {
+    "north": {
+     "texture": "#leaf",
+     "uv": [
+      0,
+      4,
+      16,
+      7
+     ]
+    },
+    "south": {
+     "texture": "#leaf",
+     "uv": [
+      0,
+      4,
+      16,
+      7
+     ]
+    },
+    "east": {
+     "texture": "#leaf",
+     "uv": [
+      0,
+      4,
+      16,
+      7
+     ]
+    },
+    "west": {
+     "texture": "#leaf",
+     "uv": [
+      0,
+      4,
+      16,
+      7
+     ]
+    },
+    "up": {
+     "texture": "#leaf",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    },
+    "down": {
+     "texture": "#leaf",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    }
+   },
+   "rotation": {
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "axis": "z",
+    "angle": -22.5
+   }
+  }
+ ]
+}

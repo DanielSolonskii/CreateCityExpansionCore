@@ -7,6 +7,7 @@ import com.example.examplemod.client.NearbySceneClient;
 import com.example.examplemod.client.screen.*;
 import com.example.examplemod.network.NearbyScenePayload;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.network.chat.Component;
@@ -38,19 +39,29 @@ public final class MapSocialLayer {
             if (bounds.contains(mx,my)) map.labels().offer("site/"+site.id(),site.title(),color,sx,sy,13,mc.font.width(site.title()),MapLabelLayout.Priority.HOVER);
         }
         // Group overlapping heads at small scales without hiding the individual profiles on click.
-        var groups=new MarkerGroups<NearbySceneClient.Friend>();
+        var groups=new MarkerGroups<PlayerInfo>();
         for(var friend:NearbySceneClient.friends()){
             int sx=map.worldToScreenX(map.reducedMotion()?friend.x():friend.x(now)),sy=map.worldToScreenY(map.reducedMotion()?friend.z():friend.z(now));
-            if(sx>=x+10 && sx<=x+w-10 && sy>=y+10 && sy<=y+h-10) groups.add(friend,sx,sy,9,0);
+            if(sx<x+10 || sx>x+w-10 || sy<y+10 || sy>y+h-10) continue;
+            var info=mc.getConnection().getPlayerInfo(friend.id());
+            if(info!=null) groups.add(info,sx,sy,9,0);
         }
-        for(var cluster:groups.visible()){var group=cluster.members();var f=group.getFirst();var info=mc.getConnection().getPlayerInfo(f.id());if(info==null)continue;
+        var visible=groups.visible();
+        for(var cluster:visible){
+            var group=cluster.members();
+            var profile=group.getFirst().getProfile();
             int sx=cluster.x(),sy=cluster.y();var rect=ProjectMapStyle.marker(sx,sy);
             WorldMapChrome.rounded(g,rect.x(),rect.y(),18,18,3,0xF0132329);g.renderOutline(rect.x(),rect.y(),18,18,0xFF78D7C1);
-            PlayerFaceRenderer.draw(g,info.getSkin(),sx-6,sy-6,12);
             map.labels().reserve(rect.x(),rect.y(),18,18);
-            if(group.size()>1 && !rect.contains(mx,my)){String count="+"+(group.size()-1);map.labels().offer("friends/"+f.id(),count,0xFF78D7C1,sx,sy,12,mc.font.width(count),MapLabelLayout.Priority.NORMAL);}
-            next.add(new Hit(rect,group.stream().map(NearbySceneClient.Friend::id).toList(),null));
-            if(rect.contains(mx,my)){String name=info.getProfile().getName();map.labels().offer("friend/"+f.id(),name,0xFF78D7C1,sx,sy,13,mc.font.width(name),MapLabelLayout.Priority.HOVER);}
+            if(group.size()>1 && !rect.contains(mx,my)){String count="+"+(group.size()-1);map.labels().offer("friends/"+profile.getId(),count,0xFF78D7C1,sx,sy,12,mc.font.width(count),MapLabelLayout.Priority.NORMAL);}
+            next.add(new Hit(rect,group.stream().map(info->info.getProfile().getId()).toList(),null));
+            if(rect.contains(mx,my)){String name=profile.getName();map.labels().offer("friend/"+profile.getId(),name,0xFF78D7C1,sx,sy,13,mc.font.width(name),MapLabelLayout.Priority.HOVER);}
+        }
+        if(visible.iterator().hasNext()) {
+            // GuiGraphics queues the frames in managed mode. Vanilla blits both skin layers immediately.
+            g.flush();
+            for(var cluster:visible)
+                PlayerFaceRenderer.draw(g,cluster.members().getFirst().getSkin(),cluster.x()-6,cluster.y()-6,12);
         }
         hits.put(map,next);
     }

@@ -15,6 +15,7 @@ public final class MachinePanels {
     }
 
     public static BlockState withoutColor(BlockState state) {
+        if (state.is(com.example.examplemod.sawmill.Sawmill.TRESTLE.get())) return state.getBlock().defaultBlockState();
         return isPanel(state) ? state.setValue(COLOR, DEFAULT_COLOR) : state;
     }
 }

@@ -60,7 +60,7 @@ public final class BlueprintAccessNetwork {
     private static State accessState(UUID requestId, City city) {
         Map<Structure, Integer> tiers = new EnumMap<>(Structure.class);
         for (Structure structure : Structure.values()) {
-            tiers.put(structure, city == null ? Tier.I.level() : city.getUnlockedBlueprintTier(structure));
+            tiers.put(structure, city == null ? City.defaultBlueprintTier(structure) : city.getUnlockedBlueprintTier(structure));
         }
         return new State(requestId, tiers);
     }

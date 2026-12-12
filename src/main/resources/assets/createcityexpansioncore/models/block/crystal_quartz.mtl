@@ -1,0 +1,44 @@
+newmtl violet0
+Ka 1 1 1
+Kd 0.6 0.4353 0.3804
+map_Kd minecraft:block/white_concrete
+
+newmtl violet1
+Ka 1 1 1
+Kd 0.9294 0.8627 0.8039
+map_Kd minecraft:block/white_concrete
+
+newmtl violet2
+Ka 1 1 1
+Kd 1.0 0.9765 0.9137
+map_Kd minecraft:block/white_concrete
+
+newmtl violet3
+Ka 1 1 1
+Kd 0.702 0.5373 0.4627
+map_Kd minecraft:block/white_concrete
+
+newmtl violet4
+Ka 1 1 1
+Kd 1.0 0.9176 0.8078
+map_Kd minecraft:block/white_concrete
+
+newmtl violet5
+Ka 1 1 1
+Kd 0.9569 0.8588 0.749
+map_Kd minecraft:block/white_concrete
+
+newmtl violet6
+Ka 1 1 1
+Kd 1.0 0.9608 0.9216
+map_Kd minecraft:block/white_concrete
+
+newmtl violet7
+Ka 1 1 1
+Kd 1.0 1.0 0.9569
+map_Kd minecraft:block/white_concrete
+
+newmtl violet8
+Ka 1 1 1
+Kd 1.0 1.0 1.0
+map_Kd minecraft:block/white_concrete

@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "createcityexpansioncore:block/grafting_table/housing",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "createcityexpansioncore:block/grafting_table/housing",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "createcityexpansioncore:block/grafting_table/housing",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "createcityexpansioncore:block/grafting_table/housing",
+      "y": 270
+    }
+  }
+}

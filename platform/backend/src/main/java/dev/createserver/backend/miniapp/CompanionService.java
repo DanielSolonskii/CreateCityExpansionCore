@@ -15,12 +15,16 @@ import tools.jackson.databind.json.JsonMapper;
 public class CompanionService {
     public record Preferences(boolean news,boolean maintenance,boolean reports){}
     public record Member(UUID minecraftUuid,String role){}
-    public record City(UUID id,String name,int level,int plots,long blocks,List<Member> members){}
+    public record City(UUID id,String name,int level,int plots,long blocks,List<Member> members,Integer colorRgb){
+        public City(UUID id,String name,int level,int plots,long blocks,List<Member> members) {
+            this(id,name,level,plots,blocks,members,null);
+        }
+    }
     public record About(UUID minecraftUuid,String about,Long playTicks,String skinUrl){
         public About(UUID minecraftUuid,String about){this(minecraftUuid,about,null,null);}
     }
     public record Snapshot(String serverId,UUID bootId,Instant observedAt,List<City> cities,List<About> profiles){}
-    public record CityView(String name,String role,int level,int plots,long blocks,List<String> members){}
+    public record CityView(UUID id,String name,String role,int level,int plots,long blocks,List<String> members){}
     public record ReportView(UUID id,String text,String status,Instant createdAt,Instant updatedAt){}
     public record Account(String username,boolean online,Instant lastSeen,String about,Instant profileObservedAt,
         String cityState,Instant cityObservedAt,List<CityView> cities,List<ReportView> reports,List<DeviceService.DeviceView> devices,Preferences preferences){}
@@ -40,31 +44,54 @@ public class CompanionService {
         db.update("INSERT INTO companion_preferences(platform_user_id,news,maintenance,reports,updated_at) VALUES(?,?,?,?,?)",id,value.news(),value.maintenance(),value.reports(),ts(clock.instant()));return value;
     }
     @Transactional public void revoke(long telegram,UUID device){owner(telegram);devices.revokeByTelegram(device,telegram);}
+    public record WorldProfile(Snapshot snapshot, String cityState, String onlineState, Instant onlineObservedAt) {}
+
+    // The companion and status bridges generate independent boot UUIDs.
+    @Transactional(readOnly=true)
+    public WorldProfile worldProfile(UUID mc) {
+        var status = bridge.status();
+        record Boot(Instant started, String players) {}
+        var boots = db.query("""
+            SELECT started_at, players FROM server_bridge_boot WHERE server_id=?
+            ORDER BY started_at DESC, boot_id DESC LIMIT 1
+            """, (r,i) -> new Boot(r.getTimestamp(1).toInstant(), r.getString(2)), game.serverId());
+        var boot = boots.isEmpty() ? null : boots.getFirst();
+        var rows = db.query("SELECT payload FROM companion_snapshot WHERE server_id=?",
+            (r,i) -> r.getString(1), game.serverId());
+        Snapshot snapshot = rows.isEmpty() ? null : json.readValue(rows.getFirst(), Snapshot.class);
+        boolean live = boot != null && "ONLINE".equals(status.state());
+        String online = "UNKNOWN";
+        if (mc != null && boot != null && !"UNKNOWN".equals(status.state())) {
+            online = live && Arrays.asList(boot.players().split(",")).contains(mc.toString()) ? "ONLINE" : "OFFLINE";
+        }
+        String state = "UNKNOWN";
+        if (snapshot != null && mc != null) {
+            Instant observed = snapshot.observedAt();
+            state = live && !observed.isBefore(boot.started()) && !observed.isBefore(clock.instant().minusSeconds(120))
+                ? "CURRENT" : "STALE";
+        }
+        return new WorldProfile(snapshot, state, online, status.observedAt());
+    }
+
     @Transactional(readOnly=true) public Account account(long telegram){
         UUID id=owner(telegram);
         String username=db.queryForObject("SELECT username FROM account_credentials WHERE platform_user_id=?",String.class,id);
         var identities=db.query("SELECT minecraft_uuid FROM minecraft_identity WHERE platform_user_id=?",(r,n)->r.getObject(1,UUID.class),id);
         UUID mc=identities.isEmpty()?null:identities.getFirst();
         var last=db.query("SELECT COALESCE(ended_at,started_at) FROM telemetry_session WHERE platform_user_id=? ORDER BY COALESCE(ended_at,started_at) DESC LIMIT 1",(r,n)->r.getTimestamp(1).toInstant(),id);
-        boolean online=false;
-        if(mc!=null&&bridge.status().state().equals("ONLINE")){
-            var rows=db.query("SELECT players FROM server_bridge_boot WHERE server_id=? ORDER BY started_at DESC,boot_id DESC LIMIT 1",(r,n)->r.getString(1),game.serverId());
-            online=!rows.isEmpty()&&Arrays.asList(rows.getFirst().split(",")).contains(mc.toString());
-        }
-        var snapshots=db.query("SELECT payload FROM companion_snapshot WHERE server_id=?",(r,n)->r.getString(1),game.serverId());
-        Snapshot s=snapshots.isEmpty()?null:json.readValue(snapshots.getFirst(),Snapshot.class);
-        String state="UNKNOWN";Instant observed=s==null?null:s.observedAt();List<CityView> cities=new ArrayList<>();
-        if(s!=null){
-            var latest=db.query("SELECT boot_id FROM server_bridge_boot WHERE server_id=? ORDER BY started_at DESC,boot_id DESC LIMIT 1",(r,n)->r.getObject(1,UUID.class),game.serverId());
-            boolean fresh=!s.observedAt().isBefore(clock.instant().minusSeconds(120))&&!latest.isEmpty()
-                &&s.bootId().equals(latest.getFirst())&&bridge.status().state().equals("ONLINE");
-            state=fresh?"CURRENT":"STALE";
+        var world = worldProfile(mc);
+        boolean online = world.onlineState().equals("ONLINE");
+        String state = world.cityState();
+        Snapshot s = world.snapshot();
+        Instant observed = s == null ? null : s.observedAt();
+        List<CityView> cities = new ArrayList<>();
+        if (s != null) {
             for(City c:s.cities())for(Member m:c.members())if(m.minecraftUuid().equals(mc)){
                 List<String> names=new ArrayList<>();for(Member member:c.members()){
                     var mapped=db.query("SELECT a.username FROM minecraft_identity i JOIN account_credentials a ON a.platform_user_id=i.platform_user_id WHERE i.minecraft_uuid=?",(r,n)->r.getString(1),member.minecraftUuid());
                     names.add(mapped.isEmpty()?"Игрок":mapped.getFirst());
                 }
-                cities.add(new CityView(c.name(),m.role(),c.level(),c.plots(),c.blocks(),names));
+                cities.add(new CityView(c.id(),c.name(),m.role(),c.level(),c.plots(),c.blocks(),names));
             }
         }
         var about=mc==null?List.<AboutRow>of():db.query("SELECT about,observed_at FROM companion_profile WHERE minecraft_uuid=?",(r,n)->new AboutRow(r.getString(1),r.getTimestamp(2).toInstant()),mc);
@@ -77,8 +104,8 @@ public class CompanionService {
         if(s==null||!game.serverId().equals(s.serverId())||s.bootId()==null||s.observedAt()==null||s.observedAt().isBefore(now.minusSeconds(120))||s.observedAt().isAfter(now.plusSeconds(30))||s.cities()==null||s.cities().size()>1000||s.profiles()==null||s.profiles().size()>1000)throw new AccountFailure(400,"INVALID_COMPANION_SNAPSHOT");
         Set<UUID> ids=new HashSet<>();
         for(City c:s.cities()){
-            if(c==null||c.id()==null||!ids.add(c.id())||c.name()==null||c.name().isBlank()||c.name().length()>128||c.name().chars().anyMatch(Character::isISOControl)||c.level()<0||c.plots()<0||c.blocks()<0||c.members()==null||c.members().size()>1000)throw new AccountFailure(400,"INVALID_COMPANION_SNAPSHOT");
-            Set<UUID> members=new HashSet<>();for(Member m:c.members())if(m==null||m.minecraftUuid()==null||!members.add(m.minecraftUuid())||!Set.of("OWNER","ADMIN","BUILDER","RESIDENT","ENGINEER","TREASURER").contains(Objects.toString(m.role(),"")))throw new AccountFailure(400,"INVALID_COMPANION_SNAPSHOT");
+            if(c==null||c.id()==null||!ids.add(c.id())||c.name()==null||c.name().isBlank()||c.name().length()>128||c.name().chars().anyMatch(Character::isISOControl)||(c.colorRgb()!=null && (c.colorRgb()<0 || c.colorRgb()>0xffffff))||c.level()<0||c.plots()<0||c.blocks()<0||c.members()==null||c.members().size()>1000)throw new AccountFailure(400,"INVALID_COMPANION_SNAPSHOT");
+            Set<UUID> members=new HashSet<>();for(Member m:c.members())if(m==null||m.minecraftUuid()==null||!members.add(m.minecraftUuid())||!Set.of("OWNER","ADMIN","BUILDER","RESIDENT","ENGINEER","TREASURER","OPERATOR_MANAGER").contains(Objects.toString(m.role(),"")))throw new AccountFailure(400,"INVALID_COMPANION_SNAPSHOT");
         }
         for(About p:s.profiles())if(p!=null&&(p.playTicks()!=null&&(p.playTicks()<0||p.playTicks()>Integer.MAX_VALUE)||p.skinUrl()!=null&&!p.skinUrl().isEmpty()&&!p.skinUrl().matches("https://textures\\.minecraft\\.net/texture/[0-9a-f]{32,64}")))throw new AccountFailure(400,"INVALID_PROFILE_PRESENTATION");
         Set<UUID> profiles=new HashSet<>();for(About p:s.profiles())if(p==null||p.minecraftUuid()==null||!profiles.add(p.minecraftUuid())||p.about()==null||p.about().length()>180||p.about().chars().anyMatch(Character::isISOControl))throw new AccountFailure(400,"INVALID_COMPANION_SNAPSHOT");

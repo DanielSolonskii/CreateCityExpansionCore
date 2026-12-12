@@ -1,5 +1,6 @@
 package com.example.examplemod.multiblock;
 
+import com.simibubi.create.content.kinetics.belt.*;
 import com.example.examplemod.CreateCityExpansionCore;
 import com.example.examplemod.electrical.DrillUnitBlock;
 import com.example.examplemod.multiblock.BlueprintCatalog.Part;
@@ -359,6 +360,14 @@ public final class MineBlueprints {
         if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
             rotated = rotated.setValue(BlockStateProperties.HORIZONTAL_FACING,
                     rotation.rotate(state.getValue(BlockStateProperties.HORIZONTAL_FACING)));
+        }
+        if(state.getBlock() instanceof BeltBlock && state.getValue(BeltBlock.SLOPE)==BeltSlope.VERTICAL){
+            var part=state.getValue(BeltBlock.PART);
+            if(state.getValue(BeltBlock.HORIZONTAL_FACING).getAxisDirection()!=rotated.getValue(BeltBlock.HORIZONTAL_FACING).getAxisDirection()){
+                if(part==BeltPart.START)part=BeltPart.END;
+                else if(part==BeltPart.END)part=BeltPart.START;
+            }
+            rotated=rotated.setValue(BeltBlock.PART,part);
         }
         return rotated;
     }

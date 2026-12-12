@@ -5,7 +5,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
-@RestControllerAdvice(assignableTypes = {AccountController.class, DeviceController.class, GameController.class})
+@RestControllerAdvice(assignableTypes = {AccountController.class, DeviceController.class, GameController.class, PasswordResetController.class})
 public class AccountErrors {
     public record Error(String code) {}
     @ExceptionHandler(AccountFailure.class)

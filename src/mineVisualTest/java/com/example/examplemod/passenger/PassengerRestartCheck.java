@@ -13,6 +13,100 @@ import java.util.*;
 
 /** Used only in the isolated dedicated scenario. Replace instances the same way a world load would. */
 public final class PassengerRestartCheck {
+    /** Publish the second physical service through the same tablet draft used by the item. */
+    public static UUID tabletRoute(ServerPlayer owner, ServerPlayer other, com.simibubi.create.content.trains.entity.Train train,
+                                   String name, net.minecraft.core.BlockPos station, UUID remoteStop) {
+        var server = owner.getServer();
+        int initialCount = PassengerData.get(server).lines.size();
+        var otherHand = other.getMainHandItem();
+        other.setItemInHand(InteractionHand.MAIN_HAND,owner.getMainHandItem().copy());
+        try {
+            reject("permission", () -> TrainRouteDraft.select(other,train.id));
+            TrainRouteDraft.select(owner,train.id);
+            var draft = TrainRouteDraft.mark(owner,station);
+            if (draft.stops().size() != 1) throw new AssertionError("One physical mark belongs to the selected train");
+            var stops = List.of(draft.stops().getFirst(),remoteStop);
+            TrainRouteDraft.apply(owner,draft,name,10,stops,false,false);
+            draft = TrainRouteDraft.get(owner);
+            if (draft == null || !draft.stops().equals(stops) || draft.line() != null
+                    || PassengerData.get(server).lines.size() != initialCount || train.runtime.getSchedule() != null)
+                throw new AssertionError("Choosing a remote platform saves only a private draft");
+
+            var pending = draft;
+            reject("no_docked_train", () -> TrainRouteDraft.apply(owner,pending,name,10,stops.reversed(),true,false));
+            if (PassengerData.get(server).lines.size() != initialCount || train.runtime.getSchedule() != null)
+                throw new AssertionError("Failed dispatch must not create a line or replace a schedule");
+            TrainRouteDraft.apply(owner,pending,name,10,stops,true,false);
+            var first = PassengerService.routeForTrain(owner,train.id);
+            if (first == null || !first.stops().equals(stops))
+                throw new AssertionError("Starting a tablet route publishes the selected physical stations in order");
+            reject("permission", () -> PassengerService.removeTrainRoute(other,train.id,first.line(),first.generation()));
+
+            var edit = TrainRouteDraft.select(owner,train.id);
+            TrainRouteDraft.apply(owner,edit,name+" express",15,stops,true,false);
+            var updated = PassengerService.routeForTrain(owner,train.id);
+            if (!first.line().equals(updated.line()) || first.generation().equals(updated.generation())
+                    || updated.dwellSeconds() != 15 || !(name+" express").equals(updated.name())
+                    || PassengerData.get(server).lines.size() != initialCount + 1)
+                throw new AssertionError("Editing retains the line ID and replaces exactly one service generation");
+            reject("stale", () -> PassengerService.removeTrainRoute(owner,train.id,first.line(),first.generation()));
+            TrainRouteDraft.apply(owner,TrainRouteDraft.select(owner,train.id),updated.name(),15,stops,false,true);
+            if (PassengerData.get(server).lines.size() != initialCount || train.runtime.getSchedule() != null)
+                throw new AssertionError("Removing an owned line frees its slot and native schedule");
+
+            var restart = TrainRouteDraft.select(owner,train.id);
+            TrainRouteDraft.apply(owner,restart,name,10,stops,true,false);
+            var line = PassengerService.routeForTrain(owner,train.id).line();
+            boolean visible = PassengerService.publicLines(other,owner.level().dimension().location()).stream()
+                    .anyMatch(row -> row.id().equals(line) && train.id.equals(row.train()) && row.stops().equals(stops));
+            if (!visible || PassengerData.get(server).lines.size() != initialCount + 1)
+                throw new AssertionError("A different player sees the ordinary owner's route on the atlas");
+            checkFleet(owner,other,train,line);
+            System.out.println("PASS tablet route: ordinary owner, foreign-train denial, remote platform, atomic launch, edit, stale removal, release and public atlas");
+            return line;
+        } finally {
+            other.setItemInHand(InteractionHand.MAIN_HAND,otherHand);
+        }
+    }
+
+    private static void checkFleet(ServerPlayer owner, ServerPlayer passenger,
+                                   com.simibubi.create.content.trains.entity.Train original, UUID assignment) {
+        var server=owner.getServer();
+        var rails=com.simibubi.create.content.trains.RailwaySavedData.load(server);
+        var palette=new com.simibubi.create.content.trains.graph.DimensionPalette();
+        var second=com.simibubi.create.content.trains.entity.Train.read(original.write(palette,server.registryAccess()),
+                server.registryAccess(),rails.getTrackNetworks(),palette);
+        second.id=UUID.randomUUID();
+        second.runtime.discardSchedule();
+        for(int i=0;i<second.carriages.size();i++) second.carriages.get(i).presentConductors=original.carriages.get(i).presentConductors;
+        var station=original.getCurrentStation();
+        var reservation=station.nearestTrain;
+        rails.getTrains().put(second.id,second);
+        station.nearestTrain=new java.lang.ref.WeakReference<>(second);
+        try {
+            var data=PassengerData.get(server);
+            var first=data.lines.get(assignment);
+            TrainRouteDraft.select(owner,second.id);
+            PassengerService.joinRoute(owner,first.generation);
+            var member=PassengerService.routeForTrain(owner,second.id);
+            var publicTrains=PassengerService.publicLines(passenger,owner.level().dimension().location()).stream()
+                    .filter(row->row.id().equals(first.routeId)).map(PassengerService.MapLine::train).toList();
+            var restored=PassengerData.load(data.save(new CompoundTag(),server.registryAccess()),server.registryAccess());
+            if (!publicTrains.containsAll(List.of(original.id,second.id)) || publicTrains.size()!=2
+                    || !restored.lines.get(member.line()).routeId.equals(first.routeId)
+                    || member.generation().equals(first.generation))
+                throw new AssertionError("Two independent native trains on one persisted public line");
+            PassengerService.removeTrainRoute(owner,second.id,member.line(),member.generation());
+            if(second.runtime.getSchedule()!=null || original.runtime.getSchedule()==null || !data.lines.containsKey(assignment))
+                throw new AssertionError("Removing one train must preserve the other");
+            System.out.println("PASS two native schedules, shared public line, save/load and independent removal");
+        } finally {
+            station.nearestTrain=reservation;
+            rails.getTrains().remove(second.id);
+            TrainRouteDraft.select(owner,original.id);
+        }
+    }
+
     public static void checkSharedDispatch(ServerPlayer author, ServerPlayer driver, UUID lineId) {
         PassengerService.setColor(author,lineId,"cyan");
         var marked=RailwayBinder.selected(driver,RailwayBinder.TRAINS);

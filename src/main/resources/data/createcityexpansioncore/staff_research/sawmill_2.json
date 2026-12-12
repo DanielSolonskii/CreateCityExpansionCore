@@ -1,0 +1,32 @@
+{
+  "profession": "Ботаник",
+  "structure": "SAWMILL",
+  "tier": 2,
+  "required_city_level": 2,
+  "title": "Биокупол",
+  "description": "Оранжерея",
+  "workstation": "createcityexpansioncore:grafting_table",
+  "ticks": 36000,
+  "materials": [
+    {
+      "item": "farmersdelight:rich_soil",
+      "count": 32
+    },
+    {
+      "item": "create:fluid_tank",
+      "count": 4
+    },
+    {
+      "item": "createcityexpansioncore:sprinkler",
+      "count": 2
+    },
+    {
+      "item": "create:precision_mechanism",
+      "count": 4
+    },
+    {
+      "item": "createcityexpansioncore:steel_plate",
+      "count": 64
+    }
+  ]
+}

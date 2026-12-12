@@ -81,10 +81,10 @@ public final class EconomyCommands {
         if (city == null) return fail(source);
 
         boolean already = city.getLevel() >= 2;
-        city.setLevel(2);
+        if (!already) city.setLevel(2);
         cities.markChanged();
         if (!already) CityGazette.get(source.getServer()).publish(CityGazette.Kind.LEVEL,city.getId(),city.getOwner(),city.getName(),
-                Integer.toString(city.getLevel()),Integer.toString(city.getProjectCapacity()),System.currentTimeMillis());
+                Integer.toString(city.getLevel()),Integer.toString(city.plotLimit()),System.currentTimeMillis());
 
         net.minecraft.server.MinecraftServer server = source.getServer();
         ServerPlayer sender = source.getPlayer();

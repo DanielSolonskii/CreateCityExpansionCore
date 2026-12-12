@@ -48,19 +48,23 @@ public final class PassengerMapLayer {
     }
     static void drawRails(GuiGraphics g,CityMapPanel m) {
         var index=tracks(m);
-        double x1=m.screenToWorldX(m.viewportLeft()-4), x2=m.screenToWorldX(m.viewportRight()+4);
-        double z1=m.screenToWorldZ(m.viewportTop()-4), z2=m.screenToWorldZ(m.viewportBottom()+4);
+        int margin=index.margin();
+        double x1=m.screenToWorldX(m.viewportLeft()-margin), x2=m.screenToWorldX(m.viewportRight()+margin);
+        double z1=m.screenToWorldZ(m.viewportTop()-margin), z2=m.screenToWorldZ(m.viewportBottom()+margin);
         UUID active=emphasized(m);
         // Draw the selected service last so coincident services never cover its course.
         for(int pass=0;pass<(active==null?1:2);pass++) {
             boolean highlight=pass==1;
             index.visit(Math.min(x1,x2),Math.min(z1,z2),Math.max(x1,x2),Math.max(z1,z2),s->{
                 if(s.line().equals(active)!=highlight)return;
-                var clipped=MapLineClip.clip(m.worldToScreenX(s.x()),m.worldToScreenY(s.z()),
-                        m.worldToScreenX(s.toX()),m.worldToScreenY(s.toZ()),
-                        m.viewportLeft()-4,m.viewportTop()-4,m.viewportRight()+4,m.viewportBottom()+4);
+                double dx=s.toX()-s.x(), dz=s.toZ()-s.z();
+                double scale=index.offset(s)/Math.hypot(dx,dz);
+                int ox=(int)Math.round(-dz*scale), oy=(int)Math.round(dx*scale);
+                var clipped=MapLineClip.clip(m.worldToScreenX(s.x())+ox,m.worldToScreenY(s.z())+oy,
+                        m.worldToScreenX(s.toX())+ox,m.worldToScreenY(s.toZ())+oy,
+                        m.viewportLeft()-margin,m.viewportTop()-margin,m.viewportRight()+margin,m.viewportBottom()+margin);
                 if(clipped==null)return;
-                if(highlight) CityCartographyLayer.stroke(g,clipped.x1(),clipped.y1(),clipped.x2(),clipped.y2(),6,0xfff5e6b9);
+                if(highlight) CityCartographyLayer.stroke(g,clipped.x1(),clipped.y1(),clipped.x2(),clipped.y2(),4,0xfff5e6b9);
                 CityCartographyLayer.stroke(g,clipped.x1(),clipped.y1(),clipped.x2(),clipped.y2(),3,0xff000000|s.color());
             });
         }
@@ -129,7 +133,15 @@ public final class PassengerMapLayer {
         return info.train()==null?null:card(info,SelectionKind.PASSENGER_TRAIN,null,dim);
     }
     private static Selection card(LineInfo info,SelectionKind kind,BlockPos anchor,ResourceLocation dim) {
-        return card(info,kind,anchor,CityMapFeatures.rails(dim).pending());
+        var snapshot=CityMapFeatures.rails(dim);
+        var card=card(info,kind,anchor,snapshot.pending());
+        if (card==null || kind!=SelectionKind.PASSENGER_LINE) return card;
+        var details=new ArrayList<>(card.details());
+        for (var member:snapshot.lines()) {
+            if (member.id().equals(info.id()) && !member.trainId().equals(info.trainId()))
+                details.add(tr("train",member.trainName()));
+        }
+        return new Selection(kind,info.id(),card.title(),card.pos(),false,details,ItemStack.EMPTY,false,AtlasPlaceIcon.STATION);
     }
     static Selection card(LineInfo info,SelectionKind kind,BlockPos anchor,boolean loadingTrack) {
         boolean train=kind==SelectionKind.PASSENGER_TRAIN;

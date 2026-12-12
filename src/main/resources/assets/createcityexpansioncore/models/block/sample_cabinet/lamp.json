@@ -1,0 +1,186 @@
+{
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "detail": "createcityexpansioncore:block/staff_cabinet_lamp",
+    "particle": "createcityexpansioncore:block/staff_brass"
+  },
+  "elements": [
+    {
+      "name": "shelf light",
+      "from": [
+        1.55,
+        4.77,
+        1.85
+      ],
+      "to": [
+        14.45,
+        5.02,
+        2.55
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#detail",
+          "neoforge_data": {
+            "block_light": 10
+          }
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#detail",
+          "neoforge_data": {
+            "block_light": 10
+          }
+        },
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#detail",
+          "neoforge_data": {
+            "block_light": 10
+          }
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#detail",
+          "neoforge_data": {
+            "block_light": 10
+          }
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#detail",
+          "neoforge_data": {
+            "block_light": 10
+          }
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#detail",
+          "neoforge_data": {
+            "block_light": 10
+          }
+        }
+      },
+      "shade": false
+    },
+    {
+      "name": "shelf light",
+      "from": [
+        1.55,
+        14.31,
+        1.85
+      ],
+      "to": [
+        14.45,
+        14.56,
+        2.55
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#detail",
+          "neoforge_data": {
+            "block_light": 10
+          }
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#detail",
+          "neoforge_data": {
+            "block_light": 10
+          }
+        },
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#detail",
+          "neoforge_data": {
+            "block_light": 10
+          }
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#detail",
+          "neoforge_data": {
+            "block_light": 10
+          }
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#detail",
+          "neoforge_data": {
+            "block_light": 10
+          }
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#detail",
+          "neoforge_data": {
+            "block_light": 10
+          }
+        }
+      },
+      "shade": false
+    }
+  ]
+}

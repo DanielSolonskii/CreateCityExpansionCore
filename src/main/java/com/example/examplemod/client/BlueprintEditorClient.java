@@ -7,12 +7,16 @@ import com.example.examplemod.devtools.BlueprintEditorFiles;
 import com.example.examplemod.devtools.BlueprintEditorFiles.Project;
 import com.example.examplemod.devtools.BlueprintEditorWorld;
 import com.example.examplemod.devtools.BlueprintEditorWorld.Capture;
+import com.example.examplemod.devtools.BlueprintEditorWorld.Placement;
 import com.example.examplemod.multiblock.BlueprintCatalog.Plan;
 import com.example.examplemod.multiblock.BlueprintCatalog.Tier;
 import com.example.examplemod.multiblock.MineBlueprints;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -45,7 +49,9 @@ public final class BlueprintEditorClient {
     private static BlockPos first;
     private static int selectionHeight;
     private static Tier tier = Tier.I;
-    private static Plan placement;
+    private static Placement placement;
+    private record PreviewCell(BlockPos offset, BlockState state) {}
+    private static List<PreviewCell> previewCells = List.of();
     private static Direction facing;
     private static boolean held;
     private static boolean busy;
@@ -63,7 +69,20 @@ public final class BlueprintEditorClient {
     public static void selectProject(Path path, Consumer<Component> feedback, Runnable refresh) {
         submit(player -> {
             Project selected = BlueprintEditorFiles.open(path);
+            com.example.examplemod.defense.DefensePlans.override(selected.defenseSources().isEmpty()?null:new com.example.examplemod.defense.DefensePlans(selected.defenseSources()));
+            com.example.examplemod.climate.ClimateBlueprints.override(selected.climatePlans());
             MineBlueprints.setLocalOverride(selected.layout());
+            com.example.examplemod.crystal.CrystalPlan.override(com.example.examplemod.crystal.CrystalPlan.parse(selected.crystalSource()));
+            com.example.examplemod.agro.AgroPlan.override(selected.agroSource()==null?null:new com.example.examplemod.agro.AgroPlan(MineBlueprints.decode(selected.agroSource())));
+            com.example.examplemod.livestock.FishPlan.override(selected.fishSource()==null?null:new com.example.examplemod.livestock.FishPlan(MineBlueprints.decode(selected.fishSource())));
+            com.example.examplemod.livestock.FishPlan.overrideCoop(selected.coopSource()==null?null:new com.example.examplemod.livestock.FishPlan(MineBlueprints.decode(selected.coopSource())));
+            com.example.examplemod.livestock.FishPlan.overrideBarn(selected.barnSource()==null?null:new com.example.examplemod.livestock.FishPlan(MineBlueprints.decode(selected.barnSource())));
+            com.example.examplemod.quarry.QuarryPlan.override(selected.quarrySource()==null?null:new com.example.examplemod.quarry.QuarryPlan(MineBlueprints.decode(selected.quarrySource())));
+            var domes=new java.util.ArrayList<com.example.examplemod.multiblock.BlueprintCatalog.Plan>();
+            for(var entry:selected.sawSource().entrySet())
+                domes.add(com.example.examplemod.sawmill.SawmillPlan.from(MineBlueprints.decode(entry.getValue()),entry.getKey()));
+            com.example.examplemod.sawmill.SawmillPlan.override(null);
+            domes.forEach(com.example.examplemod.sawmill.SawmillPlan::override);
             return selected;
         }, selected -> {
             project = selected;
@@ -81,21 +100,30 @@ public final class BlueprintEditorClient {
         submit(player -> BlueprintEditorFiles.replace(selectedProject, selectedTier, capture), updated -> {
             project = updated;
             refresh.run();
-            feedback.accept(label("saved", BlueprintEditorFiles.relativeFile(selectedTier)));
+            feedback.accept(label("saved", BlueprintEditorFiles.relativeFile(capture.structure(),selectedTier)));
         }, feedback);
     }
 
-    public static void beginPlacement(Tier selectedTier) {
+    public static void beginPlacement(Plan selectedPlan) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) {
             return;
         }
-        tier = selectedTier;
-        placement = MineBlueprints.current().plan(tier);
-        facing = minecraft.player.getDirection().getOpposite();
+        tier = selectedPlan.tier();
+        placement = new Placement(selectedPlan);
+        orientPlacement(minecraft.player.getDirection().getOpposite());
         mode = Mode.PLACE;
         minecraft.setScreen(null);
         actionBar(label("place_controls"));
+    }
+
+    private static void orientPlacement(Direction orientation) {
+        facing = orientation;
+        var plan = placement.plan();
+        var rotation = MineBlueprints.rotation(facing);
+        previewCells = plan.parts().stream().map(part -> new PreviewCell(
+                plan.worldPosition(part.position(), BlockPos.ZERO, facing),
+                MineBlueprints.rotate(part.state(), rotation))).toList();
     }
 
     @SubscribeEvent
@@ -117,20 +145,23 @@ public final class BlueprintEditorClient {
                 first = null;
                 selectionHeight = 0;
                 placement = null;
+                previewCells = List.of();
                 actionBar(label(mode == Mode.SELECT ? "select_first" : "selection_cancelled"));
             }, BlueprintEditorClient::actionBar);
         } else if (mode == Mode.SELECT) {
             pickPoint(minecraft);
         } else if (mode == Mode.PLACE) {
-            Plan plan = placement;
+            Placement selected = placement;
             Direction orientation = facing;
             submit(player -> {
-                BlueprintEditorWorld.place(player.serverLevel(), plan, BlueprintEditorWorld.aim(player, true), orientation);
+                var target = selected.target(BlueprintEditorWorld.aimHit(player));
+                BlueprintEditorWorld.place(player.serverLevel(), selected.plan(), target, orientation);
                 return true;
             }, ignored -> {
                 mode = Mode.IDLE;
                 placement = null;
-                actionBar(label("placed", plan.tier().name()));
+                previewCells = List.of();
+                actionBar(label("placed", selected.plan().tier().name()));
             }, BlueprintEditorClient::actionBar);
         } else {
             submit(player -> true, ignored -> minecraft.setScreen(new BlueprintEditorScreen(tier, null)),
@@ -165,7 +196,7 @@ public final class BlueprintEditorClient {
             return;
         }
         if (mode == Mode.PLACE && event.getKey() == GLFW.GLFW_KEY_R && event.getAction() == GLFW.GLFW_PRESS) {
-            facing = facing.getClockWise();
+            orientPlacement(facing.getClockWise());
         }
         if (mode == Mode.SELECT && (event.getModifiers() & GLFW.GLFW_MOD_SHIFT) != 0
                 && (event.getAction() == GLFW.GLFW_PRESS || event.getAction() == GLFW.GLFW_REPEAT)
@@ -193,6 +224,15 @@ public final class BlueprintEditorClient {
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         resetPlacement();
         project = null;
+        com.example.examplemod.defense.DefensePlans.override(null);
+        com.example.examplemod.climate.ClimateBlueprints.override(null);
+        com.example.examplemod.crystal.CrystalPlan.override(null);
+        com.example.examplemod.agro.AgroPlan.override(null);
+        com.example.examplemod.livestock.FishPlan.override(null);
+        com.example.examplemod.livestock.FishPlan.overrideCoop(null);
+        com.example.examplemod.livestock.FishPlan.overrideBarn(null);
+        com.example.examplemod.quarry.QuarryPlan.override(null);
+        com.example.examplemod.sawmill.SawmillPlan.override(null);
         tier = Tier.I;
         world = null;
     }
@@ -202,6 +242,7 @@ public final class BlueprintEditorClient {
         first = null;
         selectionHeight = 0;
         placement = null;
+        previewCells = List.of();
         busy = false;
         held = false;
     }
@@ -215,33 +256,56 @@ public final class BlueprintEditorClient {
                 || hit.getType() != HitResult.Type.BLOCK || minecraft.level == null) {
             return;
         }
+        var camera = event.getCamera().getPosition();
+        var buffer = minecraft.renderBuffers().bufferSource();
+        var poses = event.getPoseStack();
         AABB bounds;
         List<BlockPos> blocked = new ArrayList<>();
         if (mode == Mode.SELECT) {
             BlockPos end = hit.getBlockPos().above(selectionHeight);
             bounds = box(first == null ? end : first, end);
         } else {
-            BlockPos target = hit.getBlockPos().relative(hit.getDirection());
+            BlockPos target = placement.target(hit);
             BlockPos min = target;
             BlockPos max = target;
-            for (var part : placement.parts()) {
-                BlockPos pos = placement.worldPosition(part.position(), target, facing);
+            var layer = BlueprintPlacement.GHOST_LAYER;
+            var ghost = BlueprintPlacement.tinted(buffer.getBuffer(layer), 220, 243, 255, 100);
+            for (var cell : previewCells) {
+                BlockPos pos = target.offset(cell.offset());
                 min = new BlockPos(Math.min(min.getX(), pos.getX()), Math.min(min.getY(), pos.getY()), Math.min(min.getZ(), pos.getZ()));
                 max = new BlockPos(Math.max(max.getX(), pos.getX()), Math.max(max.getY(), pos.getY()), Math.max(max.getZ(), pos.getZ()));
-                if (blocked.size() < 32 && (!minecraft.level.hasChunkAt(pos)
-                        || !BlueprintEditorWorld.canPlace(part.state(), minecraft.level.getBlockState(pos)))) {
+                if (minecraft.level.isOutsideBuildHeight(pos) || !minecraft.level.getWorldBorder().isWithinBounds(pos)
+                        || !minecraft.level.hasChunkAt(pos) || !BlueprintEditorWorld.canPlace(cell.state(), minecraft.level.getBlockState(pos))) {
                     blocked.add(pos);
                 }
+                if (!cell.state().isAir()) {
+                    poses.pushPose();
+                    try {
+                        poses.translate(pos.getX() - camera.x, pos.getY() - camera.y, pos.getZ() - camera.z);
+                        minecraft.getBlockRenderer().renderSingleBlock(cell.state(), poses, ghost, LightTexture.FULL_BRIGHT,
+                                OverlayTexture.NO_OVERLAY);
+                    } finally {
+                        poses.popPose();
+                    }
+                }
+            }
+            buffer.endBatch(layer);
+            if (!blocked.isEmpty()) {
+                var fill = buffer.getBuffer(RenderType.debugFilledBox());
+                for (var pos : blocked) {
+                    var box = new AABB(pos).inflate(.006).move(-camera.x, -camera.y, -camera.z);
+                    LevelRenderer.addChainedFilledBoxVertices(poses, fill, box.minX, box.minY, box.minZ,
+                            box.maxX, box.maxY, box.maxZ, 1f, .04f, .04f, .48f);
+                }
+                buffer.endBatch(RenderType.debugFilledBox());
             }
             bounds = box(min, max);
         }
-        var camera = event.getCamera().getPosition();
-        var buffer = minecraft.renderBuffers().bufferSource();
         var lines = buffer.getBuffer(RenderType.lines());
         LevelRenderer.renderLineBox(event.getPoseStack(), lines, bounds.move(-camera.x, -camera.y, -camera.z),
                 blocked.isEmpty() ? 0.35f : 1f, blocked.isEmpty() ? 0.85f : 0.3f, 0.35f, 1f);
         for (BlockPos pos : blocked) {
-            LevelRenderer.renderLineBox(event.getPoseStack(), lines, box(pos, pos).move(-camera.x, -camera.y, -camera.z),
+            LevelRenderer.renderLineBox(event.getPoseStack(), lines, new AABB(pos).inflate(.009).move(-camera.x, -camera.y, -camera.z),
                     1f, 0.25f, 0.25f, 0.9f);
         }
         buffer.endBatch(RenderType.lines());

@@ -129,5 +129,6 @@ public final class ProfileService {
     }
     private static void reply(ServerPlayer player, ProfileRequestPayload request, String result, PlayerProfile profile) {
         PacketDistributor.sendToPlayer(player, new ProfileResponsePayload(request.request(), result, profile));
+        if (profile != null) com.example.examplemod.auth.AchievementRelay.send(player, request.request(), profile.id());
     }
 }

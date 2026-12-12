@@ -1,0 +1,6 @@
+{
+ "parent": "createcityexpansioncore:block/biotech/post",
+ "textures": {
+  "panel": "createcityexpansioncore:block/machine_panel/gray"
+ }
+}

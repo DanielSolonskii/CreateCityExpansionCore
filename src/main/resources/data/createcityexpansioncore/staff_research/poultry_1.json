@@ -1,0 +1,36 @@
+{
+  "profession": "Животновод",
+  "structure": "POULTRY",
+  "tier": 1,
+  "required_city_level": 1,
+  "title": "Птицеферма",
+  "description": "Разведение кур",
+  "workstation": "createcityexpansioncore:dairy_bench",
+  "ticks": 24000,
+  "materials": [
+    {
+      "item": "create:andesite_alloy",
+      "count": 64
+    },
+    {
+      "item": "create:copper_sheet",
+      "count": 32
+    },
+    {
+      "item": "createcityexpansioncore:steel_plate",
+      "count": 8
+    },
+    {
+      "item": "create:gearbox",
+      "count": 4
+    },
+    {
+      "item": "minecraft:oak_log",
+      "count": 32
+    },
+    {
+      "item": "minecraft:wheat",
+      "count": 64
+    }
+  ]
+}

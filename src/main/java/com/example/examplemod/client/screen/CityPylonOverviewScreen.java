@@ -21,6 +21,7 @@ public final class CityPylonOverviewScreen extends CityPylonPageScreen {
     private static final int SHORTCUT_HEIGHT = 142;
     private static final String[] TASKS = {"resources", "build", "expand"};
 
+    private long nextGrowthRefresh;
     private final CityPylonScreen root;
     private final CityPylonMenu menu;
     private final SocialHubIcons.HoverMotion motion = new SocialHubIcons.HoverMotion();
@@ -76,7 +77,7 @@ public final class CityPylonOverviewScreen extends CityPylonPageScreen {
         quickButton(g,quick(community,"chats",1),tr("quick.chats"),SocialHubIcons.Icon.MESSAGES,mx,my);
         quickButton(g,quick(community,"relations",0),tr("quick.relations"),SocialHubIcons.Icon.ALLIANCE,mx,my);
         drawStatistics(g, tile("statistics",0,true));
-        drawDevelopment(g, tile("development",1,true));
+        drawDevelopment(g, tile("development",1,true),mx,my);
         drawMinimap(g, tile("map",2,true), mx, my);
     }
 
@@ -96,7 +97,7 @@ public final class CityPylonOverviewScreen extends CityPylonPageScreen {
     }
 
     private void drawCapacity(GuiGraphics g, WorldMapUiLayout.Rect tile) {
-        int count = menu.getProjects().size();
+        int count = menu.getPlotCount();
         int limit = menu.getProjectCapacity();
         Component capacity = Component.literal(count + " / " + limit);
         int left = tile.x()+12;
@@ -169,29 +170,37 @@ public final class CityPylonOverviewScreen extends CityPylonPageScreen {
         g.drawString(font,value,right-valueWidth,y,TEXT,false);
     }
 
-    private void drawDevelopment(GuiGraphics g, WorldMapUiLayout.Rect rect) {
+    private void drawDevelopment(GuiGraphics g, WorldMapUiLayout.Rect rect,int mx,int my) {
         drawCard(g,rect,BRASS_TEXT,false);
         heading(g,rect,"development",SocialHubIcons.Icon.CHECK);
         int x = rect.x()+11;
         int y = rect.y()+35;
         int width = Math.max(1,rect.width()-22);
-        for (String task : TASKS) {
-            rounded(g,x,y,width,20,3,DEEP);
-            g.renderOutline(x+5,y+6,7,7,LINE);
-            line(g,tr("task."+task),x+17,y+6,width-20,0xFF718083);
-            y += 25;
+        int level=menu.getCityLevel();
+        line(g,Component.literal("Уровень "+level+"  ·  "+menu.getPlotCount()+"/"+menu.getProjectCapacity()+" участков"),x,y,width,BRASS_TEXT);
+        if(level<3 && net.minecraft.Util.getMillis()>=nextGrowthRefresh){
+            nextGrowthRefresh=net.minecraft.Util.getMillis()+4000;
+            com.example.examplemod.personnel.GrowthNetwork.request(menu,"view","");
         }
-        int lockHeight = 24;
-        int lockY = Math.min(y, rect.bottom() - lockHeight - 8);
-        g.fill(x, rect.y()+34, x+width, rect.bottom()-8, 0x70151D21);
-        Component status = tr("in_progress");
-        int labelWidth = Math.min(font.width(status), Math.max(1, width-34));
-        int badgeWidth = labelWidth+32;
-        int badgeX = x+(width-badgeWidth)/2;
-        rounded(g,badgeX,lockY,badgeWidth,lockHeight,4,BRASS);
-        rounded(g,badgeX+1,lockY+1,badgeWidth-2,lockHeight-2,3,DEEP);
-        g.blit(LOCK,badgeX+6,lockY+4,0,0,16,16,16,16);
-        line(g,status,badgeX+24,lockY+8,labelWidth,BRASS_TEXT);
+        var state=menu.growth;
+        String status=level==3?"Максимальный уровень":state.getInt("level")!=level?"Загрузка…":
+                state.getBoolean("ready")?"Можно повысить уровень":
+                "Выбрано производств: "+state.getInt("count")+" / "+state.getInt("need");
+        line(g,Component.literal(status),x,y+18,width,MUTED);
+        int row=y+38;
+        if(level<3 && state.getInt("level")==level)for(var entry:state.getList("cards",10)){
+            var card=(net.minecraft.nbt.CompoundTag)entry;
+            if(!card.getBoolean("active") || row+17>rect.bottom()-34)continue;
+            int progress=card.getInt("progress");
+            line(g,Component.literal(card.getString("title")),x,row,width-34,TEXT);
+            String amount=progress+"%";
+            line(g,Component.literal(amount),x+width-font.width(amount),row,34,BRASS_TEXT);
+            g.fill(x,row+12,x+width,row+15,DEEP);
+            g.fill(x,row+12,x+width*progress/100,row+15,GREEN);
+            row+=24;
+        }
+        quickButton(g,new WorldMapUiLayout.Rect(x,rect.bottom()-32,width,22),
+                Component.literal("Открыть развитие"),SocialHubIcons.Icon.NEXT,mx,my);
     }
 
     private void drawMinimap(GuiGraphics g, WorldMapUiLayout.Rect rect, int mx, int my) {
@@ -235,7 +244,9 @@ public final class CityPylonOverviewScreen extends CityPylonPageScreen {
         var management = tile("management",0,false);
         var structures = tile("structures",1,false);
         var community = tile("community",2,false);
-        if (tile("map",2,true).contains(x,y)) {
+        if (tile("development",1,true).contains(x,y)) {
+            openManagement(5);
+        } else if (tile("map",2,true).contains(x,y)) {
             minecraft.setScreen(new PolishedWorldMapScreen(root));
         } else if (quick(management,"members",0).contains(x,y)) {
             openManagement(2);

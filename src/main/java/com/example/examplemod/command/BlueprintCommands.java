@@ -68,6 +68,7 @@ public final class BlueprintCommands {
         boolean changed = unlock ? cities.unlockBlueprintTier(city.getId(), structure, tier)
                 : cities.lockBlueprintTier(city.getId(), structure, tier);
         if (changed) {
+            if (unlock) com.example.examplemod.personnel.CityResearch.get(server.overworld()).clearOpened(city,structure);
             BlueprintAccessNetwork.syncCity(server, city);
         }
         Component name = Component.translatable("gui.createcityexpansioncore.blueprint." + structure.key() + ".name");

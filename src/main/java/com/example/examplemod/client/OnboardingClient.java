@@ -18,19 +18,17 @@ public final class OnboardingClient {
  private static Object world,previousScreen;
  private static OnboardingProgress progress=OnboardingProgress.fresh();
  private static boolean ready,defaultsAttempted;
- private static boolean firstVisit, welcomed;
  public static boolean stateReady(){return ready;}
  private static String city="",role="";
  private static long joined,lastTick,nextState,nextHint,screenSince,dangerUntil,projectUntil;
  private static int active=-1;private static long displayed;
  public static void accept(OnboardingStatePayload p){
   var mc=Minecraft.getInstance();if(mc.level==null||mc.player==null||p.version()!=OnboardingProgress.VERSION)return;ensureWorld();
-  firstVisit=(p.seen() & OnboardingStatePayload.FIRST_VISIT_FLAG)!=0;
   progress=new OnboardingProgress(progress.seen()|p.seen(),progress.completed()|p.completed(),progress.skipped()||p.skipped());city=p.city();role=p.role();ready=true;
   if(progress.skipped())active=-1;if(p.openHelp())openHelp();
  }
  private static void ensureWorld(){var mc=Minecraft.getInstance();if(world!=mc.level){world=mc.level;progress=OnboardingProgress.fresh();ready=false;active=-1;city=role="";joined=net.minecraft.Util.getMillis();lastTick=joined;nextState=nextHint=screenSince=projectUntil=0;previousScreen=null;displayed=0;}}
- @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){world=null;ready=false;firstVisit=false;welcomed=false;active=-1;}
+ @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){world=null;ready=false;active=-1;}
  public static void projectsVisible(){projectUntil=net.minecraft.Util.getMillis()+300;}
  public static void openHelp(){var mc=Minecraft.getInstance();if(mc.player!=null)mc.setScreen(new OnboardingHelpScreen(mc.screen));}
  public static void later(){active=-1;displayed=0;nextHint=net.minecraft.Util.getMillis()+45000;}
@@ -55,9 +53,6 @@ public final class OnboardingClient {
   if(mc.screen instanceof SocialHubScreen||mc.screen instanceof CommunityScreen||mc.screen instanceof PlayerProfileScreen)completed(2);
   if(mc.player.hurtTime>0||mc.player.getHealth()<=6||mc.player.isOnFire()||mc.player.getAirSupply()<250||mc.player.isDeadOrDying())dangerUntil=now+12000;
   if(progress.skipped()||mc.options.hideGui||mc.isPaused()||now<dangerUntil)return;
-  if(firstVisit && !welcomed && mc.screen==null && now-joined>=1500 && !com.example.examplemod.client.journey.JourneyClient.showingGuidance()){
-   welcomed=true;mc.setScreen(new OnboardingWelcomeScreen());nextHint=now+12000;return;
-  }
   if(active>=0){
    if((progress.completed()&(1<<active))!=0||!context(active,now)){active=-1;displayed=0;nextHint=now+3000;}
    else if((displayed+=elapsed)>=12000)acknowledge();

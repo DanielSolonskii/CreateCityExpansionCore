@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " G ",
+    "GLG",
+    "SDS"
+  ],
+  "key": {
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "L": {
+      "tag": "minecraft:saplings"
+    },
+    "S": {
+      "item": "createcityexpansioncore:steel_plate"
+    },
+    "D": {
+      "item": "farmersdelight:rich_soil"
+    }
+  },
+  "result": {
+    "id": "createcityexpansioncore:sawmill_trestle",
+    "count": 2
+  }
+}

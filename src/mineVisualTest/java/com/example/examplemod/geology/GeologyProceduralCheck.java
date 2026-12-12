@@ -449,8 +449,8 @@ public final class GeologyProceduralCheck {
     }
 
     private static void physicalOutputMultipliers() {
-        require(MineOutputMapping.physicalAmountFor(IRON, 5L) == 10L,
-                "iron keeps its doubled physical output");
+        require(MineOutputMapping.physicalAmountFor(IRON, 5L) == 5L,
+                "iron uses the same 1:1 output as other deposits");
         require(MineOutputMapping.physicalAmountFor(resource("coal"), 5L) == 5L,
                 "coal keeps its original physical output");
     }

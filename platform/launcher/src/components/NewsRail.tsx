@@ -1,14 +1,29 @@
 import { ArrowUpRight } from "lucide-react";
 import { newsDate, type NewsPost } from "../services/newsGateway";
-export function NewsRail({ items, loading, error, onOpenNews, onOpenPost }: { items: NewsPost[]; loading: boolean; error: string; onOpenNews: () => void; onOpenPost: (post: NewsPost) => void }) {
-  const release=items.find(post=>post.releaseVersion);
-  const visible=release ? [release,...items.filter(post=>post.id!==release.id).slice(0,2)] : items.slice(0,3);
-  return <section className="news-section"><div className="section-heading"><div><span className="rule" /><span className="eyebrow">Лента сервера</span></div>
-    <button className="text-button" onClick={onOpenNews}>Все новости <ArrowUpRight size={14} /></button></div>
-    {loading && <p role="status">Загружаем новости…</p>}{error && <p role="status">{error}</p>}
-    {!loading && !error && !items.length && <p>Здесь появятся публикации команды сервера.</p>}
-    <div className="news-grid">{visible.map(p => <button className="news-card news-card--copper" key={p.id} onClick={() => onOpenPost(p)}>
-      <div className="news-card__meta"><span>{p.releaseVersion ? `ОБНОВЛЕНИЕ · ${p.releaseVersion}` : "НОВОСТИ"}</span><time>{newsDate(p.publishedAt)}</time></div>
-      <h3>{p.title}</h3><p>{p.body.slice(0, 150)}</p><ArrowUpRight size={17} /></button>)}</div>
+export function NewsRail({ items, loading, error, onOpenNews, onOpenPost, onRetry }: {
+  items: NewsPost[]; loading: boolean; error: string; onOpenNews: () => void;
+  onOpenPost: (post: NewsPost) => void; onRetry?: () => void;
+}) {
+  const visible = [...items].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 3);
+  return <section className="home-news" aria-labelledby="home-news-title">
+    <header><h2 id="home-news-title">Новости сервера</h2>
+      <button className="text-button" onClick={onOpenNews}>Все новости <ArrowUpRight size={15} aria-hidden="true"/></button>
+    </header>
+    {loading && <p className="home-news__notice" role="status">Загружаем новости…</p>}
+    {error && <div className="home-news__notice"><p role="status">{error}</p>
+      {onRetry && <button className="text-button" onClick={onRetry}>Повторить</button>}
+    </div>}
+    {!loading && !error && !visible.length && <p className="home-news__notice">Публикаций пока нет.</p>}
+    {!!visible.length && <ul className="home-news__list">{visible.map(post => <li key={post.id}>
+      <button onClick={() => onOpenPost(post)} aria-label={post.title}>
+        <time dateTime={post.publishedAt}>{newsDate(post.publishedAt)}</time>
+        <span className="home-news__story">
+          <strong>{post.title}</strong>
+          <span>{post.body.replace(/\s+/g, " ").trim()}</span>
+        </span>
+        {post.releaseVersion && <span className="home-news__release">Версия {post.releaseVersion}</span>}
+        <ArrowUpRight size={16} aria-hidden="true"/>
+      </button>
+    </li>)}</ul>}
   </section>;
 }

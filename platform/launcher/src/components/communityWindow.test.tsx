@@ -47,18 +47,38 @@ it("opens the selected home story and keeps the full-feed action separate", () =
   expect(feed).toHaveBeenCalledOnce();
 });
 
-it("saves the existing local profile name, cover and bio from one editor", async () => {
-  const saved = vi.fn();
+it("shows the game biography while keeping the launcher cover preference local", () => {
+  const close = vi.fn();
   localStorage.setItem("recreated.profile-look.v1:account", JSON.stringify({colour:"#719b87",bio:"Старый текст",minimal:true}));
-  render(<><ProfileStudio account="account"/><EditProfileModal account="account" open username="Engineer"
-    initialSettings={{displayName:"Engineer",telegram:"@",city:""}} onSaved={saved} onClose={vi.fn()}/></>);
+  render(<><ProfileStudio profile={{minecraftUuid:"12345678-1234-1234-1234-123456789abc",username:"Engineer",
+    registeredAt:"2026-10-17T00:00:00Z",city:"",role:"",cityState:"UNKNOWN",cityObservedAt:null,playTicks:null,
+    statsObservedAt:null,skinUrl:null,about:"Строю станции",profileObservedAt:"2026-11-27T00:00:00Z"}}/>
+    <EditProfileModal account="account" open onClose={close}/></>);
   expect((screen.getByLabelText("Цвет обложки") as HTMLSelectElement).value).toBe("#719b87");
-  fireEvent.change(screen.getByLabelText("О себе"), {target:{value:"Строю станции"}});
-  fireEvent.change(screen.getByPlaceholderText("Игровой ник"), {target:{value:"Машинист"}});
+  fireEvent.change(screen.getByLabelText("Цвет обложки"), {target:{value:"#708eb5"}});
   fireEvent.click(screen.getByRole("button",{name:"Сохранить изменения"}));
-  await waitFor(() => expect(saved).toHaveBeenCalledWith(expect.objectContaining({displayName:"Машинист"})));
+  expect(close).toHaveBeenCalledOnce();
   expect(screen.getByText("Строю станции", { selector:"p" })).toBeTruthy();
-  expect(JSON.parse(localStorage.getItem("recreated.profile-look.v1:account")!).minimal).toBe(true);
+  expect(screen.queryByText("Старый текст")).toBeNull();
+  expect(JSON.parse(localStorage.getItem("recreated.profile-look.v1:account")!)).toMatchObject({colour:"#708eb5",minimal:true});
+});
+
+it("shows the three latest posts by date and offers a retry on network failure", () => {
+  const latest = {id:"new",title:"Свежая новость",body:"",releaseVersion:null,hasPhoto:false,publishedAt:"2026-11-27T12:00:00Z"};
+  const retry = vi.fn();
+  const posts = [
+    {...latest,id:"old",title:"Старое обновление",releaseVersion:"1.0.2",publishedAt:"2026-11-01T12:00:00Z"},
+    {...latest,id:"third",title:"Третья новость",publishedAt:"2026-11-20T12:00:00Z"},
+    latest,
+    {...latest,id:"second",title:"Вторая новость",publishedAt:"2026-11-22T12:00:00Z"},
+  ];
+  const props = {loading:false,onOpenNews:vi.fn(),onOpenPost:vi.fn(),onRetry:retry};
+  const {rerender} = render(<NewsRail {...props} items={posts} error=""/>);
+  const titles = screen.getAllByRole("listitem").map(row => row.querySelector("button")?.getAttribute("aria-label"));
+  expect(titles).toEqual(["Свежая новость","Вторая новость","Третья новость"]);
+  rerender(<NewsRail {...props} items={[]} error="Новости временно недоступны"/>);
+  fireEvent.click(screen.getByRole("button",{name:"Повторить"}));
+  expect(retry).toHaveBeenCalledOnce();
 });
 
 it("dismisses the survey even if the native feedback command fails", async () => {

@@ -143,6 +143,24 @@ class BotTest {
         assertThat(StartCommand.parse("/help", "create_test_bot")).isEmpty();
         assertThat(new StartCommand(token).toString()).doesNotContain(token);
     }
+    @Test
+    void passwordResetLinkUsesThePrivateTelegramSenderAndShowsTheCode() throws Exception {
+        backend.createContext("/api/internal/telegram/password-reset/code", exchange -> {
+            assertThat(exchange.getRequestHeaders().getFirst("X-Bot-Service-Secret")).isEqualTo("fake-service-secret");
+            backendBodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] body = json.writeValueAsBytes(Map.of("code", "AB123-ABC45", "username", "engineer"));
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        var handler = handler();
+        handler.handle(json.readTree(update("/start pw_" + token, "group")));
+        assertThat(backendBodies).isEmpty();
+        handler.handle(json.readTree(update("/start pw_" + token, "private")));
+        assertThat(backendBodies).singleElement().asString().contains("\"telegramUserId\":123456789012", token);
+        assertThat(messages.getLast()).contains("AB123-ABC45", "engineer").doesNotContain(token);
+    }
+
     private String deviceCallback(String action, long sender) {
         return "{\"callback_query\":{\"id\":\"device-test\",\"data\":\""+action+":"+deviceId+
             "\",\"from\":{\"id\":"+sender+",\"is_bot\":false},\"message\":{\"message_id\":1,\"chat\":{\"id\":123456789012,\"type\":\"private\"}}}}";
@@ -173,7 +191,7 @@ class BotTest {
     void welcomeContainsServerDescriptionAndLauncherButtonWithoutBackendMutation() throws Exception {
         handler().handle(json.readTree(update("/start", "private")));
         assertThat(messages).hasSize(1);
-        assertThat(messages.getFirst()).contains("RE:CREATED", "📥 Скачать Launcher", "🔑 У меня есть код", "inline_keyboard");
+        assertThat(messages.getFirst()).contains("RE:CREATED", "Скачать игру", "У меня есть код", "Нужна помощь", "inline_keyboard");
         assertThat(backendBodies).isEmpty();
     }
 
@@ -278,7 +296,8 @@ class BotTest {
         lookupStatus = 200;
         var handler = handler();
         handler.handle(json.readTree(update("/start", "private")));
-        assertThat(messages.getFirst()).contains("👤 Мой профиль", "🎮 Сервер", "🏙 Мои города", "🔔 Уведомления", "📥 Скачать игру", "❓ Помощь").doesNotContain("У меня есть код");
+        assertThat(messages.getFirst()).contains("Мой профиль", "Сервер", "Скачать игру", "Помощь")
+            .doesNotContain("У меня есть код", "Мои города", "Обновить");
         navigate(handler, "menu:v1:account", 1);
         assertThat(edits.getLast()).contains("Имя: engineer", "Статус: Активен", "Telegram: привязан").doesNotContain("password", "platformUserId");
         navigate(handler, "menu:v1:server", 1);
@@ -286,7 +305,7 @@ class BotTest {
         navigate(handler, "menu:v1:notifications", 1);
         assertThat(edits.getLast()).contains("Настройки уведомлений", "Выключить: Новости");
         navigate(handler, "menu:v1:launcher", 1);
-        assertThat(edits.getLast()).contains("Windows", "macOS", "← Главное меню");
+        assertThat(edits.getLast()).contains("Windows (x64)", "Назад", "https://example.com/launcher");
         navigate(handler, "menu:v1:launcher_windows", 1);
         assertThat(edits.getLast()).contains("https://example.com/launcher");
         navigate(handler, "menu:v1:help", 1);
@@ -303,7 +322,7 @@ class BotTest {
         var handler = handler();
         handler.handle(json.readTree(update("/start", "private")));
         navigate(handler, "menu:v1:code", 1);
-        assertThat(edits.getLast()).contains("/code XXXXX-XXXXX");
+        assertThat(edits.getLast()).contains("короткий код", "отсканируйте QR", "вернитесь к компьютеру");
         navigate(handler, "menu:v1:account", 1);
         assertThat(edits.getLast()).doesNotContain("Имя: engineer", "Аккаунт").contains("Создайте аккаунт");
         handler.handle(json.readTree(update("/unknown secret", "private")));
@@ -326,7 +345,7 @@ class BotTest {
         navigate(handler, "menu:v1:help", 1);
         assertThat(edits.getLast()).contains("❓ Помощь");
         navigate(handler, "menu:v1:launcher", 1);
-        assertThat(edits.getLast()).contains("Windows", "macOS");
+        assertThat(edits.getLast()).contains("Windows (x64)", "https://example.com/launcher");
         navigate(handler, "menu:v1:launcher_windows", 1);
         assertThat(edits.getLast()).contains("https://example.com/launcher");
         lookupStatus = 200; accountBody = "{}";
@@ -515,13 +534,16 @@ class BotTest {
         var handler = new BotHandler("create_test_bot", "https://example.com/windows", "https://example.com/mac", backendClient(), telegramClient(), Set.of());
         handler.handle(json.readTree(update("/start", "private")));
         backend.stop(0);
+        navigate(handler, "menu:v1:launcher", 1);
+        assertThat(edits.getLast()).contains("Windows (x64)", "macOS (Apple Silicon)", "https://example.com/windows", "https://example.com/mac")
+            .doesNotContain("menu:v1:launcher_windows", "menu:v1:launcher_macos");
         navigate(handler, "menu:v1:launcher_macos", 1);
         assertThat(edits.getLast()).contains("https://example.com/mac", "macOS").doesNotContain("https://example.com/windows");
         navigate(handler, "menu:v1:launcher_windows", 1);
         assertThat(edits.getLast()).contains("https://example.com/windows").doesNotContain("https://example.com/mac");
         for (String topic : List.of("start", "code", "login", "game", "access")) {
             navigate(handler, "menu:v1:help_" + topic, 1);
-            assertThat(edits.getLast()).contains("← Помощь", "Главное меню").doesNotContain("Сервис аккаунтов", "Статус сервера");
+            assertThat(edits.getLast()).contains("← Назад", "support:new:" + topic, "menu:v1:help").doesNotContain("Сервис аккаунтов");
         }
         assertThat(backendBodies).isEmpty();
     }
@@ -615,5 +637,48 @@ class BotTest {
         assertThat(backendBodies).hasSize(1);
         companionStatus=200;navigate(handler,"menu:v1:preferences",1);
         assertThat(edits.getLast()).contains("Включить: Новости");assertThat(backendBodies).hasSize(1);
+    }
+    @Test void v21StartDownloadAndProfileNavigation() throws Exception {
+        var h=new BotHandler("create_test_bot","https://example.com/win","https://example.com/mac",backendClient(),telegramClient(),Set.of());
+        incoming(h,"/start",20);
+        assertThat(messages.getLast()).contains("Скачать игру","У меня есть код","Нужна помощь");
+        incoming(h,"📥 Скачать игру",21);
+        assertThat(messages.getLast()).contains("https://example.com/win","Windows (x64)","https://example.com/mac","Apple Silicon");
+        lookupStatus=200;
+        incoming(h,"/menu",22);
+        var rows=json.readTree(messages.getLast()).path("reply_markup").path("keyboard");
+        assertThat(rows.size()).isEqualTo(2);
+        assertThat(rows.toString()).contains("Сервер","Мой профиль","Помощь","Скачать игру");
+        incoming(h,"👤 Мой профиль",23);
+        assertThat(messages.getLast()).contains("Устройства","Мои города","Уведомления");
+    }
+
+    @Test void v21GuestComposeBackCancelStaleAndSubmit() throws Exception {
+        var writes=new ArrayList<String>();
+        backend.createContext("/api/internal/support/",ex -> {
+            String body=new String(ex.getRequestBody().readAllBytes(),StandardCharsets.UTF_8);
+            if(!body.isEmpty()) writes.add(body);
+            byte[] data=(body.isEmpty()?"[]":"{\"ticket\":{\"id\":\""+deviceId+"\",\"username\":\"Guest\",\"status\":\"OPEN\"},\"messages\":[{\"text\":\"problem\",\"authorRole\":\"PLAYER\",\"createdAt\":\"2026-01-01T00:00:00Z\"}]}").getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200,data.length);ex.getResponseBody().write(data);ex.close();
+        });
+        var h=handler();
+        incoming(h,"/start",20);
+        navigate(h,"menu:v1:help_login",1);
+        assertThat(edits.getLast()).contains("support:new:login");
+        navigate(h,"support:new:login",1);
+        navigate(h,"support:new:login",1);
+        assertThat(edits.getLast()).contains("Опишите проблему");
+        navigate(h,"support:home",1);
+        incoming(h,"После возврата",21);
+        navigate(h,"support:new:login",1);
+        assertThat(edits.getLast()).doesNotContain("Опишите проблему");
+        navigate(h,"support:new:login",2);
+        incoming(h,"/cancel",22);
+        assertThat(messages.getLast()).contains("Ввод отменён");
+        navigate(h,"support:new:login",3);
+        incoming(h,"Проблема со входом",23);
+        assertThat(writes).hasSize(1);
+        assertThat(writes.getFirst()).contains("Проблема со входом","login").doesNotContain("verificationToken","password");
+        assertThat(messages.getLast()).contains("Получено","12345678");
     }
 }

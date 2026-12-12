@@ -47,6 +47,7 @@ final class TerrainTileTexture {
     private boolean complete;
     private boolean gutterDirty;
     static int queueSize() { return WORK.getQueue().size(); }
+    boolean hasPendingRaster() { return pending != null; }
     boolean hasSurvey() { return known; }
     boolean opaque() { return uploaded && valid() && complete; }
     boolean hasSurvey(float u, float v, float size, boolean coarse) {

@@ -1,0 +1,17 @@
+{
+ "parent": "minecraft:block/block",
+ "loader": "neoforge:obj",
+ "model": "createcityexpansioncore:models/block/biotech/fern_parasol.obj",
+ "render_type": "minecraft:cutout",
+ "automatic_culling": false,
+ "transform": {
+  "translation": [
+   0.041143750000000034,
+   0,
+   -0.01874999999999999
+  ]
+ },
+ "textures": {
+  "particle": "createcityexpansioncore:block/terrarium_crowns"
+ }
+}

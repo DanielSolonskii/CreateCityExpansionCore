@@ -41,6 +41,19 @@ public final class MachineDisplayBlock extends Block implements EntityBlock {
         return defaultBlockState().setValue(FACING, facing).setValue(ROLE, role);
     }
 
+    @Override protected net.minecraft.world.InteractionResult useWithoutItem(BlockState state,
+            net.minecraft.world.level.Level world, BlockPos pos, net.minecraft.world.entity.player.Player player,
+            net.minecraft.world.phys.BlockHitResult hit) {
+        if(hit.getDirection()==state.getValue(FACING)
+                && world.getBlockEntity(pos) instanceof MachineDisplayBlockEntity screen
+                && screen.boundController() instanceof com.example.examplemod.sawmill.MillMachine dome
+                && dome.greenhouse(pos)!=null){
+            if(player instanceof net.minecraft.server.level.ServerPlayer server)dome.control(server,hit);
+            return net.minecraft.world.InteractionResult.sidedSuccess(world.isClientSide);
+        }
+        return net.minecraft.world.InteractionResult.PASS;
+    }
+
     private static MachineDisplaySource.Role portRole(BlockState state) {
         if (state.is(CreateCityExpansionCore.MINE_GATEWAY.get())) return MachineDisplaySource.Role.OUTPUT;
         if (state.is(CreateCityExpansionCore.MINE_POWER_PORT.get())) return MachineDisplaySource.Role.ENERGY;

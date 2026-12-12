@@ -20,8 +20,8 @@ describe("Launcher self-update", () => {
     expect(commands.filter(c=>c==="launcher_update_download")).toHaveLength(1);
     expect(commands.indexOf("launcher_update_ready")).toBeLessThan(commands.indexOf("launcher_update_check"));
     expect(commands.indexOf("launcher_update_download")).toBeLessThan(commands.indexOf("launcher_update_install"));
-    expect(screen.getByText("Launcher 0.1.1")).toBeTruthy();
-    expect(screen.getByText("Сборка test")).toBeTruthy();
+    expect(screen.queryByText("Launcher 0.1.1")).toBeNull();
+    expect(screen.queryByText("Сборка test")).toBeNull();
   });
   it("never offers install after failed verification", async () => {
     invoke.mockImplementation((command: string) => {
@@ -31,7 +31,7 @@ describe("Launcher self-update", () => {
       return Promise.resolve();
     });
     render(<LauncherUpdate onRequired={vi.fn()} />);
-    expect(await screen.findByText("SHA-256 не совпадает")).toBeTruthy();
+    expect(await screen.findByText("Не удалось установить обновление. Попробуйте ещё раз.")).toBeTruthy();
     expect(invoke).not.toHaveBeenCalledWith("launcher_update_install");
   });
   it("defers install while Minecraft runs, then resumes without another download", async () => {
@@ -49,11 +49,11 @@ describe("Launcher self-update", () => {
     const original=invoke.getMockImplementation()!;
     invoke.mockImplementation((command:string)=>command==="launcher_update_check" ? Promise.reject("Нет сети") : original(command));
     render(<LauncherUpdate onRequired={vi.fn()} />);
-    await screen.findByText("Нет сети");
+    await screen.findByText("Не удалось проверить обновления. Попробуйте позже.");
     expect(invoke).not.toHaveBeenCalledWith("launcher_update_download");
     invoke.mockImplementation((command:string)=>command==="launcher_update_check" ? Promise.resolve({available:false,version:"0.1.1",mandatory:false,message:"Launcher обновлён"}) : original(command));
-    fireEvent.click(screen.getByText("Проверить Launcher"));
-    await screen.findByText("Launcher обновлён");
+    fireEvent.click(screen.getByText("Проверить обновления"));
+    await screen.findByText("У вас последняя версия.");
     expect(invoke).not.toHaveBeenCalledWith("launcher_update_install");
   });
   it("does not loop automatically after an aborted helper installation", async () => {
@@ -61,7 +61,7 @@ describe("Launcher self-update", () => {
     invoke.mockImplementation((command:string)=>command==="launcher_update_check" ? Promise.resolve({available:true,version:"0.1.2",mandatory:false,automatic:false,message:"Нужен ручной повтор"}) : original(command));
     const required=vi.fn();
     render(<LauncherUpdate onRequired={required} />);
-    await screen.findByText("Нужен ручной повтор");
+    await screen.findByText("Доступна новая версия лаунчера.");
     expect(invoke).not.toHaveBeenCalledWith("launcher_update_download");
     expect(required).toHaveBeenLastCalledWith(false);
     fireEvent.click(screen.getByText("Повторить автообновление"));

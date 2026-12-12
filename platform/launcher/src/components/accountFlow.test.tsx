@@ -7,6 +7,24 @@ import { authGateway } from "../services/authGateway";
 import { deviceGateway } from "../services/deviceGateway";
 const registration = { registrationId: "12345678-1234-1234-1234-123456789abc", pollingToken: "p".repeat(43), telegramDeepLink: `https://t.me/recreating_bot?start=${"v".repeat(43)}`, expiresAt: "2099-01-01T00:00:00Z", verificationCode: "ABCDE-FGHJK" };
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+it("recovers a password from the login dialog and returns to sign-in without authenticating", async () => {
+  const reset = { launcherToken: "p".repeat(43), telegramDeepLink: `https://t.me/recreating_bot?start=pw_${"v".repeat(43)}`, expiresAt: "2099-01-01T00:00:00Z" };
+  const start = vi.spyOn(accountApi, "startPasswordReset").mockResolvedValue(reset);
+  const complete = vi.spyOn(accountApi, "completePasswordReset").mockResolvedValue(undefined);
+  const success = vi.fn();
+  render(<LoginModal open initialUsername="engineer" onClose={vi.fn()} onRegister={vi.fn()} onSuccess={success} />);
+  fireEvent.click(screen.getByRole("button", { name: "Забыли пароль?" }));
+  fireEvent.click(screen.getByRole("button", { name: "Продолжить" }));
+  await screen.findByRole("button", { name: "Открыть Telegram" });
+  expect(start).toHaveBeenCalledWith("engineer", expect.any(AbortSignal));
+  fireEvent.change(screen.getByLabelText("Код из Telegram"), { target: { value: "AB123-ABC45" } });
+  fireEvent.change(screen.getByLabelText("Новый пароль", { exact: true }), { target: { value: "new-test-password" } });
+  fireEvent.change(screen.getByLabelText("Повторите новый пароль"), { target: { value: "new-test-password" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить новый пароль" }));
+  await screen.findByRole("status");
+  expect(complete).toHaveBeenCalledWith(reset, "AB123-ABC45", "new-test-password", expect.any(AbortSignal));
+  expect(success).not.toHaveBeenCalled();
+});
 it("first login shows phone QR, clears password and waits for explicit device confirmation", async () => {
   vi.useFakeTimers();
   const enrollment={ telegramDeepLink:`https://t.me/recreating_bot?start=d_${"v".repeat(43)}`, expiresAt:"2099-01-01T00:00:00Z" };

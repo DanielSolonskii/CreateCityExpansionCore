@@ -37,14 +37,17 @@ public record PlayerProfileLayout(int screenWidth, int screenHeight, int height,
     public Rect searchField() { return hook("searchField", new Rect(14, 92, 292, 26)); }
     public Rect searchSubmit() { return hook("searchSubmit", new Rect(312, 92, 106, 26)); }
     public Rect searchRow(int index) { return new Rect(body().x(), body().y() + index * 46, body().width(), 42); }
-    public Rect tab(int index) { return hook("tab[" + index + "]", new Rect(14 + index * 136, 92, 132, 26)); }
+    private static final int[] TAB_EDGES = {14, 102, 209, 301, WIDTH - 10};
+    public Rect tab(int index) {
+        return hook("tab[" + index + "]", new Rect(TAB_EDGES[index], 92, TAB_EDGES[index+1]-TAB_EDGES[index]-4, 26));
+    }
     public Rect body() { return hook("body", new Rect(14, 128, WIDTH - 28, height - 168)); }
     public Rect footerAction() { return hook("footerAction", new Rect(14, height - 31, 124, 22)); }
     public Rect save() { return hook("save", new Rect(WIDTH - 118, height - 31, 104, 22)); }
     public Rect refresh() { return hook("refresh", new Rect(WIDTH - 38, height - 31, 24, 22)); }
     public Rect aboutField() { return hook("aboutField", new Rect(body().x() + 12, body().y() + 26, body().width() - 24, 22)); }
     public Rect picker(int index) { return hook("picker[" + index + "]", new Rect(body().x() + 12, body().y() + 77 + index * 26, body().width() - 24, 22)); }
-    public Rect metric(int index) { return hook("metric[" + index + "]", new Rect(body().x() + index * 137, body().y() + 62, 130, 64)); }
+    public Rect metric(int index) { return hook("metric[" + index + "]", new Rect(body().x() + index * 137, body().y() + 82, 130, 64)); }
     public Rect pageButton(boolean next) { return hook("pageButton[" + next + "]", new Rect(next ? WIDTH - 44 : WIDTH - 126, height - 31, 30, 22)); }
     public Rect scrollTrack() { return hook("scrollTrack", new Rect(body().right() + 1, body().y(), 10, body().height())); }
     public Rect allianceBadge() { return hook("allianceBadge", new Rect(302,68,112,20)); }

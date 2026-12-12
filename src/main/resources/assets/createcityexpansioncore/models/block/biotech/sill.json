@@ -1,0 +1,150 @@
+{
+ "parent": "minecraft:block/block",
+ "render_type": "minecraft:cutout",
+ "ambientocclusion": false,
+ "textures": {
+  "atlas": "createcityexpansioncore:block/graft_chamber",
+  "copper": "createcityexpansioncore:block/graft_corner",
+  "botany": "createcityexpansioncore:block/graft_botany",
+  "particle": "createcityexpansioncore:block/sawmill_mount",
+  "panel": "createcityexpansioncore:block/machine_panel/cyan"
+ },
+ "elements": [
+  {
+   "from": [
+    1.45,
+    0.12,
+    0.06
+   ],
+   "to": [
+    14.55,
+    1.23,
+    1.38
+   ],
+   "faces": {
+    "north": {
+     "texture": "#panel",
+     "uv": [
+      1.04,
+      0.62,
+      8.24,
+      2.28
+     ]
+    },
+    "east": {
+     "texture": "#panel",
+     "uv": [
+      1.04,
+      0.62,
+      8.24,
+      2.28
+     ]
+    },
+    "south": {
+     "texture": "#panel",
+     "uv": [
+      1.04,
+      0.62,
+      8.24,
+      2.28
+     ]
+    },
+    "west": {
+     "texture": "#panel",
+     "uv": [
+      1.04,
+      0.62,
+      8.24,
+      2.28
+     ]
+    },
+    "up": {
+     "texture": "#panel",
+     "uv": [
+      1.04,
+      0.62,
+      8.24,
+      2.28
+     ]
+    },
+    "down": {
+     "texture": "#panel",
+     "uv": [
+      1.04,
+      0.62,
+      8.24,
+      2.28
+     ]
+    }
+   }
+  },
+  {
+   "from": [
+    1.51,
+    1.17,
+    0.32
+   ],
+   "to": [
+    14.49,
+    1.39,
+    0.82
+   ],
+   "faces": {
+    "north": {
+     "texture": "#atlas",
+     "uv": [
+      12.03,
+      0.03,
+      15.97,
+      3.97
+     ]
+    },
+    "east": {
+     "texture": "#atlas",
+     "uv": [
+      12.03,
+      0.03,
+      15.97,
+      3.97
+     ]
+    },
+    "south": {
+     "texture": "#atlas",
+     "uv": [
+      12.03,
+      0.03,
+      15.97,
+      3.97
+     ]
+    },
+    "west": {
+     "texture": "#atlas",
+     "uv": [
+      12.03,
+      0.03,
+      15.97,
+      3.97
+     ]
+    },
+    "up": {
+     "texture": "#atlas",
+     "uv": [
+      12.03,
+      0.03,
+      15.97,
+      3.97
+     ]
+    },
+    "down": {
+     "texture": "#atlas",
+     "uv": [
+      12.03,
+      0.03,
+      15.97,
+      3.97
+     ]
+    }
+   }
+  }
+ ]
+}

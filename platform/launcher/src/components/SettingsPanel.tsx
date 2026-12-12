@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { launcherSettings, type LauncherSettings, type MemoryInfo } from "../services/launcherSettings";
 import { DiscordPresenceSetting } from "./DiscordPresenceSetting";
 import { useOverlay } from "./useOverlay";
+import { ModSettings } from "./ModSettings";
 
 function Switch({ label, hint, value, disabled, onChange }: {
   label: string; hint?: string; value: boolean; disabled?: boolean; onChange: () => void;
@@ -18,6 +19,7 @@ export function SettingsPanel({ open, onClose, onRepair, busy = false }: {
   open: boolean; onClose: () => void; onRepair?: () => void; busy?: boolean;
 }) {
   const overlay = useOverlay<HTMLElement>(open, onClose);
+  const [modsOpen, setModsOpen] = useState(false);
   const [saved, setSaved] = useState<LauncherSettings | null>(null);
   const [draft, setDraft] = useState<LauncherSettings | null>(null);
   const [ram, setRam] = useState<MemoryInfo | null>(null);
@@ -25,7 +27,7 @@ export function SettingsPanel({ open, onClose, onRepair, busy = false }: {
   const [message, setMessage] = useState("");
   const [minimal, setMinimal] = useState(false);
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setModsOpen(false); return; }
     let active = true;
     setSaved(null); setDraft(null); setRam(null); setMessage("");
     setMinimal(document.documentElement.dataset.motion === "minimal");
@@ -39,7 +41,10 @@ export function SettingsPanel({ open, onClose, onRepair, busy = false }: {
   }, [open]);
 
   const locked = !draft || saving;
-  const dirty = draft && saved && (Object.keys(draft) as (keyof LauncherSettings)[]).some(key => draft[key] !== saved[key]);
+  const dirty = draft && saved && (Object.keys(draft) as (keyof LauncherSettings)[]).some(key =>
+    key === "disabledMods"
+      ? [...(draft.disabledMods ?? [])].sort().join() !== [...(saved.disabledMods ?? [])].sort().join()
+      : draft[key] !== saved[key]);
   function change(values: Partial<LauncherSettings>) {
     setMessage("");
     setDraft(current => current && { ...current, ...values });
@@ -63,11 +68,17 @@ export function SettingsPanel({ open, onClose, onRepair, busy = false }: {
   }
 
   return <>
-    {open && <div className="settings-backdrop is-open" onClick={onClose} aria-hidden="true"/>}
+    <div className={`settings-backdrop${open ? " is-open" : ""}`} onClick={open ? onClose : undefined} aria-hidden="true"/>
     <aside ref={overlay} role="dialog" aria-modal="true" aria-label="Настройки Launcher" aria-hidden={!open}
       className={`settings-panel ${open ? "is-open" : ""}`}>
       <header><h2>Настройки</h2><button className="icon-button" aria-label="Закрыть настройки" onClick={onClose}><X size={20}/></button></header>
-      <section><h3>Игра</h3><div className="settings-group">
+      <div className="settings-tabs" role="group" aria-label="Раздел настроек">
+        <button aria-pressed={!modsOpen} onClick={() => setModsOpen(false)}>Основные</button>
+        <button aria-pressed={modsOpen} onClick={() => setModsOpen(true)}>Моды</button>
+      </div>
+      {modsOpen ? <ModSettings disabled={draft?.disabledMods ?? []} totalGb={ram?.totalGb} locked={locked}
+        onChange={disabledMods => change({ disabledMods })}/> : <>
+      <section><h3>Игра</h3><div className="settings-group" data-changed={draft?.memoryGb !== saved?.memoryGb}>
         <label className="setting-label" htmlFor="game-memory">Память для игры <strong>{draft ? draft.memoryGb + " ГБ" : "—"}</strong></label>
         <input id="game-memory" aria-label="Память для игры" disabled={locked || !ram || ram.maxGb < 4} type="range" min="4" max={Math.max(4, ram?.maxGb ?? 4)}
           step="1" value={draft?.memoryGb ?? 4} onChange={e => change({ memoryGb: Number(e.target.value) })}/>
@@ -75,7 +86,7 @@ export function SettingsPanel({ open, onClose, onRepair, busy = false }: {
         {ram && ram.maxGb >= 4 && <button className="text-button" disabled={locked} onClick={() => change({ memoryGb: ram.recommendedGb })}>Рекомендуется {ram.recommendedGb} ГБ · применить</button>}
         {ram && draft && (ram.maxGb < 4 || draft.memoryGb > ram.maxGb) && <p role="alert">Недостаточно памяти для выбранного значения.</p>}
       </div>
-      <label className="setting-row"><span><strong>Разрешение</strong><small>Размер окна Minecraft</small></span>
+      <label className="setting-row" data-changed={draft?.width !== saved?.width || draft?.height !== saved?.height}><span><strong>Разрешение</strong><small>Размер окна Minecraft</small></span>
         <select aria-label="Разрешение" disabled={locked} value={draft ? draft.width + "x" + draft.height : "1280x720"} onChange={e => {
           const [width, height] = e.target.value.split("x").map(Number); change({ width, height });
         }}>{["1280x720","1600x900","1920x1080"].map(r => <option key={r} value={r}>{r.replace("x"," × ")}</option>)}</select></label>
@@ -88,7 +99,7 @@ export function SettingsPanel({ open, onClose, onRepair, busy = false }: {
       </section><section><h3>Диагностика</h3>
       <Switch label="Диагностика и обратная связь" hint="FPS, запуск и ошибки" disabled={locked} value={draft?.diagnosticsEnabled !== false} onChange={() => change({ diagnosticsEnabled: !draft?.diagnosticsEnabled })}/>
       {onRepair && <button className="setting-row" disabled={locked || busy} onClick={onRepair}><HardDrive size={18}/><span><strong>Полная проверка и восстановление</strong><small>Включая кэш ассетов</small></span></button>}
-      </section><div className="settings-save"><button className="job-primary" disabled={!dirty || saving} onClick={save}><Check size={16}/>{saving ? "Сохранение…" : "Сохранить настройки"}</button>
+      </section></>}<div className="settings-save"><button className="job-primary" disabled={!dirty || saving} onClick={save}><Check size={16}/>{saving ? "Сохранение…" : "Сохранить настройки"}</button>
       <p className="settings-note" role="status">{message || (dirty ? "Есть несохранённые изменения." : "Настройки хранятся на этом устройстве.")}</p></div>
     </aside>
   </>;

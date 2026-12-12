@@ -1,0 +1,83 @@
+{
+ "parent": "minecraft:block/block",
+ "textures": {
+  "enamel": "createcityexpansioncore:block/staff_enamel",
+  "roster": "createcityexpansioncore:block/staff_roster_idle",
+  "particle": "createcityexpansioncore:block/staff_enamel",
+  "activity": "createcityexpansioncore:block/staff_rubber"
+ },
+ "elements": [
+  {
+   "name": "pilot lamp",
+   "from": [
+    13,
+    3.8,
+    4.2
+   ],
+   "to": [
+    14.55,
+    4,
+    4.75
+   ],
+   "faces": {
+    "north": {
+     "texture": "#activity"
+    },
+    "south": {
+     "texture": "#activity"
+    },
+    "east": {
+     "texture": "#activity"
+    },
+    "west": {
+     "texture": "#activity"
+    },
+    "up": {
+     "texture": "#activity"
+    },
+    "down": {
+     "texture": "#activity"
+    }
+   }
+  },
+  {
+   "name": "phosphor screen",
+   "from": [
+    2.95,
+    6.2,
+    5.12
+   ],
+   "to": [
+    13.05,
+    14,
+    5.25
+   ],
+   "faces": {
+    "north": {
+     "texture": "#roster",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    },
+    "south": {
+     "texture": "#enamel"
+    },
+    "east": {
+     "texture": "#enamel"
+    },
+    "west": {
+     "texture": "#enamel"
+    },
+    "up": {
+     "texture": "#enamel"
+    },
+    "down": {
+     "texture": "#enamel"
+    }
+   }
+  }
+ ]
+}

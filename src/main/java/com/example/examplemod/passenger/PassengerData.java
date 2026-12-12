@@ -11,11 +11,15 @@ import java.util.*;
 /** Only explicit publications and schedule ownership survive a restart. Observed timings require a fresh run. */
 final class PassengerData extends SavedData {
     static final int MAX_LINES = 12, MAX_PLATFORMS = 96;
-    record Platform(UUID id, UUID owner, ResourceLocation dimension, BlockPos entrance, BlockPos stationPos, UUID graph, UUID feature) {
-        Platform withFeature(UUID feature) { return new Platform(id,owner,dimension,entrance,stationPos,graph,feature); }
+    record Platform(UUID id, UUID owner, ResourceLocation dimension, BlockPos entrance, BlockPos stationPos, UUID graph,
+                    UUID feature, boolean territoryPublished) {
+        Platform withFeature(UUID feature) {
+            return new Platform(id, owner, dimension, entrance, stationPos, graph, feature, territoryPublished);
+        }
     }
     static final class Line {
         final UUID id, owner;
+        UUID routeId;
         final String name;
         String description = "";
         final List<UUID> stops = new ArrayList<>();
@@ -31,6 +35,7 @@ final class PassengerData extends SavedData {
         Line(UUID id, UUID owner, String name) {
             if (name.isBlank() || name.length() > 64) throw new IllegalArgumentException("line_name");
             this.id = id;
+            this.routeId = id;
             this.owner = owner;
             this.trainOperator = owner;
             this.name = name;
@@ -74,7 +79,7 @@ final class PassengerData extends SavedData {
                 var t = (CompoundTag) raw;
                 var p = new Platform(t.getUUID("Station"), t.getUUID("Owner"), ResourceLocation.parse(t.getString("Dimension")),
                         BlockPos.of(t.getLong("Entrance")), BlockPos.of(t.getLong("StationPos")), t.getUUID("Graph"),
-                        t.hasUUID("Feature") ? t.getUUID("Feature") : null);
+                        t.hasUUID("Feature") ? t.getUUID("Feature") : null, t.getBoolean("TerritoryPublished"));
                 if (!t.contains("Entrance",Tag.TAG_LONG) || !t.contains("StationPos",Tag.TAG_LONG) ||
                         data.platforms.putIfAbsent(p.id(), p) != null) throw new IllegalArgumentException();
             }
@@ -82,6 +87,7 @@ final class PassengerData extends SavedData {
             for (var raw : list(root, "Lines", Tag.TAG_COMPOUND, MAX_LINES)) {
                 var t = (CompoundTag) raw;
                 var line = new Line(t.getUUID("Id"), t.getUUID("Owner"), t.getString("Name"));
+                if (t.hasUUID("RouteId")) line.routeId = t.getUUID("RouteId");
                 line.firstServicePending = t.getBoolean("FirstServicePending");
                 String description = t.getString("Description");
                 if (Line.validDescription(description)) line.description = description.strip();
@@ -129,6 +135,7 @@ final class PassengerData extends SavedData {
             tag.putString("Dimension", p.dimension().toString()); tag.putLong("Entrance", p.entrance().asLong());
             tag.putLong("StationPos",p.stationPos().asLong()); tag.putUUID("Graph",p.graph());
             if (p.feature() != null) tag.putUUID("Feature",p.feature());
+            if (p.territoryPublished()) tag.putBoolean("TerritoryPublished",true);
             places.add(tag);
         }
         root.put("Platforms", places);
@@ -136,6 +143,7 @@ final class PassengerData extends SavedData {
         for (var line : lines.values()) {
             var tag = new CompoundTag();
             tag.putBoolean("FirstServicePending", line.firstServicePending);
+            tag.putUUID("RouteId",line.routeId);
             tag.putUUID("Id", line.id); tag.putUUID("Owner", line.owner); tag.putString("Name", line.name);
             if (!line.description.isEmpty()) tag.putString("Description", line.description);
             tag.putString("Color", line.color.getName());

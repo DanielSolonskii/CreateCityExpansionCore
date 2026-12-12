@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SFT",
+    "PPP",
+    "L L"
+  ],
+  "key": {
+    "S": {
+      "item": "minecraft:oak_sapling"
+    },
+    "F": {
+      "item": "minecraft:flower_pot"
+    },
+    "T": {
+      "item": "minecraft:shears"
+    },
+    "P": {
+      "item": "minecraft:spruce_planks"
+    },
+    "L": {
+      "item": "minecraft:stick"
+    }
+  },
+  "result": {
+    "id": "createcityexpansioncore:grafting_table",
+    "count": 1
+  }
+}

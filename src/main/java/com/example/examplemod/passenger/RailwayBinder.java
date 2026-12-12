@@ -25,7 +25,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 
-/** The operator's notebook is kept in server player data, including when the item is replaced. */
+/** Personal train routes and dispatcher bookmarks survive replacement of the physical tablet. */
 public final class RailwayBinder extends Item {
     static final String STATIONS="ccec_binder_stations", TRAINS="ccec_binder_trains";
     public RailwayBinder(Properties properties) { super(properties); }
@@ -51,18 +51,40 @@ public final class RailwayBinder extends Item {
     private static void rememberTrain(ServerPlayer actor,Train train) {
         if (train==null || train.invalid || train.derailed) throw new IllegalArgumentException("no_docked_train");
         if (!TransportProtection.canModifyTrain(actor,train)) throw new IllegalArgumentException("permission");
-        remember(actor,TRAINS,train.id);
+        if (PassengerRouteNetwork.supported(actor)) {
+            try {
+                PassengerRouteNetwork.open(actor,train.id);
+                // Preserve the admin train picker without letting a full bookmark list block the new editor.
+                if (actor.hasPermissions(2) && selected(actor,TRAINS).size()<PassengerData.MAX_PLATFORMS)
+                    remember(actor,TRAINS,train.id);
+                return;
+            } catch (IllegalArgumentException ex) {
+                if (!actor.hasPermissions(2) || !"permission".equals(ex.getMessage())) throw ex;
+                // An operator may bookmark another owner's train for the original dispatcher workflow.
+                TrainRouteDraft.clear(actor);
+                PassengerRouteNetwork.invalidate(actor);
+            }
+        } else operator(actor);
+        remember(actor, TRAINS, train.id);
         actor.displayClientMessage(Component.translatable("ccec.passenger.binder_train",train.name),true);
     }
     @Override public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
         if (!(context.getLevel().getBlockEntity(context.getClickedPos()) instanceof StationBlockEntity station)) return InteractionResult.PASS;
         if (context.getPlayer() instanceof ServerPlayer actor) {
             try {
-                operator(actor);
+                if (actor.isSpectator()) throw new IllegalArgumentException("unavailable");
                 var stop=station.getStation();
                 if (stop==null || stop.assembling) throw new IllegalArgumentException("look");
                 if (actor.isShiftKeyDown()) rememberTrain(actor,stop.getPresentTrain());
-                else {
+                else if (PassengerRouteNetwork.supported(actor) && TrainRouteDraft.get(actor)!=null) {
+                    var draft = TrainRouteDraft.mark(actor,context.getClickedPos());
+                    PassengerRouteNetwork.invalidate(actor);
+                    if (actor.hasPermissions(2) && selected(actor,STATIONS).size()<PassengerData.MAX_PLATFORMS)
+                        remember(actor,STATIONS,stop.id);
+                    actor.displayClientMessage(Component.translatable("ccec.train_route.marked",draft.stops().size(),stop.name),true);
+                } else {
+                    if (!actor.hasPermissions(2)) throw new IllegalArgumentException("select_train_first");
+                    operator(actor);
                     if (PassengerService.stop(actor,stop.id)==null) PassengerService.platform(actor,false);
                     if (PassengerService.stop(actor,stop.id)==null) throw new IllegalArgumentException("platform");
                     remember(actor,STATIONS,stop.id);
@@ -102,7 +124,7 @@ public final class RailwayBinder extends Item {
     @Override public InteractionResultHolder<ItemStack> use(Level level,Player player,InteractionHand hand) {
         if (player instanceof ServerPlayer actor) {
             try {
-                operator(actor);
+                if (actor.isSpectator()) throw new IllegalArgumentException("unavailable");
                 var carriage=aimedCarriage(actor);
                 if(carriage!=null) rememberTrain(actor,RailwaySavedData.load(actor.getServer()).getTrains().get(carriage.trainId));
                 else if (actor.isShiftKeyDown() && blockHit(actor).getType()
@@ -110,8 +132,14 @@ public final class RailwayBinder extends Item {
                     var data=actor.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
                     data.remove(STATIONS);data.remove(TRAINS);
                     actor.getPersistentData().put(Player.PERSISTED_NBT_TAG,data);
+                    TrainRouteDraft.clear(actor);
+                    PassengerRouteNetwork.invalidate(actor);
                     actor.displayClientMessage(Component.translatable("ccec.passenger.binder_cleared"),true);
-                } else actor.displayClientMessage(Component.translatable("ccec.passenger.binder_hint"),true);
+                } else {
+                    var draft = TrainRouteDraft.get(actor);
+                    if (draft != null && PassengerRouteNetwork.supported(actor)) PassengerRouteNetwork.open(actor,draft.train());
+                    else actor.displayClientMessage(Component.translatable("ccec.passenger.binder_hint"),true);
+                }
             } catch (IllegalArgumentException denied) { error(actor,denied); }
         }
         return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand),level.isClientSide());

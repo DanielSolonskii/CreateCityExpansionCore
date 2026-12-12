@@ -1,7 +1,8 @@
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { newsDate, type NewsPost } from "../services/newsGateway";
 import { NewsContent } from "./NewsContent";
+import "./news-feed.css";
 export function NewsPage({ items, loading, error, onRetry, onBack }: {
   items: NewsPost[]; loading: boolean; error: string; onRetry: () => void; onBack: () => void;
 }) {
@@ -14,31 +15,54 @@ export function NewsPage({ items, loading, error, onRetry, onBack }: {
     if (!main) return;
     if (selected) {
       main.scrollTop = 0;
-      main.querySelector<HTMLButtonElement>(".article-view .back-button")?.focus({ preventScroll: true });
+      main.querySelector<HTMLButtonElement>(".feed-story .feed-back")?.focus({ preventScroll: true });
     } else if (listButton.current) {
       main.scrollTop = listPosition.current;
       Array.from(main.querySelectorAll<HTMLButtonElement>("[data-post]"))
         .find(button => button.dataset.post === listButton.current)?.focus({ preventScroll: true });
     }
   }, [selected]);
-  if (selected) return <section className="article-view">
-    <button className="back-button" onClick={() => setSelected(null)}><ArrowLeft size={16} /> Назад к новостям</button>
-    <div className="article-view__meta"><span>{selected.releaseVersion ? `ОБНОВЛЕНИЕ · ${selected.releaseVersion}` : "ОБЪЯВЛЕНИЕ"}</span><time>{newsDate(selected.publishedAt)}</time></div>
-    <h1>{selected.title}</h1><NewsContent post={selected} />
-  </section>;
-  const filtered = items.filter(p => !updatesOnly || p.releaseVersion !== null);
-  return <section className="news-page">
-    <header className="news-page__header"><button className="back-button" onClick={onBack}><ArrowLeft size={16} /> На главную</button>
-      <div><span className="eyebrow">Лента сервера</span><h1>Новости и обновления</h1></div></header>
-    <div className="news-toolbar"><div className="news-categories">
-      <button aria-pressed={!updatesOnly} className={!updatesOnly ? "is-active" : ""} onClick={() => setUpdatesOnly(false)}>Все новости</button>
-      <button aria-pressed={updatesOnly} className={updatesOnly ? "is-active" : ""} onClick={() => setUpdatesOnly(true)}>Changelog</button>
-    </div><button className="text-button" onClick={onRetry} disabled={loading}>Обновить новости</button></div>
-    {loading && <p role="status">Загружаем публикации…</p>}
-    {error && <p role="alert">{error} <button className="text-button" onClick={onRetry}>Повторить</button></p>}
-    {!loading && !error && filtered.length === 0 && <p>Публикаций пока нет.</p>}
-    <div className="news-list">{filtered.map(p => <button className="news-list-item news-list-item--copper" key={p.id} data-post={p.id} onClick={() => { listPosition.current = document.querySelector("main")?.scrollTop ?? 0; listButton.current = p.id; setSelected(p); }}>
-      <div><span className="news-category">{p.releaseVersion ? `ОБНОВЛЕНИЕ · ${p.releaseVersion}` : "НОВОСТИ"}</span><h3>{p.title}</h3><p>{p.body.slice(0, 180)}</p></div>
-      <div className="news-list-item__aside"><time>{newsDate(p.publishedAt)}</time><ChevronRight size={18} /></div></button>)}</div>
+  if (selected) return <article className="feed-story">
+    <button className="feed-back" onClick={() => setSelected(null)}><ArrowLeft size={16}/> Назад к новостям</button>
+    <div className="feed-meta">
+      <time dateTime={selected.publishedAt}>{newsDate(selected.publishedAt)}</time>
+      {selected.releaseVersion && <span>Версия {selected.releaseVersion}</span>}
+    </div>
+    <h1>{selected.title}</h1>
+    <NewsContent post={selected}/>
+  </article>;
+
+  const filtered = items.filter(post => !updatesOnly || post.releaseVersion !== null)
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+
+  return <section className="server-feed" aria-label="Новости сервера">
+    <header className="feed-heading">
+      <h1>Новости</h1>
+      <button className="feed-back" onClick={onBack}><ArrowLeft size={15}/> На главную</button>
+    </header>
+    <div className="feed-tools">
+      <div role="group" aria-label="Фильтр публикаций" className="feed-filters">
+        <button aria-pressed={!updatesOnly} onClick={() => setUpdatesOnly(false)}>Все записи</button>
+        <button aria-pressed={updatesOnly} onClick={() => setUpdatesOnly(true)}>Обновления</button>
+      </div>
+      <button className="feed-refresh" aria-label="Обновить новости" title="Обновить новости" onClick={onRetry} disabled={loading}><RefreshCw size={17}/></button>
+    </div>
+    {loading && <p className="feed-status" role="status">Загружаем публикации…</p>}
+    {error && <p className="feed-status" role="alert">{error} <button className="feed-back" onClick={onRetry} disabled={loading}>Повторить</button></p>}
+    {!loading && !error && !filtered.length && <p className="feed-status">{updatesOnly ? "Обновлений пока нет." : "Публикаций пока нет."}</p>}
+    <ul className="feed-posts">{filtered.map(post => <li key={post.id}>
+      <article className="feed-post">
+        <div className="feed-meta">
+          <time dateTime={post.publishedAt}>{newsDate(post.publishedAt)}</time>
+          {post.releaseVersion && <span>Версия {post.releaseVersion}</span>}
+        </div>
+        <h2><button data-post={post.id} onClick={() => {
+          listPosition.current = document.querySelector("main")?.scrollTop ?? 0;
+          listButton.current = post.id;
+          setSelected(post);
+        }}>{post.title}</button></h2>
+        {post.body && <p>{post.body}</p>}
+      </article>
+    </li>)}</ul>
   </section>;
 }

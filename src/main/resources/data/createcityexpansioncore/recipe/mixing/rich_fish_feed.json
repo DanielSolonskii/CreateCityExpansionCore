@@ -1,0 +1,29 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "item": "createcityexpansioncore:fish_feed"
+    },
+    {
+      "item": "createcityexpansioncore:fish_feed"
+    },
+    {
+      "item": "createcityexpansioncore:fish_feed"
+    },
+    {
+      "item": "createcityexpansioncore:fish_feed"
+    },
+    {
+      "item": "minecraft:carrot"
+    },
+    {
+      "item": "minecraft:kelp"
+    }
+  ],
+  "results": [
+    {
+      "id": "createcityexpansioncore:rich_fish_feed",
+      "count": 4
+    }
+  ]
+}

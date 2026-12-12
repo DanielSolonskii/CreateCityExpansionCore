@@ -56,6 +56,8 @@ public final class MineRestartGameTest {
         var city=cities.createCity("Restart "+owner.toString().substring(0,8),owner,level.dimension().location(),
                 h.absolutePos(new BlockPos(unsafe?20000:40000,80,0)));
         h.assertTrue(city!=null,"Test city created outside previous claims");
+        cities.unlockBlueprintTier(city.getId(), BlueprintCatalog.Structure.MINE, BlueprintCatalog.Tier.I);
+        h.assertTrue(city.getUnlockedBlueprintTier(BlueprintCatalog.Structure.MINE) == 1, "Mine researched");
         cities.addProject(city,new CityProject(project,city.getId(),CityProjectType.INDUSTRIAL_MINE,
                 level.dimension().location(),pos,owner,deposit.getId(),deposit.getResourceId(),deposit.getGrade()));
         controller.commission(city.getId(),project,deposit.getId(),deposit.getResourceId());

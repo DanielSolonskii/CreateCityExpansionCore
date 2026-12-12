@@ -62,16 +62,18 @@ public enum AtlasPlaceIcon {
         graphics.blit(TEXTURE, x, y, size, size, tile * CELL + 2, 2, 16, 16, WIDTH, HEIGHT);
     }
 
-    static int radius(double zoom) {
+    public static int radius(double zoom) {
+        if (zoom < .32) return 5;
         return zoom < .8 ? 7 : 10;
     }
 
-    static boolean contains(double mouseX, double mouseY, int centerX, int centerY, int radius) {
+    public static boolean contains(double mouseX, double mouseY, int centerX, int centerY, int radius) {
         int left = centerX - radius, top = centerY - radius;
         if (mouseX < left || mouseX >= centerX + radius || mouseY < top || mouseY >= centerY + radius) return false;
-        int corner = Math.round(4f * radius / CELL);
-        return mouseX >= left + corner && mouseX < centerX + radius - corner
-                || mouseY >= top + corner && mouseY < centerY + radius - corner;
+        // All framed 20x20 sprites cut two texels from each outside corner, then one.
+        int x = (int)((mouseX - left) * CELL / (2 * radius));
+        int y = (int)((mouseY - top) * CELL / (2 * radius));
+        return Math.min(x, CELL - 1 - x) + Math.min(y, CELL - 1 - y) >= 2;
     }
 
     public void badge(GuiGraphics graphics, int centerX, int centerY, int radius, boolean selected, boolean hovered) {

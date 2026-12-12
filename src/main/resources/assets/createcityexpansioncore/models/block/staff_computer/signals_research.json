@@ -1,0 +1,6 @@
+{
+ "parent": "createcityexpansioncore:block/staff_computer/signals_on",
+ "textures": {
+  "roster": "createcityexpansioncore:block/staff_rubber"
+ }
+}

@@ -39,6 +39,8 @@ public class AccountGuard extends OncePerRequestFilter {
         long seconds = 60;
         if (path.equals("/api/registrations") && request.getMethod().equals("POST")) { limit = 5; seconds = 900; }
         else if (path.equals("/api/auth/login") || path.equals("/api/auth/devices")) { limit = 20; seconds = 300; }
+        else if (path.equals("/api/auth/password-reset")) { limit = 15; seconds = 600; }
+        else if (path.equals("/api/auth/password-reset/complete")) { limit = 30; seconds = 600; }
         else if (path.startsWith("/api/auth/devices/")) { limit = 120; }
         else if (path.startsWith("/api/registrations/")) { limit = 120; }
         else if (path.startsWith("/api/internal/") || path.equals("/api/game-sessions") || path.startsWith("/api/launcher/")) { limit = 120; }

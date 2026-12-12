@@ -23,10 +23,6 @@ final class MineInstrumentation {
         var profile = deposit == null ? MineProductionProfile.unavailable() : MineProductionProfile.from(deposit, pos.getX(), pos.getZ(), actualTier);
         ResourceLocation product = deposit == null ? null : MineOutputMapping.outputItem(deposit.getResourceId())
                 .map(BuiltInRegistries.ITEM::getKey).orElse(null);
-        if (product != null && product.equals(BuiltInRegistries.ITEM.getKey(
-                com.example.examplemod.item.IndustrialMaterials.IRON_ORE_RAW.get()))) {
-            product = BuiltInRegistries.ITEM.getKey(net.minecraft.world.item.Items.RAW_IRON);
-        }
         double scale = actualTier.powerPercent()/100.0;
         var power = new MachineTelemetry.Power(measured.voltage(), measured.current(), measured.power(),
                 MinePowerAccess.NOMINAL_POWER_WATTS*scale, MinePowerAccess.MIN_VOLTAGE, MinePowerAccess.MAX_VOLTAGE,

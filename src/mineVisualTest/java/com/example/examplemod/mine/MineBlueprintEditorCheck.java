@@ -32,6 +32,8 @@ public final class MineBlueprintEditorCheck {
     }
 
     private static void checkPackagedLayouts() throws Exception {
+        var occupied = new java.util.HashSet<BlockPos>();
+        var footprint = new java.util.HashSet<BlockPos>();
         for (Tier tier : Tier.values()) {
             String path = "/" + MineBlueprints.RESOURCE_DIRECTORY + "/" + MineBlueprints.fileName(tier);
             try (var stream = MineBlueprintEditorCheck.class.getResourceAsStream(path)) {
@@ -50,6 +52,20 @@ public final class MineBlueprintEditorCheck {
                     require(!block.isEmpty() && ResourceLocation.tryParse(block) != null, "Invalid block ID at " + pos);
                     require(cells.putIfAbsent(pos, state) == null, "Repeated blueprint cell " + pos);
                 }
+                for (var entry : cells.entrySet()) {
+                    BlockPos pos = entry.getKey();
+                    require(occupied.add(pos), "Tier intersects an earlier blueprint at " + pos);
+                    if (!entry.getValue().getString("Name").equals("minecraft:air")) footprint.add(pos);
+                }
+                var connected = new java.util.HashSet<BlockPos>();
+                var pending = new java.util.ArrayDeque<BlockPos>();
+                pending.add(MineBlueprints.CONTROLLER);
+                while (!pending.isEmpty()) {
+                    var current = pending.remove();
+                    if (!footprint.contains(current) || !connected.add(current)) continue;
+                    for (var side : Direction.values()) pending.add(current.relative(side));
+                }
+                require(connected.equals(footprint), "Detached mine parts in tier " + tier);
                 if (tier != Tier.I) continue;
                 BlockPos controller = uniquePart(cells, "mine_controller");
                 require(controller.equals(MineBlueprints.CONTROLLER), "Controller is at the reference position");

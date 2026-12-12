@@ -1,0 +1,10 @@
+{
+ "parent": "minecraft:block/block",
+ "loader": "neoforge:obj",
+ "model": "createcityexpansioncore:models/block/biotech/groundcover/north.obj",
+ "render_type": "minecraft:cutout",
+ "automatic_culling": false,
+ "textures": {
+  "particle": "createcityexpansioncore:block/terrarium_floor"
+ }
+}

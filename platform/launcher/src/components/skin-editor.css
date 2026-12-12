@@ -1,0 +1,23 @@
+.player-cabinet .skin-editor {
+  margin: auto; width: min(530px, 94vw); max-height: 90vh; padding: 22px;
+  color: #faf6ef; border: 1px solid #534438; border-radius: 16px;
+  background: #1c1917; box-shadow: 0 22px 76px #0009; font: inherit;
+}
+.skin-editor::backdrop { background: #090807b8; backdrop-filter: blur(5px); }
+.skin-editor header,.skin-model { display: flex; align-items:center; justify-content:space-between; gap:8px; }
+.skin-editor h2 { margin:0; font-size:21px; }
+.skin-body { display:grid; grid-template-columns: 2fr 3fr; gap:22px; margin-top:18px; }
+.skin-preview,.skin-controls { display:flex; flex-direction:column; justify-content:center; gap:12px; }
+.skin-preview { padding:16px; border-radius:12px; align-items:center; color:#d5ab7c;
+  background:radial-gradient(ellipse at 50% 40%,#503725,#141210 85%); }
+.skin-preview canvas { height:224px; width:112px; image-rendering:pixelated; filter:drop-shadow(0 10px 6px #0006); }
+.skin-model button { flex:1; }
+.skin-controls small,.skin-editor p { color:#c7bbb0; line-height:1.55; }
+.skin-editor p[role=alert] { color:#ffb198; margin:0; }
+.skin-model button[aria-pressed=true] { border-color:#bf844c; background:#392b20; color:#ffca88; }
+.skin-controls .skin-save:not(:disabled) { color:#241506; background:#ffc17a; font-weight:700; }
+.skin-editor button:disabled { opacity:.55; cursor:default; }
+html:not([data-motion="minimal"]) .skin-editor[open],html:not([data-motion="minimal"]) .skin-preview canvas {
+  animation:skin-appear .22s ease-out;
+}
+@keyframes skin-appear { from { opacity:0; transform:translateY(5px) scale(.98); } }

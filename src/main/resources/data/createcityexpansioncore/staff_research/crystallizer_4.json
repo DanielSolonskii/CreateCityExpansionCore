@@ -1,0 +1,36 @@
+{
+  "profession": "Инженер",
+  "structure": "CRYSTALLIZER",
+  "tier": 4,
+  "required_city_level": 3,
+  "title": "Кристаллизатор",
+  "description": "Кварц",
+  "workstation": "createcityexpansioncore:mechanism_test_bench",
+  "ticks": 115200,
+  "materials": [
+    {
+      "item": "createcityexpansioncore:steel_plate",
+      "count": 256
+    },
+    {
+      "item": "electroenergetics:copper_wire",
+      "count": 256
+    },
+    {
+      "item": "create:precision_mechanism",
+      "count": 24
+    },
+    {
+      "item": "minecraft:calcite",
+      "count": 256
+    },
+    {
+      "item": "minecraft:amethyst_block",
+      "count": 64
+    },
+    {
+      "item": "minecraft:quartz_block",
+      "count": 64
+    }
+  ]
+}

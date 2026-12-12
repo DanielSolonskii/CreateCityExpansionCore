@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":[" U ","SPS","L L"],"key":{"U":{"item":"minecraft:iron_helmet"},"S":{"item":"createcityexpansioncore:steel_plate"},"P":{"item":"minecraft:leather"},"L":{"tag":"minecraft:planks"}},"result":{"id":"createcityexpansioncore:armorer_bench"}}

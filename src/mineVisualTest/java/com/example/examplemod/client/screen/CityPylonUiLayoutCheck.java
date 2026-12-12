@@ -441,7 +441,13 @@ public final class CityPylonUiLayoutCheck {
                 "the railway click handler no longer starts from the raw contentTop");
 
         // The six bodies must all read the shared frame.
-        require(countOccurrences(screen2, "managementBody(") >= 8,
+        String growth = Files.readString(sourceRoot().resolve("src/main/java/com/example/examplemod/client/screen/GrowthPanel.java"));
+        require(screen2.contains("growthPanel.render(g,font,menu,left,body.top(),CONTENT_WIDTH,body.bottom(),mx,my)")
+                && screen2.contains("growthPanel.click(this,mouseX,mouseY)")
+                && growth.contains("left=x;top=y+27;width=w;bottom=end;")
+                && growth.contains("x<left || x>=left+width || y<top || y>=bottom"),
+                "Growth panel hit testing uses the bounds saved during rendering");
+        require(countOccurrences(screen2, "managementBody(") >= 7,
                 "every management body reads the shared frame in render and hit paths: "
                         + countOccurrences(screen2, "managementBody("));
         require(screen2.contains("CityPylonUiLayout.managementBody(contentTop, CONTENT_BODY_BOTTOM, managementRows())"),

@@ -25,12 +25,32 @@ public final class SocialHubIcons {
     enum Icon {
         PROFILE, STATISTICS, PROJECTS, SEARCH, EDIT, SAVE, REFRESH, SETTINGS, FRIENDS, MESSAGES, NOTIFICATIONS,
         CHAT_MORE, CHAT_SEND, CHAT_BACK, CHAT_BLOCK, CLOSE, NEXT, CHECK, ACTION, CITY, HOME, ALLIANCE, BANK, GIFT,
-        REPRESENTATIVE;
+        REPRESENTATIVE,
+        ACCESS(BankIcons.Icon.LOCK), TRANSFER(BankIcons.Icon.TRANSFER), REQUEST(BankIcons.Icon.REQUEST),
+        RECEIPT(BankIcons.Icon.RECEIPT), SAVINGS(BankIcons.Icon.SAVINGS),
+        MEDAL(HubGlyph.MEDAL), LEAVE(HubGlyph.LEAVE), DISSOLVE(HubGlyph.DISSOLVE), OWNERSHIP(HubGlyph.CROWN),
+        EXPAND(HubGlyph.DOWN), COLLAPSE(HubGlyph.UP), COMPLETED(HubGlyph.COMPLETED),
+        JUMP(HubGlyph.JUMP), ADD_ACCOUNT(HubGlyph.ADD_ACCOUNT), CHEVRON(HubGlyph.RIGHT);
+
+        private final BankIcons.Icon bankGlyph;
+        private final HubGlyph glyph;
+        Icon(BankIcons.Icon bankGlyph) {
+            this.bankGlyph = bankGlyph;
+            glyph = null;
+            idle = active = null;
+        }
+        Icon(HubGlyph glyph) {
+            this.glyph = glyph;
+            bankGlyph = null;
+            idle = active = null;
+        }
 
         private final ResourceLocation idle;
         private final ResourceLocation active;
 
         Icon() {
+            bankGlyph = null;
+            glyph = null;
             String name = name().toLowerCase(java.util.Locale.ROOT);
             if (this.name().equals("GIFT")) {
                 idle = active = ResourceLocation.fromNamespaceAndPath("createcityexpansioncore", "textures/gui/community/gift.png");
@@ -44,7 +64,9 @@ public final class SocialHubIcons {
             graphics.pose().pushPose();
             try {
                 scaleAround(graphics, x + SIZE / 2f, y + SIZE / 2f, 1 + 0.12f * hover);
-                graphics.blit(highlighted ? active : idle, x, y, 0, 0, SIZE, SIZE, SIZE, SIZE);
+                if (bankGlyph != null) BankIcons.draw(graphics, bankGlyph, x, y);
+                else if (glyph != null) glyph.draw(graphics, x, y, highlighted);
+                else graphics.blit(highlighted ? active : idle, x, y, 0, 0, SIZE, SIZE, SIZE, SIZE);
             } finally {
                 graphics.pose().popPose();
             }
@@ -75,7 +97,24 @@ public final class SocialHubIcons {
         }
         if (!(label.getContents() instanceof TranslatableContents translation)) return Icon.ACTION;
         String key = translation.getKey();
-        if (key.equals("gui.createcityexpansioncore.alliance.representative")) return Icon.REPRESENTATIVE;
+        // Identical suffixes can describe unrelated actions in different sections.
+        switch (key) {
+            case "gui.createcityexpansioncore.alliance.representative" -> { return Icon.REPRESENTATIVE; }
+            case "gui.createcityexpansioncore.alliance.create" -> { return Icon.ALLIANCE; }
+            case "gui.createcityexpansioncore.alliance.leave",
+                 "gui.createcityexpansioncore.community.membership.leave" -> { return Icon.LEAVE; }
+            case "gui.createcityexpansioncore.alliance.dissolve" -> { return Icon.DISSOLVE; }
+            case "gui.createcityexpansioncore.community.membership.transfer" -> { return Icon.OWNERSHIP; }
+            case "gui.createcityexpansioncore.hub.city_relations" -> { return Icon.ACCESS; }
+            case "gui.createcityexpansioncore.bank.create" -> { return Icon.ADD_ACCOUNT; }
+            case "gui.createcityexpansioncore.bank.transfer",
+                 "gui.createcityexpansioncore.bank.send_money" -> { return Icon.TRANSFER; }
+            case "gui.createcityexpansioncore.bank.requests",
+                 "gui.createcityexpansioncore.bank.request_money" -> { return Icon.REQUEST; }
+            case "gui.createcityexpansioncore.bank.history" -> { return Icon.RECEIPT; }
+            case "gui.createcityexpansioncore.bank.accounts",
+                 "gui.createcityexpansioncore.bank.pay_from" -> { return Icon.BANK; }
+        }
         String action = key.substring(key.lastIndexOf('.') + 1);
         return switch (action) {
             case "back", "search_back", "members_back" -> Icon.CHAT_BACK;
@@ -135,6 +174,7 @@ public final class SocialHubIcons {
                 int x = bounds.x() + SIZE + 10;
                 int y = bounds.y() + (bounds.height() - font.lineHeight) / 2;
                 int color = !enabled ? WorldMapChrome.MUTED : selected ? WorldMapChrome.ACCENT : WorldMapChrome.TEXT;
+                if (enabled && (icon == Icon.LEAVE || icon == Icon.DISSOLVE)) color = 0xFFFFAB93;
                 g.drawString(font, WorldMapChrome.fit(font, label, Math.max(1, bounds.right()-x-5)), x, y, color, false);
             }
         } finally {

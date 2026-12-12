@@ -24,11 +24,11 @@ pub fn run() {
         .manage(game::GameRuntime::default())
         .manage(device::DeviceRuntime::default())
         .manage(self_update::Runtime::default())
-        .invoke_handler(tauri::generate_handler![account::account_request, account::open_telegram, device::device_request, profile::launcher_profile,
+        .invoke_handler(tauri::generate_handler![account::account_request, account::open_telegram, device::device_request, profile::launcher_profile, profile::skin_change, profile::online_players, profile::social_view, profile::social_action,profile::change_profile,
             social_links::open_community,
             presence::discord_presence_enabled,presence::save_discord_presence,
             telemetry::telemetry_survey,telemetry::telemetry_feedback,game::game_start, game::game_status, game::game_logout, game::game_prepare, game::update_status, server_status::server_status,
-            settings::launcher_settings,settings::launcher_memory,settings::save_launcher_settings,settings::open_game_folder,news::launcher_news,
+            optional_mods::mod_hardware,settings::launcher_settings,settings::launcher_memory,settings::save_launcher_settings,settings::open_game_folder,news::launcher_news,
             self_update::launcher_build_info,self_update::launcher_update_check,self_update::launcher_update_download,
             self_update::launcher_update_install,self_update::launcher_update_ready])
         .run(tauri::generate_context!())
@@ -52,6 +52,7 @@ mod windows_notice;
 mod server_status;
 mod network;
 mod settings;
+mod optional_mods;
 mod self_update;
 #[cfg(feature="window-smoke")] mod window_smoke;
 

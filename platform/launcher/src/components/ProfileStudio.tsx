@@ -1,18 +1,14 @@
-import { useEffect, useState } from "react";
-import { readLook } from "../services/profileLook";
+import type { ServerProfile } from "../services/profileGateway";
 
-export function ProfileStudio({ account, registeredAt }: { account: string; registeredAt?: string }) {
-  const [look, setLook] = useState(() => readLook(account));
-  useEffect(() => {
-    const refresh = () => setLook(readLook(account));
-    refresh();
-    window.addEventListener("profile-appearance", refresh);
-    return () => window.removeEventListener("profile-appearance", refresh);
-  }, [account]);
-  const days = registeredAt ? Math.floor((Date.now() - Date.parse(registeredAt)) / 86400000) : NaN;
+export function ProfileStudio({ profile }: { profile?: ServerProfile }) {
+  const about = profile?.about;
+  const message = !profile ? "Данные сообщества пока недоступны."
+    : !profile.minecraftUuid ? "Войдите на игровой сервер, чтобы привязать персонажа."
+    : about == null ? "Описание пока недоступно."
+    : about.trim() || "Игрок пока не заполнил описание.";
   return <div className="profile-studio">
-    {Number.isFinite(days) && days >= 0 && <small>В RE:CREATED уже {days} дн.</small>}
-    {look.bio && <p>{look.bio}</p>}
-    {look.interests && <p>Интересы · {look.interests}</p>}
+    <h3>О себе</h3>
+    <p>{message}</p>
+    {profile?.minecraftUuid && <small>Изменить описание можно в игре в разделе «Сообщество» → «Мой профиль».</small>}
   </div>;
 }

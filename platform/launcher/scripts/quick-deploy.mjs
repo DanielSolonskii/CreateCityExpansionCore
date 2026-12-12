@@ -63,13 +63,18 @@ async function writeJson(file, value) {
   await fs.rename(file + '.tmp', file);
 }
 
-async function download(url) {
+async function download(url, maxBytes = 16 * 1024 ** 2) {
   if (!url.startsWith('https://api.recreated.ru/releases/')) throw new Error('Unexpected release origin');
   const r = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(60000) });
   if (!r.ok) throw new Error(`Release HTTPS ${r.status}`);
-  const bytes = Buffer.from(await r.arrayBuffer());
-  if (bytes.length > 16 * 1024 ** 2) throw new Error('Unexpected release object size');
-  return bytes;
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of r.body) {
+    length += chunk.length;
+    if (length > maxBytes) throw new Error('Unexpected release object size');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, length);
 }
 
 async function findCache() {
@@ -263,7 +268,8 @@ export async function main(argv) {
         if (mods.length !== 1) throw new Error('Public CCEC count mismatch');
         for (const entry of [mods[0], manifest.files.find(f => f.path === 'launch.json')]) {
           if (!entry || entry.url !== `https://api.recreated.ru/releases/objects/${entry.sha256}`) throw new Error('Unexpected artifact URL');
-          const bytes = await download(entry.url);
+          if (!Number.isSafeInteger(entry.size) || entry.size < 0) throw new Error('Invalid signed artifact size');
+          const bytes = await download(entry.url, entry.size);
           if (digest(bytes) !== entry.sha256 || bytes.length !== entry.size) throw new Error('Public artifact integrity failure');
           if (entry === mods[0] && entry.sha256 !== state.jarHash) throw new Error('Public CCEC differs from server candidate');
           if (entry.path === 'launch.json' && JSON.stringify(JSON.parse(bytes).game) !== JSON.stringify(candidateLaunch.game)) throw new Error('Game arguments changed during publication');

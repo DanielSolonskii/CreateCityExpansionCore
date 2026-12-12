@@ -12,7 +12,10 @@ public record MachineTelemetry(boolean assembled, int tier, ResourceLocation pro
                         double minWatts, double maxWatts) {
         public double fraction() { return nominalWatts <= 0 ? 0 : Math.clamp(watts / nominalWatts, 0, 1); }
     }
-    public record Production(double progress, double cycleSeconds, double perMinute, int stored, int capacity) {
+    public record Production(double progress, double cycleSeconds, double perMinute, int stored, int capacity, boolean continuous) {
+        public Production(double progress, double cycleSeconds, double perMinute, int stored, int capacity) {
+            this(progress, cycleSeconds, perMinute, stored, capacity, false);
+        }
         public double fullness() { return capacity <= 0 ? 0 : Math.clamp((double) stored / capacity, 0, 1); }
     }
     public static final MachineTelemetry EMPTY = new MachineTelemetry(false, 1, null, "STOPPED", "",
@@ -27,6 +30,7 @@ public record MachineTelemetry(boolean assembled, int tier, ResourceLocation pro
                 power.minVoltage, power.maxVoltage, power.minCurrent, power.maxCurrent, power.minWatts, power.maxWatts,
                 production.progress, production.cycleSeconds, production.perMinute};
         for (int i = 0; i < values.length; i++) tag.putDouble("v" + i, values[i]);
+        tag.putBoolean("Continuous", production.continuous);
         tag.putInt("Stored", production.stored); tag.putInt("Capacity", production.capacity);
         return tag;
     }
@@ -43,6 +47,6 @@ public record MachineTelemetry(boolean assembled, int tier, ResourceLocation pro
         return new MachineTelemetry(tag.getBoolean("Assembled"), Math.max(1, tag.getInt("Tier")),
                 ResourceLocation.tryParse(tag.getString("Product")), tag.getString("State"), tag.getString("Message"), status,
                 new Power(v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7],v[8],v[9]),
-                new Production(Math.min(1,v[10]),v[11],v[12],Math.max(0,tag.getInt("Stored")),Math.max(0,tag.getInt("Capacity"))));
+                new Production(Math.min(1,v[10]),v[11],v[12],Math.max(0,tag.getInt("Stored")),Math.max(0,tag.getInt("Capacity")),tag.getBoolean("Continuous")));
     }
 }
