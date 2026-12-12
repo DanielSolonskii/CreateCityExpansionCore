@@ -1,5 +1,5 @@
 {
- "parent": "createcityexpansioncore:block/staff_computer/signals_on",
+ "parent": "createcityexpansioncore:block/staff_computer/signals_research",
  "textures": {
   "activity": "createcityexpansioncore:block/staff_lamp_waiting"
  }

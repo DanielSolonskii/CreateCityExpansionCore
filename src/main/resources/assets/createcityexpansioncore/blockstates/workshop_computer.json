@@ -46,6 +46,27 @@
      {
       "facing": "north",
       "display": "on",
+      "activity": "research_idle"
+     },
+     {
+      "facing": "north",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "research_idle"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live_research",
+    "y": 0
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "north",
+      "display": "on",
       "activity": "working"
      },
      {
@@ -119,6 +140,27 @@
    },
    "apply": {
     "model": "createcityexpansioncore:block/workshop_computer_live",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "east",
+      "display": "on",
+      "activity": "research_idle"
+     },
+     {
+      "facing": "east",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "research_idle"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live_research",
     "y": 90
    }
   },
@@ -201,6 +243,27 @@
    },
    "apply": {
     "model": "createcityexpansioncore:block/workshop_computer_live",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "south",
+      "display": "on",
+      "activity": "research_idle"
+     },
+     {
+      "facing": "south",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "research_idle"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live_research",
     "y": 180
    }
   },
@@ -283,6 +346,27 @@
    },
    "apply": {
     "model": "createcityexpansioncore:block/workshop_computer_live",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "facing": "west",
+      "display": "on",
+      "activity": "research_idle"
+     },
+     {
+      "facing": "west",
+      "display": "auto",
+      "occupied": "true",
+      "activity": "research_idle"
+     }
+    ]
+   },
+   "apply": {
+    "model": "createcityexpansioncore:block/workshop_computer_live_research",
     "y": 270
    }
   },
