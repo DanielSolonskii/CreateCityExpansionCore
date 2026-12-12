@@ -27,7 +27,8 @@ public final class ResearchScreenRenderer implements BlockEntityRenderer<Researc
     }
     @Override public void render(ResearchComputer pc,float partial,PoseStack p,MultiBufferSource b,int light,int overlay){
         var view=pc.screen;
-        if(view.isEmpty() || !StaffComputerBlock.screenOn(pc.getBlockState()) || !pc.getBlockState().getValue(StaffComputerBlock.OCCUPIED))return;
+        if(view.isEmpty() || pc.getBlockState().getValue(StaffComputerBlock.ACTIVITY) == StaffComputerBlock.Activity.IDLE
+                || !StaffComputerBlock.screenOn(pc.getBlockState()) || !pc.getBlockState().getValue(StaffComputerBlock.OCCUPIED))return;
         p.pushPose();
         p.rotateAround(Axis.YP.rotationDegrees(180-pc.getBlockState().getValue(StaffWorkBlocks.FACING).toYRot()),.5f,.5f,.5f);
         p.translate(13.05/16,14./16,5.09/16);

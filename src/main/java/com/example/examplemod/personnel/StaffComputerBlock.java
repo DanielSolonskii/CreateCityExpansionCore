@@ -12,7 +12,7 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 final class StaffComputerBlock extends StaffWorkBlocks implements net.minecraft.world.level.block.EntityBlock {
     static final BooleanProperty OCCUPIED = BooleanProperty.create("occupied");
     enum Activity implements net.minecraft.util.StringRepresentable {
-        IDLE, WORKING, WAITING;
+        IDLE, RESEARCH_IDLE, WORKING, WAITING;
         @Override public String getSerializedName(){return name().toLowerCase(java.util.Locale.ROOT);}
     }
     static final net.minecraft.world.level.block.state.properties.EnumProperty<Activity> ACTIVITY=

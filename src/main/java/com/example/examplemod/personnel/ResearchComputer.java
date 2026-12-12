@@ -124,6 +124,7 @@ final class ResearchComputer extends BlockEntity {
             }
         }
         var state=getBlockState();
+        if (!view.isEmpty() && activity == StaffComputerBlock.Activity.IDLE) activity = StaffComputerBlock.Activity.RESEARCH_IDLE;
         if(state.getValue(StaffComputerBlock.ACTIVITY)!=activity)
             level.setBlock(worldPosition,state.setValue(StaffComputerBlock.ACTIVITY,activity),net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
         if(!view.equals(screen)){
