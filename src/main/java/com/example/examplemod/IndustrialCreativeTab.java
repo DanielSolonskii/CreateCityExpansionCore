@@ -56,7 +56,6 @@ public final class IndustrialCreativeTab {
      */
 
     private static final List<ItemLike> TIER2 = List.of(
-            IndustrialMaterials.STEEL_PLATE.get(),
             IndustrialMaterials.STRUCTURAL_BEAM.get(),
             IndustrialMaterials.INDUSTRIAL_FASTENER_PACK.get(),
             IndustrialMaterials.REINFORCEMENT_BUNDLE.get(),

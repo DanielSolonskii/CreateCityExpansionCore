@@ -9,7 +9,7 @@
   "ticks": 38400,
   "materials": [
     {
-      "item": "createcityexpansioncore:steel_plate",
+      "item": "tfmg:heavy_plate",
       "count": 64
     },
     {

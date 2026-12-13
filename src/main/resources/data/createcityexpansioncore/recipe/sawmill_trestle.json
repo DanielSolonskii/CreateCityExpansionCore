@@ -13,7 +13,7 @@
       "tag": "minecraft:saplings"
     },
     "S": {
-      "item": "createcityexpansioncore:steel_plate"
+      "item": "tfmg:heavy_plate"
     },
     "D": {
       "item": "farmersdelight:rich_soil"

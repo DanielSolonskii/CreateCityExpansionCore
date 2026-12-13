@@ -16,7 +16,7 @@
       "item": "createcityexpansioncore:industrial_control_unit"
     },
     "S": {
-      "item": "createcityexpansioncore:steel_plate"
+      "item": "tfmg:heavy_plate"
     }
   },
   "pattern": [

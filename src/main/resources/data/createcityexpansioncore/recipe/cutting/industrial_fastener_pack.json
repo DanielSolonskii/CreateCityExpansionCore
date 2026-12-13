@@ -2,7 +2,7 @@
   "type": "create:cutting",
   "ingredients": [
     {
-      "item": "createcityexpansioncore:steel_plate"
+      "item": "tfmg:heavy_plate"
     }
   ],
   "results": [
