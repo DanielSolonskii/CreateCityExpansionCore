@@ -1,0 +1,28 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "S": {
+      "item": "createcityexpansioncore:sleeper_pack"
+    },
+    "R": {
+      "item": "createcityexpansioncore:rail_profile"
+    },
+    "F": {
+      "item": "createcityexpansioncore:industrial_fastener_pack"
+    },
+    "M": {
+      "item": "minecraft:bamboo"
+    }
+  },
+  "pattern": [
+    "RSR",
+    "MFR"
+  ],
+  "result": {
+    "count": 24,
+    "id": "railways:track_bamboo_wide"
+  },
+  "show_notification": false
+}

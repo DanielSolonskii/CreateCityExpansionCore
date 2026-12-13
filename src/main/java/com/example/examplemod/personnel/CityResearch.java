@@ -4,6 +4,7 @@ import com.example.examplemod.city.City;
 import com.example.examplemod.city.CityManager;
 import com.example.examplemod.multiblock.BlueprintCatalog.Structure;
 import com.example.examplemod.network.BlueprintAccessNetwork;
+import com.google.gson.JsonParser;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.ServerLevel;
@@ -112,7 +113,15 @@ public final class CityResearch extends SavedData {
             t.putInt("elapsed",elapsed);t.putBoolean("active",active);return t;
         }
         static Project load(CompoundTag t){
-            var p=new Project(ResearchCatalog.JSON.fromJson(t.getString("recipe"),ResearchCatalog.Recipe.class));
+            var snapshot = JsonParser.parseString(t.getString("recipe")).getAsJsonObject();
+            for (var entry : snapshot.getAsJsonArray("materials")) {
+                var material = entry.getAsJsonObject();
+                if (material.has("item") && !material.get("item").isJsonNull()
+                        && material.get("item").getAsString().equals("createcityexpansioncore:steel_plate")) {
+                    material.addProperty("item", "tfmg:heavy_plate");
+                }
+            }
+            var p = new Project(ResearchCatalog.JSON.fromJson(snapshot, ResearchCatalog.Recipe.class));
             int[] used=t.getIntArray("used");
             System.arraycopy(used,0,p.used,0,p.used.length);
             if(t.contains("workplace"))p.workplace=Workplace.load(t.getCompound("workplace"));

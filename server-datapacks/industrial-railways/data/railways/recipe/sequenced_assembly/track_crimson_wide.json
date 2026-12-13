@@ -1,0 +1,31 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "S": {
+      "item": "createcityexpansioncore:sleeper_pack"
+    },
+    "R": {
+      "item": "createcityexpansioncore:rail_profile"
+    },
+    "F": {
+      "item": "createcityexpansioncore:industrial_fastener_pack"
+    },
+    "M": {
+      "item": "minecraft:crimson_slab"
+    },
+    "A": {
+      "item": "minecraft:gold_nugget"
+    }
+  },
+  "pattern": [
+    "RSRA",
+    "MFR "
+  ],
+  "result": {
+    "count": 24,
+    "id": "railways:track_crimson_wide"
+  },
+  "show_notification": false
+}

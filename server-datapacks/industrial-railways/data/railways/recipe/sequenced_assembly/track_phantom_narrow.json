@@ -1,0 +1,26 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "S": {
+      "item": "minecraft:phantom_membrane"
+    },
+    "R": {
+      "item": "createcityexpansioncore:rail_profile"
+    },
+    "F": {
+      "item": "createcityexpansioncore:industrial_fastener_pack"
+    }
+  },
+  "pattern": [
+    "S ",
+    "FR",
+    "RR"
+  ],
+  "result": {
+    "count": 24,
+    "id": "railways:track_phantom_narrow"
+  },
+  "show_notification": false
+}

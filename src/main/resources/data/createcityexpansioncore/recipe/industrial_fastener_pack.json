@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PH"
+  ],
+  "key": {
+    "P": {
+      "item": "tfmg:heavy_plate"
+    },
+    "H": {
+      "item": "minecraft:iron_nugget"
+    }
+  },
+  "result": {
+    "id": "createcityexpansioncore:industrial_fastener_pack",
+    "count": 8
+  }
+}
