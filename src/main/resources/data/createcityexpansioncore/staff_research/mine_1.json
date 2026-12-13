@@ -8,7 +8,7 @@
   "workstation": "createcityexpansioncore:mechanism_test_bench",
   "ticks": 38400,
   "materials": [
-    {"item":"createcityexpansioncore:steel_plate","count":64},
+    {"item":"tfmg:heavy_plate","count":64},
     {"item":"minecraft:iron_ingot","count":256},
     {"item":"electroenergetics:copper_wire","count":64}
   ]

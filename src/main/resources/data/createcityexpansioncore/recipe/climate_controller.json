@@ -16,7 +16,7 @@
       "item": "create:brass_casing"
     },
     "S": {
-      "item": "createcityexpansioncore:steel_plate"
+      "item": "tfmg:heavy_plate"
     },
     "C": {
       "item": "electroenergetics:capacitor"

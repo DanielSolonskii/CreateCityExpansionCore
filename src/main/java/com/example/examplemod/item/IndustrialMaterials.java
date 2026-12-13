@@ -34,17 +34,6 @@ public final class IndustrialMaterials {
      */
 
     /**
-     * Стальная плита.
-     * 1 стальной слиток (тег c:ingots/steel) -> 1 плита (Pressing).
-     */
-    public static final DeferredItem<Item> STEEL_PLATE =
-            CreateCityExpansionCore.ITEMS.registerItem(
-                    "steel_plate",
-                    properties -> new Item(properties),
-                    new Item.Properties()
-            );
-
-    /**
      * Конструкционная балка.
      * 1 стальной слиток (тег c:ingots/steel) -> 2 балки (Cutting).
      * Основной профильный материал строительства.

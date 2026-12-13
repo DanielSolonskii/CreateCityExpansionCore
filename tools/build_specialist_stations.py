@@ -587,7 +587,7 @@ def build(name):
     (loot/(name+".json")).write_text((loot/"grafting_table.json").read_text().replace("grafting_table",name))
     recipe=DATA/"createcityexpansioncore/recipe"
     unique={"dairy_bench":"minecraft:bucket","preserving_kettle":"minecraft:cauldron","armorer_bench":"minecraft:iron_helmet"}[name]
-    art.save(recipe/(name+".json"),dict(type="minecraft:crafting_shaped",pattern=[" U ","SPS","L L"],key={"U":{"item":unique},"S":{"item":NS+"steel_plate"},"P":{"item":"minecraft:copper_ingot" if kettle else "minecraft:smooth_quartz" if dairy else "minecraft:leather"},"L":{"tag":"minecraft:planks"}},result={"id":NS+name}))
+    art.save(recipe/(name+".json"),dict(type="minecraft:crafting_shaped",pattern=[" U ","SPS","L L"],key={"U":{"item":unique},"S":{"item":"tfmg:heavy_plate"},"P":{"item":"minecraft:copper_ingot" if kettle else "minecraft:smooth_quartz" if dairy else "minecraft:leather"},"L":{"tag":"minecraft:planks"}},result={"id":NS+name}))
     print(name,len(bb))
 
 if __name__=="__main__":

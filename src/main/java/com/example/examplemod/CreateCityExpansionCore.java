@@ -729,7 +729,7 @@ public static PayloadHandler<CityInviteNotificationPayload> CITY_INVITE_NOTIFICA
          * <clinit>, регистрация предметов не произойдёт,
          * и рецепты упадут с «Unknown registry key».
          */
-        IndustrialMaterials.STEEL_PLATE.getClass();
+        IndustrialMaterials.STRUCTURAL_BEAM.getClass();
         com.example.examplemod.cargo.CargoBlocks.init();
 
         com.example.examplemod.auth.AuthenticationBootstrap.setup(modEventBus, modContainer);
