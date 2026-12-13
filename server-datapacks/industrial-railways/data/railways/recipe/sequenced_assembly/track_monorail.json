@@ -1,0 +1,28 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "S": {
+      "item": "create:metal_girder"
+    },
+    "R": {
+      "item": "createcityexpansioncore:rail_profile"
+    },
+    "F": {
+      "item": "createcityexpansioncore:industrial_fastener_pack"
+    },
+    "A": {
+      "item": "create:metal_bracket"
+    }
+  },
+  "pattern": [
+    "SFRA",
+    " RR "
+  ],
+  "result": {
+    "count": 24,
+    "id": "railways:track_monorail"
+  },
+  "show_notification": false
+}

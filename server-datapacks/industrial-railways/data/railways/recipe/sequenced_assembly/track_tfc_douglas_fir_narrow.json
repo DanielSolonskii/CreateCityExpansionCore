@@ -1,0 +1,35 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "S": {
+      "item": "createcityexpansioncore:sleeper_pack"
+    },
+    "R": {
+      "item": "createcityexpansioncore:rail_profile"
+    },
+    "F": {
+      "item": "createcityexpansioncore:industrial_fastener_pack"
+    },
+    "M": {
+      "tag": "railways:compat_slabs/tfc/douglas_fir"
+    }
+  },
+  "pattern": [
+    "SM",
+    "FR",
+    "RR"
+  ],
+  "result": {
+    "count": 24,
+    "id": "railways:track_tfc_douglas_fir_narrow"
+  },
+  "show_notification": false,
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "tfc"
+    }
+  ]
+}

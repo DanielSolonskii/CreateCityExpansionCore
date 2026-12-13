@@ -75,3 +75,13 @@ For fireclay, combine 3 clay balls and 1 brick in any crafting grid to make 4 fi
 For Minecraft 1.21.1 with Create Big Cannons 5.11.7 and TFMG 1.2.0. Copy `industrial-big-cannons.zip` into the world's `datapacks` folder and run `/reload`. Check `/datapack list enabled` and run `/datapack enable "file/industrial-big-cannons.zip" last` if needed. When installing from source, copy the `industrial-big-cannons` folder and use `file/industrial-big-cannons` as its pack ID.
 
 The pack disables 17 Big Cannons recipes that produce its own cast iron or steel items, including alloying, compacting molten metal, and converting ingots, blocks, nuggets and steel scrap. Use TFMG recipes for those metals. Big Cannons melting recipes still accept TFMG materials through shared item tags, and Nethersteel keeps its own recipes.
+
+# Industrial Steam ’n’ Rails
+
+Для Minecraft 1.21.1 и Steam ’n’ Rails 0.3.0-beta.2 на NeoForge с Create City Expansion Core. Скопируйте папку `industrial-railways` или одноимённый ZIP в `datapacks` мира. Выполните `/reload` и проверьте `/datapack list enabled`. Если включён встроенный пак Phantom Track Override, разместите промышленный пак после него в порядке загрузки.
+
+Каждый рецепт выдаёт 24 пути на механических крафтерах Create. Основа рецепта — три рельсовых профиля, промышленный крепёж и пакет шпал. Материал нужного варианта пути добавляется отдельным ингредиентом. Стеклянная панель, мембрана фантома и металлическая балка занимают место шпал у путей без шпал, фантомных путей и монорельса соответственно. Багровые, искажённые и чернитовые пути также требуют золотой самородок, а монорельс — металлический кронштейн Create.
+
+У обычной, узкой и широкой колеи разные схемы раскладки в механических крафтерах.
+
+Пак заменяет 327 рецептов аддона по исходным идентификаторам и сохраняет условия загрузки для совместимых модов.
