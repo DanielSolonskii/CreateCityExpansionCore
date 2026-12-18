@@ -65,7 +65,7 @@ public final class PowerBridge {
 
     static boolean tfmgSupported() {
         return ModList.get().getModContainerById("tfmg")
-                .map(mod -> mod.getModInfo().getVersion().toString().equals("1.2.0")).orElse(false);
+                .map(mod -> mod.getModInfo().getVersion().toString().equals("1.2.3a-community")).orElse(false);
     }
 
     static ResourceLocation id(String name) {

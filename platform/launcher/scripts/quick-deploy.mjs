@@ -9,7 +9,7 @@ import { canonicalBytes, digest, regularFile, verifiedEnvelope } from './release
 const scripts = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(scripts, '../../..');
 const deployRoot = path.join(repo, 'build/quick-deploy');
-const sshTarget = 'root@186.246.28.214';
+const sshTarget = 'root@200.169.183.141';
 const keyFile = path.join(scripts, '../src-tauri/release-public-key.hex');
 
 export function nextVersion(version) {
@@ -91,15 +91,17 @@ async function findCache() {
 }
 
 export async function main(argv) {
-  let dryRun = false, resume, clientFirst = false, skipRestartDelay = false, buildProject;
+  let dryRun = false, resume, clientFirst = false, pauseAfterClients = false, skipRestartDelay = false, buildProject;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--client-first') clientFirst = true;
+    else if (argv[i] === '--pause-after-clients') pauseAfterClients = true;
     else if (argv[i] === '--skip-restart-delay') skipRestartDelay = true;
     else if (argv[i] === '--build-project' && argv[i + 1]) buildProject = path.resolve(argv[++i]);
     else if (argv[i] === '--dry-run') dryRun = true;
     else if (argv[i] === '--resume' && argv[i + 1]) resume = argv[++i];
     else throw new Error('Usage: ./Deploy.ps1 [-DryRun] [-Resume build/quick-deploy/<run>]');
   }
+  if (pauseAfterClients && (!resume || dryRun)) throw new Error('Use -PauseAfterClients only with -Resume after a client-first dry run');
   await fs.mkdir(deployRoot, { recursive: true });
   const lockPath = path.join(deployRoot, 'deploy.lock');
   const lock = await fs.open(lockPath, 'wx').catch(() => { throw new Error(`Another deploy may be running. Inspect ${lockPath}; never remove an active lock.`); });
@@ -125,6 +127,9 @@ export async function main(argv) {
     }
     if (!resume) { state.clientFirst = clientFirst; state.skipRestartDelay = skipRestartDelay; state.buildProject = buildProject; }
     clientFirst = state.clientFirst === true; skipRestartDelay = state.skipRestartDelay === true; buildProject = state.buildProject;
+    if (pauseAfterClients && (!clientFirst || state.done.includes('server') || !state.manifestHash)) {
+      throw new Error('Pause requires a prepared client-first run before the server stage');
+    }
     const save = () => writeJson(stateFile, state);
     const run = async (program, args, input) => {
       const output = await fs.open(log, 'a');
@@ -254,7 +259,14 @@ export async function main(argv) {
       await run('pwsh', ['-NoProfile', '-File', path.join(scripts, 'Sync-MacGameChannel.ps1'), '-ExpectedVersion', state.version, '-ExpectedManifest', state.manifestHash]);
     });
     };
-    if (clientFirst) { await deployClients(); await deployServer(); }
+    if (clientFirst) {
+      await deployClients();
+      if (pauseAfterClients) {
+        console.log(`[deploy] CLIENTS_PUBLISHED ${state.version}; server pending\nResume: ./Deploy.ps1 -Resume "${path.relative(repo, work)}"\nLog: ${log}`);
+        return;
+      }
+      await deployServer();
+    }
     else { await deployServer(); await deployClients(); }
     await step('verify', async () => {
       const publicKey = (await fs.readFile(keyFile, 'utf8')).trim();

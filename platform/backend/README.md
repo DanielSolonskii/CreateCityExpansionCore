@@ -118,7 +118,7 @@ Identity/internal bot API защищены service-secret guard; game bridge и�
 
 Public edge должен публиковать необходимые routes через TLS, не весь backend.
 [Caddy snapshot](../infra/caddy/Caddyfile) отстаёт от части новых API: news,
-Mini App и registration restart требуют отдельной сверки. In-memory rate
+и registration restart требуют отдельной сверки. [Настройка Mini App](../docs/telegram-mini-app.md). In-memory rate
 limits сбрасываются при restart и не заменяют multi-instance защиту.
 Не логируйте credentials/proof/raw updates/DB errors с содержимым строк.
 

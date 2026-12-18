@@ -111,7 +111,7 @@ public final class BlueprintEditorScreen extends CommunityPage {
                 : label("size", capture.max().getX() - capture.min().getX() + 1,
                         capture.max().getY() - capture.min().getY() + 1, capture.max().getZ() - capture.min().getZ() + 1);
         text(graphics, sub, right + 10, y + 29, width - 20, MUTED);
-        card(graphics, new SocialHubLayout.Rect(right, y + 58, width, 22 + materials.size() * 19), 0xff77bdd2);
+        card(graphics, new SocialHubLayout.Rect(right, y + 58, width, 22 + materials.size() * 19), CommunityStyle.ACCENT);
         text(graphics, Component.translatable("gui.createcityexpansioncore.blueprint.materials"), right + 10, y + 65,
                 width - 20, TEXT);
         int itemY = y + 78;

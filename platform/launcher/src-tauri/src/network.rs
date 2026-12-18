@@ -2,6 +2,9 @@
 //! Pinned address is a DNS/proxy fallback, not a bypass of TLS authentication.
 use reqwest::{redirect::Policy,Url};
 use std::time::Duration;
+
+const API_FALLBACK_ADDRESS: &str = "200.169.183.141:443";
+
 fn production(url:&Url)->bool {
     url.scheme()=="https"&&url.host_str()==Some("api.recreated.ru")&&url.port_or_known_default()==Some(443)
         &&url.username().is_empty()&&url.password().is_none()
@@ -12,7 +15,7 @@ pub(crate) async fn send(builder:reqwest::RequestBuilder)->Result<reqwest::Respo
         Err(error) if error.is_connect()=>{
             let Some(request)=retry else{return Err(error)};
             let client=reqwest::Client::builder().no_proxy().redirect(Policy::none())
-                .resolve("api.recreated.ru","186.246.28.214:443".parse().unwrap())
+                .resolve("api.recreated.ru",API_FALLBACK_ADDRESS.parse().unwrap())
                 .connect_timeout(Duration::from_secs(12)).timeout(Duration::from_secs(30)).build()?;
             client.execute(request).await
         },result=>result
@@ -24,7 +27,7 @@ pub(crate) fn blocking_send(builder:reqwest::blocking::RequestBuilder)->Result<r
         Err(error) if error.is_connect()=>{
             let Some(request)=retry else{return Err(error)};
             let client=reqwest::blocking::Client::builder().no_proxy().redirect(Policy::none())
-                .resolve("api.recreated.ru","186.246.28.214:443".parse().unwrap())
+                .resolve("api.recreated.ru",API_FALLBACK_ADDRESS.parse().unwrap())
                 .connect_timeout(Duration::from_secs(12)).timeout(Duration::from_secs(90)).build()?;
             client.execute(request)
         },result=>result

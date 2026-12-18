@@ -148,7 +148,7 @@ public record CityMapFeature(UUID id, UUID city, long revision, ResourceLocation
         return contained;
     }
 
-    Set<CityPlot> footprint() {
+    public Set<CityPlot> footprint() {
         var touched = new HashSet<CityPlot>();
         vertices.forEach(p -> touched.add(CityPlot.at(dimension, p)));
         entrances.forEach(p -> touched.add(CityPlot.at(dimension, p)));

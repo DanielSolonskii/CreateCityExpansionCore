@@ -56,7 +56,246 @@ public final class MasterCityTradeCheck {
                 && restored.mapCandidates(512).equals(List.of(offer)), "recovery republishes the same offer exactly once");
     }
 
+    private static void supplyPicker() {
+        var binding = fixture(MasterCityTradeBook.Direction.EXPORT).binding();
+        var city = new OwnerRef(OwnerRef.Kind.CITY, binding.city());
+        var personal = OwnerRef.player(UUID.randomUUID());
+        UUID warehouse = UUID.randomUUID();
+        require(!MasterCitySupplyPlan.external(binding, binding.warehouse(), personal),
+                "reassigned destination is never a source");
+        require(!MasterCitySupplyPlan.external(binding, warehouse, city),
+                "another city-owned warehouse cannot sell to the city's own contract");
+        require(MasterCitySupplyPlan.external(binding, warehouse, personal),
+                "a resident's own warehouse remains an independent seller");
+        require(MasterCitySupplyPlan.external(binding, warehouse, new OwnerRef(OwnerRef.Kind.CITY, UUID.randomUUID())),
+                "a neighbouring city can supply a contract");
+        require(MasterCitySupplyPlan.limit(50, 60, 35, 18, 200, 1) == 7,
+                "inbound stock occupies destination space");
+        require(MasterCitySupplyPlan.limit(50, 100, 0, 0, 18, 5) == 3,
+                "the contract cannot offer more units than its remaining budget covers");
+        require(MasterCitySupplyPlan.limit(50, 100, Integer.MAX_VALUE, Integer.MAX_VALUE, 1000, 3) == 0,
+                "large stock and inbound cannot overflow into a positive capacity");
+        require(MasterCitySupplyPlan.limit(7, 100, 3, 5, 1000, 1) == 7,
+                "remaining volume caps the recommended quantity");
+        require(MasterCitySupplyPlan.limit(9000, 10000, 3, 5, Long.MAX_VALUE, 1) == 4096,
+                "the suggested quantity fits a single request");
+        var row = new CompoundTag();
+        var choices = new CompoundTag();
+        var forms = new net.minecraft.nbt.ListTag();
+        var sources = List.of(
+                new MasterCitySupplyPlan.Source(UUID.randomUUID(), "B", OwnerRef.Kind.COMPANY, "Company", 32),
+                new MasterCitySupplyPlan.Source(UUID.randomUUID(), "A", OwnerRef.Kind.PLAYER, "Private", 3),
+                new MasterCitySupplyPlan.Source(warehouse, "C", OwnerRef.Kind.PLAYER, "Private", 8));
+        MasterCitySupplyPlan.configure(sources, row, choices, forms);
+        var options = choices.getList("Warehouses", 10);
+        require(options.size() == 3 && options.getCompound(0).getString("Value").equals(warehouse.toString())
+                        && options.getCompound(2).getString("AccountKind").equals("COMPANY"),
+                "personal source first even if the company can ship more");
+        require(row.getString("Source").equals(warehouse.toString()) && row.getInt("Quantity") == 8,
+                "card and form share the source and actual available amount");
+        var form = forms.getCompound(0);
+        var fields = form.getList("Fields", 10);
+        require(forms.size() == 1 && form.getString("Action").equals("CONTRACT_SUPPLY") && form.getBoolean("Selected"),
+                "supply requires one selected contract");
+        require(fields.size() == 2 && fields.getCompound(0).getString("Default").equals(warehouse.toString())
+                        && fields.getCompound(1).getString("Default").equals("8")
+                        && fields.getCompound(1).getLong("Max") == 32,
+                "one-step form defaults are valid and do not restrict choosing a larger source");
+        var blocked = MasterCityTradeService.blockedSupplyQuote("master_stock_limit");
+        require(blocked.getBoolean("ExternalPayer") && !blocked.hasUUID("Token"),
+                "a blocked calculation cannot charge a player or authorize checkout");
+        var checks = blocked.getList("Checks", 10);
+        require(checks.size() == 1 && checks.getCompound(0).getString("Code").equals("receiver")
+                        && checks.getCompound(0).getString("Detail").equals("master_stock_limit"),
+                "destination capacity generates one specific cause, no spurious warnings");
+    }
+
+    private static MasterCityTradeBook.Policy variable(UUID id, String item, int sensitivity,
+                                                       long bid, long ask, long freight) {
+        return new MasterCityTradeBook.Policy(id, "Iron", item(item), MasterCityTradeBook.Direction.BOTH,
+                100, 200, 50, 100, bid, ask, freight, false, "City", 60_000, 3_600_000, sensitivity);
+    }
+
+    private static void marketRates() {
+        var book = fixture(MasterCityTradeBook.Direction.BOTH);
+        var original = book.policies().getFirst();
+        UUID id = original.id();
+        UUID stall = UUID.randomUUID();
+        book.storefront(stall, null);
+        var fixed = book.measure(original, 0, 0, 0, 0);
+        require(fixed.bid() == 5 && fixed.ask() == 10, "legacy constructor keeps fixed rates");
+        var old = book.save();
+        var oldPolicy = old.getList("Policies", 10).getCompound(0);
+        oldPolicy.remove("History");
+        oldPolicy.remove("Sensitivity");
+        old.remove("Storefront");
+        var legacy = new MasterCityTradeBook(ACCOUNTS);
+        legacy.load(old);
+        require(legacy.policy(id).orElseThrow().sensitivity() == 0 && legacy.history(id).isEmpty()
+                && legacy.storefront() == null, "pre-market saves need no migration or invented history");
+        rejects(() -> variable(id, "minecraft:iron_ingot", -1, 100, 200, 20), "negative sensitivity rejected");
+        rejects(() -> variable(id, "minecraft:iron_ingot", 51, 100, 200, 20), "sensitivity cap enforced");
+        var p = variable(id, "minecraft:iron_ingot", 20, 100, 200, 20);
+        book.policy(p, null);
+        var scarce = book.measure(p, 0, 0, 0, 0);
+        require(scarce.bid() == 120 && scarce.ask() == 240 && scarce.demand() == 100, "empty warehouse lifts prices");
+        var contract = book.createContract(UUID.randomUUID(), id, 4, "City", 5_000_000, null);
+        require(contract.price() == 120 && contract.budget() == 500, "only new orders use new bid and freight");
+        var partial = book.measure(p, 10, 20, 80, 0);
+        require(partial.bid() == 106 && partial.ask() == 212 && partial.demand() == 70,
+                "inbound reduces actual demand, local listings affect price at half weight");
+        require(book.history(id).size() == 1, "operator refreshes in the same minute replace the latest point");
+        var excess = book.measure(p, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, 0);
+        require(excess.bid() == 80 && excess.ask() == 160 && excess.demand() == 0, "excess stock bounded without wrapping");
+        var narrow = variable(id, "minecraft:iron_ingot", 50, 100, 101, 0);
+        var high = MasterCityRates.quote(narrow, 1, 0, 0, 0, 1000, 0);
+        var low = MasterCityRates.quote(narrow, 2, 200, 0, 200, 1000, 0);
+        require(high.bid() < low.ask(), "even opposite ends of two price cycles keep a positive spread");
+        require(MasterCityRates.quote(p, 1, 0, 0, 0, 1000, 113).bid() == 112,
+                "a previously issued cheaper city sale caps new bids");
+        var next = variable(id, "minecraft:iron_ingot", 10, 90, 190, 0);
+        book.policy(next, null);
+        require(book.open(id).orElseThrow().price() == 120 && MasterCityTradeBook.freightLimit(contract) == 20,
+                "open contract keeps original bid and freight cap after edits");
+        rejects(() -> book.policy(variable(id, "minecraft:coal", 20, 90, 190, 0), null),
+                "cannot substitute an item for an existing obligation");
+        for (int i = 1; i <= 56; i++) {
+            book.time(1_000_000 + i * 60_000L, 100);
+            book.measure(next, i, 1, i / 2, 0);
+        }
+        var restored = restore(book);
+        require(restored.history(id).size() == 48 && restored.history(id).getFirst().stock() == 9
+                        && restored.history(id).equals(book.history(id)) && restored.storefront().equals(stall),
+                "packed history retains exactly the most recent 48 measurements and the physical storefront");
+        restored.closeContract(contract.id(), false, null);
+        UUID batch = UUID.randomUUID();
+        long sampled = restored.market(id).orElseThrow().ask();
+        restored.beginImport(batch, id, 3, null);
+        restored.measure(next, 199, 0, 0, 0);
+        require(restore(restored).importPrice(batch) == sampled, "an import keeps its original ask through restart");
+        var legacyIntent = restored.save();
+        legacyIntent.getList("Imports", 10).getCompound(0).remove("Ask");
+        legacy.load(legacyIntent);
+        require(legacy.importPrice(batch) == next.sellPrice(), "old unresolved imports keep their previous fixed price");
+        book.storefront(null, null);
+        require(restore(book).storefront() == null, "explicitly removing the storefront survives restart");
+        book.closeContract(contract.id(), false, null);
+        book.storefront(stall, null);
+        var initial = book.binding();
+        book.bind(new MasterCityTradeBook.Binding(UUID.randomUUID(), initial.point(), initial.warehouse(),
+                initial.buffer(), initial.bufferInstance()), null);
+        require(book.storefront() == null && book.history(id).isEmpty(), "new city cannot inherit a store or graph");
+        rejects(() -> MasterCityRates.decode(new long[241], 10), "corrupt or oversized data rejected");
+    }
+
+    private static void marketLoad() {
+        var book = fixture(MasterCityTradeBook.Direction.EXPORT);
+        var commerce = new CargoCommerceBook(new CatalogAccounts());
+        var seller = OwnerRef.player(UUID.randomUUID());
+        var store = UUID.randomUUID();
+        for (int i = 1; i < 128; i++) {
+            book.policy(variable(UUID.randomUUID(), "test:commodity_" + i, 20, 100, 200, 20), null);
+        }
+        var products = book.policies();
+        for (int i = 0; i < 8192; i++) {
+            var policy = products.get(i % products.size());
+            UUID offer = UUID.randomUUID();
+            commerce.publish(offer, seller.id(), seller, store, policy.item(), policy.name(), 10, 5);
+            if (i < 4096) commerce.close(offer);
+        }
+        long start = System.nanoTime();
+        var sweep = new MasterCityPriceRound(book, commerce, null);
+        require(sweep.todo.size() == 128 && new HashSet<>(sweep.todo).size() == 128,
+                "all commodities enter the sweep exactly once");
+        int seen = 0;
+        for (var p : products) seen += sweep.matches(p).size();
+        require(seen == 4096, "closed listings excluded and every live listing assigned exactly once");
+        long grouped = System.nanoTime();
+        for (int pass = 0; pass < 60; pass++) {
+            book.time(book.now() + 60_000, 100);
+            for (var product : products) book.measure(product, pass, 3, 10, 0);
+        }
+        long measured = System.nanoTime();
+        var restored = restore(book);
+        require(restored.policies().stream().allMatch(p -> restored.history(p.id()).size() == 48),
+                "every policy retains a bounded series under full load");
+        long finished = System.nanoTime();
+        UUID policy = products.getFirst().id();
+        var offers = commerce.mapCandidates(6).stream()
+                .map(o -> new MasterCityPriceRound.Seller(o, null, o.remaining())).toList();
+        var offsets = new HashMap<UUID, Integer>();
+        require(MasterCityTradeService.candidates(offers, 5, policy, offsets).equals(offers.subList(0, 2)),
+                "at most two routes probed for the first supply window");
+        require(MasterCityTradeService.candidates(offers, 5, policy, offsets).equals(offers.subList(2, 4))
+                && MasterCityTradeService.candidates(offers, 5, policy, offsets).equals(offers.subList(4, 6))
+                && offsets.isEmpty(), "unreachable first listings cannot starve the rest of the market");
+        require(MasterCityTradeService.candidates(offers, 4, policy, offsets).isEmpty(),
+                "the route probe does not run on overpriced listings");
+        System.out.printf(Locale.ROOT, "Market CPU check: group 4096 live of 8192 offers %.2f ms, 7680 samples %.2f ms, save/load %.2f ms%n",
+                (grouped-start)/1E6, (measured-grouped)/1E6, (finished-measured)/1E6);
+    }
+
+    private static void partialFunding() throws Exception {
+        var book = fixture(MasterCityTradeBook.Direction.EXPORT);
+        var p = book.policies().getFirst();
+        long now = book.now();
+        var c = book.createContract(UUID.randomUUID(),p.id(),50,"Partial",now+60_000,null);
+        var first = book.beginSupply(UUID.randomUUID(),c.id(),UUID.randomUUID(),10,now);
+        try (var funding=book.funding(first.id())) {
+            require(book.debit(50) && book.contractAvailable(c)==200, "a partial debit still holds the full preparation cap");
+            require(book.debit(50), "first shipment may use the whole transport reserve");
+        }
+        book.dispatched(first.id());
+        var restored=restore(book);
+        require(restored.shipmentLimit(c,40,10)==50,"second shipment preserves CR for 30 unclaimed goods");
+        var second=restored.beginSupply(UUID.randomUUID(),c.id(),UUID.randomUUID(),10,now);
+        try (var funding=restored.funding(second.id())) {
+            require(!restored.debit(51) && restored.debit(50),"carrier cannot spend reserved unit prices");
+        }
+        restored.dispatched(second.id());
+        require(restored.contractRemaining(c)==30 && restored.contractAvailable(c)==150, "all advertised units still funded");
+        rejects(()->restored.beginSupply(UUID.randomUUID(),c.id(),UUID.randomUUID(),1,c.expires()),
+                "expiry instant is exclusive, matching the public quote");
+        restored.credit(30);
+        restored.resolved(first.id(),10,30,false);
+        require(restored.shipmentLimit(c,30,10)==80, "released tolls restore only the unused freight reserve");
+        restored.time(c.expires(),book.period());
+        rejects(()->restored.beginSupply(UUID.randomUUID(),c.id(),UUID.randomUUID(),1,now),
+                "a stale caller timestamp cannot revive a contract");
+    }
+
+    private static void importPublication() {
+        var book=fixture(MasterCityTradeBook.Direction.IMPORT);
+        var policy=book.policies().getFirst();
+        var id=UUID.randomUUID();
+        var principal=UUID.randomUUID();
+        var commerce=new CargoCommerceBook(new CatalogAccounts());
+        book.beginImport(id,policy.id(),8,null);
+        book.importApplied(id);
+        rejects(()->MasterCityTradeService.listImport(book,commerce,id,principal,null,7,k->true),"insufficient stock cannot publish an import");
+        rejects(()->MasterCityTradeService.listImport(book,commerce,id,principal,null,8,k->false),"owner assignment failure defers the listing");
+        require(commerce.offers().isEmpty() && book.importBatch(id).orElseThrow().state()==MasterCityTradeBook.ImportState.APPLIED,
+                "failed owner registration leaves no unbacked listing or phantom confirmation");
+        var pending=restore(book);
+        MasterCityTradeService.listImport(pending,commerce,id,principal,null,8,k->true);
+        var offer=commerce.offers().getFirst();
+        require(pending.isImportOffer(offer.id()) && offer.remaining()==8 && offer.unitPrice()==policy.sellPrice()
+                && pending.quotaUsed(policy.id())==8 && pending.createdUnits()==8,"retry publishes the original batch at its agreed price exactly once");
+        commerce.close(offer.id());
+        MasterCityTradeService.listImport(pending,commerce,id,principal,null,8,k->true);
+        require(commerce.offers().size()==1 && !commerce.offer(offer.id()).orElseThrow().active(),"repeated confirmation never reopens a retired listing");
+    }
+
     public static void main(String[] args)throws Exception{
+        importPublication();
+        partialFunding();
+        require(MasterCityTradeService.routeFits(10,4,4,14),"a feasible local route can postpone backup imports");
+        require(!MasterCityTradeService.routeFits(10,5,4,15),"a route above the freight cap cannot block backup imports");
+        require(!MasterCityTradeService.routeFits(10,4,5,13),"a route exceeding remaining CR cannot block backup imports");
+        require(!MasterCityTradeService.routeFits(Long.MAX_VALUE,1,1,Long.MAX_VALUE),"comparison does not overflow on malformed costs");
+        marketRates();
+        marketLoad();
+        supplyPicker();
         searchableAfterHistory();
         var b=fixture(MasterCityTradeBook.Direction.EXPORT);var p=b.policies().getFirst();UUID cId=UUID.randomUUID();var c=b.createContract(cId,p.id(),50,"Foreign demand",2_000_000,null);
         require(p.demand(100,0,0)==0,"retained export goods cover city target and cannot trigger endless repeat procurement");require(p.demand(80,20,0)==0,"confirmed inbound goods cover the same shortage once");require(p.demand(10,20,90)==10,"new demand is capped by the remaining daily item quota");require(p.demand(Integer.MAX_VALUE,4096,0)==0,"large native stock cannot wrap signed arithmetic into an artificial shortage");

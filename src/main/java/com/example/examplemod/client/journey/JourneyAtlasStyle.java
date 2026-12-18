@@ -2,6 +2,7 @@ package com.example.examplemod.client.journey;
 
 import com.example.examplemod.journey.JourneyModel.Marker;
 import com.example.examplemod.journey.JourneyModel.Kind;
+import com.example.examplemod.client.screen.LogisticsCommunityChrome;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -9,8 +10,9 @@ import net.minecraft.network.chat.Component;
 
 /** Small vector artwork shared by the map, preview and world signs. No font-dependent icons. */
 public final class JourneyAtlasStyle {
-    public static final int SURFACE=0xf5182026, RAISED=0xff222d33, EDGE=0xff3b4548,
-            BRASS=0xffd0ad73, TEXT=0xffeee9dd, MUTED=0xffa4b0b2;
+    public static final int SURFACE = LogisticsCommunityChrome.PANEL, RAISED = LogisticsCommunityChrome.RAISED,
+            EDGE = LogisticsCommunityChrome.EDGE, BRASS = LogisticsCommunityChrome.ACCENT,
+            TEXT = LogisticsCommunityChrome.TEXT, MUTED = LogisticsCommunityChrome.MUTED;
     private static final int[][][] GLYPHS={
             {{0,-5,3,3},{3,3,0,1},{0,1,-3,3},{-3,3,0,-5}}, // compass
             {{0,-5,5,0},{5,0,0,5},{0,5,-5,0},{-5,0,0,-5},{0,-2,0,1},{0,3,0,3}},
@@ -45,10 +47,11 @@ public final class JourneyAtlasStyle {
     public static void mark(GuiGraphics g,int x,int y,Marker m,boolean active,boolean hover,long now,boolean reduced,boolean done){
         int radius = m.size + (active ? 2 : 0);
         int[][] shape = silhouette(m.kind);
-        int edge = hover ? TEXT : active ? BRASS : mix(EDGE, color(m), .45);
+        double pulse = active && !reduced ? .5 + .5 * Math.sin(now * .0035) : 0;
+        int edge = hover ? TEXT : active ? mix(BRASS, TEXT, pulse * .55) : mix(EDGE, color(m), .75);
         badge(g, shape, x + 1, y + 2, radius + 1, 0xc4111619);
         badge(g, shape, x, y, radius, edge);
-        badge(g, shape, x, y, radius - 2, active ? 0xff343027 : 0xff20282c);
+        badge(g, shape, x, y, radius - 2, active ? mix(0xff503a22, 0xff775025, pulse) : SURFACE);
         int ink = done ? 0xffa8c4a9 : TEXT;
         for (var segment : glyph(done ? 7 : m.icon)) {
             line(g, x + segment[0], y + segment[1], x + segment[2], y + segment[3], ink);
@@ -73,7 +76,9 @@ public final class JourneyAtlasStyle {
             }
         }
     }
-    public static void panel(GuiGraphics g,int x,int y,int w,int h){g.fill(x+2,y+3,x+w+2,y+h+3,0x35000000);g.fill(x,y,x+w,y+h,SURFACE);g.renderOutline(x,y,w,h,EDGE);}
+    public static void panel(GuiGraphics g,int x,int y,int w,int h){
+        LogisticsCommunityChrome.panel(g, x, y, w, h, SURFACE);
+    }
     public static Button button(int x,int y,int w,String key,Runnable action){return new FlatButton(x,y,w,20,JourneyClient.tr(key),action);}
     public static FlatBuilder builder(Component title,Button.OnPress press){return new FlatBuilder(title,press);}
     public static final class FlatBuilder {
@@ -83,12 +88,12 @@ public final class JourneyAtlasStyle {
         public Button build(){return new FlatButton(x,y,w,h,title,press);}
     }
     public static final class FlatButton extends Button {
-        private double glow;private long frame;
+        private final LogisticsCommunityChrome.Control control = new LogisticsCommunityChrome.Control();
         public FlatButton(int x,int y,int w,int h,Component title,Runnable action){super(x,y,w,h,title,b->action.run(),DEFAULT_NARRATION);}
         public FlatButton(int x,int y,int w,int h,Component title,Button.OnPress action){super(x,y,w,h,title,action,DEFAULT_NARRATION);}
         @Override protected void renderWidget(GuiGraphics g,int mx,int my,float delta){
-            boolean hover=isHoveredOrFocused();long now=net.minecraft.Util.getMillis();double dt=frame==0?0:Math.clamp((now-frame)/1000d,0,.1);frame=now;double goal=hover&&active?1:0;glow=JourneyClient.reduced()?goal:glow+(goal-glow)*(1-Math.exp(-dt*18));g.fill(getX(),getY(),getX()+width,getY()+height,mix(RAISED,0xff344047,glow));
-            g.renderOutline(getX(),getY(),width,height,mix(EDGE,BRASS,glow));
+            control.draw(g, getX(), getY(), width, height, active, false, false, false,
+                    isHovered(), false, isFocused(), JourneyClient.reduced());
             var font=Minecraft.getInstance().font;g.drawCenteredString(font,font.plainSubstrByWidth(getMessage().getString(),width-10),getX()+width/2,getY()+(height-8)/2,active?TEXT:MUTED);
         }
     }

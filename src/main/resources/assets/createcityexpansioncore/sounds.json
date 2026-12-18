@@ -1,4 +1,24 @@
 {
+  "battle.volley": {
+    "subtitle": "subtitles.createcityexpansioncore.battle.volley",
+    "sounds": ["createcityexpansioncore:battle/volley"]
+  },
+  "battle.attack": {
+    "subtitle": "subtitles.createcityexpansioncore.battle.attack",
+    "sounds": ["createcityexpansioncore:battle/attack"]
+  },
+  "battle.contest": {
+    "subtitle": "subtitles.createcityexpansioncore.battle.contest",
+    "sounds": ["createcityexpansioncore:battle/contest"]
+  },
+  "battle.capture": {
+    "subtitle": "subtitles.createcityexpansioncore.battle.capture",
+    "sounds": ["createcityexpansioncore:battle/capture"]
+  },
+  "battle.reset": {
+    "subtitle": "subtitles.createcityexpansioncore.battle.reset",
+    "sounds": ["createcityexpansioncore:battle/reset"]
+  },
   "climate.hum": {
     "subtitle": "subtitles.createcityexpansioncore.climate.hum",
     "sounds": [{"name": "createcityexpansioncore:climate/hum", "attenuation_distance": 32}]

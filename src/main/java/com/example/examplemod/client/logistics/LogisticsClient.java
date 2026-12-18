@@ -20,6 +20,12 @@ public final class LogisticsClient {
         default void renderEquipmentHud(net.minecraft.client.gui.GuiGraphics graphics,net.minecraft.network.chat.Component returnKey){}
     }
     private static EquipmentPicker equipmentScreen;
+    private static CenterActionScreen aiming;
+    private static long aimUntil;
+    static void aim(CenterActionScreen form){
+        aiming=form;aimUntil=net.minecraft.Util.getMillis()+120_000L;
+        Minecraft.getInstance().setScreen(null);
+    }
     static void awaitEquipment(EquipmentPicker screen){equipmentScreen=screen;}
     static void clearEquipment(EquipmentPicker screen){if(equipmentScreen==screen)equipmentScreen=null;}
     private static final KeyMapping OPEN=new KeyMapping("key.createcityexpansioncore.logistics",net.neoforged.neoforge.client.settings.KeyConflictContext.IN_GAME,InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_K,"key.categories.createcityexpansioncore");
@@ -40,11 +46,25 @@ public final class LogisticsClient {
         }
         if ("atlas_trade".equals(data.getString("Section"))) { AtlasTradeDirectory.accept(data); return; }
         LogisticsMapOverlay.accept(data);var mc=Minecraft.getInstance();if(mc.screen instanceof CenterResponseScreen screen)screen.accept(data);else if(data.getBoolean("Open")){var screen=new LogisticsCenterScreen();mc.setScreen(screen);screen.accept(data);}};
-        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut e)->{equipmentScreen=null;LogisticsMapOverlay.reset();});
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut e)->{equipmentScreen=null;aiming=null;LogisticsMapOverlay.reset();});
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderGuiEvent.Post e)->{
-            var mc=Minecraft.getInstance();if(equipmentScreen!=null&&mc.player!=null&&mc.screen==null&&!mc.options.hideGui)equipmentScreen.renderEquipmentHud(e.getGuiGraphics(),OPEN.getTranslatedKeyMessage());
+            var mc=Minecraft.getInstance();
+            if(mc.player==null||mc.screen!=null||mc.options.hideGui)return;
+            if(equipmentScreen!=null)equipmentScreen.renderEquipmentHud(e.getGuiGraphics(),OPEN.getTranslatedKeyMessage());
+            else if(aiming!=null){
+                var g=e.getGuiGraphics();var message=LogisticsCenterScreen.desk("aim_hint",OPEN.getTranslatedKeyMessage());
+                int w=Math.min(g.guiWidth()-16,mc.font.width(message)+22);
+                LogisticsSkin.surface(g,(g.guiWidth()-w)/2,12,w,24,LogisticsSkin.PANEL);
+                g.drawCenteredString(mc.font,LogisticsSkin.fit(message.getString(),w-10),g.guiWidth()/2,20,LogisticsSkin.BRASS);
+            }
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e)->{
-            var mc=Minecraft.getInstance();if(OPEN.consumeClick()&&mc.player!=null&&mc.screen==null){if(equipmentScreen!=null)equipmentScreen.returnToWizard();else mc.setScreen(new LogisticsCenterScreen());}
+            var mc=Minecraft.getInstance();
+            if(aiming!=null&&(mc.player==null||net.minecraft.Util.getMillis()>aimUntil))aiming=null;
+            if(OPEN.consumeClick()&&mc.player!=null&&mc.screen==null){
+                if(equipmentScreen!=null)equipmentScreen.returnToWizard();
+                else if(aiming!=null){var form=aiming;aiming=null;mc.setScreen(form);}
+                else mc.setScreen(new LogisticsCenterScreen());
+            }
         });}
 }

@@ -65,10 +65,18 @@ fn root()->Result<PathBuf,String>{
     safe(&root)?;fs::create_dir_all(&root).map_err(|_|"Не удалось создать каталог обновления")?;Ok(root)
 }
 fn bytes(path:&Path,data:&[u8])->Result<(),String>{
-    safe(path)?;let tmp=path.with_extension("next");safe(&tmp)?;
+    safe(path)?;
+    // A previous process may have stopped between writing a temporary file and
+    // renaming it. Never reuse that file or let it block future update checks.
+    let tmp = path.with_extension(format!("{}.next", uuid::Uuid::new_v4()));
+    safe(&tmp)?;
     let mut f=OpenOptions::new().create_new(true).write(true).open(&tmp).map_err(|_|"Не удалось записать обновление")?;
-    f.write_all(data).and_then(|_|f.sync_all()).map_err(|_|"Не удалось сохранить обновление")?;drop(f);
-    fs::rename(tmp,path).map_err(|_|"Не удалось завершить запись обновления".into())
+    let saved = f.write_all(data).and_then(|_| f.sync_all());
+    drop(f);
+    let result = saved.map_err(|_| "Не удалось сохранить обновление")
+        .and_then(|_| fs::rename(&tmp, path).map_err(|_| "Не удалось завершить запись обновления"));
+    if result.is_err() { let _ = fs::remove_file(&tmp); }
+    result.map_err(str::to_string)
 }
 fn receipt(root:&Path)->Result<Receipt,String>{
     let p=root.join("receipt.json");safe(&p)?;
@@ -87,17 +95,40 @@ fn endpoint()->&'static str{
 pub fn launcher_build_info()->Info{Info{version:env!("CARGO_PKG_VERSION"),build_id:env!("RECREATED_BUILD_ID"),api:option_env!("VITE_ACCOUNT_API_BASE_URL").unwrap_or("development"),game_tls:format!("{}:{}",option_env!("RECREATED_GAME_TLS_HOST").unwrap_or("development"),option_env!("RECREATED_GAME_TLS_PORT").unwrap_or("25565"))}}
 #[tauri::command]
 pub async fn launcher_update_check(runtime:tauri::State<'_,Runtime>)->Result<Status,String>{
-    {let s=runtime.state.lock().map_err(|_|"Ошибка обновления")?;if s.busy{return Err("Обновление уже выполняется".into());}}
-    let result=tauri::async_runtime::spawn_blocking(||{
-        let root=root()?;let mut response=client()?.get(endpoint()).send().and_then(|r|r.error_for_status()).map_err(|_|"Проверка обновления недоступна; повторите позже")?;
+    check_update(&runtime, || {
+        let root=root()?;let mut response=client()?.get(endpoint()).timeout(Duration::from_secs(30)).send().and_then(|r|r.error_for_status()).map_err(|_|"Проверка обновления недоступна. Повторите позже.")?;
         let mut b=Vec::new();response.by_ref().take(65537).read_to_end(&mut b).map_err(|_|"Не удалось прочитать manifest")?;if b.len()>65536{return Err("Manifest слишком большой".into());}
         let e:Envelope=serde_json::from_slice(&b).map_err(|_|"Некорректный manifest Launcher")?;let r=receipt(&root)?;let m=verify(&e,env!("CARGO_PKG_VERSION"),&r)?;
-        bytes(&root.join("receipt.json"),&serde_json::to_vec(&Receipt{sequence:m.sequence,version:m.version.clone()}).unwrap())?;Ok::<_,String>((e,m))
-    }).await.map_err(|_|"Ошибка проверки обновления")??;
-    let available=result.1.version!=env!("CARGO_PKG_VERSION");
-    let automatic=!unfinished_attempt(&root()?,&result.0)?;
-    let status=Status{available,version:result.1.version.clone(),mandatory:result.1.mandatory,automatic,message:if available && !automatic{"Прошлая установка не завершилась. Рабочая версия сохранена; доступен ручной повтор.".into()}else if available{"Доступна новая версия Launcher".into()}else{"Launcher обновлён".into()}};
-    let mut s=runtime.state.lock().map_err(|_|"Ошибка обновления")?;s.candidate=Some(result);s.downloaded=None;Ok(status)
+        bytes(&root.join("receipt.json"),&serde_json::to_vec(&Receipt{sequence:m.sequence,version:m.version.clone()}).unwrap())?;
+        let automatic = !unfinished_attempt(&root, &e)?;
+        Ok((e, m, automatic))
+    }).await
+}
+
+async fn check_update(
+    runtime: &Runtime,
+    fetch: impl FnOnce() -> Result<(Envelope, Manifest, bool), String> + Send + 'static,
+) -> Result<Status, String> {
+    {
+        let mut state = runtime.state.lock().map_err(|_| "Ошибка обновления")?;
+        if state.busy { return Err("Обновление уже выполняется".into()); }
+        state.busy = true;
+    }
+    let result = tauri::async_runtime::spawn_blocking(fetch).await;
+    let mut state = runtime.state.lock().map_err(|_| "Ошибка обновления")?;
+    state.busy = false;
+    let (envelope, manifest, automatic) = result.map_err(|_| "Ошибка проверки обновления")??;
+    let available = manifest.version != env!("CARGO_PKG_VERSION");
+    let message = if available && !automatic {
+        "Прошлая установка не завершилась. Рабочая версия сохранена. Повторите установку вручную."
+    } else if available { "Доступна новая версия лаунчера" } else { "Лаунчер обновлён" };
+    let status = Status {
+        available, version: manifest.version.clone(), mandatory: manifest.mandatory,
+        automatic, message: message.into(),
+    };
+    state.candidate = Some((envelope, manifest));
+    state.downloaded = None;
+    Ok(status)
 }
 // A failed/aborted helper must not trigger an endless automatic reinstall loop.
 // job.json is persisted BEFORE helper spawn, ready only after successful startup.
@@ -144,6 +175,10 @@ pub fn launcher_update_install(app:tauri::AppHandle,runtime:tauri::State<'_,Runt
     fs::copy(&target,dir.join("helper.exe")).map_err(|_|"Не удалось подготовить helper")?;
     bytes(&dir.join("job.json"),&serde_json::to_vec(&Job{envelope:e,target,parent:std::process::id(),original_hash}).unwrap())?;
     let mut cmd=Command::new(dir.join("helper.exe"));cmd.arg("--recreated-self-update-helper").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    use tauri::Manager;
+    if app.get_webview_window("main").and_then(|w| w.is_visible().ok()) == Some(false) {
+        cmd.arg("--tray");
+    }
     #[cfg(windows)] {use std::os::windows::process::CommandExt;cmd.creation_flags(0x08000000);}
     cmd.spawn().map_err(|_|"Не удалось запустить helper; Launcher не изменён")?;s.busy=true;app.exit(0);Ok(())
 }
@@ -168,6 +203,7 @@ fn idle_game()->Result<Option<File>,String>{
 }
 #[tauri::command]
 pub fn launcher_update_ready()->Result<(),String>{
+    crate::telemetry::window_ready();
     let target=std::env::current_exe().map_err(|_|"Не найден Launcher")?;
     let Some(dir)=std::env::args().find_map(|a|a.strip_prefix("--recreated-update-ready=").map(PathBuf::from))else{return Ok(());};
     safe(&dir)?;if dir.parent()!=Some(root()?.as_path()){return Err("Некорректное состояние обновления".into());}
@@ -182,6 +218,13 @@ pub fn helper()->bool{
     if std::env::args().any(|a|a=="--recreated-build-info") {println!("{}",serde_json::to_string(&launcher_build_info()).unwrap());return true;}
     if !std::env::args().any(|a|a=="--recreated-self-update-helper"){return false;}
     let result=run_helper();if let Err(error)=result{if let Ok(exe)=std::env::current_exe(){if let Some(dir)=exe.parent(){let _=fs::write(dir.join("failure.txt"),error);}}}true
+}
+fn restart_command(target: &Path) -> Command {
+    let mut command = Command::new(target);
+    if std::env::args_os().skip(1).any(|arg| arg == "--tray") {
+        command.arg("--tray");
+    }
+    command
 }
 fn run_helper()->Result<(),String>{
     let exe=std::env::current_exe().map_err(|_|"Не найден helper")?;let dir=exe.parent().ok_or("Нет helper directory")?;safe(dir)?;
@@ -199,7 +242,7 @@ fn run_helper()->Result<(),String>{
     #[cfg(windows)] {use std::os::windows::process::CommandExt;cmd.raw_arg(format!("/D={}",job.target.parent().unwrap().display()));}
     let installed=cmd.status().map(|s|s.success()).unwrap_or(false);
     if !installed{return rollback(dir,&job,"Installer завершился с ошибкой");}
-    let mut new_app=match Command::new(&job.target).arg(format!("--recreated-update-ready={}",dir.display())).spawn(){Ok(child)=>child,Err(_)=>return rollback(dir,&job,"Новая версия не запустилась")};
+    let mut new_app=match restart_command(&job.target).arg(format!("--recreated-update-ready={}",dir.display())).spawn(){Ok(child)=>child,Err(_)=>return rollback(dir,&job,"Новая версия не запустилась")};
     let deadline=std::time::Instant::now()+Duration::from_secs(90);
     loop{
         if fs::read_to_string(dir.join("ready")).ok().as_deref()==Some(&m.version){return Ok(());}
@@ -211,10 +254,46 @@ fn run_helper()->Result<(),String>{
 fn rollback(dir:&Path,job:&Job,error:&str)->Result<(),String>{
     check_target(&job.target)?;if hash(&dir.join("previous.exe"))?.1!=job.original_hash{return Err("Backup повреждён; требуется ручное восстановление".into());}
     fs::copy(dir.join("previous.exe"),&job.target).map_err(|_|"Не удалось восстановить Launcher; backup сохранён")?;
-    let _=Command::new(&job.target).spawn();Err(format!("{error}. Восстановлен предыдущий Launcher; данные игры и авторизация не затронуты."))
+    let _=restart_command(&job.target).spawn();Err(format!("{error}. Восстановлен предыдущий Launcher; данные игры и авторизация не затронуты."))
 }
 
 #[cfg(test)] mod tests{
+    #[test]
+    fn interrupted_receipt_write_does_not_block_retries() {
+        let dir = std::env::temp_dir().join(format!("launcher-receipt-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&dir).unwrap();
+        let receipt = dir.join("receipt.json");
+        let old_tmp = dir.join("receipt.next");
+        fs::write(&old_tmp, b"incomplete").unwrap();
+        bytes(&receipt, b"one").unwrap();
+        bytes(&receipt, b"two").unwrap();
+        assert_eq!(fs::read(&receipt).unwrap(), b"two");
+        assert_eq!(fs::read(&old_tmp).unwrap(), b"incomplete");
+        let blocked = dir.join("blocked");
+        fs::create_dir(&blocked).unwrap();
+        assert!(bytes(&blocked, b"data").is_err());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 3);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn check_reserves_updater_and_releases_it_after_failure() {
+        tauri::async_runtime::block_on(async {
+            let runtime = std::sync::Arc::new(Runtime::default());
+            let running = runtime.clone();
+            let first = check_update(&runtime, move || {
+                assert!(running.state.lock().unwrap().busy);
+                Err("offline".into())
+            }).await;
+            assert_eq!(first.err().as_deref(), Some("offline"));
+            assert!(!runtime.state.lock().unwrap().busy);
+            runtime.state.lock().unwrap().busy = true;
+            let second = check_update(&runtime, || panic!("duplicate check")).await;
+            assert_eq!(second.err().as_deref(), Some("Обновление уже выполняется"));
+            assert!(runtime.state.lock().unwrap().busy);
+        });
+    }
+
     #[test]fn custom_install_directory_is_supported_but_unsafe_targets_are_rejected(){
         let dir=std::env::temp_dir().join(format!("Launcher custom location {}",uuid::Uuid::new_v4()));
         fs::create_dir_all(&dir).unwrap();

@@ -21,10 +21,12 @@ public final class WorldMapUiLayoutCheck {
     private static final int SCREEN_HEIGHT = 380;
 
     /** Realistic measured widths: a short mode name and the longest global one, per language. */
-    private static int[] modeLabels() { return new int[] { 38, 58, 46 }; }
+    private static int[] modeLabels() { return new int[] { 38, 58, 46, 52 }; }
     private static int[] globalLabels() { return new int[] { 40, 44, 52, 50, 64, 72, 30, 50 }; }
 
     public static void main(String[] args) {
+        CommunityPaletteCheck.main(args);
+        EstateAtlasCheck.main(args);
         AtlasInteractionCheck.run();
         checkControlMotion();
         checkWorkspace();
@@ -48,8 +50,24 @@ public final class WorldMapUiLayoutCheck {
         }
         int[] modes = modeLabels();
         int[] globals = globalLabels();
-        for (int width : new int[]{320, 427, 480, 640, 854, 1280}) {
-            for (int height : new int[]{240, 270, 300, 360, 480}) {
+        // RU and EN label budgets including a compact 1500x870 screen at GUI scale 3.
+        for (int[] widths : new int[][]{modes, {32, 38, 44, 42}}) {
+            int politics = WorldMapUiLayout.MODE_POLITICS;
+            require(!WorldMapUiLayout.globalToolbarSecondRow(500, widths, globals),
+                    "the named Politics tab leaves room for the toolbar on a 500 px screen");
+            for (int width : new int[]{320, 426, 480, 500, 559, 560, 640, 854, 1280}) {
+                var tab = WorldMapUiLayout.modeTab(width, politics, widths);
+                require(WorldMapUiLayout.modeTabLabelled(width, politics)
+                                && tab.width() >= WorldMapUiLayout.labelledWidth(widths[politics]),
+                        "Politics keeps its full name at " + width);
+                require(WorldMapUiLayout.withinScreen(width, SCREEN_HEIGHT, tab)
+                                && tab.right() == WorldMapUiLayout.modeTabsRight(width, widths)
+                                && !WorldMapUiLayout.globalToolbarOverlapsTabs(width, widths, globals),
+                        "the fourth tab stays clickable beside or above the toolbar at " + width);
+            }
+        }
+        for (int width : new int[]{320, 427, 480, 640, 854, 960, 1280, 1920}) {
+            for (int height : new int[]{240, 270, 300, 360, 480, 540, 768, 1080}) {
                 int mapWidth = WorldMapUiLayout.contextPanelLeft(width) - WorldMapUiLayout.EDGE - WorldMapUiLayout.NORMAL;
                 int top = WorldMapUiLayout.popoverY(width,modes,globals) + WorldMapUiLayout.NORMAL;
                 var controls = WorldMapUiLayout.viewButtons(mapWidth,height,top,new int[]{90,100,96,84});
@@ -160,21 +178,23 @@ public final class WorldMapUiLayoutCheck {
                 "a wide screen labels the global toolbar");
         require(!WorldMapUiLayout.globalToolbarLabelled(854, modes, globals),
                 "a labelled toolbar is refused when it would not fit");
-        require(WorldMapUiLayout.modeTabWidth(1280, 75) == WorldMapUiLayout.modeTabWidth(854, 75),
+        int cities = WorldMapUiLayout.MODE_CITIES;
+        require(WorldMapUiLayout.modeTabWidth(1280, cities, 75) == WorldMapUiLayout.modeTabWidth(854, cities, 75),
                 "mode names stay readable at normal GUI sizes");
-        require(WorldMapUiLayout.modeTabWidth(1280, 75) > 75,
+        require(WorldMapUiLayout.modeTabWidth(1280, cities, 75) > 75,
                 "a labelled mode tab actually reserves room for its label");
-        require(WorldMapUiLayout.modeTabWidth(426, 75) == WorldMapUiLayout.TAB_HEIGHT,
+        require(WorldMapUiLayout.modeTabWidth(426, cities, 75) == WorldMapUiLayout.TAB_HEIGHT,
                 "a compact mode tab is exactly its icon, never a truncated label");
         // Per-item sizing: a short label does not inherit the widest label's padding.
-        require(WorldMapUiLayout.modeTabWidth(1280, 38) < WorldMapUiLayout.modeTabWidth(1280, 75),
+        require(WorldMapUiLayout.modeTabWidth(1280, cities, 38) < WorldMapUiLayout.modeTabWidth(1280, cities, 75),
                 "a short mode name gets a narrower tab than a long one at 1280");
         require(WorldMapUiLayout.globalButtonWidth(1280, modes, globals, WorldMapUiLayout.GLOBAL_HELP)
                         < WorldMapUiLayout.globalButtonWidth(1280, modes, globals, WorldMapUiLayout.GLOBAL_PROBLEMS),
                 "a short global action is narrower than a long one at 1280");
         require(WorldMapUiLayout.globalButtonWidth(854, modes, globals, 0) == WorldMapUiLayout.compactWidth(),
                 "a compact global action falls back to its glyph instead of truncating the label");
-        require(WorldMapUiLayout.MODE_COUNT == 3, "city, energy and geology tabs are present");
+        require(WorldMapUiLayout.MODE_COUNT == 4 && WorldMapUiLayout.MODE_POLITICS == 3,
+                "Politics follows Cities, Energy and Geology");
         require(WorldMapUiLayout.MODE_ENERGY == 1,
                 "the disabled mode keeps its slot instead of vanishing");
         require(WorldMapUiLayout.GLOBAL_ACTIONS == 8,
@@ -265,15 +285,27 @@ public final class WorldMapUiLayoutCheck {
 
     private static void checkWorkspace() {
         int[] labels = {50,74,61,46,90,72,52,68,84,96};
-        for (int width : WorldMapUiLayout.RESPONSIVE_WIDTHS) for (int height : new int[]{240,360,540}) {
+        for (int width : new int[]{320,427,480,640,854,960,1280,1920}) for (int height : new int[]{240,270,360,540,768,1080}) {
             int header=WorldMapUiLayout.headerBottom(width,modeLabels(),globalLabels());
             var tools=WorldMapUiLayout.workspaceTools(width,height,header,labels);
             require(tools.size()==labels.length,"all optional tools keep a hit box");
             require(tools.getFirst().y()==tools.getLast().y(),"supported widths fit all tools on one ribbon");
-            for (boolean pinned : new boolean[]{false,true}) {
-                var layout=WorldMapUiLayout.workspace(width,height,tools.getLast().bottom(),0,pinned);
+            for (boolean pinned : new boolean[]{false,true}) for (boolean expanded : new boolean[]{false,true}) {
+                var layout=WorldMapUiLayout.workspace(width,height,tools.getLast().bottom(),0,pinned,expanded);
                 var map=layout.map();
                 var card=layout.inspector();
+                int previousRight=map.right();
+                for (double fraction : new double[]{1,.75,.5,.25,0}) {
+                    var animated=WorldMapUiLayout.withInspector(layout,width,fraction);
+                    require(animated.map().right() >= previousRight && !animated.map().overlaps(animated.inspector()),
+                            "the sliding inspector never covers interactive terrain");
+                    require(animated.map().y()==map.y() && animated.map().height()==map.height(),
+                            "vertical projection is stable while the inspector slides");
+                    require(animated.legend()==null || !animated.map().overlaps(animated.legend()),
+                            "the legend follows the inspector");
+                    previousRight=animated.map().right();
+                }
+                require(previousRight==width-WorldMapUiLayout.EDGE,"full width ends at the map margin");
                 require(WorldMapUiLayout.withinScreen(width,height,map) && WorldMapUiLayout.withinScreen(width,height,card),
                         "canvas and inspector fit within the workspace");
                 require(!map.overlaps(card) && map.y()==card.y(),"canvas and inspector align beneath a shared ribbon");
@@ -283,6 +315,8 @@ public final class WorldMapUiLayoutCheck {
                     require(!tool.overlaps(map) && !tool.overlaps(card),"toolbar bounds never intersect the canvas or inspector");
                 }
                 if (layout.legend()!=null) {
+                    require(expanded || layout.legend().height()==WorldMapUiLayout.COMPACT_LEGEND_HEADER,
+                            "collapsed legend reserves only its header");
                     require(!layout.legend().overlaps(card) && !layout.legend().overlaps(map),
                             "legend owns a separate section of the dock");
                 }

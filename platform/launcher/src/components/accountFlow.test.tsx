@@ -60,7 +60,7 @@ it("expired device enrollment does not poll and cancel allows a fresh login", as
   expect(screen.getByPlaceholderText("Имя пользователя")).toBeTruthy();
 });
 function fillRegistration() {
-  fireEvent.change(screen.getByLabelText("Альфа-ключ"), { target: { value: "k".repeat(43) } });
+  expect(screen.queryByLabelText("Альфа-ключ")).toBeNull();
   fireEvent.change(screen.getByPlaceholderText("3–32 символа, начиная с буквы"), { target: { value: "engineer" } });
   fireEvent.change(screen.getByPlaceholderText("Минимум 12 символов"), { target: { value: "test-password-123" } });
   fireEvent.click(screen.getByText("Создать профиль"));
@@ -73,7 +73,7 @@ it("shows Telegram link, polls PENDING to COMPLETED and requires explicit login"
   const success = vi.fn();
   render(<RegisterModal open onClose={vi.fn()} onLogin={vi.fn()} onSuccess={success} />);
   await act(async () => fillRegistration());
-  expect(accountApi.register).toHaveBeenCalledWith("engineer", "test-password-123", "k".repeat(43), expect.any(AbortSignal));
+  expect(accountApi.register).toHaveBeenCalledWith("engineer", "test-password-123", expect.any(AbortSignal));
   expect(screen.getByRole("img", { name: "QR-код подтверждения регистрации" })).toBeTruthy();
   expect(screen.getByText(registration.verificationCode)).toBeTruthy();
   expect(document.body.textContent).not.toContain("v".repeat(43));
@@ -153,7 +153,7 @@ it("Backend state remains authoritative when the local clock is ahead", async ()
   expect(screen.queryByText(/Срок подтверждения истёк/)).toBeNull();
 });
 
-it("copies only the short code and restarts an expired session without another alpha key", async () => {
+it("copies only the short code and restarts an expired session without a new registration", async () => {
   const copy = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
   vi.spyOn(accountApi, "register").mockResolvedValue(registration);
@@ -178,14 +178,120 @@ it("copies only the short code and restarts an expired session without another a
   expect(status).toHaveBeenLastCalledWith(updated, expect.any(AbortSignal));
   expect(JSON.stringify(localStorage)).not.toContain(updated.verificationCode);
 });
-it("requires alpha key and clears it with password on backend rejection", async () => {
-  vi.spyOn(accountApi, "register").mockRejectedValue(new AccountError("INVALID_ALPHA_KEY", 400));
+it("clears the password when a username is taken", async () => {
+  vi.spyOn(accountApi, "register").mockRejectedValue(new AccountError("USERNAME_UNAVAILABLE", 409));
   render(<RegisterModal open onClose={vi.fn()} onLogin={vi.fn()} onSuccess={vi.fn()} />);
   expect((screen.getByText("Создать профиль") as HTMLButtonElement).disabled).toBe(true);
   fillRegistration();
-  await waitFor(() => expect(screen.getByText(/Альфа-ключ недействителен/)).toBeTruthy());
-  expect((screen.getByLabelText("Альфа-ключ") as HTMLInputElement).value).toBe("");
+  await waitFor(() => expect(screen.getByText(/Этот логин уже занят/)).toBeTruthy());
   expect((screen.getByPlaceholderText("Минимум 12 символов") as HTMLInputElement).value).toBe("");
   expect(screen.queryByText("Открыть Telegram")).toBeNull();
-  expect(JSON.stringify(localStorage)).not.toContain("k".repeat(43));
+  expect(JSON.stringify(localStorage)).not.toContain("test-password-123");
+});
+
+it.each(["login", "register"])("restores masking when reopening %s", (form) => {
+  const view = (open: boolean) => form === "login"
+    ? <LoginModal open={open} onClose={vi.fn()} onRegister={vi.fn()} onSuccess={vi.fn()} />
+    : <RegisterModal open={open} onClose={vi.fn()} onLogin={vi.fn()} onSuccess={vi.fn()} />;
+  const { rerender } = render(view(true));
+  const password = screen.getByPlaceholderText(form === "login" ? "••••••••" : "Минимум 12 символов") as HTMLInputElement;
+  fireEvent.change(password, { target: { value: "private-password" } });
+  fireEvent.click(screen.getByRole("button", { name: "Показать пароль" }));
+  expect(password.type).toBe("text");
+  expect(screen.getByRole("button", { name: "Скрыть пароль" })).toBeTruthy();
+  rerender(view(false));
+  rerender(view(true));
+  expect(password.value).toBe("");
+  expect(password.type).toBe("password");
+});
+
+it("clears a temporary device error, then stops checking after revocation", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(authGateway, "login").mockResolvedValue(registration);
+  vi.spyOn(deviceGateway, "cancel").mockResolvedValue(undefined);
+  const poll = vi.spyOn(authGateway, "finishDevice")
+    .mockRejectedValueOnce(new AccountError("NETWORK_ERROR"))
+    .mockResolvedValueOnce(null)
+    .mockRejectedValueOnce(new AccountError("INVALID_DEVICE", 401));
+  render(<LoginModal open initialUsername="engineer" onClose={vi.fn()} onRegister={vi.fn()} onSuccess={vi.fn()} />);
+  fireEvent.change(screen.getByPlaceholderText("••••••••"), { target: { value: "test-password-123" } });
+  await act(async () => fireEvent.click(screen.getByText("Войти в аккаунт")));
+  expect(screen.getByRole("alert").textContent).toContain("Нет связи");
+  await act(async () => vi.advanceTimersByTimeAsync(3000));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("img", { name: "QR-код подтверждения устройства" })).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(30000));
+  expect(screen.getByRole("alert").textContent).toContain("отозвано");
+  expect(screen.queryByRole("img", { name: "QR-код подтверждения устройства" })).toBeNull();
+  expect(poll).toHaveBeenCalledTimes(3);
+});
+
+it("revokes a device when confirmation races with closing the login dialog", async () => {
+  vi.spyOn(authGateway, "login").mockResolvedValue(registration);
+  const logout = vi.spyOn(deviceGateway, "logout").mockResolvedValue(undefined);
+  let resolve!: (account: Awaited<ReturnType<typeof deviceGateway.poll>>) => void;
+  const poll = vi.spyOn(deviceGateway, "poll").mockReturnValue(new Promise(done => { resolve = done; }));
+  const props = { initialUsername: "engineer", onClose: vi.fn(), onRegister: vi.fn(), onSuccess: vi.fn() };
+  const view = render(<LoginModal open {...props} />);
+  fireEvent.change(screen.getByPlaceholderText("••••••••"), { target: { value: "test-password-123" } });
+  fireEvent.click(screen.getByText("Войти в аккаунт"));
+  await waitFor(() => expect(poll).toHaveBeenCalledOnce());
+  view.rerender(<LoginModal open={false} {...props} />);
+  expect(logout).toHaveBeenCalledOnce();
+  await act(async () => resolve({ status: "AUTHENTICATED", username: "engineer", platformUserId: registration.registrationId }));
+  expect(props.onSuccess).not.toHaveBeenCalled();
+  expect(authGateway.getSessionUsername()).toBeNull();
+});
+
+it("keeps clipboard failures separate from polling and discards late results after close", async () => {
+  let finish!: () => void;
+  const copy = vi.fn().mockRejectedValueOnce(new Error()).mockReturnValueOnce(new Promise<void>(done => { finish = done; }));
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
+  vi.spyOn(accountApi, "register").mockResolvedValue(registration);
+  vi.spyOn(accountApi, "status").mockResolvedValue({ state: "PENDING", expiresAt: registration.expiresAt });
+  const props = { onClose: vi.fn(), onLogin: vi.fn(), onSuccess: vi.fn() };
+  const view = render(<RegisterModal open {...props} />);
+  fillRegistration();
+  fireEvent.click(await screen.findByText("Скопировать код"));
+  await screen.findByText(/Не удалось скопировать/);
+  expect(screen.queryByText("Повторить проверку")).toBeNull();
+  fireEvent.click(screen.getByText("Скопировать код"));
+  view.rerender(<RegisterModal open={false} {...props} />);
+  view.rerender(<RegisterModal open {...props} />);
+  fillRegistration();
+  await screen.findByText("Скопировать код");
+  await act(async () => finish());
+  expect(screen.queryByText("Код скопирован")).toBeNull();
+  expect(screen.queryByText(/Не удалось скопировать/)).toBeNull();
+});
+
+it("protects the pending registration on Escape and on switching to login", async () => {
+  vi.spyOn(accountApi, "register").mockResolvedValue(registration);
+  const status = vi.spyOn(accountApi, "status").mockResolvedValue({ state: "PENDING", expiresAt: registration.expiresAt });
+  const props = { onClose: vi.fn(), onLogin: vi.fn(), onSuccess: vi.fn() };
+  render(<RegisterModal open {...props} />);
+  fillRegistration();
+  await screen.findByText(registration.verificationCode);
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(props.onClose).not.toHaveBeenCalled();
+  expect(screen.getByText("Прервать регистрацию?")).toBeTruthy();
+  fireEvent.click(screen.getByText("Продолжить регистрацию"));
+  expect(screen.getByText(registration.verificationCode)).toBeTruthy();
+  expect(status.mock.calls[0][1]?.aborted).toBe(false);
+  expect(accountApi.register).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByText("Войти"));
+  expect(props.onLogin).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Перейти ко входу"));
+  expect(props.onLogin).toHaveBeenCalledOnce();
+});
+
+it("does not display an unremembered login after reopening", () => {
+  vi.spyOn(authGateway, "getRememberedUsername").mockReturnValue("");
+  const props = { onClose: vi.fn(), onRegister: vi.fn(), onSuccess: vi.fn() };
+  const view = render(<LoginModal open {...props} />);
+  fireEvent.change(screen.getByPlaceholderText("Имя пользователя"), { target: { value: "private-name" } });
+  fireEvent.click(screen.getByText("Запомнить логин"));
+  view.rerender(<LoginModal open={false} {...props} />);
+  view.rerender(<LoginModal open {...props} />);
+  expect((screen.getByPlaceholderText("Имя пользователя") as HTMLInputElement).value).toBe("");
 });

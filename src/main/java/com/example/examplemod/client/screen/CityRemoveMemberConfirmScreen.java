@@ -140,45 +140,7 @@ public class CityRemoveMemberConfirmScreen extends ModalOverlayScreen {
         int top =
                 (this.height - panelHeight) / 2;
 
-        /*
-         * =====================================
-         * ОСНОВНАЯ ПАНЕЛЬ
-         * =====================================
-         */
-
-        guiGraphics.fill(
-                left,
-                top,
-                left + panelWidth,
-                top + panelHeight,
-                0xFF202020
-        );
-
-        /*
-         * =====================================
-         * ВЕРХНЯЯ ПАНЕЛЬ
-         * =====================================
-         */
-
-        guiGraphics.fill(
-                left,
-                top,
-                left + panelWidth,
-                top + 50,
-                0xFF353535
-        );
-
-        /*
-         * Золотая линия Create
-         */
-
-        guiGraphics.fill(
-                left,
-                top + 48,
-                left + panelWidth,
-                top + 51,
-                0xFFD09A3A
-        );
+        CityPylonTheme.dialog(guiGraphics, left, top, panelWidth, panelHeight, 48);
 
         /*
          * =====================================
@@ -191,7 +153,7 @@ public class CityRemoveMemberConfirmScreen extends ModalOverlayScreen {
                 Component.translatable("gui.createcityexpansioncore.city.remove_member.heading"),
                 left + 20,
                 top + 18,
-                0xFFFFFF
+                CommunityStyle.TEXT
         );
 
         /*
@@ -205,7 +167,7 @@ public class CityRemoveMemberConfirmScreen extends ModalOverlayScreen {
                 Component.translatable("gui.createcityexpansioncore.city.remove_member.description"),
                 left + 20,
                 top + 75,
-                0xAAAAAA
+                CommunityStyle.MUTED
         );
 
         /*
@@ -221,7 +183,7 @@ public class CityRemoveMemberConfirmScreen extends ModalOverlayScreen {
                 ),
                 left + 20,
                 top + 98,
-                0xFFFFFF
+                CommunityStyle.TEXT
         );
 
         /*
@@ -235,7 +197,7 @@ public class CityRemoveMemberConfirmScreen extends ModalOverlayScreen {
                 Component.translatable("gui.createcityexpansioncore.city.remove_member.warning"),
                 left + 20,
                 top + 122,
-                0xAAAAAA
+                CommunityStyle.MUTED
         );
 
         renderOwnWidgets(guiGraphics, mouseX, mouseY, partialTick);

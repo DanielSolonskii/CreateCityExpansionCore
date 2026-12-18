@@ -14,11 +14,12 @@ public final class CargoNavigatorScreen extends Screen implements CenterResponse
     private final CenterActionScreen form;
     private CompoundTag quote;
     private CargoNavigatorLayout layout;
-    private ActionButton order;
+    private ActionButton order, atlas;
     private final List<ActionButton> alternatives=new ArrayList<>();
     private double centerX,centerZ,zoom=1;
     private String dimension="";
     private int scroll,contentHeight;
+    private boolean local(){return quote.getBoolean("Local");}
     private boolean roadQuote(){return quote.hasUUID("PathFingerprint")&&quote.contains("Rate")&&!quote.contains("Goods");}
 
     public CargoNavigatorScreen(LogisticsCenterScreen center,CenterActionScreen form,CompoundTag quote){
@@ -27,14 +28,18 @@ public final class CargoNavigatorScreen extends Screen implements CenterResponse
     public void updateQuote(CompoundTag next){quote=next.copy();scroll=0;fit();rebuildWidgets();}
     @Override protected void init(){
         layout=CargoNavigatorLayout.of(width,height);alternatives.clear();fit();
-        var b=layout.back();addRenderableWidget(new ActionButton(b.x(),b.y(),b.width(),b.height(),tr("back"),this::onClose).hint(tr("navigator.back_hint")));
-        b=layout.worldMap();addRenderableWidget(new ActionButton(b.x(),b.y(),b.width(),b.height(),tr("navigator.atlas"),()->
-            LogisticsMapOverlay.reviewRoute(center,this,quote.getCompound("MapValues"),quote.getCompound("MapPreview"))).hint(tr("navigator.atlas_hint")));
+        var b=layout.back();addRenderableWidget(new ActionButton(b.x(),b.y(),b.width(),b.height(),LogisticsCenterScreen.desk("edit"),this::onClose).hint(tr("navigator.back_hint")));
+        b=layout.worldMap();
+        atlas=local()?null:addRenderableWidget(new ActionButton(b.x(),b.y(),b.width(),b.height(),tr("navigator.atlas"),()->{
+            // Only the active screen receives confirmations. Also guard clicks before the next tick.
+            if(!form.busy()&&form.quoteError().isEmpty())
+                LogisticsMapOverlay.reviewRoute(center,this,quote.getCompound("MapValues"),quote.getCompound("MapPreview"));
+        }).hint(tr("navigator.atlas_hint")));
         b=layout.order();order=addRenderableWidget(new ActionButton(b.x(),b.y(),b.width(),b.height(),
-            roadQuote()?tr("navigator.register_road"):quote.getBoolean("ExternalPayer")?tr("navigator.supply"):Component.literal(text("navigator.order")+" "+quote.getLong("Total")+" CR"),form::confirmPrepared).primary().hint(tr(roadQuote()?"navigator.road_hint":"navigator.reserve_hint")));
+            roadQuote()?tr("navigator.register_road"):!quote.hasUUID("Token")?LogisticsCenterScreen.desk("blocked"):quote.getBoolean("ExternalPayer")?tr("navigator.supply"):Component.literal(text("navigator.order")+" "+quote.getLong("Total")+" CR"),form::confirmPrepared).primary().hint(tr(roadQuote()?"navigator.road_hint":quote.getBoolean("ExternalPayer")?"desk.sponsor":local()?"desk.local_note":"navigator.reserve_hint")));
         var summary=layout.summary();int gap=5,w=(summary.width()-20-gap*2)/3;
         String[] preferences={"CHEAPEST","NO_TOLLS","FASTEST"};
-        for(int i=0;!roadQuote()&&i<preferences.length;i++){
+        for(int i=0;!roadQuote()&&!local()&&i<preferences.length;i++){
             String preference=preferences[i];
             var button=new ActionButton(summary.x()+10+i*(w+gap),summary.y()+8,w,23,tr("navigator."+preference),()->form.requestPreference(preference));
             button.hint(tr("navigator.hint."+preference));addRenderableWidget(button);alternatives.add(button);
@@ -43,6 +48,7 @@ public final class CargoNavigatorScreen extends Screen implements CenterResponse
     }
     private void updateControls(){
         if(order==null)return;order.active=form.canConfirmPrepared();
+        if(atlas!=null)atlas.active=!form.busy()&&form.quoteError().isEmpty();
         for(int i=0;i<alternatives.size();i++){
             var button=alternatives.get(i);button.active=!form.busy();
             button.selected(quote.getCompound("MapValues").getString("Preference").equals(new String[]{"CHEAPEST","NO_TOLLS","FASTEST"}[i]));
@@ -81,6 +87,19 @@ public final class CargoNavigatorScreen extends Screen implements CenterResponse
     }
     private void renderMap(GuiGraphics g){
         var m=layout.map();surface(g,m.x(),m.y(),m.width(),m.height(),PANEL);g.enableScissor(m.x()+2,m.y()+2,m.right()-2,m.bottom()-2);
+        if(local()){
+            int cx=m.x()+m.width()/2, cy=m.y()+m.height()/2;
+            if(m.height()>=65){
+                int dx=Math.min(64,m.width()/3);
+                g.hLine(cx-dx,cx+dx,cy-9,EDGE);
+                badge(g,cx-dx-13,cy-22,5,BRASS);
+                badge(g,cx-13,cy-22,7,BRASS);
+                badge(g,cx+dx-13,cy-22,quote.contains("Counter")?31:5,TEAL);
+            }
+            g.drawCenteredString(font,LogisticsSkin.fit(LogisticsCenterScreen.desk("local").getString(),m.width()-14),
+                    cx,cy+(m.height()>=65?11:-4),BRASS);
+            g.disableScissor();return;
+        }
         for(int x=m.x()+16;x<m.right();x+=32)g.vLine(x,m.y()+2,m.bottom()-2,0x152f5261);
         for(int y=m.y()+16;y<m.bottom();y+=32)g.hLine(m.x()+2,m.right()-2,y,0x152f5261);
         var rails=rails();
@@ -101,7 +120,7 @@ public final class CargoNavigatorScreen extends Screen implements CenterResponse
     }
     private void renderSummary(GuiGraphics g){
         var s=layout.summary();surface(g,s.x(),s.y(),s.width(),s.height(),PANEL);
-        int top=s.y()+(roadQuote()?8:38),bottom=s.bottom()-5,y=top+Math.min(5,Math.max(0,(bottom-top-9)/2))-scroll;
+        int top=s.y()+(roadQuote()||local()?8:38),bottom=s.bottom()-5,y=top+Math.min(5,Math.max(0,(bottom-top-9)/2))-scroll;
         g.enableScissor(s.x()+5,top,s.right()-5,bottom);
         if(roadQuote()){
             y=wrapped(g,text("navigator.road_review"),y,TEAL,s);
@@ -109,12 +128,30 @@ public final class CargoNavigatorScreen extends Screen implements CenterResponse
             y=wrapped(g,text("navigator.distance")+": "+Math.round(quote.getDouble("Distance"))+" "+text("navigator.blocks"),y+8,TEXT,s);
             y=wrapped(g,text("navigator.road_hint"),y+12,MUTED,s);contentHeight=y+scroll-top+8;scroll=Math.clamp(scroll,0,CenterPresentation.scrollLimit(contentHeight,bottom-top));g.disableScissor();return;
         }
-        y=wrapped(g,text("navigator.estimate"),y,TEAL,s);
-        if(quote.getBoolean("ExternalPayer"))y=wrapped(g,text("navigator.payer")+": "+quote.getString("PayerName"),y,BRASS,s);
-        y=cost(g,"navigator.goods",quote.getLong("Goods"),y,s);
-        if(quote.contains("CarrierCost")){y=cost(g,"navigator.carrier",quote.getLong("CarrierCost"),y,s);y=cost(g,"navigator.tolls",quote.getLong("Tolls"),y,s);}
-        else y=cost(g,"navigator.transport",quote.getLong("Transport"),y,s);
-        y=cost(g,"navigator.total",quote.getLong("Total"),y+5,s);
+        if(quote.contains("Counter")){
+            y=wrapped(g,LogisticsCenterScreen.desk("counter").getString()+" · "+quote.getString("Destination"),y,TEAL,s);
+            y=wrapped(g,LogisticsCenterScreen.address(quote.getCompound("Counter")),y,TEXT,s);
+        }
+        if(quote.getBoolean("ExternalPayer")){
+            if(quote.contains("SupplierName")){
+                y=wrapped(g,quote.getString("SupplierName"),y,TEAL,s);
+                boolean company="COMPANY".equals(quote.getString("OwnerKind"));
+                y=cost(g,company?"desk.gross":"desk.income",quote.getLong("Goods"),y,s);
+                if(company){
+                    y=cost(g,"desk.tax",quote.getLong("EstimatedTax"),y,s);
+                    y=cost(g,"desk.net",quote.getLong("EstimatedNet"),y,s);
+                }
+            }
+            y=wrapped(g,LogisticsCenterScreen.desk("sponsor").getString(),y+6,BRASS,s);
+            if(quote.contains("Transport"))y=cost(g,"navigator.transport",quote.getLong("Transport"),y,s);
+        }else if(quote.contains("Total")){
+            y=cost(g,"navigator.total",quote.getLong("Total"),y,s);
+            if(quote.getLong("Goods")>0)y=cost(g,"navigator.goods",quote.getLong("Goods"),y,s);
+            if(quote.contains("CarrierCost")){
+                y=cost(g,"navigator.carrier",quote.getLong("CarrierCost"),y,s);
+                if(quote.getLong("Tolls")>0)y=cost(g,"navigator.tolls",quote.getLong("Tolls"),y,s);
+            }else y=cost(g,"navigator.transport",quote.getLong("Transport"),y,s);
+        }
         if(quote.contains("Distance"))y=wrapped(g,text("navigator.distance")+": "+Math.round(quote.getDouble("Distance"))+" "+text("navigator.blocks"),y+8,MUTED,s);
         if(quote.getLong("EtaSeconds")>0)y=wrapped(g,text("navigator.eta")+": ~"+Math.max(1,(quote.getLong("EtaSeconds")+59)/60)+" "+text("navigator.minutes"),y,MUTED,s);
         var carriers=new LinkedHashSet<String>();
@@ -126,6 +163,7 @@ public final class CargoNavigatorScreen extends Screen implements CenterResponse
         y=wrapped(g,text("navigator.readiness"),y+12,TEAL,s);
         var checks=quote.getList("Checks",10);
         for(Tag raw:checks){var check=(CompoundTag)raw;String status=check.getString("Status"),code=check.getString("Code");
+            if("READY".equals(status)) continue;
             String key=check.getString("MessageKey");if(key.isBlank())key="ccec.center.navigator.check."+code;
             String label=Component.translatable(key).getString();if(label.equals(key))label=text("navigator.check_unknown");
             String glyph=status.equals("BLOCKED")?"× ":status.equals("WARNING")?"! ":"✓ ";
@@ -138,21 +176,25 @@ public final class CargoNavigatorScreen extends Screen implements CenterResponse
                 if (!hint.equals(action)) y = wrapped(g, hint, y, MUTED, s);
             }
         }
+        if(!checks.isEmpty()&&checks.stream().allMatch(t->"READY".equals(((CompoundTag)t).getString("Status"))))y=wrapped(g,LogisticsCenterScreen.desk("checked").getString(),y,TEAL,s);
         if(checks.isEmpty())y=wrapped(g,text("navigator.rechecked"),y,MUTED,s);
-        y=wrapped(g,text("navigator.reserve_hint"),y+12,MUTED,s);contentHeight=y+scroll-top+8;
+        if(!quote.getBoolean("ExternalPayer"))y=wrapped(g,text(local()?"desk.local_note":"navigator.reserve_hint"),y+12,MUTED,s);contentHeight=y+scroll-top+8;
         scroll=Math.clamp(scroll,0,CenterPresentation.scrollLimit(contentHeight,bottom-top));g.disableScissor();
         if(contentHeight>bottom-top){int h=Math.max(10,(bottom-top)*(bottom-top)/contentHeight),dy=top+(bottom-top-h)*scroll/Math.max(1,contentHeight-(bottom-top));g.fill(s.right()-4,dy,s.right()-2,dy+h,TEAL);}
     }
     private int cost(GuiGraphics g,String key,long amount,int y,CargoNavigatorLayout.Rect s){
-        g.drawString(font,LogisticsSkin.fit(text(key),Math.max(1,s.width()-110)),s.x()+12,y,MUTED,false);
-        var number=amount+" CR";g.drawString(font,number,s.right()-12-font.width(number),y,TEXT,false);return y+17;
+        var number=amount+" CR";
+        boolean stack=font.width(text(key))+font.width(number)+32>s.width();
+        g.drawString(font,LogisticsSkin.fit(text(key),s.width()-24),s.x()+12,y,MUTED,false);
+        if(stack)y+=12;
+        g.drawString(font,number,s.right()-12-font.width(number),y,TEXT,false);return y+17;
     }
     private int wrapped(GuiGraphics g,String text,int y,int color,CargoNavigatorLayout.Rect s){var c=Component.literal(text);g.drawWordWrap(font,c,s.x()+12,y,Math.max(1,s.width()-24),color);return y+font.wordWrapHeight(c,Math.max(1,s.width()-24))+6;}
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){
         if(layout.map().contains(x,y)){double old=zoom;zoom=Math.clamp(zoom*Math.pow(1.2,vertical),.0001,30);centerX+=(x-layout.map().x()-layout.map().width()/2d)*(1/old-1/zoom);centerZ+=(y-layout.map().y()-layout.map().height()/2d)*(1/old-1/zoom);return true;}
-        scroll=Math.max(0,Math.min(CenterPresentation.scrollLimit(contentHeight,layout.summary().height()-43),scroll-(int)(vertical*25)));return true;
+        scroll=Math.max(0,Math.min(CenterPresentation.scrollLimit(contentHeight,layout.summary().height()-(local()||roadQuote()?13:43)),scroll-(int)(vertical*25)));return true;
     }
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){if(button==0&&layout.map().contains(x,y)){centerX-=dx/zoom;centerZ-=dy/zoom;return true;}return super.mouseDragged(x,y,button,dx,dy);}
-    @Override public void onClose(){minecraft.setScreen(form);}
+    @Override public void onClose(){form.editQuote();}
     @Override public boolean isPauseScreen(){return false;}
 }

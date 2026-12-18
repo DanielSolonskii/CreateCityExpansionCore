@@ -23,6 +23,30 @@ describe("Launcher self-update", () => {
     expect(screen.queryByText("Launcher 0.1.1")).toBeNull();
     expect(screen.queryByText("Сборка test")).toBeNull();
   });
+  it("retries the startup handshake before checking and keeps retry accessible when build info failed", async () => {
+    invoke.mockRejectedValueOnce(Error("private IPC failure"));
+    render(<LauncherUpdate onRequired={vi.fn()}/>);
+    await screen.findByText(/Не удалось подтвердить версию лаунчера/);
+    expect(invoke).not.toHaveBeenCalledWith("launcher_update_check");
+    fireEvent.click(screen.getByText("Проверить обновления"));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("launcher_update_install"));
+    expect(invoke.mock.calls.slice(0,4).map(c => c[0])).toEqual([
+      "launcher_build_info", "launcher_build_info", "launcher_update_ready", "launcher_update_check",
+    ]);
+  });
+  it("downloads a fresh copy if the installer disappears after verification", async () => {
+    const original = invoke.getMockImplementation()!;
+    let attempts = 0;
+    invoke.mockImplementation((command: string) => {
+      if (command === "launcher_update_install" && ++attempts === 1) return Promise.reject("installer missing");
+      return original(command);
+    });
+    render(<LauncherUpdate onRequired={vi.fn()}/>);
+    await screen.findByText(/Не удалось установить обновление/);
+    fireEvent.click(screen.getByText("Повторить установку"));
+    await waitFor(() => expect(attempts).toBe(2));
+    expect(invoke.mock.calls.filter(c=>c[0]==="launcher_update_download")).toHaveLength(2);
+  });
   it("never offers install after failed verification", async () => {
     invoke.mockImplementation((command: string) => {
       if (command === "launcher_build_info") return Promise.resolve({ version: "0.1.1", buildId: "test" });

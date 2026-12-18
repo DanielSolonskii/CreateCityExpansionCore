@@ -1,5 +1,7 @@
 package com.example.examplemod.client.map;
 
+import com.example.examplemod.client.screen.CommunityPalette;
+
 import com.example.examplemod.network.CityMapPeersPayload;
 
 import com.example.examplemod.network.CityMapTilePayload;
@@ -78,6 +80,19 @@ public final class CityMapPanel {
      */
     private CityMapFrame.Geometry chromeGeometry;
     private java.util.function.Consumer<GuiGraphics> visualOverlay;
+    private java.util.function.Consumer<GuiGraphics> politicalPass;
+
+    /** Scoped to one draw. Other atlas tools and the minimap keep their own layers and preferences. */
+    public void renderPolitical(GuiGraphics g,int x,int y,int width,int height,int mx,int my,
+                                java.util.function.Consumer<GuiGraphics> pass) {
+        politicalPass=pass;
+        try { render(g,x,y,width,height,mx,my); }
+        finally { politicalPass=null; }
+    }
+    private EstateMapLayer estateLayer;
+
+    /** Available on the cities page of the world map, independent of the city-claim overlay. */
+    public void setEstateLayer(EstateMapLayer layer) { estateLayer = layer; }
 
     /** Optional client visual layer, inside the terrain batch and below markers/chrome. */
     public void setVisualOverlay(java.util.function.Consumer<GuiGraphics> overlay) { this.visualOverlay=overlay; }
@@ -390,6 +405,10 @@ private boolean showCities = true;
         }
         double strength=this.hoverGlow.value(candidate==null?0:1,System.nanoTime(),reducedMotion,100);
         if(this.hoverOutline==null||strength<=0)return;
+        // Textured badges already paint their hover frame at the final, possibly displaced position.
+        if (hoverOutline.atlasIcon()!=null || hoverOutline.kind()==SelectionKind.CITY ||
+                hoverOutline.kind()==SelectionKind.INDUSTRY || hoverOutline.kind()==SelectionKind.WAYPOINT ||
+                hoverOutline.kind()==SelectionKind.PLACE) return;
         ScreenPoint point=markerPoint(this.hoverOutline.kind(),this.hoverOutline.id(),this.hoverOutline.pos());
         g.renderOutline(point.x()-13,point.y()-13,26,26,MapPalette.argb(DispatchPalette.ACCENT,(int)(180*strength)));
     }
@@ -741,6 +760,14 @@ private final ItemStack networkIcon = item("create:track");
     /** Resolve a remembered target against this view's current data and permissions. */
     public Selection resolveSelection(SelectionKind kind, UUID id, BlockPos pos) {
         switch (kind) {
+            case ESTATE -> {
+                for (var city : com.example.examplemod.client.CityPublicDirectory.estateCities(dimensionId)) {
+                    for (var estate : city.estates()) if (estate.id().equals(id)) {
+                        return new Selection(kind, id, Component.literal(estate.name()), estate.office(), city.own(),
+                                List.of(Component.literal(city.name())), cityIcon, false);
+                    }
+                }
+            }
             case PASSENGER_LINE, PASSENGER_TRAIN -> { return PassengerMapLayer.resolve(kind,id,pos,dimensionId); }
             case CARTOGRAPHY -> { return CityCartographyLayer.selection(id,dimensionId); }
             case PLACE -> { return com.example.examplemod.client.screen.AtlasPlaces.selection(id,dimensionId); }
@@ -882,6 +909,25 @@ for (int index = 0; index < this.personalPins.size(); index++) {
         animateTo(pos.getX()+.5, pos.getZ()+.5, zoom);
     }
 
+    /** Fit the exterior edges, including negative coordinates and irregular multi-plot holdings. */
+    public void fitEstates(java.util.List<com.example.examplemod.city.EstatePublicProfile> estates) {
+        int x0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
+        for (var estate : estates) {
+            if (!estate.dimension().equals(dimensionId)) continue;
+            for (var p : estate.plots()) {
+                x0 = Math.min(x0, p.minX());
+                z0 = Math.min(z0, p.minZ());
+                x1 = Math.max(x1, p.minX() + CityPlot.PLOT_SIZE);
+                z1 = Math.max(z1, p.minZ() + CityPlot.PLOT_SIZE);
+            }
+        }
+        if (x1 <= x0 || z1 <= z0) return;
+        double scale = Math.min(Math.max(1, viewportWidth - 56) / (double)(x1 - x0),
+                Math.max(1, viewportHeight - 64) / (double)(z1 - z0));
+        interruptCamera();
+        animateTo((x0 + (double)x1) / 2, (z0 + (double)z1) / 2, clamp(scale, MIN_ZOOM, MAX_ZOOM));
+    }
+
     /**
      * Initial UI scale for tile requests before the first render. Each render reads the actual
      * pose so embedded pages and hover motion cannot leave this shared panel with a stale scale.
@@ -891,19 +937,42 @@ for (int index = 0; index < this.personalPins.size(); index++) {
     }
 
     private boolean hud;
-    private long hudFrame;
+    /** Dedicated land-office panel. The parcel grid owns the camera and all overlays. */
+    public boolean renderLandTerrain(GuiGraphics g, int x, int y, int w, int h,
+                                     double worldX, double worldZ, double pixelsPerBlock) {
+        bindTerrain();
+        if (terrainStore == null) return false;
+        var pose = g.pose().last().pose();
+        guiScale = (float) Math.hypot(pose.m00(), pose.m01());
+        viewportX = x;
+        viewportY = y;
+        viewportWidth = w;
+        viewportHeight = h;
+        centerX = worldX;
+        centerZ = worldZ;
+        zoom = pixelsPerBlock;
+        projection.frame(centerX, centerZ, zoom, x, y, w, h);
+        requestVisibleTiles();
+        var clip = viewportBounds(pose, x, y, w, h);
+        g.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
+        try {
+            drewSurvey = false;
+            g.drawManaged(() -> renderTerrain(g));
+            return drewSurvey;
+        } finally {
+            g.disableScissor();
+        }
+    }
+
     public void renderMinimap(GuiGraphics g, int x, int y, int size, double scale) {
         hud = true;
         drawInternalControls = false;
         var mc = Minecraft.getInstance();
         if (mc.player == null) return;
-        double tx = mc.player.getX(), tz = mc.player.getZ();
-        long now=System.nanoTime();
-        if (reducedMotion || hudFrame == 0 || Math.hypot(centerX-tx,centerZ-tz) > 64) { centerX=tx; centerZ=tz; }
-        else {
-            double blend=MapMotion.blend((now-hudFrame)/1e9,18);centerX+=(tx-centerX)*blend;centerZ+=(tz-centerZ)*blend;
-        }
-        hudFrame=now;
+        // Follow the rendered position instead of chasing the 20 Hz simulation with a second camera.
+        var position = mc.player.getPosition(mc.getTimer().getGameTimeDeltaPartialTick(false));
+        centerX = position.x;
+        centerZ = position.z;
         zoom=scale;
         render(g,x,y,size,size,-10000,-10000);
     }
@@ -913,7 +982,7 @@ for (int index = 0; index < this.personalPins.size(); index++) {
     void applyDisplaySettings(MinimapPreferences display) {
         if (reducedMotion != display.reducedMotion) setMotion(motionEnabled, display.reducedMotion);
         setInertiaEnabled(display.inertia);
-        setSmoothTerrain(display.smoothTerrain);
+        setSmoothTerrain(hud ? display.smoothMinimap : display.smoothTerrain);
     }
 
     /** Map bounds live in the same local coordinates as terrain and markers. */
@@ -952,9 +1021,9 @@ for (int index = 0; index < this.personalPins.size(); index++) {
     private boolean confirmedUnsurveyedViewport() {
         if (terrainStore == null || lastViewport.isEmpty()) return false;
         int level = terrainLevel();
-        int minX=terrainCoordinate(screenToWorldX(viewportX),level), maxX=terrainCoordinate(screenToWorldX(viewportX+viewportWidth-1),level);
-        int minZ=terrainCoordinate(screenToWorldZ(viewportY),level), maxZ=terrainCoordinate(screenToWorldZ(viewportY+viewportHeight-1),level);
-        for (int z=minZ;z<=maxZ;z++) for (int x=minX;x<=maxX;x++) {
+        var visible = visibleTerrain(level, MapBorderLayer.bounds(dimensionId));
+        if (visible.count() == 0) return false;
+        for (int z=visible.minZ();z<=visible.maxZ();z++) for (int x=visible.minX();x<=visible.maxX();x++) {
             var key = new TileKey(dimensionId,x,z,level);
             var texture = terrainTextures.get(key);
             if (texture == null || texture.id() == null || texture.hasSurvey() || terrainStore.exchange.checked(key.storeKey()) == 0) return false;
@@ -979,11 +1048,13 @@ for (int index = 0; index < this.personalPins.size(); index++) {
         projection.frame(centerX,centerZ,zoom,viewportX,viewportY,viewportWidth,viewportHeight);
         updateLayerMotion();
         labels.begin(x,y,width,viewportHeight);
-        if(motionEnabled&&!projectPicking) {
+        if (politicalPass!=null) {
+            withOverlayMask(0,this::layoutMarkers);
+        } else if(motionEnabled&&!projectPicking) {
             int visualMask=0;for(Overlay layer:Overlay.values())if(layerOpacity[layer.ordinal()]>0)visualMask|=1<<layer.ordinal();
             withOverlayMask(visualMask,this::layoutMarkers);
         } else layoutMarkers();
-        updateHover(insideViewport(mouseX, mouseY) ? findSelection(mouseX, mouseY) : null);
+        updateHover(politicalPass==null && insideViewport(mouseX, mouseY) ? findSelection(mouseX, mouseY) : null);
         this.hoveredPlot = plotAtScreen(mouseX, mouseY);
         this.hoveredPlotClaimable = canRequestPlot(this.hoveredPlot);
         // Флаг сбрасывается здесь, а не в конце отрисовки: слои идут после
@@ -1015,8 +1086,17 @@ for (int index = 0; index < this.personalPins.size(); index++) {
                     guiGraphics.fill(x, y, x + width, y + this.viewportHeight, 0x32101618);
                 }
                 if (this.showCoordinateGrid) renderGrid(guiGraphics);
+                if (politicalPass!=null) {
+                    com.example.examplemod.client.screen.MapSocialLayer.clear(this);
+                    politicalPass.accept(guiGraphics);
+                    withOverlayMask(0,()->renderMarkers(guiGraphics,mouseX,mouseY));
+                    renderPersonalTools(guiGraphics,mouseX,mouseY);
+                    return;
+                }
                 if(!hud && showCities) CityCartographyLayer.draw(guiGraphics,this,dimensionId,viewportX,viewportY,viewportWidth,viewportHeight);
                 renderSnapshotNotice(guiGraphics);
+                boolean estates = estateLayer != null && !projectFocus && !projectPicking;
+                if (estates) estateLayer.paintTerritories(guiGraphics, this);
                 if(motionEnabled&&!projectPicking)renderDispatchLayers(guiGraphics,mouseX,mouseY);
                 else {
                 if (this.showTerritory && this.showPlotGrid && this.plotClaimRequest != null) renderPlotGrid(guiGraphics);
@@ -1033,6 +1113,7 @@ for (int index = 0; index < this.personalPins.size(); index++) {
                 if (this.showTracks && this.railOverlay != null) this.railOverlay.accept(guiGraphics, this);
                 renderMarkers(guiGraphics, mouseX, mouseY);
                 }
+                if (estates) estateLayer.paintEstates(guiGraphics, this);
                 renderCityTooltips(guiGraphics, mouseX, mouseY);
                 if(motionEnabled)renderHoverGlow(guiGraphics);
                 // Placement previews and project markers must stay visible over city/player icons.
@@ -1065,7 +1146,7 @@ for (int index = 0; index < this.personalPins.size(); index++) {
                     }
                 }
             });
-            if (!projectPicking && !preciseTool())
+            if (politicalPass==null && !projectPicking && !preciseTool())
                 guiGraphics.drawManaged(() -> com.example.examplemod.client.journey.JourneyMapLayer.render(guiGraphics, this, dimensionId, viewportX, viewportY, viewportWidth, viewportHeight, mouseX, mouseY, hud));
             else com.example.examplemod.client.journey.JourneyMapLayer.clear(this);
             guiGraphics.drawManaged(() -> MapBorderLayer.render(guiGraphics, this, dimensionId, x, y, width, viewportHeight, mouseX, mouseY));
@@ -1257,7 +1338,7 @@ if (insideViewport(mouseX, mouseY)) {
     }
     private Selection findSelection(double mouseX, double mouseY) {
         if (!insideViewport(mouseX,mouseY)) return null;
-        int markerRadius = AtlasPlaceIcon.radius(zoom);
+        int markerRadius = markerRadius();
         for (int i = personalPins.size() - 1; i >= 0; i--) {
             var pin = personalPins.get(i);
             int x = worldToScreenX(pin.x() + .5), y = worldToScreenY(pin.z() + .5);
@@ -1445,6 +1526,27 @@ if (insideViewport(mouseX, mouseY)) {
         return next;
     }
     private int terrainCoordinate(double world,int level){return (int)Math.floor(world/AtlasMapScale.span(level));}
+    private AtlasMapScale.Tiles visibleTerrain(int level, MapBorderGeometry.Bounds border) {
+        return visibleTerrain(level, screenToWorldX(viewportX), screenToWorldZ(viewportY),
+                screenToWorldX(viewportRight()), screenToWorldZ(viewportBottom()), border);
+    }
+
+    // Both the viewport and the world border exclude the far edge. An adjacent tile that
+    // only touches the edge may be prefetched, but must never delay the visible map.
+    static AtlasMapScale.Tiles visibleTerrain(int level, double left, double top, double right, double bottom,
+                                             MapBorderGeometry.Bounds border) {
+        if (border != null) {
+            left = Math.max(left, border.left());
+            top = Math.max(top, border.top());
+            right = Math.min(right, border.right());
+            bottom = Math.min(bottom, border.bottom());
+        }
+        if (left >= right || top >= bottom) return new AtlasMapScale.Tiles(0, -1, 0, -1);
+        int span = AtlasMapScale.span(level);
+        return new AtlasMapScale.Tiles((int)Math.floor(left / span), (int)Math.ceil(right / span) - 1,
+                (int)Math.floor(top / span), (int)Math.ceil(bottom / span) - 1);
+    }
+
     private void renderTerrain(GuiGraphics graphics) {
         if (terrainStore == null) return;
         TerrainAtlas.begin();
@@ -1464,15 +1566,17 @@ if (insideViewport(mouseX, mouseY)) {
                 if (!finerBranches.add(key)) break;
             }
         }
+        var border = MapBorderLayer.bounds(dimensionId);
+        var visible = visibleTerrain(level, left, top, right, bottom, border);
+        if (visible.count() == 0) return;
         int budget=MAX_TILE_REBUILDS_PER_FRAME;
         long now=System.nanoTime(), deadline=now+2_000_000L;
         var centre=new TileKey(dimensionId,terrainCoordinate(centerX,level),terrainCoordinate(centerZ,level),level);
-        budget=renderTerrainTile(centre,budget);
+        if (visible.contains(centre.tileX(), centre.tileZ())) budget=renderTerrainTile(centre,budget);
         List<TileKey> dirtyEdges = smoothTerrain ? new ArrayList<>(MAX_TILE_REBUILDS_PER_FRAME) : List.of();
         for (int lod=level;lod<=7;lod++) {
-            int minX=terrainCoordinate(left,lod),maxX=terrainCoordinate(right,lod);
-            int minZ=terrainCoordinate(top,lod),maxZ=terrainCoordinate(bottom,lod);
-            for (int z=minZ;z<=maxZ;z++) for (int x=minX;x<=maxX;x++) {
+            var tiles = lod == level ? visible : visibleTerrain(lod, left, top, right, bottom, border);
+            for (int z=tiles.minZ();z<=tiles.maxZ();z++) for (int x=tiles.minX();x<=tiles.maxX();x++) {
                 var key=new TileKey(dimensionId,x,z,lod);
                 if (!key.equals(centre)) {
                     // A long scan of cache hits must still reach the first tile that needs work.
@@ -1495,8 +1599,8 @@ if (insideViewport(mouseX, mouseY)) {
                 budget--;
             }
         }
-        int minX=terrainCoordinate(left,level),maxX=terrainCoordinate(right,level);
-        int minZ=terrainCoordinate(top,level),maxZ=terrainCoordinate(bottom,level);
+        int minX=visible.minX(), maxX=visible.maxX();
+        int minZ=visible.minZ(), maxZ=visible.maxZ();
         // The paper is needed only where the current resolution has no fully covered texture.
         for (int z=minZ;z<=maxZ;z++) for (int x=minX;x<=maxX;x++) {
             var key=new TileKey(dimensionId,x,z,level);
@@ -1505,22 +1609,23 @@ if (insideViewport(mouseX, mouseY)) {
         }
         // Fade only between two ready, fully surveyed images on an actual LOD transition.
         // The usual upload, same-content refresh and texture reload all switch atomically.
-        float transition=motionEnabled && !reducedMotion && !preciseTool() && previousLod>level
-                ? (float)MapMotion.ease((now-lodChangedAt)/100_000_000.0) : 1f;
-        List<TileKey> fading=null;
+        boolean animateDetail=motionEnabled && !reducedMotion && !preciseTool() && previousLod>level;
+        record Fade(TileKey key,float alpha) {}
+        List<Fade> fading=null;
         for (int z=minZ;z<=maxZ;z++) for (int x=minX;x<=maxX;x++) {
             var key=new TileKey(dimensionId,x,z,level);
             var exact=terrainTextures.get(key);
             if (exact!=null && exact.id()!=null) {
+                float transition=animateDetail ? (float)MapMotion.ease(Math.max(0,now-Math.max(lodChangedAt,exact.firstUploadAt()))/100_000_000.0) : 1f;
                 if (transition<1 && exact.opaque() && drawParent(key,true)) {
                     if (fading==null) fading=new ArrayList<>();
-                    fading.add(key);
+                    fading.add(new Fade(key,transition));
                 } else queueTerrain(exact,key,0,0,32,false,1f);
             } else drawFallback(key,finerBranches);
         }
         TerrainAtlas.flush(graphics);
         if (fading!=null) {
-            for (var key:fading) queueTerrain(terrainTextures.get(key),key,0,0,32,false,transition);
+            for (var fade:fading) queueTerrain(terrainTextures.get(fade.key()),fade.key(),0,0,32,false,fade.alpha());
             TerrainAtlas.flush(graphics);
         }
     }
@@ -1806,8 +1911,8 @@ if (insideViewport(mouseX, mouseY)) {
         int width = Minecraft.getInstance().font.width(notice);
         int x = this.viewportX + (this.viewportWidth - width) / 2;
         int y = this.viewportY + 6;
-        guiGraphics.fill(x - 4, y - 2, x + width + 4, y + 11, 0xC0101719);
-        guiGraphics.drawString(Minecraft.getInstance().font, notice, x, y, 0xFFD09A3A, false);
+        guiGraphics.fill(x - 4, y - 2, x + width + 4, y + 11, 0xe0191815);
+        guiGraphics.drawString(Minecraft.getInstance().font, notice, x, y, CommunityPalette.ACCENT, false);
     }
 
     /**
@@ -1991,14 +2096,14 @@ if (insideViewport(mouseX, mouseY)) {
         int x = this.overlayX;
         int y = this.overlayY;
         guiGraphics.fill(x - 2, y - 2,
-                x + this.overlayW + 2, y + this.overlayH + 2, 0xF0101719);
+                x + this.overlayW + 2, y + this.overlayH + 2, CommunityPalette.SURFACE);
         guiGraphics.renderOutline(x - 2, y - 2, this.overlayW + 4, this.overlayH + 4, ACCENT_COLOR);
 
-        guiGraphics.drawString(font, this.overlayTitle, x + OVERLAY_PADDING, y + 4, 0xFFFFD08A);
+        guiGraphics.drawString(font, this.overlayTitle, x + OVERLAY_PADDING, y + 4, CommunityPalette.ACCENT);
 
         int textY = y + OVERLAY_TITLE_H + 2;
         for (String line : this.overlayLines) {
-            guiGraphics.drawString(font, line, x + OVERLAY_PADDING, textY, 0xFFD1D5D6);
+            guiGraphics.drawString(font, line, x + OVERLAY_PADDING, textY, CommunityPalette.TEXT);
             textY += font.lineHeight;
         }
 
@@ -2015,11 +2120,11 @@ if (insideViewport(mouseX, mouseY)) {
             boolean primary, boolean hovered
     ) {
         graphics.fill(x, y, x + width, y + BUTTON_H,
-                hovered ? 0xFF4A3A20 : primary ? 0xFF3A2F18 : 0xFF252A2C);
+                hovered ? CommunityPalette.SELECTED : primary ? CommunityPalette.PRIMARY : CommunityPalette.CONTROL);
         graphics.renderOutline(x, y, width, BUTTON_H,
                 hovered ? ACCENT_COLOR : FRAME_COLOR);
         graphics.drawCenteredString(font, label, x + width / 2, y + 5,
-                hovered ? 0xFFFFFFFF : primary ? 0xFFFFD08A : 0xFFD1D5D6);
+                hovered ? 0xFFFFFFFF : primary ? CommunityPalette.ACCENT : CommunityPalette.TEXT);
     }
 
     /**
@@ -2308,7 +2413,7 @@ if (insideViewport(mouseX, mouseY)) {
             drawMarkerLeader(guiGraphics, projectX, projectY,
                     worldToScreenX(project.controllerPos().getX() + 0.5),
                     worldToScreenY(project.controllerPos().getZ() + 0.5));
-            int markerRadius=AtlasPlaceIcon.radius(zoom);
+            int markerRadius=markerRadius();
             labels.reserve(projectX-markerRadius,projectY-markerRadius,2*markerRadius,2*markerRadius);
             AtlasPlaceIcon.MINE.badge(guiGraphics,projectX,projectY,markerRadius,
                     matchesTarget(this.selection, SelectionKind.INDUSTRY, project.projectId()),
@@ -2419,7 +2524,7 @@ if (insideViewport(mouseX, mouseY)) {
         int top = clampTo(this.pendingTooltipY + 8, boxHeight, viewportY, viewportY + viewportHeight);
 
         labels.reserve(left,top,boxWidth,boxHeight);
-        graphics.fill(left, top, left + boxWidth, top + boxHeight, 0xE8101719);
+        graphics.fill(left, top, left + boxWidth, top + boxHeight, 0xf5191815);
         graphics.renderOutline(left, top, boxWidth, boxHeight, ACCENT_COLOR);
         int row = 0;
         for (String line : fitted) {
@@ -2427,7 +2532,7 @@ if (insideViewport(mouseX, mouseY)) {
                 graphics.drawString(font, line,
                         left + TOOLTIP_PADDING,
                         top + TOOLTIP_PADDING + row * font.lineHeight,
-                        row == 0 ? 0xFFFFD08A : 0xFFD1D5D6, false);
+                        row == 0 ? CommunityPalette.ACCENT : CommunityPalette.TEXT, false);
             }
             row++;
         }
@@ -2460,17 +2565,17 @@ if (insideViewport(mouseX, mouseY)) {
                 (int) Math.floor(displayZ),
                 String.format(Locale.ROOT, "%.2f", this.zoom)
         );
-        guiGraphics.drawString(font, status, x, y + 2, 0xFFA7B1B5, false);
+        guiGraphics.drawString(font, status, x, y + 2, CommunityPalette.MUTED, false);
 
         boolean hovered = inside(mouseX, mouseY, centerButtonX, centerButtonY, 54, 12);
         guiGraphics.fill(centerButtonX, centerButtonY, centerButtonX + 54, centerButtonY + 12,
-                hovered ? 0xFF4A3A20 : 0xFF252A2C);
+                hovered ? CommunityPalette.SELECTED : CommunityPalette.CONTROL);
         guiGraphics.renderOutline(centerButtonX, centerButtonY, 54, 12,
                 hovered ? ACCENT_COLOR : FRAME_COLOR);
         guiGraphics.drawCenteredString(font, Component.translatable(
                         "gui.createcityexpansioncore.map.center"),
                 centerButtonX + 27, centerButtonY + 2,
-                hovered ? 0xFFFFFFFF : 0xFFD1D5D6);
+                hovered ? 0xFFFFFFFF : CommunityPalette.TEXT);
     }
 
     private static Component projectStatus(String status) {
@@ -2595,6 +2700,16 @@ public void setPresentation(boolean grid, boolean overview) { this.showCoordinat
         restoreView((minX+maxX)/2,(minZ+maxZ)/2,Math.min(viewportWidth/(maxX-minX+200),viewportHeight/(maxZ-minZ+200)));return true;
     }
     public double centerZ() { return this.centerZ; }
+    private int previousMarkerRadius;
+
+    public int markerRadius() {
+        // Keep both picking and painting on the same size while zoom hovers near a boundary.
+        if (previousMarkerRadius == 5 && zoom < .34 || previousMarkerRadius == 7 && zoom >= .30 && zoom < .84
+                || previousMarkerRadius == 10 && zoom >= .76) return previousMarkerRadius;
+        previousMarkerRadius = AtlasPlaceIcon.radius(zoom);
+        return previousMarkerRadius;
+    }
+
     public double zoom() { return this.zoom; }
     public ResourceLocation dimensionId() { return this.dimensionId; }
     public List<CityMapPeersPayload.Peer> planningTerritories() { return peers; }
@@ -2669,7 +2784,7 @@ public void setPresentation(boolean grid, boolean overview) { this.showCoordinat
         return !projectPicking && focus==Focus.WORLD && Minecraft.getInstance().screen instanceof com.example.examplemod.client.screen.PolishedWorldMapScreen;
     }
     private void renderPersonalTools(GuiGraphics graphics,int mouseX,int mouseY) {
-        int markerRadius = AtlasPlaceIcon.radius(zoom);
+        int markerRadius = markerRadius();
         if(placesVisible())for(var place:com.example.examplemod.client.screen.AtlasPlaces.selections(dimensionId)){
             int x=worldToScreenX(place.pos().getX()+.5),y=worldToScreenY(place.pos().getZ()+.5);
             if(!insideViewport(x,y))continue;
@@ -2714,9 +2829,9 @@ public void setPresentation(boolean grid, boolean overview) { this.showCoordinat
         boolean failed=false, loading=false, empty=false, stale=false, cached=false, unknown=false;
         long now=net.minecraft.Util.getMillis();
         int level=terrainLevel();
-        int minX=terrainCoordinate(screenToWorldX(viewportX),level),maxX=terrainCoordinate(screenToWorldX(viewportX+viewportWidth),level);
-        int minZ=terrainCoordinate(screenToWorldZ(viewportY),level),maxZ=terrainCoordinate(screenToWorldZ(viewportY+viewportHeight),level);
-        for(int z=minZ;z<=maxZ;z++)for(int x=minX;x<=maxX;x++) {
+        var visible = visibleTerrain(level, MapBorderLayer.bounds(dimensionId));
+        if (visible.count() == 0) return Component.translatable("gui.createcityexpansioncore.border.unavailable");
+        for(int z=visible.minZ();z<=visible.maxZ();z++)for(int x=visible.minX();x<=visible.maxX();x++) {
             var key=new TileKey(dimensionId,x,z,level);
             if (terrainStore == null) { empty=true; continue; }
             var exchange=terrainStore.exchange;
@@ -2755,7 +2870,7 @@ public void setPresentation(boolean grid, boolean overview) { this.showCoordinat
     public enum Focus { WORLD, ENERGY }
 
     public enum SelectionKind { WAYPOINT, PLAYER, CITY, INDUSTRY, PROJECT, LOGISTICS, PLACE, CARTOGRAPHY,
-        PASSENGER_LINE, PASSENGER_TRAIN }
+        PASSENGER_LINE, PASSENGER_TRAIN, ESTATE }
 
     public record Selection(SelectionKind kind, UUID id, Component title, BlockPos pos,
                             boolean own, List<Component> details, ItemStack icon, boolean warning, AtlasPlaceIcon atlasIcon) {
@@ -2870,15 +2985,18 @@ private static boolean sameTarget(Selection first, Selection second) {
         lastViewport.clear();
         requestedTiles.clear();
         var exchange=terrainStore.exchange;
+        var border=MapBorderLayer.bounds(dimensionId);
         for(int lod=Math.min(7,level+2);lod>=level;lod--) {
-            int minX=terrainCoordinate(screenToWorldX(viewportX),lod)-1,maxX=terrainCoordinate(screenToWorldX(viewportX+viewportWidth),lod)+1;
-            int minZ=terrainCoordinate(screenToWorldZ(viewportY),lod)-1,maxZ=terrainCoordinate(screenToWorldZ(viewportY+viewportHeight),lod)+1;
+            var tiles=visibleTerrain(lod, border);
+            if (tiles.count() == 0) continue;
+            int minX=tiles.minX()-1, maxX=tiles.maxX()+1;
+            int minZ=tiles.minZ()-1, maxZ=tiles.maxZ()+1;
+            double span=AtlasMapScale.span(lod);
             for(int z=minZ;z<=maxZ;z++)for(int x=minX;x<=maxX;x++) {
-                double span=AtlasMapScale.span(lod);
-                if (!MapBorderLayer.intersects(dimensionId,x*span,z*span,(x+1)*span,(z+1)*span)) continue;
+                if (border!=null && !border.intersects(x*span,z*span,(x+1)*span,(z+1)*span)) continue;
                 var key=new TileKey(dimensionId,x,z,lod);
                 var k=key.storeKey();
-                boolean visible=x>minX && x<maxX && z>minZ && z<maxZ;
+                boolean visible=tiles.contains(x, z);
                 if(visible)lastViewport.add(key);
                 if (exchange.pending(k)) { if(visible)requestedTiles.put(key,true); continue; }
                 var known=cachedTerrain(key);

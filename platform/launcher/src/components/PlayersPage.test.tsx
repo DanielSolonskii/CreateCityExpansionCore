@@ -38,3 +38,26 @@ it("displays the selected player's achievements from the detail response", async
   fireEvent.click(await screen.findByRole("button", {name:"Достижения"}));
   expect(screen.getByText("Альфа-игрок")).toBeTruthy();
 });
+
+it("keeps the roster usable after malformed data and rejects a different player's card", async () => {
+  const alice = { id: "a", name: "Alice", cities: [] };
+  invoke.mockResolvedValueOnce({ profile: { state: "ONLINE", players: [null] } })
+    .mockResolvedValueOnce({ profile: { state: "ONLINE", players: [alice] } })
+    .mockResolvedValueOnce({ profile: { state: "ONLINE", players: [{ ...alice, id: "b", name: "Bob" }] } });
+  render(<PlayersPage authenticated login={vi.fn()}/>);
+  await screen.findByText("Не удалось загрузить игроков");
+  fireEvent.click(screen.getByLabelText("Обновить"));
+  fireEvent.click(await screen.findByText("Alice"));
+  await screen.findByText("Не удалось загрузить игроков");
+  expect(screen.queryByText("Bob")).toBeNull();
+});
+
+it("explains first-time social access before a character exists", async () => {
+  invoke.mockResolvedValue({ profile: { state: "ONLINE", players: [] } });
+  const social = { snapshot: null, reports: [], act: vi.fn(), busy: false, status: "", unread: 0 };
+  render(<PlayersPage authenticated login={vi.fn()} self={null} social={social}/>);
+  await screen.findByText("Сейчас на сервере никого нет");
+  fireEvent.click(screen.getByText("Друзья"));
+  expect(screen.getByText(/после первого входа в игру/)).toBeTruthy();
+  expect(invoke).toHaveBeenCalledOnce();
+});

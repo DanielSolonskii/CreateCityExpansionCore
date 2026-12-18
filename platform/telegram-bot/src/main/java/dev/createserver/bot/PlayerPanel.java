@@ -24,6 +24,10 @@ final class PlayerPanel {
    }
 
    static BotPage page(BackendClient backend, long actor, String action) throws IOException, InterruptedException {
+      return page(backend, actor, action, null);
+   }
+
+   static BotPage page(BackendClient backend, long actor, String action, String appUrl) throws IOException, InterruptedException {
       String api = "/api/internal/telegram/companion/" + actor;
       if (!action.equals("preferences") && !action.equals("notifications") && !action.startsWith("pref:")) {
          JsonNode profile = backend.deviceRequest(api, null);
@@ -31,9 +35,19 @@ final class PlayerPanel {
          if (!account.isObject()) {
             throw invalid();
          } else if (action.startsWith("cities")) {
-            return cities(profile, account, offset(action));
+            BotPage page = cities(profile, account, offset(action));
+            if (appUrl != null && bool(profile, "minecraftLinked") && account.path("cityState").asText().equals("CURRENT")) {
+               for (var city : account.path("cities")) {
+                  if (city.path("role").asText().equals("OWNER")) {
+                     return page.withApp("🏛 Дела моего города", appUrl + "?mayor=mine");
+                  }
+               }
+            }
+            return page;
          } else {
-            return action.startsWith("reports") ? reports(account, offset(action)) : profile(profile, account);
+            if (action.startsWith("reports")) return reports(account, offset(action));
+            BotPage page = profile(profile, account);
+            return appUrl == null ? page : page.withApp("Открыть приложение", appUrl);
          }
       } else {
          JsonNode value;

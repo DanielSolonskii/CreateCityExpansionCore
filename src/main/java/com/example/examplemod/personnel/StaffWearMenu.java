@@ -1,5 +1,6 @@
 package com.example.examplemod.personnel;
 
+import com.example.examplemod.client.screen.LogisticsCommunityChrome;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -53,20 +54,19 @@ final class StaffWearMenu {
         if(!open())return;
         g.pose().pushPose();g.pose().translate(0,0,500);
         int bottom=top+2*PAD+visible*ROW;
-        g.fill(left,top,left+width,bottom,0xff53646b);
-        g.fill(left+1,top+1,left+width-1,bottom-1,0xff19282d);
+        LogisticsCommunityChrome.panel(g,left,top,width,bottom-top,LogisticsCommunityChrome.SIDEBAR);
         for(int i=0;i<visible;i++){
             var item=rows.get(first+i);
-            int y=top+PAD+i*ROW,color=0xffd2dde0;
+            int y=top+PAD+i*ROW,color=LogisticsCommunityChrome.TEXT;
             if(item.fitKey().equals(active)){
                 color=item.fitKey().equals(selected)?StaffWearOutline.SELECTED:StaffWearOutline.HOVER;
-                g.fill(left+PAD,y,left+width-PAD,y+ROW,0xff30474c);
+                g.fill(left+PAD,y,left+width-PAD,y+ROW,LogisticsCommunityChrome.RAISED);
                 g.fill(left+PAD,y,left+PAD+2,y+ROW,color);
             }
             boolean off=hidden.contains(item.pack());
             int cx=left+width-PAD-EYE/2, cy=y+ROW/2;
-            if(eyeAt(mx,my) && my>=y && my<y+ROW)g.fill(cx-EYE/2,y,cx+EYE/2,y+ROW,0xff41585e);
-            int ink=off?0xff92a0a4:0xffd2dde0;
+            if(eyeAt(mx,my) && my>=y && my<y+ROW)g.fill(cx-EYE/2,y,cx+EYE/2,y+ROW,LogisticsCommunityChrome.EDGE);
+            int ink=off?LogisticsCommunityChrome.MUTED:LogisticsCommunityChrome.TEXT;
             for(int dx=-5;dx<=5;dx++){
                 int dy=(6-Math.abs(dx))/2;
                 g.fill(cx+dx,cy-dy,cx+dx+1,cy-dy+1,ink);

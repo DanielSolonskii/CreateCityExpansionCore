@@ -1,5 +1,7 @@
 package com.example.examplemod.city;
 
+import com.example.examplemod.estate.EstateManager;
+import com.example.examplemod.territory.TerritoryContext;
 import com.example.examplemod.multiblock.BlueprintCatalog.Structure;
 import com.example.examplemod.multiblock.BlueprintCatalog.Tier;
 import com.mojang.logging.LogUtils;
@@ -49,6 +51,13 @@ public class CityManager extends SavedData {
     private final Map<UUID, City> cities = new HashMap<>() {
         @Override public City put(UUID id,City city) {
             city.operatorMembers(()->operatorMembers(city));
+            // Loading replaces the registry after the city roster has been read.
+            city.onMemberRemoved(player -> {
+                estates().clearMemberAccess(id, player);
+                var book=contractBook();
+                if (book!=null) book.memberLeft(id,player);
+            });
+            city.onAuthorityChanged(() -> estates().refreshGovernment(id));
             return super.put(id,city);
         }
     };
@@ -77,7 +86,7 @@ public class CityManager extends SavedData {
 
     /**
      * Точечные разрешения на взаимодействие (ПКМ) с конкретными блоками
-     * в открытом другими игроками порядке: город → позиция блока.
+     * в порядке город → измерение и позиция блока.
      *
      * <p>Выдаются пультом управления доступом любым участником города.
      * Работают через {@link #allowsInteraction} — тот же вызов, на который
@@ -85,7 +94,8 @@ public class CityManager extends SavedData {
      * правами. Разрешение не заменяет право строительства: ломать
      * и ставить блоки по-прежнему может только тот, кто может в городе.
      */
-    private final Map<UUID, Map<BlockPos, InteractionGrant>> interactionGrants = new HashMap<>();
+    private record GrantKey(ResourceLocation dimension, BlockPos pos) {}
+    private final Map<UUID, Map<GrantKey, InteractionGrant>> interactionGrants = new HashMap<>();
 
     /**
      * Гранты пульта по блокам физической конструкции: город ->
@@ -106,8 +116,100 @@ public class CityManager extends SavedData {
      * mining, not on city administration.
      */
     private final Map<CityPlot, UUID> claimOwners = new HashMap<>();
+    // A shared pylon cell cannot be allocated again while another pylon remains there.
+    private final Set<CityPlot> overlappingPylons = new HashSet<>();
+    private final Map<UUID, CityRelocation.Plan> pendingMoves = new HashMap<>();
+    private final StateLand stateLand = new StateLand(this);
+    private EstateManager estates = EstateManager.restore(this, null);
+
+    public StateLand stateLand() { return stateLand; }
+    public boolean warBoundariesFixed(City city) { return stateLand.wars().fixed(city); }
+    public boolean occupiedAfterWar(CityPlot plot) { return stateLand.wars().occupied(plot); }
+    public EstateManager estates() { return estates; }
+
+    /** Protection follows the parent city, without adding an estate to its buildable core or price bands. */
+    public TerritoryContext territoryAt(CityPlot plot) {
+        if (plot == null || !plot.isValid()) return TerritoryContext.QUARANTINED;
+        City core = getClaimOwner(plot);
+        if (core != null) return new TerritoryContext(core, null, false);
+        var estate = estates.at(plot);
+        if (estate == null) return estates.isQuarantined(plot)
+                ? TerritoryContext.QUARANTINED : TerritoryContext.WILDERNESS;
+        City owner = cities.get(estate.cityId());
+        return owner == null ? TerritoryContext.QUARANTINED : new TerritoryContext(owner, estate, false);
+    }
+
+    public TerritoryContext territoryAt(ResourceLocation dimension, BlockPos pos) {
+        return dimension == null || pos == null ? TerritoryContext.QUARANTINED : territoryAt(CityPlot.at(dimension, pos));
+    }
+
+    /** For owner lookup only. To decide whether land is public, use territoryAt().isWilderness(). */
+    public City getProtectionCityAt(CityPlot plot) {
+        return territoryAt(plot).city();
+    }
+
+    public City getProtectionCityAt(ResourceLocation dimension, BlockPos pos) {
+        return territoryAt(dimension, pos).city();
+    }
 
     private java.util.function.Predicate<UUID> activeBuildProjects = id -> false;
+    private com.example.examplemod.alliance.AllianceBook politics;
+    private boolean politicsUnavailable;
+    private java.util.function.Supplier<com.example.examplemod.diplomacy.TreatyBook> contracts;
+
+    public void attachTreaties(java.util.function.Supplier<com.example.examplemod.diplomacy.TreatyBook> contracts) {
+        this.contracts = contracts;
+    }
+
+    private com.example.examplemod.diplomacy.TreatyBook contractBook() {
+        if (contracts==null) return null;
+        try {
+            return contracts.get();
+        } catch (IllegalStateException unavailable) {
+            // A quarantined economy cannot grant rights or authorize destruction of contracted assets.
+            return null;
+        }
+    }
+
+    public boolean hasTreaty(UUID city) {
+        var book=contractBook();
+        return contracts!=null && (book==null || book.bound(city));
+    }
+
+    public boolean estateUnderTreaty(UUID estate) {
+        var book=contractBook();
+        return contracts!=null && (book==null || book.reserved(estate));
+    }
+
+    public boolean hasEstatePermit(com.example.examplemod.estate.Estate estate, UUID actor) {
+        var book=contractBook();
+        return book!=null && book.permits(this,estate,actor,System.currentTimeMillis());
+    }
+
+    void attachPolitics(com.example.examplemod.alliance.AllianceBook book) {
+        politics = book;
+        politicsUnavailable = book == null;
+        stateLand.bind(book);
+    }
+
+    public boolean politicsUnavailable() { return politicsUnavailable; }
+
+    public boolean hasPoliticalMembership(UUID city) {
+        return politics != null && politics.city(city) != null;
+    }
+
+    /** A council can withdraw trust, but cannot open a member's plots on the mayor's behalf. */
+    public boolean grantsStateAccess(UUID ownerId, UUID guestId) {
+        if (politics == null || ownerId == null || guestId == null || ownerId.equals(guestId)
+                || !cities.containsKey(ownerId) || !cities.containsKey(guestId)) return false;
+        var owner = politics.city(ownerId);
+        if (owner == null || !owner.founded) return false;
+        var grants = owner.access.get(ownerId);
+        if (grants == null || grants.isEmpty()) return false;
+        var guest = politics.city(guestId);
+        return guest != null && guest != owner && guest.founded && owner.trusts.contains(guest.id)
+                && grants.contains(guest.id);
+    }
 
     public CityManager() {
     }
@@ -351,6 +453,11 @@ public class CityManager extends SavedData {
                     id,
                     city
             );
+            if (!city.isPylonActive() && cityTag.contains("PylonMove", Tag.TAG_COMPOUND)) {
+                var plan = CityRelocation.Plan.decode(cityTag.getCompound("PylonMove"));
+                if (plan != null) manager.pendingMoves.put(id, plan);
+                else LOGGER.warn("Discarded invalid pylon ticket for city {}. Original claims retained", id);
+            }
         }
 
         for (Tag raw : tag.getList("Relations", Tag.TAG_COMPOUND)) {
@@ -390,7 +497,7 @@ public class CityManager extends SavedData {
             );
             manager.interactionGrants
                     .computeIfAbsent(grant.getUUID("City"), ignored -> new java.util.HashMap<>())
-                    .put(pos, new InteractionGrant(dimension, pos, blockId));
+                    .put(new GrantKey(dimension, pos), new InteractionGrant(dimension, pos, blockId));
         }
         /* Города, которых уже нет, грантов не держат. */
         manager.interactionGrants.keySet().retainAll(manager.cities.keySet());
@@ -423,6 +530,10 @@ public class CityManager extends SavedData {
          * по ходу чтения означало бы перетирать записи.
          */
         manager.rebuildClaimIndex();
+        if (tag.contains(EstateManager.KEY)) {
+            manager.estates = EstateManager.restore(manager, tag.get(EstateManager.KEY));
+        }
+        manager.stateLand.restore(tag.get(StateLand.KEY));
 
         if (!manager.migratedCities.isEmpty()) {
             LOGGER.info(
@@ -474,42 +585,58 @@ public class CityManager extends SavedData {
      * пишется, поэтому рассинхронизация «индекс vs город» невозможна
      * по построению.
      *
-     * <p>Пересечения, оставшиеся от старого мира (два города с
-     * перекрывающимися квадратами), разрешаются в пользу первого
-     * загруженного города, а проигравшему участок удаляется. Иначе
-     * один участок принадлежал бы двум городам, и защита зависела бы
-     * от порядка обхода.
+     * <p>Сначала резервируем участки пилонов. При прочих равных явно
+     * сохранённые участки имеют приоритет над миграцией старого квадрата,
+     * затем сравниваем UUID, независимо от порядка записей и обхода HashMap.
      */
     private void rebuildClaimIndex() {
         claimOwners.clear();
-        for (City city : cities.values()) {
+        overlappingPylons.clear();
+        Set<UUID> migrated = Set.copyOf(migratedCities);
+        List<City> ordered = cities.values().stream()
+                .sorted(java.util.Comparator.comparing((City c) -> migrated.contains(c.getId()))
+                        .thenComparing(City::getId))
+                .toList();
+
+        // Если два пилона оказались в одной клетке, не отбираем её у
+        // единственного записанного владельца при следующей загрузке.
+        for (City city : ordered) {
+            CityPlot pylon = city.getPylonPlot();
+            if (!pylon.isValid()) {
+                LOGGER.error("City {} has invalid pylon plot {}", city.getId(), pylon);
+                continue;
+            }
+            UUID previous = claimOwners.putIfAbsent(pylon, city.getId());
+            if (previous != null && city.hasClaim(pylon) && !cities.get(previous).hasClaim(pylon)) {
+                claimOwners.put(pylon, city.getId());
+            }
+        }
+
+        for (City city : ordered) {
+            CityPlot pylon = city.getPylonPlot();
+            UUID owner = claimOwners.get(pylon);
+            if (owner != null && !owner.equals(city.getId())) {
+                overlappingPylons.add(pylon);
+                LOGGER.error("Conflicting pylons at {}: owner {}, city {} needs manual review",
+                        pylon, owner, city.getId());
+            } else if (city.addClaim(pylon)) {
+                setDirty();
+                LOGGER.warn("Restored missing pylon plot {} for city {}", pylon, city.getId());
+            }
+
+            boolean lostClaim = false;
             for (CityPlot plot : city.getClaimedPlots()) {
                 UUID previous = claimOwners.putIfAbsent(plot, city.getId());
                 if (previous != null && !previous.equals(city.getId())) {
-                    City loser = cities.get(previous);
-                    if (loser != null) {
-                        loser.removeClaim(plot);
-                        LOGGER.warn(
-                                "City {} lost overlapping plot ({}, {}) to city {} during load",
-                                loser.getName(), plot.plotX(), plot.plotZ(),
-                                city.getName()
-                        );
-                    }
+                    city.removeClaim(plot);
+                    lostClaim = true;
+                    setDirty();
+                    LOGGER.warn("City {} lost overlapping plot {} to city {}", city.getId(), plot, previous);
                 }
             }
-            /*
-             * Пилон обязан остаться внутри своей территории: без этого
-             * у города не было бы ни одного участка, к которому можно
-             * было бы присоединить новый, и город стал бы неуправляемым.
-             */
-            CityPlot pylonPlot = city.getPylonPlot();
-            if (!city.hasClaim(pylonPlot)) {
-                city.addClaim(pylonPlot);
-                claimOwners.put(pylonPlot, city.getId());
-                LOGGER.warn(
-                        "City {} had no claim covering its pylon; the pylon plot was added back",
-                        city.getName()
-                );
+            if (lostClaim && city.hasClaim(pylon) && !CityClaims.isConnected(pylon, city.getClaimedPlots())) {
+                LOGGER.warn("City {} retained detached plots after overlap recovery; review its boundary",
+                        city.getId());
             }
         }
     }
@@ -568,6 +695,8 @@ public class CityManager extends SavedData {
             cityTag.putString("PylonDimension", city.getPylonDimension().toString());
 
             cityTag.putBoolean("PylonActive", city.isPylonActive());
+            var move = pendingMoves.get(city.getId());
+            if (!city.isPylonActive() && move != null) cityTag.put("PylonMove", move.encode());
             cityTag.put("DefenseBattery", city.defense().save());
             cityTag.putInt("TradeReputation", city.getTradeReputation());
             CompoundTag blueprintTiers = new CompoundTag();
@@ -719,7 +848,8 @@ public class CityManager extends SavedData {
         ListTag interactionTag = new ListTag();
         interactionGrants.forEach((cityId, grants) -> {
             if (!cities.containsKey(cityId)) return;
-            grants.forEach((pos, grant) -> {
+            grants.values().forEach(grant -> {
+                BlockPos pos = grant.pos();
                 CompoundTag grantTag = new CompoundTag();
                 grantTag.putUUID("City", cityId);
                 grantTag.putString("Dimension", grant.dimension().toString());
@@ -754,6 +884,8 @@ public class CityManager extends SavedData {
             }));
         });
         tag.put("TransportGrants", transportTag);
+        estates.saveInto(tag);
+        stateLand.saveInto(tag);
 
         return tag;
     }
@@ -762,20 +894,25 @@ public class CityManager extends SavedData {
     // GET MANAGER
     // =========================================================
 
-    public static CityManager get(
-            ServerLevel level
-    ) {
+    private static final SavedData.Factory<CityManager> CITY_STORAGE =
+            new SavedData.Factory<>(CityManager::new, CityManager::load, null);
 
-        CityManager manager = level
-                .getDataStorage()
-                .computeIfAbsent(
-                        new SavedData.Factory<>(
-                                CityManager::new,
-                                CityManager::load,
-                                null
-                        ),
-                        DATA_NAME
-                );
+    /** Spatial queries never need to refresh the operator roster or look up a city by name. */
+    public static TerritoryContext landAt(ServerLevel level, BlockPos pos) {
+        var overworld = level.getServer().overworld();
+        if (overworld == null) return TerritoryContext.QUARANTINED;
+        CityManager manager=overworld.getDataStorage().computeIfAbsent(CITY_STORAGE, DATA_NAME);
+        var dimension=level.dimension().location();
+        return manager.territoryAt(dimension,pos);
+    }
+
+    public static CityManager get(ServerLevel level) {
+        CityManager manager = level.getDataStorage().computeIfAbsent(CITY_STORAGE, DATA_NAME);
+        if (manager.politics == null && !manager.politicsUnavailable) {
+            var data = com.example.examplemod.alliance.AllianceSavedData.tryGet(level.getServer());
+            manager.attachPolitics(data == null ? null : data.book);
+        }
+        if (manager.contracts==null) manager.attachTreaties(() -> com.example.examplemod.economy.EconomyManager.get(level).treaties());
         manager.activeBuildProjects = id -> com.example.examplemod.economy.EconomyManager.get(level).projects().hasActive(id);
         manager.operatorRoster=()->OperatorCityRoster.current(level.getServer());
         manager.resolveOperatorCity();
@@ -825,7 +962,7 @@ public class CityManager extends SavedData {
         }
 
         CityPlot pylonPlot = CityClaims.pylonPlot(pylonDimension, pylonPos);
-        if (claimOwners.containsKey(pylonPlot)) {
+        if (!isPlotFree(pylonPlot)) {
             return null;
         }
 
@@ -863,6 +1000,15 @@ public class CityManager extends SavedData {
         return List.copyOf(cities.values());
     }
 
+    public int cityCount() { return cities.size(); }
+    public int claimedPlotCount() { return claimOwners.size(); }
+
+    /** A rotating, read-only sample so one capture cannot flood the delivery queue. */
+    public List<City> telemetryCities(int offset) {
+        if (cities.isEmpty()) return List.of();
+        return cities.values().stream().skip(Math.floorMod(offset, cities.size())).limit(64).toList();
+    }
+
     public boolean trusts(UUID fromCityId, UUID toCityId) {
         return fromCityId != null && toCityId != null && !fromCityId.equals(toCityId)
                 && trustedCities.getOrDefault(fromCityId, Set.of()).contains(toCityId);
@@ -882,7 +1028,11 @@ public class CityManager extends SavedData {
         Set<UUID> targets = trustedCities.computeIfAbsent(fromCityId, ignored -> new HashSet<>());
         boolean changed = trusted ? targets.add(toCityId) : targets.remove(toCityId);
         if (targets.isEmpty()) trustedCities.remove(fromCityId);
-        if (changed) setDirty();
+        if (changed) {
+            setDirty();
+            var book=contractBook();
+            if (book!=null) book.recordRelation(cities.get(fromCityId),cities.get(toCityId),true,trusted);
+        }
         return changed;
     }
 
@@ -897,13 +1047,19 @@ public class CityManager extends SavedData {
         Set<UUID> guests=territoryAccess.computeIfAbsent(ownerCity,ignored->new HashSet<>());
         boolean changed=allowed?guests.add(guestCity):guests.remove(guestCity);
         if(guests.isEmpty())territoryAccess.remove(ownerCity);
-        if(changed)setDirty();return changed;
+        if(changed) {
+            setDirty();
+            var book=contractBook();
+            if (book!=null) book.recordRelation(owner,cities.get(guestCity),false,allowed);
+        }
+        return changed;
     }
     public boolean allowsTerritoryAction(City owner, UUID actor, boolean modify) {
         if(owner==null || cities.get(owner.getId())!=owner || actor==null)return false;
         if(owner.hasMember(actor))return modify?owner.canBuild(actor):true;
         City guest=getMemberCity(actor);
-        return guest!=null && grantsTerritoryAccess(owner.getId(),guest.getId());
+        return guest != null && (grantsTerritoryAccess(owner.getId(), guest.getId())
+                || grantsStateAccess(owner.getId(), guest.getId()));
     }
 
     // =========================================================
@@ -923,8 +1079,9 @@ public class CityManager extends SavedData {
         if (city == null || dimension == null || pos == null || blockId == null) return;
         City stored = cities.get(city.getId());
         if (stored != city) return;
+        BlockPos fixed = pos.immutable();
         interactionGrants.computeIfAbsent(city.getId(), ignored -> new java.util.HashMap<>())
-                .put(pos.immutable(), new InteractionGrant(dimension, pos.immutable(), blockId));
+                .put(new GrantKey(dimension, fixed), new InteractionGrant(dimension, fixed, blockId));
         setDirty();
     }
 
@@ -936,16 +1093,25 @@ public class CityManager extends SavedData {
 
     /** Текущее разрешение блока или {@code null} — блок охраняется общими правилами. */
     public InteractionGrant interactionGrant(City city, BlockPos pos) {
-        if (city == null || pos == null || cities.get(city.getId()) != city) return null;
-        return interactionGrants.getOrDefault(city.getId(), java.util.Map.of()).get(pos);
+        return city == null ? null : interactionGrant(city, city.getPylonDimension(), pos);
+    }
+
+    public InteractionGrant interactionGrant(City city, ResourceLocation dimension, BlockPos pos) {
+        if (city == null || dimension == null || pos == null || cities.get(city.getId()) != city) return null;
+        var grants = interactionGrants.get(city.getId());
+        return grants == null ? null : grants.get(new GrantKey(dimension, pos));
     }
 
     /** Снимает разрешение. {@code true} — блок действительно был открытым. */
     public boolean removeInteractionGrant(City city, BlockPos pos) {
-        if (city == null || pos == null || cities.get(city.getId()) != city) return false;
-        Map<BlockPos, InteractionGrant> grants = interactionGrants.get(city.getId());
+        return city != null && removeInteractionGrant(city, city.getPylonDimension(), pos);
+    }
+
+    public boolean removeInteractionGrant(City city, ResourceLocation dimension, BlockPos pos) {
+        if (city == null || dimension == null || pos == null || cities.get(city.getId()) != city) return false;
+        var grants = interactionGrants.get(city.getId());
         if (grants == null) return false;
-        boolean removed = grants.remove(pos) != null;
+        boolean removed = grants.remove(new GrantKey(dimension, pos)) != null;
         if (grants.isEmpty()) interactionGrants.remove(city.getId());
         if (removed) setDirty();
         return removed;
@@ -968,14 +1134,11 @@ public class CityManager extends SavedData {
         // Inspect saved grant maps only, not cities' plots or blocks. A grant can outlive
         // a territory move, so the current claim owner alone is not sufficient here.
         boolean removed = false;
+        var key = new GrantKey(dimension, pos);
         var iterator = interactionGrants.entrySet().iterator();
         while (iterator.hasNext()) {
             var grants = iterator.next().getValue();
-            InteractionGrant grant = grants.get(pos);
-            if (grant != null && grant.dimension().equals(dimension)) {
-                grants.remove(pos);
-                removed = true;
-            }
+            if (grants.remove(key) != null) removed = true;
             if (grants.isEmpty()) iterator.remove();
         }
         if (removed) setDirty();
@@ -997,12 +1160,10 @@ public class CityManager extends SavedData {
      */
     public boolean allowsInteraction(City city, ResourceLocation dimension, BlockPos pos, ResourceLocation blockId) {
         if (city == null || dimension == null || pos == null || blockId == null) return false;
-        InteractionGrant grant = interactionGrant(city, pos);
-        if (grant == null || !grant.dimension().equals(dimension)) {
-            return false;
-        }
+        InteractionGrant grant = interactionGrant(city, dimension, pos);
+        if (grant == null) return false;
         if (!grant.blockId().equals(blockId)) {
-            removeInteractionGrant(city, pos);
+            removeInteractionGrant(city, dimension, pos);
             return false;
         }
         return true;
@@ -1190,8 +1351,78 @@ public class CityManager extends SavedData {
     public void markPylonActive(City city) {
         if (city != null && !city.isPylonActive()) {
             city.setPylonActive(true);
+            pendingMoves.remove(city.getId());
             setDirty();
         }
+    }
+
+    /** A full move is separate from changing the pylon position within an existing city. */
+    String checkRelocation(City city, UUID actor, CityPlot target, java.util.function.Predicate<CityPlot> allowed) {
+        if (city == null || cities.get(city.getId()) != city || !city.getOwner().equals(actor)) {
+            return "Перенос доступен только владельцу города.";
+        }
+        if (warBoundariesFixed(city) || city.getClaimedPlots().stream().anyMatch(this::occupiedAfterWar))
+            return "Перенос города недоступен во время войны или оккупации.";
+        CityPlot origin = city.getPylonPlot();
+        if (target == null || !target.isValid() || !origin.dimension().equals(target.dimension())) {
+            return "Выберите участок в том же измерении.";
+        }
+        if (!estates.available()) return "Администратору нужно проверить сохранение владений.";
+        if (activeBuildProjects.test(city.getId())) return "Сначала завершите активные проекты строительства.";
+        if (city.getProjects().stream().anyMatch(p -> city.hasClaim(CityPlot.at(p.dimensionId(), p.controllerPos())))) {
+            return "Сначала отвяжите шахты на прежней территории.";
+        }
+        Set<CityPlot> plots = city.getClaimedPlots();
+        if (!CityClaims.isConnected(origin, plots) || plots.stream().anyMatch(p -> getClaimOwner(p) != city)
+                || cities.values().stream().anyMatch(c -> c != city && plots.contains(c.getPylonPlot()))) {
+            return "Проверьте связность и границы текущего города.";
+        }
+        int dx = target.plotX() - origin.plotX();
+        int dz = target.plotZ() - origin.plotZ();
+        for (CityPlot plot : plots) {
+            CityPlot moved = plot.offset(dx, dz);
+            if (!moved.isValid() || !allowed.test(moved)) return "Часть территории выходит за границу доступной земли.";
+            if (city.hasClaim(moved)) return "Выберите место без пересечения с прежней территорией.";
+            if (!isPlotFree(moved)) return "Участок у X " + moved.centerX() + ", Z " + moved.centerZ() + " занят.";
+        }
+        return "";
+    }
+
+    /** Called immediately after physically collecting the pylon. Ownership stays at the old location. */
+    void beginRelocation(City city, CityRelocation.Plan plan) {
+        markPylonRelocating(city);
+        pendingMoves.put(city.getId(), plan);
+        setDirty();
+    }
+
+    /** Run before item consumption, and again at the actual block placement commit. */
+    String placeRelocation(City city, UUID actor, UUID token, ResourceLocation dimension, BlockPos pos,
+                           java.util.function.Predicate<CityPlot> allowed, boolean commit) {
+        if (city == null || cities.get(city.getId()) != city || !city.getOwner().equals(actor)) {
+            return "Только владелец города может установить пилон.";
+        }
+        var plan = pendingMoves.get(city.getId());
+        if (city.isPylonActive() || plan == null || !plan.token().equals(token)) {
+            return "Перенос уже завершён или отменён.";
+        }
+        CityPlot destination = CityPlot.at(dimension, pos);
+        if (getClaimOwner(destination) == city) {
+            // Even a changed shape, occupied destination or new project must not prevent cancellation.
+            if (commit && !rebindPylon(city, dimension, pos)) return "Не удалось восстановить пилон.";
+            return "";
+        }
+        if (!plan.target().equals(destination)) {
+            return "Установите пилон на выбранном участке " + CityRelocation.area(plan.target())
+                    + " или верните его на прежнюю территорию.";
+        }
+        if (!plan.matches(city)) return "Город изменился. Верните пилон на прежнюю территорию.";
+        String rejection = checkRelocation(city, actor, destination, allowed);
+        if (!commit || !rejection.isEmpty()) return rejection;
+        CityPlot origin = city.getPylonPlot();
+        if (!rebaseClaims(city, dimension, pos, destination.plotX() - origin.plotX(),
+                destination.plotZ() - origin.plotZ())) return "Не удалось перенести город.";
+        pendingMoves.remove(city.getId());
+        return "";
     }
 
     /**
@@ -1226,7 +1457,9 @@ public class CityManager extends SavedData {
                 return false;
             }
             city.rebindPylon(dimension, pos);
+            pendingMoves.remove(city.getId());
         } else {
+            if (pendingMoves.containsKey(city.getId())) return false;
             /*
              * Смена измерения идёт через rebaseClaims: он перепривязывает
              * пилон первым, потому что участки нового измерения должны
@@ -1258,7 +1491,7 @@ public class CityManager extends SavedData {
     }
 
     /**
-     * Переносит территорию города в другое измерение целиком.
+     * Переносит территорию города целиком на свободную землю.
      *
      * <p>Участки сдвигаются на разницу участков пилона, поэтому новый
      * пилон снова внутри своей земли, а размер и форма территории
@@ -1272,7 +1505,8 @@ public class CityManager extends SavedData {
      */
     private boolean rebaseClaims(City city, ResourceLocation dimension, BlockPos pos,
                                  int deltaX, int deltaZ) {
-        if (activeBuildProjects.test(city.getId())) return false;
+        if (!city.hasClaim(city.getPylonPlot()) || activeBuildProjects.test(city.getId())
+                || warBoundariesFixed(city) || city.getClaimedPlots().stream().anyMatch(this::occupiedAfterWar)) return false;
         ResourceLocation previousDimension = city.getPylonDimension();
         BlockPos previousPos = city.getPylonPos();
         List<CityPlot> previousPlots = new ArrayList<>(city.getClaimedPlots());
@@ -1286,6 +1520,7 @@ public class CityManager extends SavedData {
                         city.getName());
                 return false;
             }
+            if (!isPlotFree(moved)) return false;
             rebased.add(moved);
         }
 
@@ -1313,8 +1548,19 @@ public class CityManager extends SavedData {
                 return false;
             }
         }
+        // Only the old core moved. Estates and token-relative vehicle access stay in place.
+        clearPlotGrants(city, new HashSet<>(previousPlots));
         setDirty();
         return true;
+    }
+
+    /** Called on a committed land change only, never on a quote or a failed payment. */
+    public void clearPlotGrants(City city, Set<CityPlot> plots) {
+        if (city == null || cities.get(city.getId()) != city) return;
+        var grants = interactionGrants.get(city.getId());
+        if (grants == null) return;
+        if (grants.keySet().removeIf(k -> plots.contains(CityPlot.at(k.dimension(), k.pos())))) setDirty();
+        if (grants.isEmpty()) interactionGrants.remove(city.getId());
     }
 
     public void markChanged() {
@@ -1363,7 +1609,8 @@ public class CityManager extends SavedData {
             return null;
         }
 
-        if (activeBuildProjects.test(city.getId())) return null;
+        if (!estates.available() || estates.hasEstates(city.getId()) || activeBuildProjects.test(city.getId())
+                || politicsUnavailable || hasPoliticalMembership(city.getId()) || hasTreaty(city.getId())) return null;
         dropCity(city.getId());
 
         setDirty();
@@ -1380,6 +1627,7 @@ public class CityManager extends SavedData {
      */
     private void dropCity(UUID cityId) {
         cities.remove(cityId);
+        pendingMoves.remove(cityId);
         removeRelations(cityId);
         interactionGrants.remove(cityId);
         transportGrants.remove(cityId);
@@ -1414,19 +1662,8 @@ public class CityManager extends SavedData {
     // =========================================================
 
     /**
-     * Город, которому принадлежит координата, или {@code null}.
-     *
-     * <p>Единственный источник правды о принадлежности координаты
-     * городу. Раньше здесь был квадрат вокруг пилона по уровню
-     * города, и карта, граница в мире и защита считали территорию
-     * каждый раз по-своему. Теперь все три смотрят на один и тот же
-     * набор участков.
-     *
-     * <p>Стоимость — одна запись в хеш-таблице, а не обход всех
-     * участков всех городов: этот метод вызывается на каждом
-     * разрушении и установке блока.
-     *
-     * <p>Y не учитывается: участок — это столбец мира.
+     * Городской участок в основном контуре, без удалённых владений. Высота не учитывается.
+     * Для проверки прав используйте {@link #territoryAt(ResourceLocation, BlockPos)}.
      */
     public City getCityAt(ResourceLocation dimension, BlockPos pos) {
         if (dimension == null || pos == null) {
@@ -1445,11 +1682,8 @@ public class CityManager extends SavedData {
     }
 
     /**
-     * Город, которому принадлежит участок, или {@code null} — участок свободен.
-     *
-     * <p>Отдельное имя для участка, а не для блока: карта спрашивает
-     * именно про участок, и пересчитывать координаты блока в участок
-     * ещё раз на стороне вызова незачем.
+     * Город, которому принадлежит участок основного контура. Для проверки доступности
+     * земли с учётом владений используйте {@link #isPlotFree(CityPlot)}.
      */
     public City getClaimOwner(CityPlot plot) {
         if (plot == null || !plot.isValid()) {
@@ -1459,9 +1693,17 @@ public class CityManager extends SavedData {
         return cityId == null ? null : cities.get(cityId);
     }
 
-    /** Свободен ли участок. */
+    /** Государственные границы участвуют в проверке выделения земли, но не в проверке привата. */
     public boolean isPlotFree(CityPlot plot) {
-        return plot != null && plot.isValid() && !claimOwners.containsKey(plot);
+        return isPublicPlot(plot) && stateLand.freeForSettlement(plot);
+    }
+
+    /** Public drawings, including rural roads, survive a change in political borders. */
+    public boolean isPublicPlot(CityPlot plot) {
+        return plot != null && plot.isValid() && !claimOwners.containsKey(plot)
+                && estates.available() && estates.at(plot) == null
+                && (!overlappingPylons.contains(plot)
+                    || cities.values().stream().noneMatch(city -> plot.equals(city.getPylonPlot())));
     }
 
     /**
@@ -1493,15 +1735,17 @@ public class CityManager extends SavedData {
      * @param actor игрок, от имени которого выполняется claim; OWNER или ADMIN
      */
     public CityClaimResult releasePlot(City city,UUID actor,CityPlot plot) {
-        if (city==null || cities.get(city.getId())!=city) return CityClaimResult.NO_CITY;
+        if (city==null || cities.get(city.getId())!=city || pendingMoves.containsKey(city.getId())) return CityClaimResult.NO_CITY;
         if (!city.isAdmin(actor)) return CityClaimResult.NO_PERMISSION;
         if (!city.hasClaim(plot)) return CityClaimResult.INVALID_PLOT;
+        if (warBoundariesFixed(city) || occupiedAfterWar(plot)) return CityClaimResult.NO_PERMISSION;
         if (city.getPylonPlot().equals(plot)) return CityClaimResult.KEEP_PYLON;
         var remaining=new java.util.HashSet<>(city.getClaimedPlots());
         remaining.remove(plot);
         if (!CityClaims.isConnected(city.getPylonPlot(),remaining)) return CityClaimResult.DISCONNECTED;
         city.removeClaim(plot);
         claimOwners.remove(plot,city.getId());
+        clearPlotGrants(city, Set.of(plot));
         setDirty();
         com.example.examplemod.auth.ServerTelemetryBridge.emit("CITY_PLOT_RELEASED",actor,city.getId(),plot.plotX()+":"+plot.plotZ());
         return CityClaimResult.RELEASED;
@@ -1509,15 +1753,17 @@ public class CityManager extends SavedData {
 
     public CityClaimResult purchasePlots(City city, UUID actor, List<CityPlot> plots, int quotedOwned,
             long quotedPrice, java.util.function.LongPredicate charge) {
-        if (city==null || cities.get(city.getId())!=city) return CityClaimResult.NO_CITY;
+        // Other admins can still have an old menu open when the mayor carries the pylon away.
+        if (city==null || cities.get(city.getId())!=city || pendingMoves.containsKey(city.getId())) return CityClaimResult.NO_CITY;
         if (!city.isAdmin(actor)) return CityClaimResult.NO_PERMISSION;
+        if (warBoundariesFixed(city)) return CityClaimResult.NO_PERMISSION;
         int owned=city.getClaimedPlotCount();
         if (plots.isEmpty() || plots.size()>100) return CityClaimResult.INVALID_PLOT;
         var territory=new java.util.HashSet<>(city.getClaimedPlots());
         for (CityPlot plot:plots) {
             if (!plot.isValid() || !plot.dimension().equals(city.getPylonDimension())) return CityClaimResult.INVALID_PLOT;
             if (!territory.add(plot)) return CityClaimResult.ALREADY_OWNED;
-            if (claimOwners.containsKey(plot)) return CityClaimResult.OWNED_BY_OTHER_CITY;
+            if (!isPlotFree(plot)) return CityClaimResult.OWNED_BY_OTHER_CITY;
         }
         if (territory.size()>Math.min(100,city.plotLimit())) return CityClaimResult.LIMIT_REACHED;
         if (!CityClaims.isConnected(city.getPylonPlot(),territory)) return CityClaimResult.NOT_ADJACENT;
@@ -1536,10 +1782,10 @@ public class CityManager extends SavedData {
     }
 
     public CityClaimResult claimPlot(City city, CityPlot plot, UUID actor) {
-        if (city == null || cities.get(city.getId()) != city) {
+        if (city == null || cities.get(city.getId()) != city || pendingMoves.containsKey(city.getId())) {
             return CityClaimResult.NO_CITY;
         }
-        if (actor == null || !city.isAdmin(actor)) {
+        if (actor == null || !city.isAdmin(actor) || warBoundariesFixed(city)) {
             return CityClaimResult.NO_PERMISSION;
         }
         if (plot == null || !plot.isValid()) {
@@ -1551,8 +1797,7 @@ public class CityManager extends SavedData {
         if (city.hasClaim(plot)) {
             return CityClaimResult.ALREADY_OWNED;
         }
-        UUID ownerId = claimOwners.get(plot);
-        if (ownerId != null && !ownerId.equals(city.getId())) {
+        if (!isPlotFree(plot)) {
             return CityClaimResult.OWNED_BY_OTHER_CITY;
         }
         /*
@@ -1738,7 +1983,8 @@ public class CityManager extends SavedData {
             return null;
         }
 
-        if (activeBuildProjects.test(city.getId())) return null;
+        if (!estates.available() || estates.hasEstates(city.getId()) || activeBuildProjects.test(city.getId())
+                || politicsUnavailable || hasPoliticalMembership(city.getId()) || hasTreaty(city.getId())) return null;
         dropCity(city.getId());
 
         setDirty();

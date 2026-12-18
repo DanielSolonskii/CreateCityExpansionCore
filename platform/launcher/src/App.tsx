@@ -1,3 +1,5 @@
+import { OpeningCelebration } from "./components/OpeningCelebration";
+import { MilitaryPreview } from "./components/MilitaryPreview";
 import { useSocial } from "./components/SocialPanel";
 import { PlayersPage } from "./components/PlayersPage";
 import { WelcomeIntro } from "./components/WelcomeIntro";
@@ -14,6 +16,7 @@ import {PlayerAvatar} from "./components/PlayerAvatar";
 import { ArrowUpRight, Users, UserRound } from "lucide-react";
 import { WindowControls } from "./components/WindowControls";
 import { LauncherUpdate } from "./LauncherUpdate";
+import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import cityArt from "./assets/industrial-city.jpg";
 import "./game.css";
@@ -33,7 +36,8 @@ import { RegisterModal } from "./components/RegisterModal";
 import { ServerCard } from "./components/ServerCard";
 import { SettingsPanel } from "./components/SettingsPanel";
 
-import { getServerStatus, unavailableStatus } from "./services/serverStatusGateway";
+import { useServerStatus } from "./services/useServerStatus";
+import { useTrayNotices } from "./services/useTrayNotices";
 import { authGateway } from "./services/authGateway";
 
 import { gameGateway } from "./services/gameGateway";
@@ -41,12 +45,16 @@ import { gameGateway } from "./services/gameGateway";
 type Page = "home" | "news" | "profile" | "players" | "about";
 
 export default function App() {
-  const [server, setServer] = useState({ ...unavailableStatus, label: "Проверяем сервер…" });
+  const { status: server, checking, refresh } = useServerStatus();
   const [loginName, setLoginName] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [accountName, setAccountName] = useState<string | null>(() => authGateway.getSessionUsername());
+  const [restoring, setRestoring] = useState(() => !accountName && "__TAURI_INTERNALS__" in window);
+  const restore = useRef<ReturnType<typeof authGateway.restore> | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+  const sessionMessage = restoring ? "Входим в аккаунт…" : signingOut ? "Выходим из аккаунта…" : "";
   const authenticated = accountName !== null;
   const owner = authenticated ? authGateway.getPlatformUserId() ?? "" : "";
   const { result: official, error: profileError, busy: refreshing, retry } = usePlayerProfile(owner);
@@ -80,7 +88,8 @@ export default function App() {
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const { game, update, lastAction, run } = useGameJob();
   const [launcherUpdateRequired, setLauncherUpdateRequired] = useState(false);
-  const launchState = game.state;
+  const [launcherChecking, setLauncherChecking] = useState(isTauri);
+  const gameBusy = game.state === "STARTING" || game.state === "RUNNING";
   const [news, setNews] = useState<NewsPost[]>([]);
   const [newsLoading, setNewsLoading] = useState(true);
   const [newsError, setNewsError] = useState("");
@@ -92,56 +101,57 @@ export default function App() {
     setNewsLoading(true); setNewsError("");
     void getNews().then(posts => {
       if (active) { setNews(posts);  }
-    }).catch(() => { if (active) setNewsError("Новости временно недоступны. Игра и вход продолжают работать."); })
+    }).catch(() => { if (active) setNewsError("Не удалось загрузить новости. Проверьте подключение и попробуйте ещё раз."); })
       .finally(() => { if (active) setNewsLoading(false); });
     return () => { active = false; };
   }, [newsAttempt]);
 
   useEffect(() => {
+    if (!restoring) return;
     let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    async function refresh() {
-      const status = await getServerStatus();
-      if (active) {
-        setServer(status);
-        timer = setTimeout(refresh, document.hidden ? 60000 : 15000);
-      }
-    }
-    void refresh();
-    return () => { active = false; clearTimeout(timer); };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    void authGateway.restore().then(account => {
+    // Rust serializes device transitions. Do not start a second restore on effect replay.
+    restore.current ??= authGateway.restore();
+    void restore.current.then(account => {
       if (active && account) {
         handleAuthenticated(account.username);
         setWelcomeOpen(true);
       }
-    }).catch(() => { /* Fail closed: no offline/cached promotion to an authenticated account. */ });
+    }).catch(() => {
+      if (active) setLogoutError("Не удалось войти автоматически. Проверьте подключение или войдите вручную.");
+    }).finally(() => {
+      if (active) { restore.current = null; setRestoring(false); }
+    });
     return () => { active = false; };
-  }, []);
+  }, [restoring]);
 
   function handlePlay(action: GameAction) {
+    if (sessionMessage) return;
     if (!authenticated) {
+      setUpdateOpen(false);
       setLoginOpen(true);
       return;
     }
-    if (action === "launch" && launcherUpdateRequired) return;
+    if (action === "launch" && (launcherUpdateRequired || launcherChecking)) return;
     void run(action);
   }
 
   async function handleLogout() {
+    if (signingOut) return;
+    setSigningOut(true);
     setLogoutError("");
     try {
       await gameGateway.logout();
     } catch {
+      setSigningOut(false);
       setLogoutError("Не удалось завершить игровую сессию. Повторите выход.");
       return;
     }
     try { await authGateway.logout(); }
     catch { setLogoutError("Вы вышли локально. Проверьте доверенные устройства в Telegram."); }
-    finally { setEditProfileOpen(false); setAccountName(null); navigate("profile"); }
+    finally {
+      setEditProfileOpen(false); setWelcomeOpen(false); setLoginName("");
+      setAccountName(null); setSigningOut(false); navigate("profile");
+    }
   }
 
   function handleAuthenticated(username: string) {
@@ -154,6 +164,8 @@ export default function App() {
 
   const character = official?.profile;
   const social = useSocial(character?.minecraftUuid ? owner : "");
+  useTrayNotices(character?.minecraftUuid ? owner : "", server.state, social.snapshot?.contacts,
+    lastAction === "check" ? update : undefined);
   const name = character?.username || accountName || "Гость";
   const pending = profileError ? "Нет данных" : "Загрузка…";
   const activeProfile = {
@@ -205,43 +217,52 @@ export default function App() {
         <div className="page-transition" key={page}>
         {page === "home" ? <>
         <div className="world-home">
-          <section className="world-cover">
-            <div className="world-cover__copy">
-              <span>Minecraft 1.21.1 <i aria-hidden="true"/> Create · Альфа</span>
-              <h1>RE:CREATED</h1>
-            </div>
-          </section>
+          <MilitaryPreview>
+            <section className="world-cover">
+              <div className="world-cover__copy">
+                <span>Minecraft 1.21.1 <i aria-hidden="true"/> Create</span>
+                <h1>RE:CREATED</h1>
+                {server.state === "online" ? <OpeningCelebration /> : <p>Стройте города, соединяйте их железными дорогами и развивайте производство.</p>}
+              </div>
+            </section>
+          </MilitaryPreview>
           <div className="world-overview">
-            <ServerCard status={server}/>
+            <ServerCard status={server} checking={checking} onRefresh={refresh}/>
             {authenticated ? <button className="world-identity" onClick={() => navigate("profile")}>
               <PlayerAvatar skin={activeProfile.skinData} initials={activeProfile.initials}/>
               <span><strong>{activeProfile.displayName}</strong><small>{activeProfile.city}</small></span>
               <ArrowUpRight size={17} aria-hidden="true"/>
-            </button> : <button className="text-button register-link" onClick={() => setRegisterOpen(true)}>
-              Создать аккаунт <ArrowUpRight size={16} aria-hidden="true"/>
-            </button>}
+            </button> : <section className="world-guest">
+              <strong>Первый раз здесь?</strong>
+              <p>Для регистрации понадобится Telegram.</p>
+              <button className="text-button register-link" disabled={restoring} onClick={() => setRegisterOpen(true)}>
+                Создать аккаунт <ArrowUpRight size={16} aria-hidden="true"/>
+              </button>
+            </section>}
           </div>
         </div>
         <NewsRail items={news} loading={newsLoading} error={newsError} onOpenPost={setChangelog}
             onOpenNews={() => navigate("news")} onRetry={() => setNewsAttempt(n => n + 1)}/>
         </> : page === "news" ? <NewsPage items={news} loading={newsLoading} error={newsError} onRetry={() => setNewsAttempt(n => n + 1)} onBack={() => navigate("home")} /> : page==="profile" ? <>
           {logoutError && <p role="alert">{logoutError}</p>}
-          {authenticated ? <CompanionProfile key={owner} profile={activeProfile} serverProfile={character}
+          {sessionMessage ? <p role="status">{sessionMessage}</p> : authenticated ? <CompanionProfile key={owner} profile={activeProfile} serverProfile={character}
             error={profileError} refreshing={refreshing} onRefresh={retry}
             onEdit={() => setEditProfileOpen(true)} onLogout={() => void handleLogout()}/>
             : <section className="companion-guest"><UserRound size={32}/><h2>Личный кабинет</h2>
               <p>Войдите, чтобы увидеть своего персонажа, города и игровую статистику.</p>
               <button onClick={() => setLoginOpen(true)}>Войти в аккаунт</button></section>}
-        </> : page==="players" ? <PlayersPage social={social} self={character?.minecraftUuid} key={owner} authenticated={authenticated} login={()=>setLoginOpen(true)} /> : <AboutPage onBack={() => navigate("home")} />}
+        </> : page==="players" ? sessionMessage ? <p role="status">{sessionMessage}</p> : <PlayersPage social={social} self={character?.minecraftUuid} key={owner} authenticated={authenticated} login={()=>setLoginOpen(true)} /> : <AboutPage onBack={() => navigate("home")} />}
         </div>
       </main>
       {updateOpen && <GameUpdatePanel progress={update} game={game}
-        retryLabel={lastAction === "check" || launcherUpdateRequired ? "Повторить проверку сборки" : "Повторить запуск"}
-        onRetry={() => handlePlay(launcherUpdateRequired ? "check" : lastAction)} onClose={() => setUpdateOpen(false)} />}
+        onCheck={authenticated && !sessionMessage ? () => handlePlay("check") : undefined}
+        retryLaunch={lastAction === "launch" && !launcherUpdateRequired && !launcherChecking}
+        onRetry={() => handlePlay(launcherUpdateRequired || launcherChecking ? "check" : lastAction)} onClose={() => setUpdateOpen(false)} />}
       <ChangelogModal post={changelog} onClose={() => { if (changelog?.releaseVersion) markReleaseSeen(changelog.id); setChangelog(null); }} />
       <LaunchBar authenticated={authenticated} game={game} update={update} required={launcherUpdateRequired}
+        checkingLauncher={launcherChecking} sessionMessage={sessionMessage}
         lastAction={lastAction} onAction={handlePlay} onDetails={() => setUpdateOpen(true)}>
-        <LauncherUpdate onRequired={setLauncherUpdateRequired} />
+        <LauncherUpdate onRequired={setLauncherUpdateRequired} onChecking={setLauncherChecking}/>
       </LaunchBar>
 
       <LoginModal
@@ -258,8 +279,9 @@ export default function App() {
       />
       <EditProfileModal key={owner} open={editProfileOpen && authenticated} account={owner}
         onClose={() => setEditProfileOpen(false)}/>
-      <TelemetrySurvey enabled={authenticated && game.state!=="RUNNING" && game.state!=="STARTING"}/>
-      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} busy={launchState==="STARTING"||launchState==="RUNNING"} onRepair={()=>{
+      <TelemetrySurvey key={`survey-${owner}`} enabled={authenticated && !sessionMessage && !welcomeOpen &&
+        !settingsOpen && !updateOpen && !changelog && !editProfileOpen && !gameBusy}/>
+      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} busy={!!sessionMessage || gameBusy} onRepair={()=>{
         setSettingsOpen(false);
         if (!authenticated) { setLoginOpen(true); return; }
         setUpdateOpen(true);

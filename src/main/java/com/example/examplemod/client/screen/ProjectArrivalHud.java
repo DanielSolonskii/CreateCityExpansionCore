@@ -35,12 +35,14 @@ public final class ProjectArrivalHud {
         var g=e.getGuiGraphics();long age=net.minecraft.Util.getMillis()-entered;boolean expanded=age<5200;
         int w=Math.min(244,mc.getWindow().getGuiScaledWidth()-20),h=99-(int)(68*CommunityFx.ease((age-5000)/200d));
         int x=10-(int)((1-CommunityFx.ease(age/200d))*(w+12)),y=Math.max(8,Math.min(Math.max(48,mc.getWindow().getGuiScaledHeight()/2-h/2-15),mc.getWindow().getGuiScaledHeight()-h-8));
-        rounded(g,x,y,w,h,4,0xED192327);int color=ProjectMapStyle.color(active.scope(),active.status());g.fill(x+1,y+7,x+3,y+h-7,color);
+        CommunityStyle.panel(g,x,y,w,h);
+        int color=ProjectMapStyle.color(active.scope(),active.status());
+        g.fill(x+1,y+7,x+3,y+h-7,color);
         g.drawString(mc.font,fit(mc.font,Component.literal(active.title()),w-20),x+10,y+8,TEXT,false);
         if(expanded&&age<5000){
             g.drawString(mc.font,Component.translatable("gui.createcityexpansioncore.projects.status."+active.status().name().toLowerCase(Locale.ROOT)),x+10,y+24,color,false);
-            g.drawString(mc.font,fit(mc.font,Component.translatable("gui.createcityexpansioncore.trade.by",active.authorName()),w-20),x+10,y+40,MUTED,false);
-            g.drawString(mc.font,fit(mc.font,Component.translatable("gui.createcityexpansioncore.trade.builder",active.executorName().isBlank()?"—":active.executorName()),w-20),x+10,y+54,MUTED,false);
+            g.drawString(mc.font,fit(mc.font,Component.translatable("gui.createcityexpansioncore.trade.by",ClientPlayerNames.display(active.author(),active.authorName())),w-20),x+10,y+40,MUTED,false);
+            g.drawString(mc.font,fit(mc.font,Component.translatable("gui.createcityexpansioncore.trade.builder",active.executor()==null?"—":ClientPlayerNames.display(active.executor(),active.executorName())),w-20),x+10,y+54,MUTED,false);
             g.drawString(mc.font,Component.translatable("gui.createcityexpansioncore.trade.stages",active.completed(),active.stages()),x+10,y+68,MUTED,false);
             g.drawString(mc.font,fit(mc.font,Component.translatable("gui.createcityexpansioncore.trade.card_hint",ProjectCardKeys.OPEN.getTranslatedKeyMessage()),w-20),x+10,y+84,ACCENT,false);
         }else g.drawString(mc.font,Component.translatable("gui.createcityexpansioncore.trade.card_hint",ProjectCardKeys.OPEN.getTranslatedKeyMessage()),x+10,y+20,MUTED,false);

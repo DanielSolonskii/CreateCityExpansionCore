@@ -10,7 +10,7 @@ pub struct ServerStatus {
     players_max: Option<u32>, ping: Option<u64>, message: &'static str,
 }
 fn unavailable() -> ServerStatus {
-    ServerStatus {state:"unknown",label:"Нет связи с сервером",players_online:None,players_max:None,ping:None,message:"Альфа тестирование"}
+    ServerStatus {state:"unknown",label:"Статус недоступен",players_online:None,players_max:None,ping:None,message:""}
 }
 fn varint(mut value: u32) -> Vec<u8> {
     let mut bytes=Vec::new();
@@ -65,7 +65,7 @@ fn probe(host:&str,port:u16)->Result<ServerStatus,String>{
     let payload=42_i64.to_be_bytes();let mut ping=vec![1];ping.extend(payload);
     let start=Instant::now();send(&mut stream,&ping)?;
     let pong=packet(&mut stream)?;if pong!=ping{return Err("Invalid pong".into())}
-    Ok(ServerStatus {state:"online",label:"Сервер работает",players_online:Some(online),players_max:Some(maximum),ping:Some(start.elapsed().as_millis() as u64),message:"Альфа тестирование"})
+    Ok(ServerStatus {state:"online",label:"Сервер работает",players_online:Some(online),players_max:Some(maximum),ping:Some(start.elapsed().as_millis() as u64),message:""})
 }
 static POPULATION: std::sync::Mutex<Option<(Instant, u32, u32)>> = std::sync::Mutex::new(None);
 
@@ -102,7 +102,7 @@ fn parse_https(bytes:&[u8])->Result<ServerStatus,String>{
         Some("ONLINE")=>{
             let online=value["playersOnline"].as_u64().filter(|n|*n<=1_000_000).ok_or("Invalid count")?;
             let max=value["playersMax"].as_u64().filter(|n|*n>0&&*n<=1_000_000).ok_or("Invalid maximum")?;
-            Ok(ServerStatus{state:"online",label:"Сервер работает",players_online:Some(online as u32),players_max:Some(max as u32),ping:None,message:"Альфа тестирование"})
+            Ok(ServerStatus{state:"online",label:"Сервер работает",players_online:Some(online as u32),players_max:Some(max as u32),ping:None,message:""})
         },
         Some("OFFLINE")=>Ok(ServerStatus{state:"offline",label:"Сервер выключен",..unavailable()}),
         Some("UNKNOWN")=>Ok(unavailable()),_=>Err("Invalid state".into())

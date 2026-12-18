@@ -1,5 +1,7 @@
 package com.example.examplemod.personnel;
 
+import com.example.examplemod.client.screen.CommunityButton;
+import com.example.examplemod.client.screen.LogisticsCommunityChrome;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -61,7 +63,7 @@ final class MerchantEditor {
             int start = left + slot * width / Merchant.SLOTS;
             int end = left + (slot + 1) * width / Merchant.SLOTS;
             var rotate = parent.tradeWidget(Button.builder(Component.literal("Поворот " + (slot + 1)),
-                    b -> mc.setScreen(new Rotation(index))).bounds(start, row(Merchant.SLOTS), end - start - 2, 19).build());
+                    b -> mc.setScreen(new Rotation(index))).bounds(start, row(Merchant.SLOTS), end - start - 2, 19).build(CommunityButton::new));
             rotate.active = !items[slot].isEmpty();
             int y = row(slot);
             String caption = items[slot].isEmpty() ? "Выбрать" : items[slot].getHoverName().getString();
@@ -92,17 +94,17 @@ final class MerchantEditor {
     }
 
     private void button(String text, int x, int y, int w, Runnable action) {
-        parent.tradeWidget(Button.builder(Component.literal(text), b -> action.run()).bounds(x, y, w, 19).build());
+        parent.tradeWidget(Button.builder(Component.literal(text), b -> action.run()).bounds(x, y, w, 19).build(CommunityButton::new));
     }
 
     private int row(int slot) { return top + 36 + slot * 23; }
 
     void render(GuiGraphics graphics, int mx, int my) {
         var font = Minecraft.getInstance().font;
-        graphics.drawString(font, "Предмет", left + 19, top + 25, 0xffa3b3b6);
+        graphics.drawString(font, "Предмет", left + 19, top + 25, LogisticsCommunityChrome.MUTED);
         int priceWidth = Math.min(94, Math.max(48, width / 3));
-        graphics.drawString(font, "Кол-во", left + width - priceWidth - 47, top + 25, 0xffa3b3b6);
-        graphics.drawString(font, "Цена", left + width - priceWidth - 6, top + 25, 0xffa3b3b6);
+        graphics.drawString(font, "Кол-во", left + width - priceWidth - 47, top + 25, LogisticsCommunityChrome.MUTED);
+        graphics.drawString(font, "Цена", left + width - priceWidth - 6, top + 25, LogisticsCommunityChrome.MUTED);
         for (int slot = 0; slot < Merchant.SLOTS; slot++) {
             if (!items[slot].isEmpty()) graphics.renderItem(items[slot], left, row(slot) + 1);
         }
@@ -150,17 +152,17 @@ final class MerchantEditor {
             for (int i = 0; i < faces.length; i++) {
                 Direction face = faces[i];
                 var choice = addRenderableWidget(Button.builder(Component.literal(labels[i]), b -> select(face))
-                        .bounds(x + i % 2 * 72, y + i / 2 * 22, 70, 20).build());
+                        .bounds(x + i % 2 * 72, y + i / 2 * 22, 70, 20).build(CommunityButton::new));
                 choice.active = fronts[slot] != face;
             }
             addRenderableWidget(Button.builder(Component.literal("Влево 90°"), b -> turn(1))
-                    .bounds(x, y + 66, 70, 20).build());
+                    .bounds(x, y + 66, 70, 20).build(CommunityButton::new));
             addRenderableWidget(Button.builder(Component.literal("Вправо 90°"), b -> turn(-1))
-                    .bounds(x + 72, y + 66, 70, 20).build());
+                    .bounds(x + 72, y + 66, 70, 20).build(CommunityButton::new));
             addRenderableWidget(Button.builder(Component.literal("Сбросить на авто"), b -> select(null))
-                    .bounds(x, y + 88, 142, 20).build()).active = fronts[slot] != null || turns[slot] != 0;
+                    .bounds(x, y + 88, 142, 20).build(CommunityButton::new)).active = fronts[slot] != null || turns[slot] != 0;
             addRenderableWidget(Button.builder(Component.literal("Готово"), b -> onClose())
-                    .bounds(x, y + 110, 142, 20).build());
+                    .bounds(x, y + 110, 142, 20).build(CommunityButton::new));
         }
 
         private void turn(int step) {
@@ -179,14 +181,14 @@ final class MerchantEditor {
         }
 
         @Override public void render(GuiGraphics graphics, int mx, int my, float partial) {
-            graphics.fill(0, 0, width, height, 0xde12191e);
-            graphics.drawCenteredString(font, title, width / 2, height / 2 - 64, 0xffffff);
+            graphics.fill(0, 0, width, height, 0xde100e0b);
+            graphics.drawCenteredString(font, title, width / 2, height / 2 - 64, LogisticsCommunityChrome.ACCENT);
             String name = font.plainSubstrByWidth(items[slot].getHoverName().getString(), width - 12);
-            graphics.drawCenteredString(font, name, width / 2, height / 2 - 51, 0xffc9d8dc);
+            graphics.drawCenteredString(font, name, width / 2, height / 2 - 51, LogisticsCommunityChrome.MUTED);
             int left = (width - Math.min(312, width - 12)) / 2;
             int right = controlsX() - 6;
             int top = height / 2 - 34;
-            graphics.fill(left, top, right, top + 108, 0xff253138);
+            LogisticsCommunityChrome.panel(graphics, left, top, right-left, 108, LogisticsCommunityChrome.PANEL);
             graphics.flush();
             var pose = graphics.pose();
             pose.pushPose();
@@ -229,19 +231,19 @@ final class MerchantEditor {
         @Override protected void init() {
             x = (width - 180) / 2;
             y = (height - 105) / 2;
-            addRenderableWidget(Button.builder(Component.literal("Назад"), b -> onClose()).bounds(x, y + 86, 180, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("Назад"), b -> onClose()).bounds(x, y + 86, 180, 20).build(CommunityButton::new));
         }
 
         @Override public void render(GuiGraphics graphics, int mx, int my, float partial) {
-            graphics.fill(0, 0, width, height, 0xde12191e);
-            graphics.drawCenteredString(font, title, width / 2, y - 15, 0xffffff);
+            graphics.fill(0, 0, width, height, 0xde100e0b);
+            graphics.drawCenteredString(font, title, width / 2, y - 15, LogisticsCommunityChrome.ACCENT);
             var inventory = minecraft.player.getInventory();
             ItemStack hover = ItemStack.EMPTY;
             for (int i = 0; i < inventory.items.size(); i++) {
                 int sx = x + i % 9 * 20, sy = y + i / 9 * 20;
                 var stack = inventory.items.get(i);
                 boolean over = mx >= sx && mx < sx + 19 && my >= sy && my < sy + 19;
-                graphics.fill(sx, sy, sx + 19, sy + 19, over ? 0xff55666e : 0xff2a3940);
+                LogisticsCommunityChrome.badge(graphics, sx, sy, 19, 19, over ? LogisticsCommunityChrome.EDGE : LogisticsCommunityChrome.PANEL);
                 graphics.renderItem(stack, sx + 1, sy + 1);
                 if (over) hover = stack;
             }

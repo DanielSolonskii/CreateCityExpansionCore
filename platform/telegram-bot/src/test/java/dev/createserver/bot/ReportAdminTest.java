@@ -39,7 +39,15 @@ class ReportAdminTest {
         var h=handler();h.handle(command(111,"/start"));
         assertThat(messages.getFirst()).contains("Администрирование","2 / 15").doesNotContain("admin:stats","admin:list");
         h.handle(update(111,"admin:home"));assertThat(edits.getLast()).contains("Открытых репортов: 27","🚨 Репорты","👥 Игроки","📊 Статистика");
-        h.handle(command(111,"/start"));assertThat(messages).hasSize(1);assertThat(edits.getLast()).contains("RE:CREATED","Администрирование");
+        h.handle(command(111,"/start"));
+        assertThat(messages).hasSize(1);
+        var home = json.readTree(edits.getLast());
+        assertThat(home.path("message_id").asLong()).isEqualTo(1);
+        assertThat(home.path("text").asText()).contains("Привет, engineer!", "Сервер онлайн", "2 / 15");
+        assertThat(home.path("reply_markup").path("inline_keyboard").isEmpty()).isTrue();
+        var controls = json.readTree(messages.getFirst()).path("reply_markup");
+        assertThat(controls.path("is_persistent").asBoolean()).isTrue();
+        assertThat(controls.path("keyboard").toString()).contains("Администрирование");
     }
     @Test void oldNotificationActionRefreshesCardAndCanonicalMenuWithoutNewMessages()throws Exception{
         var h=handler();h.handle(command(111,"/start"));

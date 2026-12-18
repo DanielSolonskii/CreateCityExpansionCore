@@ -1,5 +1,7 @@
 package com.example.examplemod.presentation;
 
+import com.example.examplemod.client.screen.CommunityPalette;
+
 import com.example.examplemod.client.screen.AtlasFormStyle;
 import com.example.examplemod.client.screen.SlideTextures;
 import com.example.examplemod.presentation.CitySlides.Page;
@@ -22,12 +24,12 @@ import java.util.function.BiConsumer;
 
 /** Edits a private draft. Only the save action sends a new sequence to the server. */
 public final class PresentationScreen extends Screen {
-    private static final int PANEL = 0xFF1D2529;
-    private static final int INSET = 0xFF141C21;
-    private static final int EDGE = 0xFF435157;
-    private static final int TEXT = 0xFFE8E9E1;
-    private static final int MUTED = 0xFFAAB7B8;
-    private static final int GOLD = 0xFFF0C486;
+    private static final int PANEL = CommunityPalette.SURFACE;
+    private static final int INSET = CommunityPalette.INSET;
+    private static final int EDGE = CommunityPalette.EDGE;
+    private static final int TEXT = CommunityPalette.TEXT;
+    private static final int MUTED = CommunityPalette.MUTED;
+    private static final int GOLD = CommunityPalette.ACCENT;
     private static final int PAPER = 0xFFF4EBD8;
     private static final int BUTTON_HEIGHT = 18;
 
@@ -251,7 +253,7 @@ public final class PresentationScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        graphics.fill(0, 0, width, height, 0xCA0C1419);
+        graphics.fill(0, 0, width, height, 0xca100e0b);
         graphics.fill(left - 6, top - 6, right + 6, bottom + 6, PANEL);
         graphics.renderOutline(left - 6, top - 6, right - left + 12, bottom - top + 12, EDGE);
         graphics.drawString(font, fit(title, right - left - (poster ? 140 : 210)), left, top + 5, GOLD, false);
@@ -270,7 +272,7 @@ public final class PresentationScreen extends Screen {
             int y = listY() + (i - listOffset) * rowHeight;
             boolean active = slide == preview;
             if (active || hovered == i) {
-                graphics.fill(left, y, rightEdge, y + rowHeight - 1, active ? 0xFF3C3529 : 0xFF293942);
+                graphics.fill(left, y, rightEdge, y + rowHeight - 1, active ? CommunityPalette.SELECTED : CommunityPalette.RAISED);
                 if (active) graphics.fill(left, y, left + 2, y + rowHeight - 1, GOLD);
             }
             picture(graphics, slide, left + 4, y + 2, rowHeight - 5);
@@ -347,7 +349,7 @@ public final class PresentationScreen extends Screen {
             picture(graphics, slide, x + 2, stripY + 2, tileSize - 4);
             graphics.renderOutline(x, stripY, tileSize, tileSize, i == selected ? GOLD : hovered == i ? TEXT : EDGE);
             String number = (i == start ? "▶ " : "") + (i + 1);
-            graphics.fill(x, stripY, x + font.width(number) + 5, stripY + 12, i == start ? 0xFF996215 : INSET);
+            graphics.fill(x, stripY, x + font.width(number) + 5, stripY + 12, i == start ? CommunityPalette.PRIMARY : INSET);
             graphics.drawString(font, number, x + 2, stripY + 2, TEXT, false);
             if (i == hovered && !draggingSlide) {
                 var hint = slide.title().copy();

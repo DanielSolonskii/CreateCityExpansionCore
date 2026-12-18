@@ -1,5 +1,7 @@
 package com.example.examplemod.devtools;
 
+import com.example.examplemod.client.screen.CommunityPalette;
+
 import com.example.examplemod.client.screen.AtlasFormStyle;
 import com.example.examplemod.client.screen.CommunityButton;
 
@@ -148,31 +150,31 @@ public final class FluidRecipeScreen extends Screen {
 
     @Override public void render(GuiGraphics g, int mx, int my, float pt) {
         g.pose().pushPose(); g.pose().scale(scale, scale, 1);
-        g.fill(0, 0, width, height, 0xff172026); super.render(g, (int) (mx / scale), (int) (my / scale), pt);
-        g.drawString(font, title, 12, 10, 0xffdfbd77);
-        g.drawString(font, "Тип рецепта: " + (draft.recipe().has("type") ? draft.recipe().get("type").getAsString() : "неизвестен"), 310, 10, 0xffa0afb8);
-        g.drawString(font, "Записи жидкостей в рецепте", 12, 110, 0xffffffff);
-        g.drawString(font, isLoadingNone() ? "Тип рецепта не поддерживает жидкости; используйте JSON." : "", 12, 96, 0xffe4cf94);
-        g.drawString(font, "ID жидкости или тега", 320, 82, 0xffffffff);
-        g.drawString(font, "Объём, mB", 596, 82, 0xffffffff);
-        if (fluidBox == null && !entries.isEmpty()) g.drawString(font, "Выберите запись слева, чтобы редактировать.", 320, 104, 0xff9ab0bd);
-        g.drawString(font, "Записей: " + entries.size() + (entries.size() > ROWS ? " · колёсико прокручивает список" : ""), 12, 128 + ROWS * ROW_H + 6, 0xffa0afb8);
+        g.fill(0, 0, width, height, CommunityPalette.SURFACE); super.render(g, (int) (mx / scale), (int) (my / scale), pt);
+        g.drawString(font, title, 12, 10, CommunityPalette.ACCENT);
+        g.drawString(font, "Тип рецепта: " + (draft.recipe().has("type") ? draft.recipe().get("type").getAsString() : "неизвестен"), 310, 10, CommunityPalette.MUTED);
+        g.drawString(font, "Записи жидкостей в рецепте", 12, 110, CommunityPalette.TEXT);
+        g.drawString(font, isLoadingNone() ? "Тип рецепта не поддерживает жидкости; используйте JSON." : "", 12, 96, CommunityPalette.PRIMARY_TEXT);
+        g.drawString(font, "ID жидкости или тега", 320, 82, CommunityPalette.TEXT);
+        g.drawString(font, "Объём, mB", 596, 82, CommunityPalette.TEXT);
+        if (fluidBox == null && !entries.isEmpty()) g.drawString(font, "Выберите запись слева, чтобы редактировать.", 320, 104, CommunityPalette.MUTED);
+        g.drawString(font, "Записей: " + entries.size() + (entries.size() > ROWS ? " · колёсико прокручивает список" : ""), 12, 128 + ROWS * ROW_H + 6, CommunityPalette.MUTED);
         for (int row = 0; row < Math.min(entries.size() - top, ROWS); row++) {
             int index = top + row, x = 12, y = 128 + row * ROW_H;
             var obj = entries.get(index).json();
-            g.fill(x - 1, y - 1, x + 286, y + ROW_H - 2, index == active ? 0xffad873d : 0xff53616c);
+            g.fill(x - 1, y - 1, x + 286, y + ROW_H - 2, index == active ? CommunityPalette.PRIMARY_EDGE : CommunityPalette.EDGE);
             var stack = bucket(obj);
             g.renderItem(stack, x, y + 3);
             String label = (index + 1) + ". " + name(obj) + (tagModeOf(obj) ? " (тег)" : "") + " — " + amount(obj) + " mB"
                     + (entries.get(index).result() ? " → результат" : " → ингредиент");
-            g.drawString(font, font.plainSubstrByWidth(label, 240), x + 34, y + 8, index == active ? 0xfffff4d0 : 0xffc5d7df);
+            g.drawString(font, font.plainSubstrByWidth(label, 240), x + 34, y + 8, index == active ? 0xfffff4d0 : CommunityPalette.TEXT);
         }
         if (minecraft.player != null) {
             int invX = (width - 180) / 2, invY = height - 80;
             for (int i = 0; i < 36; i++) { int px = invX + i % 9 * 20, py = invY + i / 9 * 18;
-                g.fill(px - 1, py - 1, px + 18, py + 17, 0xff34414b); g.renderItem(minecraft.player.getInventory().getItem(i), px, py); }
+                g.fill(px - 1, py - 1, px + 18, py + 17, CommunityPalette.RAISED); g.renderItem(minecraft.player.getInventory().getItem(i), px, py); }
         }
-        g.drawString(font, font.plainSubstrByWidth(error, width - 24), 12, height - 96, 0xffe4cf94);
+        g.drawString(font, font.plainSubstrByWidth(error, width - 24), 12, height - 96, CommunityPalette.PRIMARY_TEXT);
         g.pose().popPose();
     }
 

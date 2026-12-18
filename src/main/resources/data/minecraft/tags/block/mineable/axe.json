@@ -6,6 +6,7 @@
     "createcityexpansioncore:transport_registration_terminal",
     "createcityexpansioncore:chalkboard",
     "createcityexpansioncore:notice_board",
+    "createcityexpansioncore:estate_office",
     "createcityexpansioncore:city_poster",
     "createcityexpansioncore:slide_projector",
     "createcityexpansioncore:display_tile"

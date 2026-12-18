@@ -3,6 +3,7 @@ package com.example.examplemod.personnel;
 
 
 import com.example.examplemod.client.screen.CabinetPanelChrome;
+import com.example.examplemod.client.screen.CommunityPalette;
 import static com.example.examplemod.client.screen.CityPylonTheme.*;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
@@ -100,7 +101,7 @@ public final class CabinetStorageScreen extends ContainerScreen {
             var stack=net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(row.getString("item"))).getDefaultInstance();
             int top=ROW_TOP+ROW_HEIGHT*i,need=row.getInt("need"),used=row.getInt("used"),stock=Math.min(need-used,row.getInt("stock"));
             boolean hover=mx>=5 && mx<right && my>=top && my<top+ROW_HEIGHT;
-            rounded(g,4,top,right-2,ROW_HEIGHT-1,3,hover?0xff304044:DEEP);
+            rounded(g,4,top,right-2,ROW_HEIGHT-1,3,hover?CommunityPalette.RAISED:DEEP);
             g.renderItem(stack,7,top+4);
             String name=(row.contains("label")?Component.translatable(row.getString("label")):stack.getHoverName()).getString();
             label(g,name,26,top+3,right-28,TEXT);

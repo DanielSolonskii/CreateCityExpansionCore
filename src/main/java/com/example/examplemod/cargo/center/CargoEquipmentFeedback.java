@@ -84,6 +84,8 @@ public final class CargoEquipmentFeedback {
             if (!warehouse.ticker().equals(location)) continue;
             if (!CargoWarehouseRegistry.permits(player, warehouse)) return message("private");
             if (CargoWarehouseRegistry.ticker(server, warehouse) != ticker) return message("ticker_replaced", warehouse.name());
+            if (!com.simibubi.create.Create.LOGISTICS.logisticsNetworks.containsKey(warehouse.network()))
+                return Component.translatable("ccec.center.journey.check.network_pending");
             if (!CargoWarehouseRegistry.nativeAuthorized(server, warehouse)) return message("ticker_denied", warehouse.name());
             var point = CargoPointRegistry.find(server, warehouse.point()).orElse(null);
             return message("ticker_connected", warehouse.name(), point == null ? message("missing_point") : point.name(),

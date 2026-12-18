@@ -8,7 +8,7 @@ gradle.projectsEvaluated {
     def mods = p.tasks.register("preparePowerBridgeTestMods", Copy) {
         dependsOn verifiedMods
         from(verifiedMods.inputs.files) {
-            if (!withTfmg) exclude("tfmg-1.2.0.jar")
+            if (!withTfmg) exclude("tfmg-*.jar")
         }
         into(game.map { it.dir("mods") })
     }
@@ -16,7 +16,7 @@ gradle.projectsEvaluated {
         def test = p.sourceSets.create("powerBridgeWithTfmgGameTest")
         test.java.srcDir("src/powerBridgeGameTest/java")
         test.resources.srcDir("src/powerBridgeGameTest/resources")
-        test.java.include("**/DcBridgeGameTest.java")
+        test.java.include("**/DcBridgeGameTest.java", "**/DcBridgeDualGameTest.java")
         test.compileClasspath += p.sourceSets.main.output + p.sourceSets.main.compileClasspath
         p.neoForge.mods.named(p.mod_id).configure { sourceSet(test) }
         p.tasks.named("runGameTestServer") { dependsOn p.tasks.named(test.classesTaskName) }
@@ -39,12 +39,12 @@ gradle.projectsEvaluated {
                 // Minecraft Main logs startup exceptions and can return zero after refusing to start.
                 def startupFailed = log.contains("Failed to start the minecraft server") &&
                     log.contains("net.neoforged.fml.ModLoadingException: Loading errors encountered:")
-                def missingTfmg = log.contains("Mod createcityexpansioncore requires tfmg 1.2.0") &&
+                def missingTfmg = log.contains("Mod createcityexpansioncore requires tfmg") &&
                     log.contains("Currently, tfmg is not installed")
                 if (!startupFailed || !missingTfmg) {
                     throw new GradleException("Expected NeoForge to reject CCEC because TFMG is missing.\n" + log.takeRight(4000))
                 }
-                logger.lifecycle("PASS: NeoForge rejected CCEC at startup because TFMG 1.2.0 is missing (process exit ${executionResult.get().exitValue}).")
+                logger.lifecycle("PASS: NeoForge rejected CCEC at startup because TFMG is missing (process exit ${executionResult.get().exitValue}).")
             }
         }
     }

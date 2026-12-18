@@ -1,5 +1,6 @@
 package com.example.examplemod.city;
 
+import com.example.examplemod.auth.PlayerNames;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -12,7 +13,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 
 /** Public news in chronological order. Membership columns belong to their local edition. */
 public final class CityGazette extends SavedData {
-    public enum Kind { FOUNDED, JOINED, ALLIANCE, LEFT, NEWCOMER, FIRST_SERVICE, LEVEL, LEADER, ALLY, CITY_REGISTER }
+    public enum Kind { FOUNDED, JOINED, ALLIANCE, LEFT, NEWCOMER, FIRST_SERVICE, LEVEL, LEADER, ALLY, CITY_REGISTER, ANNOUNCE }
     public record Story(Kind kind, String subject, String place, String detail, long time) {
         public Story(Kind kind, String subject, String place, long time) { this(kind, subject, place, "", time); }
     }
@@ -97,9 +98,24 @@ public final class CityGazette extends SavedData {
     }
 
     public List<Story> edition(UUID city) {
+        return edition(city, null);
+    }
+
+    List<Story> edition(UUID city, MinecraftServer server) {
         return entries.reversed().stream().filter(e -> e.city == null || city.equals(e.city) || e.story.kind == Kind.ALLY ||
                 e.story.kind == Kind.FOUNDED || e.story.kind == Kind.ALLIANCE)
-                .limit(EDITION).map(Entry::story).toList();
+                .limit(EDITION).map(e -> {
+                    Story story = e.story;
+                    return switch (story.kind) {
+                        case FOUNDED, JOINED, LEFT, NEWCOMER, LEADER -> new Story(story.kind,
+                                PlayerNames.historical(server, e.actor, story.subject), story.place,
+                                story.kind == Kind.LEADER && !story.detail.isBlank()
+                                        ? PlayerNames.historical(server, null, story.detail) : story.detail, story.time);
+                        case CITY_REGISTER -> new Story(story.kind, story.subject,
+                                PlayerNames.historical(server, e.actor, story.place), story.detail, story.time);
+                        default -> story;
+                    };
+                }).toList();
     }
 
     public static CityGazette load(CompoundTag root, HolderLookup.Provider registries) {

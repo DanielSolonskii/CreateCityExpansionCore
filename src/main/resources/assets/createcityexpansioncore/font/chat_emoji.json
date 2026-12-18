@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "createcityexpansioncore:font/chat_emoji.png",
+      "ascent": 8,
+      "height": 10,
+      "chars": ["👍❤🔥😂😮😢👎🎉","😀😊😍😎😉😅😡😭","🤔😴😋😇💙💚⭐💎"]
+    }
+  ]
+}

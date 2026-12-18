@@ -21,6 +21,8 @@ import java.util.*;
 
 @EventBusSubscriber(modid="createcityexpansioncore",value=Dist.CLIENT)
 public final class JourneyClient {
+    static long journalRevision;
+    public static final java.util.Set<String> visited = new java.util.HashSet<>();
     public static final Map<String,Marker> markers=new LinkedHashMap<>();
     public static List<CompoundTag> quests=List.of(),chains=List.of();
     public static String target="",activeQuest="",chain="";
@@ -67,7 +69,8 @@ public final class JourneyClient {
         return !JourneyPlaytest.running() && sourceSupported(value) && AtlasObjective.resolve(panel, dim, value) != null;
     }
     private static boolean sourceSupported(CityMapPanel.Selection value) {
-        return value != null && (value.kind() == CityMapPanel.SelectionKind.WAYPOINT || objectLookupSupported);
+        return value != null && (value.kind() == CityMapPanel.SelectionKind.WAYPOINT
+                || value.kind() == CityMapPanel.SelectionKind.ESTATE || objectLookupSupported);
     }
     public static boolean track(CityMapPanel panel, ResourceLocation dim, CityMapPanel.Selection value) {
         if (JourneyPlaytest.running() || Minecraft.getInstance().getConnection() == null || !sourceSupported(value)) return false;
@@ -86,6 +89,8 @@ public final class JourneyClient {
     }
     public static com.example.examplemod.navigation.TripRef routeReference(CityMapPanel.Selection value, ResourceLocation dim) {
         if(value==null || value.id()==null)return null;
+        if (value.kind() == CityMapPanel.SelectionKind.ESTATE)
+            return new com.example.examplemod.navigation.TripRef(com.example.examplemod.navigation.TripRef.Kind.ESTATE, value.id());
         var type=AtlasObjective.source(value,dim);
         if(type==null)return value.kind()==CityMapPanel.SelectionKind.WAYPOINT ?
                 new com.example.examplemod.navigation.TripRef(com.example.examplemod.navigation.TripRef.Kind.PIN,value.id()):null;
@@ -183,6 +188,16 @@ public final class JourneyClient {
         UUID world = CityPublicDirectory.worldId(dim);
         if (world == null) return;
         if (!world.equals(atlasGoal.world)) { atlasGoal = null; return; }
+        if (atlasGoal.kind == CityMapPanel.SelectionKind.ESTATE && atlasGoal.trip == null) {
+            var live = panel.resolveSelection(atlasGoal.kind, atlasGoal.id, null);
+            if (live == null) atlasGoal = null;
+            else {
+                atlasGoal.marker.title = live.title().getString();
+                var pos = live.pos();
+                atlasGoal.marker.point = new Point(dim.toString(), pos.getX(), pos.getY(), pos.getZ());
+            }
+            return;
+        }
         if (atlasGoal.kind == CityMapPanel.SelectionKind.WAYPOINT) {
             var point = atlasGoal.marker.point;
             var pin = panel.resolveSelection(atlasGoal.kind, atlasGoal.id,
@@ -222,7 +237,7 @@ public final class JourneyClient {
         if (atlasGoal != null && atlasGoal.lastKnown) mode = tr("navigation_last");
         if (player == null || !player.level().dimension().location().toString().equals(point.dimension()))
             return mode.copy().append(" · ").append(tr("dimension", point.dimension())).append(chainStep());
-        int blocks = (int)Math.ceil(Math.hypot(point.x() + .5 - player.getX(), point.z() + .5 - player.getZ()));
+        int blocks = (int) Math.ceil(distance(path.getFirst()));
         return mode.copy().append(" · ").append(tr("navigation_distance", blocks)).append(chainStep());
     }
     private static List<CompoundTag> list(CompoundTag t,String name){var result=new ArrayList<CompoundTag>();for(var v:t.getList(name,10))result.add((CompoundTag)v);return List.copyOf(result);}
@@ -234,8 +249,15 @@ public final class JourneyClient {
             if (atlasGoal != null && !atlasGoal.apply(t)) atlasGoal = null;
             return;
         }
+        journalRevision++;
         var oldMarker=markers.get(target);String oldTarget=target,oldActiveQuest=activeQuest;
         objectLookupSupported = t.getInt("NavigationLookupVersion") == 1;
+        // Entering an interaction radius is not the same as finishing its action.
+        boolean discovered = oldActiveQuest.isEmpty() && !oldTarget.isEmpty() && !visited.contains(oldTarget);
+        String oldChain = chain;
+        visited.clear();
+        visited.addAll(JourneyCodec.strings(t, "Visited"));
+        discovered &= visited.contains(oldTarget);
         var oldQuests = quests;
         canEdit=t.getBoolean("CanEdit");markers.clear();for(var raw:t.getList("Markers",10)){var m=JourneyCodec.marker((CompoundTag)raw);markers.put(m.id,m);}quests=list(t,"Quests");chains=list(t,"Chains");target=t.getString("Target");activeQuest=t.getString("ActiveQuest");chain=t.getString("Chain");paused=t.getBoolean("Paused");
         if (pendingChoice != null && net.minecraft.Util.getMillis() < choiceExpires && !paused && switch (pendingChoice.action()) {
@@ -248,13 +270,28 @@ public final class JourneyClient {
             releaseTrip(); atlasGoal = null; previousGuidanceHidden = false; pendingChoice = null;
         }
         detour=t.getBoolean("Detour");
-        if(!target.equals(oldTarget))targetAt=net.minecraft.Util.getMillis();
-        boolean newlyDone = !t.getString("Completed").isEmpty() && quests.stream().anyMatch(q -> q.getBoolean("Done")
-                && oldQuests.stream().anyMatch(old -> old.getString("Id").equals(q.getString("Id")) && !old.getBoolean("Done")));
-        if(newlyDone){completionMarker=quests.stream().anyMatch(q->q.getString("Id").equals(oldActiveQuest)&&q.getBoolean("Done"))?oldMarker:null;completionAt=net.minecraft.Util.getMillis();completed=t.getString("Completed");completedAt=net.minecraft.Util.getMillis();CommunityFx.sound("success");}
+        if (!target.equals(oldTarget) || !activeQuest.equals(oldActiveQuest)) {
+            targetAt = net.minecraft.Util.getMillis();
+            waypoint = 0;
+            routeTarget = "";
+        }
+        // The last managed quest disappears from the snapshot as soon as the tour closes.
+        boolean finishedTour = !oldChain.isEmpty() && chain.isEmpty() && !oldActiveQuest.isEmpty()
+                && chains.stream().anyMatch(c -> c.getString("Id").equals(oldChain)
+                        && c.getInt("Total") > 0 && c.getInt("Done") == c.getInt("Total"));
+        boolean newlyDone = !t.getString("Completed").isEmpty() && (finishedTour || quests.stream().anyMatch(q -> q.getBoolean("Done")
+                && oldQuests.stream().anyMatch(old -> old.getString("Id").equals(q.getString("Id")) && !old.getBoolean("Done"))));
+        if (newlyDone || discovered && oldMarker != null) {
+            completionMarker = finishedTour || discovered || quests.stream().anyMatch(q ->
+                    q.getString("Id").equals(oldActiveQuest) && q.getBoolean("Done")) ? oldMarker : null;
+            completionAt = completedAt = net.minecraft.Util.getMillis();
+            completed = finishedTour ? tr("guide.finished").getString()
+                    : newlyDone ? t.getString("Completed") : oldMarker.title;
+            CommunityFx.sound("success");
+        }
         ready=true;if(t.getBoolean("Open"))mc.setScreen(new JourneyScreen(mc.screen,null));
     }
-    private static void clear(){atlasGoal=null;previousGuidanceHidden=objectLookupSupported=false;pendingChoice=null;markers.clear();quests=chains=List.of();target=activeQuest=chain=routeTarget=completed="";paused=ready=canEdit=detour=false;completionMarker=null;targetAt=completionAt=0;waypoint=ticks=0;}
+    private static void clear(){visited.clear();atlasGoal=null;previousGuidanceHidden=objectLookupSupported=false;pendingChoice=null;markers.clear();quests=chains=List.of();target=activeQuest=chain=routeTarget=completed="";paused=ready=canEdit=detour=false;completionMarker=null;targetAt=completionAt=0;waypoint=ticks=0;}
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut e){connection=null;clear();}
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         var mc=Minecraft.getInstance();if(connection!=mc.getConnection()){clear();connection=mc.getConnection();}
@@ -273,10 +310,13 @@ public final class JourneyClient {
             if(JourneyPlaytest.running()) JourneyPlaytest.openGuide();
             else mc.setScreen(new JourneyScreen(null,null));
         }
-        var m=markers.get(target);if(m==null)return;var path=path(m);
+        var m=markers.get(target);
+        if (m == null || paused || previousGuidanceHidden || JourneyPlaytest.running()) return;
         String routeKey=target+":"+m.point+":"+m.route.hashCode();
         if(!routeTarget.equals(routeKey)){routeTarget=routeKey;waypoint=0;}
-        while(waypoint<path.size()-1&&distance(path.get(waypoint))<3)waypoint++;
+        var player = mc.player;
+        waypoint = JourneyGuide.advance(m, waypoint, player.level().dimension().location().toString(),
+                player.getX(), player.getY(), player.getZ());
     }
     public static double distance(Point p){var mc=Minecraft.getInstance();return mc.player==null?Double.POSITIVE_INFINITY:p.distance(mc.player.level().dimension().location().toString(),mc.player.getX(),mc.player.getY(),mc.player.getZ());}
     public static List<Point> path(Marker m){var points=new ArrayList<>(m.route);points.add(m.point);return points;}

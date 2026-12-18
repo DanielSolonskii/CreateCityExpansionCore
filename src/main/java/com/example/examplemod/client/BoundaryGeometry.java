@@ -6,6 +6,10 @@ public final class BoundaryGeometry {
  public static final int MAX_MARKS=320;
  public record Mark(double x,double z,boolean corner,boolean alongX){}
  private final List<int[]> edges;
+ @FunctionalInterface interface EdgeVisitor { void visit(int x1,int z1,int x2,int z2); }
+ void visitEdges(EdgeVisitor visitor){
+  for(var edge:edges) visitor.visit(edge[0],edge[1],edge[2],edge[3]);
+ }
  private final List<Mark> corners;
  public BoundaryGeometry(Set<CityPlot> plots){
   edges=CityClaims.outline(plots);Map<Long,Integer> axes=new HashMap<>();

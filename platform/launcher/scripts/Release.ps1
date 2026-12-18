@@ -7,7 +7,7 @@ param(
   [string]$Output = (Join-Path (Split-Path $PSScriptRoot -Parent) 'releases\workflow'),
   [string]$Previous,
   [switch]$Offline,
-  [ValidatePattern('^(?!-)[a-zA-Z0-9_.@:-]+$')][string]$SshTarget = 'root@186.246.28.214',
+  [ValidatePattern('^(?!-)[a-zA-Z0-9_.@:-]+$')][string]$SshTarget = 'root@200.169.183.141',
   [ValidatePattern('^/opt/create-server/backups/server-deploy-[a-f0-9]{32}$')][string]$Backup,
   [switch]$ClientFirst,
   [switch]$RestoreWorld

@@ -1,5 +1,7 @@
 package com.example.examplemod.client.cutscene;
 
+import com.example.examplemod.client.screen.CommunityPalette;
+
 import com.example.examplemod.CreateCityExpansionCore;
 import com.example.examplemod.cutscene.Cutscene;
 import com.example.examplemod.cutscene.CutsceneChunkNetwork;
@@ -404,10 +406,10 @@ public final class CutscenePlayback {
             }
             double time = playback.time();
             if (!playback.started) {
-                graphics.fill(0, 0, width, height, 0xFF121822);
+                graphics.fill(0, 0, width, height, CommunityPalette.INSET);
                 graphics.drawCenteredString(font, Component.literal("Загрузка чанков кат-сцены…"),
-                        width / 2, height / 2, 0xFFF2F5F8);
-                graphics.drawCenteredString(font, SKIP, width / 2, height / 2 + 20, 0xFFACBACB);
+                        width / 2, height / 2, CommunityPalette.TEXT);
+                graphics.drawCenteredString(font, SKIP, width / 2, height / 2 + 20, CommunityPalette.MUTED);
                 return;
             }
             int barHeight = (int) Math.round(height * 0.12 * CutscenePresentation.barsAmount(playback.scene, time));
@@ -449,7 +451,7 @@ public final class CutscenePlayback {
                     "Пропуск через " + (int) Math.ceil((CutscenePresentation.SKIP_LOCK_TICKS - elapsed) / 20) + " с");
             int hintLeft = width - font.width(hint) - 12;
             graphics.fill(hintLeft - 5, height - 21, width - 7, height - 6, 0x88000000);
-            graphics.drawString(font, hint, hintLeft, height - 18, 0xFFE3E9EF, false);
+            graphics.drawString(font, hint, hintLeft, height - 18, CommunityPalette.TEXT, false);
         }
     }
 }

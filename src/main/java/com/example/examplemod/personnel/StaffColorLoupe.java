@@ -1,5 +1,6 @@
 package com.example.examplemod.personnel;
 
+import com.example.examplemod.client.screen.LogisticsCommunityChrome;
 import java.util.Locale;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -38,8 +39,7 @@ final class StaffColorLoupe {
         top=Math.clamp(top,0,Math.max(0,g.guiHeight()-height));
         int x=left+(width-SIZE)/2,y=top+3;
         g.pose().pushPose();g.pose().translate(0,0,600);
-        g.fill(left,top,left+width,top+height,0xff19282d);
-        g.renderOutline(left,top,width,height,0xff728289);
+        LogisticsCommunityChrome.panel(g,left,top,width,height,LogisticsCommunityChrome.SIDEBAR);
         for(int row=0;row<SIDE;row++)for(int col=0;col<SIDE;col++){
             int l=x+col*CELL,t=y+row*CELL;
             g.fill(l,t,l+CELL,t+CELL,colors[row*SIDE+col]);
@@ -48,7 +48,7 @@ final class StaffColorLoupe {
         g.renderOutline(cx-1,cy-1,CELL+2,CELL+2,0xff111111);
         g.renderOutline(cx,cy,CELL,CELL,0xffffffff);
         g.fill(left+4,y+SIZE+3,left+11,y+SIZE+10,0xff000000|rgb());
-        g.drawString(font,label,left+14,y+SIZE+3,0xffeaf0ed,false);
+        g.drawString(font,label,left+14,y+SIZE+3,LogisticsCommunityChrome.TEXT,false);
         g.pose().popPose();
     }
 }

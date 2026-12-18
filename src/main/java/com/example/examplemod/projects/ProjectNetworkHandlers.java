@@ -26,7 +26,7 @@ public final class ProjectNetworkHandlers {
                 id->city!=null&&city.hasMember(id),
                 zone->city!=null&&zone.dimension().equals(city.getPylonDimension())&&zone.plots().stream().allMatch(p->city==cities.getClaimOwner(p)),
                 op,(id,representative)->{City represented=cities.getCity(id);return represented!=null&&represented.isAdmin(representative);},
-                zone->zone.plots().stream().anyMatch(plot->cities.getClaimOwner(plot)!=null),
+                zone->zone.plots().stream().anyMatch(plot->!cities.territoryAt(plot).isWilderness()),
                 com.example.examplemod.community.CityAuthority.finance(city,player),
                 com.example.examplemod.community.CityAuthority.review(city,player));
     }

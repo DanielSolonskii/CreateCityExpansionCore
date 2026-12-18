@@ -26,7 +26,7 @@ public final class DirectoryPages {
         if (complete || !view.equals(p.viewId()) || !request.equals(p.requestId()) || p.offset() != expected
                 || (requestedDimension != null && !requestedDimension.equals(p.dimension()))
                 || p.worldId().equals(RequestCityDirectoryPayload.NEW)
-                || (p.cities().isEmpty() && p.offset() < p.total())) return false;
+                || (p.entryCount() == 0 && p.offset() < p.total())) return false;
         if (token == null) {
             token = p.token();
             world = p.worldId();
@@ -36,7 +36,7 @@ public final class DirectoryPages {
             total = p.total();
         } else if (!token.equals(p.token()) || !world.equals(p.worldId()) || !anchor.equals(p.anchor())
                 || !member.equals(p.memberCityId()) || !dimension.equals(p.dimension()) || total != p.total()) return false;
-        expected += p.cities().size();
+        expected += p.entryCount();
         complete = expected == total;
         return true;
     }

@@ -1,6 +1,7 @@
 package com.example.examplemod.client;
 
 import com.example.examplemod.city.*;
+import com.example.examplemod.client.screen.TerritoryArrivalHud;
 import com.example.examplemod.network.*;
 import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.*;
@@ -25,7 +26,10 @@ public final class CityBoundaryRenderer {
     private static List<Visual> cities=List.of();
     private static List<Ground> ground=List.of(),beacons=List.of();
     private static Visual preview;
-    private static boolean previewVisible,forcedVisible,initialized;
+    private static boolean previewVisible,forcedVisible;
+    private static final TerritoryArrival arrival = new TerritoryArrival();
+    private static CityBoundariesPayload.CityView arrived;
+    private static BlockPos snapshotAnchor;
     private static Object world;
     private static UUID lastCity;
     private static long nextRequest,lastSnapshot,pulseUntil,lastFrame;
@@ -47,10 +51,30 @@ public final class CityBoundaryRenderer {
         for(var c:payload.cities()){
             var previous=old.get(c.id());next.add(new Visual(c,previous!=null&&previous.city.plots().equals(c.plots())?previous.geometry:new BoundaryGeometry(c.plots())));
         }
-        cities=List.copyOf(next);lastSnapshot=net.minecraft.Util.getMillis();refreshGround();
+        cities=List.copyOf(next);snapshotAnchor=payload.anchor();lastSnapshot=net.minecraft.Util.getMillis();refreshGround();
     }
     private static void ensureWorld(){var current=Minecraft.getInstance().level;if(world!=current){world=current;clear();}}
-    private static void clear(){cities=List.of();ground=List.of();beacons=List.of();preview=null;previewVisible=false;forcedVisible=false;initialized=false;lastCity=null;nextRequest=lastSnapshot=pulseUntil=lastFrame=0;opacity=0;ticks=particleCursor=0;}
+    private static void clear(){
+        cities=List.of();ground=List.of();beacons=List.of();preview=null;previewVisible=false;forcedVisible=false;
+        lastCity=null;nextRequest=lastSnapshot=pulseUntil=lastFrame=0;opacity=0;ticks=particleCursor=0;
+        arrival.reset();arrived=null;snapshotAnchor=null;
+    }
+
+    /** A player can travel beyond the cached desk radius before the next regular refresh. */
+    public static boolean officeKnown(BlockPos pos) {
+        ensureWorld();
+        int reach = CityBoundariesPayload.OFFICE_RANGE;
+        return snapshotAnchor != null && snapshotAnchor.distSqr(pos) <= reach * reach
+                && net.minecraft.Util.getMillis() - lastSnapshot <= 15000;
+    }
+
+    public static CityBoundariesPayload.CityView officeAt(BlockPos pos) {
+        var level = Minecraft.getInstance().level;
+        if (level == null || !officeKnown(pos)) return null;
+        var plot = CityPlot.at(level.dimension().location(), pos);
+        for (var visual : cities) if (visual.city.plots().contains(plot)) return visual.city;
+        return null;
+    }
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){world=null;clear();}
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         var mc=Minecraft.getInstance();if(mc.level==null||mc.player==null)return;ensureWorld();long now=net.minecraft.Util.getMillis();
@@ -59,18 +83,17 @@ public final class CityBoundaryRenderer {
             mc.player.displayClientMessage(Component.translatable("gui.createcityexpansioncore.boundaries.mode",modeName()),true);
         }
         if(now>=nextRequest){nextRequest=now+5000;PacketDistributor.sendToServer(new RequestCityBoundariesPayload());}
-        if(lastSnapshot!=0&&now-lastSnapshot>15000){cities=List.of();ground=List.of();initialized=false;lastSnapshot=0;}
+        if(lastSnapshot!=0&&now-lastSnapshot>15000){
+            cities=List.of();ground=List.of();beacons=List.of();lastSnapshot=0;snapshotAnchor=null;
+            lastCity=null;arrival.reset();arrived=null;
+        }
         Visual current=null;var plot=CityPlot.at(mc.level.dimension().location(),mc.player.blockPosition());
         for(var c:cities)if(c.city.plots().contains(plot)){current=c;break;}
         UUID id=current==null?null:current.city.id();
         if(lastSnapshot!=0){
-            if(initialized&&!Objects.equals(id,lastCity)){
-                pulseUntil=now+2800;
-                Component message=current==null?Component.translatable("gui.createcityexpansioncore.boundaries.wilderness"):
-                    Component.literal(current.city.name()+" · ").append(Component.translatable("gui.createcityexpansioncore.boundaries."+(current.city.canBuild()?"allowed":"denied")));
-                mc.player.displayClientMessage(message,true);
-            }
-            initialized=true;lastCity=id;
+            if(arrival.observe(id,now))pulseUntil=now+2800;
+            lastCity=id;
+            arrived=current==null?null:current.city;
         }
         if(++ticks%5==0)refreshGround();
         if(ticks%3==0&&!mc.options.hideGui&&mc.screen==null&&mc.options.particles().get()!=ParticleStatus.MINIMAL){
@@ -84,6 +107,50 @@ public final class CityBoundaryRenderer {
             }
         }
     }
+    @SubscribeEvent public static void renderArrival(RenderGuiEvent.Post event) {
+        if (!com.example.examplemod.client.map.MinimapClient.settings().arrivalNotices) return;
+        var mc = Minecraft.getInstance();
+        if (mc.level == null || mc.level != world || mc.player == null || mc.options.hideGui || mc.screen != null) return;
+        double progress = arrival.visible(net.minecraft.Util.getMillis());
+        if (progress > 0) TerritoryArrivalHud.draw(event.getGuiGraphics(), mc.font, arrived, progress);
+    }
+
+    /** Draw only the public snapshot for the current level, inside the minimap scissor. */
+    public static void drawMinimap(net.minecraft.client.gui.GuiGraphics g,
+                                   com.example.examplemod.client.map.CityMapPanel map,
+                                   com.example.examplemod.client.map.MinimapPreferences settings) {
+        if (world != Minecraft.getInstance().level || lastSnapshot == 0
+                || net.minecraft.Util.getMillis() - lastSnapshot > 15000) return;
+        int left = map.viewportLeft(), top = map.viewportTop();
+        int right = map.viewportRight(), bottom = map.viewportBottom();
+        for (var visual : cities) {
+            var city = visual.city;
+            boolean estate = city.estate() != null;
+            if (estate ? !settings.estateBorders : !settings.cityBorders) continue;
+            int ink = CityColors.argb(CityColors.lift(city.colour(), 85), 235);
+            visual.geometry.visitEdges((x1,z1,x2,z2) -> {
+                int x = map.worldToScreenX(x1), y = map.worldToScreenY(z1);
+                int endX = map.worldToScreenX(x2), endY = map.worldToScreenY(z2);
+                if (endX < left || endY < top || x >= right || y >= bottom) return;
+                boolean vertical = x1 == x2;
+                int from = vertical ? Math.max(top, y) : Math.max(left, x);
+                int to = vertical ? Math.min(bottom, endY) : Math.min(right, endX);
+                if (from >= to) return;
+                int dash = estate && map.zoom() >= .25 ? 4 : to - from;
+                for (int p = from; p < to; p += dash + 2) {
+                    int end = Math.min(to, p + dash);
+                    if (vertical) {
+                        g.fill(x - 1, p, x + 2, end, 0x90151b19);
+                        g.fill(x, p, x + 1, end, ink);
+                    } else {
+                        g.fill(p, y - 1, end, y + 2, 0x90151b19);
+                        g.fill(p, y, end, y + 1, ink);
+                    }
+                }
+            });
+        }
+    }
+
     public static Component modeName(){return Component.translatable("gui.createcityexpansioncore.boundaries.mode."+(isVisible()?1:0));}
     private static double strength(double distance,long now){
         double base=isVisible()?.8:now<pulseUntil?.8*Math.clamp((pulseUntil-now)/900d,0,1):Math.clamp((12-distance)/12,0,1)*.45;

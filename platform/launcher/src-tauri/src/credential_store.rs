@@ -1,6 +1,10 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+// These integration tests share the Windows user's vault even with distinct target names.
+#[cfg(all(test, windows))]
+pub(crate) static VAULT_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 // Never derive Debug or return this to the WebView.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all="camelCase")]
@@ -64,6 +68,7 @@ mod native {
         assert!(!target("https://api.recreated.ru/").contains("https://"));
     }
     #[test] #[cfg(windows)] fn windows_vault_roundtrip_and_logout_tombstone() {
+        let _vault = VAULT_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let name=format!("RECREATED:Launcher:Test:{}",std::process::id());
         let secret="test-only-not-a-real-device-secret";
         let mut entry=StoredDevice{device_id:"test-device".into(),secret:secret.into(),endpoint:"http://127.0.0.1:18080/".into(),revoke_pending:false};

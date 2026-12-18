@@ -13,8 +13,6 @@ pub enum Operation { Register, Status, Login, Restart, ResetStart, ResetComplete
 pub struct Credentials {
     username: String,
     password: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    alpha_key: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -148,15 +146,13 @@ mod tests {
         assert_eq!(payload["password"], "test-password-only");
     }
     #[test]
-    fn registration_alpha_key_is_forwarded_and_login_stays_unchanged() {
+    fn registration_only_forwards_credentials() {
         let body: Credentials = serde_json::from_value(serde_json::json!({
-            "username": "engineer", "password": "test-password-only", "alphaKey": "k".repeat(43)
+            "username": "engineer", "password": "test-password-only", "alphaKey": "obsolete"
         })).unwrap();
-        assert_eq!(serde_json::to_value(body).unwrap()["alphaKey"], "k".repeat(43));
-        let login: Credentials = serde_json::from_value(serde_json::json!({
+        assert_eq!(serde_json::to_value(body).unwrap(), serde_json::json!({
             "username": "engineer", "password": "test-password-only"
-        })).unwrap();
-        assert!(serde_json::to_value(login).unwrap().get("alphaKey").is_none());
+        }));
     }
     #[test]
     fn only_secure_or_loopback_endpoints() {

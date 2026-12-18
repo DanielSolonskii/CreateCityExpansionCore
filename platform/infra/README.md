@@ -57,8 +57,12 @@ Backend default — `127.0.0.1:8080`, PostgreSQL должен оставатьс
 Public edge использует allowlist с catch-all 404, не proxy всех `/api/**`.
 Private bot/game/identity endpoints публично открывать нельзя.
 
-Caddy snapshot не содержит `/api/launcher/news`, registration `/restart` и
-`/api/mini-app/**`, хотя эти API реализованы в коде. Их доступность через этот
+Caddy публикует [Mini App](../docs/telegram-mini-app.md) под `/companion/`
+и проксирует только GET и POST для `/api/mini-app/*`. Внутренние команды доступны
+боту и игровому серверу через приватное соединение с backend.
+
+Caddy snapshot не содержит `/api/launcher/news` и registration `/restart`,
+хотя эти API реализованы в коде. Их доступность через этот
 файл не обеспечивается. Нужна отдельная конфигурационная/runtime сверка;
 это не доказательство ошибки live production. Game TLS template требует
 согласовать public IP, bind interface, certificate и CCEC auth settings.

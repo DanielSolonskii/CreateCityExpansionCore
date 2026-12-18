@@ -25,25 +25,24 @@ export class AccountError extends Error {
   }
 }
 const messages: Record<string, string> = {
-  NATIVE_REQUIRED: "Доверенный вход доступен в Windows Launcher, а не в браузере.",
+  NATIVE_REQUIRED: "Для входа откройте лаунчер RE:CREATED на компьютере.",
   INVALID_DEVICE: "Доверие устройству отозвано или истекло. Войдите заново и подтвердите устройство.",
   DEVICE_EXPIRED: "Запрос устройства истёк. Выполните вход заново, чтобы получить новый QR.",
   DEVICE_LIMIT: "Слишком много устройств. Отзовите ненужные в Telegram: Аккаунт → Устройства.",
-  NOT_CONFIGURED: "В этой сборке лаунчера не настроено подключение к серверу. Обновите лаунчер.",
+  NOT_CONFIGURED: "Не удалось подключиться к сервису аккаунтов. Обновите лаунчер.",
   INVALID_ENDPOINT: "Обновите лаунчер и попробуйте войти снова.",
   NETWORK_ERROR: "Нет связи с сервером. Проверьте подключение и повторите попытку.",
   INVALID_RESPONSE: "Не удалось получить ответ. Повторите попытку позже.",
   INVALID_USERNAME: "Логин: 3–32 символа, первая — латинская буква, далее буквы, цифры или _.",
   INVALID_PASSWORD: "Введите не меньше 12 символов. Если пароль уже длинный, попробуйте укоротить его.",
   INVALID_PASSWORD_RESET: "Код неверен или запрос уже использован либо истёк. Проверьте код или запросите новый.",
-  INVALID_ALPHA_KEY: "Альфа-ключ недействителен или недоступен. Проверьте ключ или обратитесь к организатору альфы.",
   INVALID_LOGIN: "Неверный логин/пароль или аккаунт ещё не подтверждён в Telegram.",
   USERNAME_UNAVAILABLE: "Этот логин уже занят.",
   TELEGRAM_ALREADY_LINKED: "Этот Telegram уже связан с другим аккаунтом.",
   IDENTITY_CONFLICT: "Логин или Telegram уже связан с другим аккаунтом.",
   INVALID_VERIFICATION: "Подтверждение недействительно или уже использовано.",
   REGISTRATION_NOT_FOUND: "Регистрация не найдена или ключ проверки недействителен.",
-  REGISTRATION_EXPIRED: "Срок подтверждения истёк. Получите новый QR/код в этом окне. Альфа-ключ повторно не нужен.",
+  REGISTRATION_EXPIRED: "Срок подтверждения истёк. Получите новый QR/код в этом окне.",
   REGISTRATION_UNAVAILABLE: "Эту регистрацию больше нельзя подтвердить.",
   VERIFICATION_NOT_CONFIGURED: "Подтверждение Telegram временно недоступно на сервере.",
   RATE_LIMITED: "Слишком много запросов. Подождите и повторите попытку.",
@@ -77,7 +76,7 @@ export interface WireRequest {
   operation: Operation;
   registrationId?: string;
   pollingToken?: string;
-  body?: { username: string; password: string; alphaKey?: string };
+  body?: { username: string; password: string };
   reset?: { username: string } | { launcherToken: string; code: string; password: string };
 }
 export interface WireResponse { status: number; body: unknown }
@@ -128,12 +127,10 @@ export class AccountApi {
     }
     return data;
   }
-  async register(username: string, password: string, alphaKey: string, signal?: AbortSignal): Promise<Registration> {
+  async register(username: string, password: string, signal?: AbortSignal): Promise<Registration> {
     if (!/^[A-Za-z][A-Za-z0-9_]{2,31}$/.test(username.trim())) throw new AccountError("INVALID_USERNAME");
     if ([...password].length < 12 || new TextEncoder().encode(password).length > 72) throw new AccountError("INVALID_PASSWORD");
-    const key = alphaKey.trim();
-    if (!/^[A-Za-z0-9_-]{43}$/.test(key)) throw new AccountError("INVALID_ALPHA_KEY");
-    const data = await this.request({ operation: "register", body: { username: username.trim(), password, alphaKey: key } }, signal);
+    const data = await this.request({ operation: "register", body: { username: username.trim(), password } }, signal);
     if (!uuid(data.registrationId) || typeof data.pollingToken !== "string" || !/^[A-Za-z0-9_-]{32,64}$/.test(data.pollingToken) ||
         !validateDeepLink(data.telegramDeepLink) || !date(data.expiresAt) ||
         typeof data.verificationCode !== "string" || !/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/.test(data.verificationCode)) throw new AccountError("INVALID_RESPONSE");

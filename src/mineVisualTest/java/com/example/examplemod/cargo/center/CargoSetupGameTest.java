@@ -4,7 +4,8 @@ import com.example.examplemod.cargo.CargoAddress;
 import com.example.examplemod.cargo.CargoBlocks;
 import com.example.examplemod.cargo.CargoPointRegistry;
 import com.example.examplemod.cargo.CargoTickerBlockEntity;
-import com.simibubi.create.content.logistics.packagerLink.LogisticallyLinkedBehaviour;
+import com.simibubi.create.content.logistics.packagerLink.LogisticallyLinkedBlockItem;
+import net.minecraft.world.item.context.UseOnContext;
 import com.simibubi.create.content.logistics.packagerLink.PackagerLinkBlockEntity;
 import com.mojang.authlib.GameProfile;
 import com.simibubi.create.content.logistics.packagePort.PackagePortTarget.TrainStationFrogportTarget;
@@ -73,20 +74,35 @@ public final class CargoSetupGameTest {
         stationSettings.putBoolean("Ortho", true);
         station.edgePoint.read(stationSettings, level.registryAccess(), false);
         place(level, owner, router, CargoBlocks.ROUTER.get().defaultBlockState());
-        place(level, owner, ticker, CargoBlocks.TICKER.get().defaultBlockState());
         level.setBlockAndUpdate(postbox, create("white_postbox"));
         level.setBlockAndUpdate(receiver.west(), Blocks.BARREL.defaultBlockState());
         var packager = create("packager").setValue(BlockStateProperties.FACING, Direction.EAST);
         level.setBlockAndUpdate(receiver, packager);
         BlockPos sourcePackager = base.offset(7,0,12);
         level.setBlockAndUpdate(sourcePackager.west(), Blocks.BARREL.defaultBlockState());
+        var sourceStock = (net.minecraft.world.level.block.entity.BarrelBlockEntity) level.getBlockEntity(sourcePackager.west());
+        sourceStock.setItem(0, new ItemStack(net.minecraft.world.item.Items.COPPER_INGOT, 11));
         level.setBlockAndUpdate(sourcePackager, packager);
         level.setBlockAndUpdate(sourcePackager.above(), create("stock_link").setValue(BlockStateProperties.ATTACH_FACE,
                 net.minecraft.world.level.block.state.properties.AttachFace.FLOOR));
         var link = (PackagerLinkBlockEntity) level.getBlockEntity(sourcePackager.above());
-        LogisticallyLinkedBehaviour.remove(link.behaviour);
-        link.behaviour.freqId = ((CargoTickerBlockEntity) level.getBlockEntity(ticker)).behaviour.freqId;
-        LogisticallyLinkedBehaviour.keepAlive(link.behaviour);
+        // Use the real Create item path. A direct frequency assignment would hide broken
+        // tuning, loss of block entity data on placement or an incorrectly assigned owner.
+        var counter = new ItemStack(CargoBlocks.TICKER_ITEM.get());
+        owner.setItemInHand(InteractionHand.MAIN_HAND, counter);
+        aim(owner, sourcePackager.above());
+        var tune = new BlockHitResult(Vec3.atCenterOf(sourcePackager.above()), Direction.UP, sourcePackager.above(), false);
+        test.assertTrue(counter.useOn(new UseOnContext(owner, InteractionHand.MAIN_HAND, tune)).consumesAction()
+                        && link.behaviour.freqId.equals(LogisticallyLinkedBlockItem.networkFromStack(counter)),
+                "Right-clicking Stock Link tunes the Cargo Ticker in hand");
+        level.setBlockAndUpdate(ticker.below(), Blocks.STONE.defaultBlockState());
+        aim(owner, ticker);
+        var placeTicker = new BlockHitResult(Vec3.atCenterOf(ticker.below()), Direction.UP, ticker.below(), false);
+        test.assertTrue(counter.useOn(new UseOnContext(owner, InteractionHand.MAIN_HAND, placeTicker)).consumesAction()
+                        && level.getBlockEntity(ticker) instanceof CargoTickerBlockEntity placed
+                        && owner.getUUID().equals(placed.ownerId()) && link.behaviour.freqId.equals(placed.behaviour.freqId),
+                "Placing the tuned item keeps the native network and player owner");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         level.setBlockAndUpdate(invalidReceiver.west(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(invalidReceiver, packager);
 
@@ -109,8 +125,38 @@ public final class CargoSetupGameTest {
         act(owner, "POINT_BIND", "point", terminal, new CompoundTag());
         act(owner, "POINT_BIND", "point", terminal, new CompoundTag());
         test.assertTrue(CargoPointRegistry.find(server, terminal).orElseThrow().routers().size() == 1, "Exactly one placed Router is bound");
+        assertStatus(test, owner, "points", terminal, "LOCAL_READY", "A router suffices for local deliveries without rail");
+        var terminalQuery = values("Section", "points");
+        terminalQuery.putUUID("Selected", terminal);
+        var card = CenterView.snapshot(owner, terminalQuery);
+        var terminals = card.getCompound("Choices").getList("ManagedPoints", 10);
+        test.assertTrue(terminals.size() == 1 && terminal.toString().equals(terminals.getCompound(0).getString("Value"))
+                        && card.getList("Forms", 10).stream().map(CompoundTag.class::cast)
+                                .anyMatch(form -> "WAREHOUSE_REGISTER".equals(form.getString("Action"))),
+                "The local terminal offers direct registration with only this terminal selected");
+        test.assertTrue(CenterView.snapshot(guest, terminalQuery).getList("Forms", 10).stream().map(CompoundTag.class::cast)
+                        .noneMatch(form -> "WAREHOUSE_REGISTER".equals(form.getString("Action"))),
+                "No warehouse shortcut for guests");
+
+        aim(owner, ticker);
+        var warehouseFields = values("Point", terminals.getCompound(0).getString("Value"), "Name", "Setup GameTest warehouse",
+                "Owner", "PLAYER/" + owner.getUUID());
+        act(owner, "WAREHOUSE_REGISTER", "warehouse", null, warehouseFields);
+        var warehouse = CargoWarehouseRegistry.get(server).all().stream()
+                .filter(row -> row.creator().equals(owner.getUUID())).findFirst().orElseThrow();
+        if (!com.simibubi.create.Create.LOGISTICS.logisticsNetworks.containsKey(warehouse.network()))
+            assertStatus(test, owner, "warehouses", warehouse.id(), "NETWORK_PENDING", "No access error while Create starts the network");
+        denied(test, () -> act(owner, "WAREHOUSE_REGISTER", "warehouse", null, warehouseFields),
+                "A linked network can only be registered once");
+        denied(test, () -> act(guest, "PICK_RECEIVER", "warehouse", warehouse.id(), new CompoundTag()),
+                "A guest cannot start the warehouse wizard");
 
         test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(CargoFulfillment.available(server, warehouse,
+                        net.minecraft.world.item.Items.COPPER_INGOT.getDefaultInstance()) == 11,
+                        "The native Stock Link reports all eleven ingots before station setup"))
+                .thenExecute(() -> assertStatus(test, owner, "warehouses", warehouse.id(), "DISPATCH_ONLY",
+                        "A connected source can dispatch without a station or receiving Packager"))
                 .thenWaitUntil(() -> test.assertTrue(station.getStation() != null, "Create registers the physical station"))
                 .thenExecute(() -> {
                     aim(owner, stationPos);
@@ -136,18 +182,8 @@ public final class CargoSetupGameTest {
                     box.target = new TrainStationFrogportTarget(stationPos.subtract(postbox));
                     box.target.register(box, level, postbox);
 
-                    aim(owner, ticker);
-                    var warehouseFields = values("Point", terminal.toString(), "Name", "Setup GameTest warehouse",
-                            "Owner", "PLAYER/" + owner.getUUID());
-                    act(owner, "WAREHOUSE_REGISTER", "warehouse", null, warehouseFields);
+                    // Other scenarios in this batch reload saved data during the wait for Create.
                     var book = CargoWarehouseRegistry.get(server);
-                    var warehouse = book.all().stream().filter(row -> row.creator().equals(owner.getUUID())).findFirst().orElseThrow();
-                    assertStatus(test, owner, "warehouses", warehouse.id(), "DISPATCH_ONLY", "Source-only warehouse reports dispatch capability");
-                    denied(test, () -> act(owner, "WAREHOUSE_REGISTER", "warehouse", null, warehouseFields),
-                            "A linked network can only be registered once");
-                    denied(test, () -> act(guest, "PICK_RECEIVER", "warehouse", warehouse.id(), new CompoundTag()),
-                            "A guest cannot start the warehouse wizard");
-
                     act(owner, "PICK_RECEIVER", "warehouse", warehouse.id(), new CompoundTag());
                     UUID invalidToken = CenterEquipmentSelection.session(owner);
                     test.assertTrue(invalidToken != null, "The server starts the owner picker session");
@@ -182,6 +218,24 @@ public final class CargoSetupGameTest {
                     test.assertTrue(book.find(warehouse.id()).orElseThrow().receiver() == null
                             && level.getBlockState(receiver.west()).is(Blocks.BARREL),
                             "Detaching removes only the binding");
+                    // A local terminal does not need a railway. The preview must still bind the exact inventory kind.
+                    level.setBlockAndUpdate(postbox, Blocks.AIR.defaultBlockState());
+                    act(owner, "PICK_RECEIVER", "warehouse", warehouse.id(), new CompoundTag());
+                    click(owner, receiver);
+                    var local = CenterEquipmentSelection.session(owner);
+                    test.assertTrue(book.find(warehouse.id()).orElseThrow().receiver() == null,
+                            "A local preview does not attach a receiver");
+                    level.setBlockAndUpdate(receiver.west(), CargoBlocks.PICKUP.get().defaultBlockState());
+                    denied(test, () -> act(owner, "WAREHOUSE_RECEIVER", "warehouse", warehouse.id(),
+                            values("EquipmentToken", local.toString())), "Opening a public pickup requires a fresh review");
+                    test.assertTrue(!book.publishedPickup(warehouse.id()), "No public address without confirmation");
+                    act(owner, "PICK_RECEIVER", "warehouse", warehouse.id(), new CompoundTag());
+                    click(owner, receiver);
+                    var freshLocal = CenterEquipmentSelection.session(owner);
+                    act(owner, "WAREHOUSE_RECEIVER", "warehouse", warehouse.id(), values("EquipmentToken",freshLocal.toString()));
+                    test.assertTrue(book.publishedPickup(warehouse.id()) && level.isEmptyBlock(postbox)
+                            && CenterEquipmentSelection.session(owner) == null, "One Packager click plus confirmation registers local pickup");
+                    act(owner, "WAREHOUSE_RECEIVER_REMOVE", "warehouse", warehouse.id(), new CompoundTag());
                 })
                 .thenSucceed();
     }

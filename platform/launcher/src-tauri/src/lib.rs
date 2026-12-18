@@ -4,8 +4,15 @@ pub fn run() {
     if self_update::helper(){return;}
     if game_lock::helper(){return;}
     telemetry::start();
+    let mut context = tauri::generate_context!();
+    if std::env::args_os().skip(1).any(|arg| arg == "--tray") {
+        if let Some(main) = context.config_mut().app.windows.iter_mut().find(|w| w.label == "main") {
+            main.visible = false;
+        }
+    }
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app,_,_| {
+        .plugin(tauri_plugin_single_instance::init(|app,args,_| {
+            if args.iter().skip(1).any(|arg| arg == "--tray") { return; }
             if windows::show_main(app).is_err() {eprintln!("Launcher window could not be shown");}
         }))
         .plugin(tauri_plugin_opener::init())
@@ -24,14 +31,15 @@ pub fn run() {
         .manage(game::GameRuntime::default())
         .manage(device::DeviceRuntime::default())
         .manage(self_update::Runtime::default())
-        .invoke_handler(tauri::generate_handler![account::account_request, account::open_telegram, device::device_request, profile::launcher_profile, profile::skin_change, profile::online_players, profile::social_view, profile::social_action,profile::change_profile,
+        .invoke_handler(tauri::generate_handler![account::account_request, account::open_telegram, device::device_request, profile::launcher_profile, profile::skin_change, profile::online_players, profile::social_view, profile::social_action,profile::chat_request,profile::change_profile,
             social_links::open_community,
+            desktop::desktop_settings, desktop::set_desktop_setting, desktop::tray_notice,
             presence::discord_presence_enabled,presence::save_discord_presence,
             telemetry::telemetry_survey,telemetry::telemetry_feedback,game::game_start, game::game_status, game::game_logout, game::game_prepare, game::update_status, server_status::server_status,
             optional_mods::mod_hardware,settings::launcher_settings,settings::launcher_memory,settings::save_launcher_settings,settings::open_game_folder,news::launcher_news,
             self_update::launcher_build_info,self_update::launcher_update_check,self_update::launcher_update_download,
             self_update::launcher_update_install,self_update::launcher_update_ready])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running RE:CREATED launcher");
 }
 mod account;
@@ -48,6 +56,7 @@ mod profile;
 mod telemetry;
 mod credential_store;
 mod windows;
+mod desktop;
 mod windows_notice;
 mod server_status;
 mod network;

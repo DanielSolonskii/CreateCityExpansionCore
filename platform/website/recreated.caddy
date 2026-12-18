@@ -4,11 +4,57 @@ recreated.ru {
 	header Referrer-Policy strict-origin-when-cross-origin
 	header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
+	redir /analytics /analytics/ 308
+	handle_path /analytics/* {
+		@analyticsRead {
+			method GET
+			path / /analytics.css /analytics.js /industrial-city.jpg /favicon.png /api/shared-overview
+		}
+		handle @analyticsRead {
+			reverse_proxy 127.0.0.1:8787 {
+				header_up X-Analytics-Scope link
+				header_up -Cookie
+				header_up -Referer
+			}
+		}
+		handle {
+			respond 404
+		}
+	}
+
 	@publicLauncher {
 		method GET HEAD
-		path /api/launcher/server-status /api/launcher/news
+		path /api/launcher/server-status /api/launcher/news /api/website/players
 	}
 	handle @publicLauncher {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	@signup {
+		method POST
+		path /api/registrations
+		header Origin https://recreated.ru
+		header Content-Type application/json
+	}
+	@signupStatus {
+		method GET
+		path_regexp signupStatus ^/api/registrations/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+	}
+	@signupRestart {
+		method POST
+		path_regexp signupRestart ^/api/registrations/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/restart$
+		header Origin https://recreated.ru
+	}
+	handle @signup {
+		request_body {
+			max_size 4KB
+		}
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle @signupStatus {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle @signupRestart {
 		reverse_proxy 127.0.0.1:8080
 	}
 
@@ -22,4 +68,8 @@ recreated.ru {
 		root * /srv/recreated-site/current
 		file_server
 	}
+}
+
+www.recreated.ru {
+	redir https://recreated.ru{uri} 308
 }

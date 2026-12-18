@@ -76,6 +76,11 @@ def personnelLuaCompiler = tasks.register('personnelLuaCompiler', Jar) {
 }
 tasks.named('processResources') {
     from(personnelLuaCompiler) { into 'personnel-runtime' }
+    from(files('art/wardrobe/attached_alpha_sunglasses/alpha_sunglasses.bbmodel',
+         'art/wardrobe/attached_botanist_satchel/botanist_satchel.bbmodel',
+         'art/wardrobe/attached_mechanical_watch/mechanical_watch.bbmodel')) {
+        into 'assets/createcityexpansioncore/wardrobe'
+    }
 }
 
 // Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
@@ -621,6 +626,14 @@ tasks.register('checkPlayerProfile', JavaExec) {
 }
 tasks.named('check') { dependsOn tasks.named('checkPlayerProfile') }
 
+tasks.register('checkWardrobe', JavaExec) {
+    dependsOn tasks.named('mineVisualTestClasses')
+    classpath = sourceSets.mineVisualTest.runtimeClasspath
+    mainClass = 'com.example.examplemod.wardrobe.WardrobeCheck'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+tasks.named('check') { dependsOn tasks.named('checkWardrobe') }
+
 // Vanilla territory HUD / monotonic maintenance countdown, command permissions and boundaries.
 tasks.register('checkServerHud', JavaExec) {
     dependsOn tasks.named('mineVisualTestClasses')
@@ -695,6 +708,16 @@ tasks.register('checkCommunityV2', JavaExec) {
     doFirst { workingDir.mkdirs() }
 }
 tasks.named('check') { dependsOn tasks.named('checkCommunityV2') }
+
+tasks.register('checkMayorDesk', JavaExec) {
+    dependsOn tasks.named('mineVisualTestClasses')
+    classpath = sourceSets.mineVisualTest.runtimeClasspath
+    mainClass = 'com.example.examplemod.community.MayorDeskCheck'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    workingDir = layout.buildDirectory.dir('checks/checkMayorDesk').get().asFile
+    doFirst { workingDir.mkdirs() }
+}
+tasks.named('check') { dependsOn tasks.named('checkMayorDesk') }
 
 tasks.register('checkPersonalBank', JavaExec) {
     dependsOn tasks.named('mineVisualTestClasses')
@@ -869,6 +892,9 @@ def railTestClasspathReceipt = layout.buildDirectory.file('logistics-implementat
 [
     checkCompanies: 'com.example.examplemod.economy.CompanyCheck',
     checkMasterCityTrade: 'com.example.examplemod.cargo.center.MasterCityTradeCheck',
+    checkMasterExchange: 'com.example.examplemod.cargo.center.MasterExchangeCheck',
+    checkCargoLoad: 'com.example.examplemod.cargo.center.CargoLoadCheck',
+    checkCargoJourney: 'com.example.examplemod.client.logistics.CargoJourneyCheck',
     checkLogisticsNavigator: 'com.example.examplemod.client.logistics.LogisticsNavigatorCheck',
     checkRailEconomy: 'com.example.examplemod.cargo.center.RailEconomyCheck',
     checkLegacyRailLeases: 'com.example.examplemod.cargo.center.LegacyRailLeasesCheck',
@@ -877,6 +903,10 @@ def railTestClasspathReceipt = layout.buildDirectory.file('logistics-implementat
     checkRailJourneys: 'com.example.examplemod.cargo.center.RailJourneyCheck',
     checkMapNavigation: 'com.example.examplemod.navigation.TripPlannerCheck',
     checkCityCartography: 'com.example.examplemod.citymap.CityMapFeatureCheck',
+    checkCityClaimRecovery: 'com.example.examplemod.city.CityClaimRecoveryCheck',
+    checkEndWorldBorder: 'com.example.examplemod.world.EndWorldBorderCheck',
+    checkLandCore: 'com.example.examplemod.estate.LandCoreCheck',
+    checkLandOfficeLayout: 'com.example.examplemod.client.screen.LandOfficeLayoutCheck',
     checkSocial: 'com.example.examplemod.social.SocialCheck',
     checkEconomyCompatibility: 'com.example.examplemod.economy.EconomyCompatibilityCheck',
     checkDailyRewards: 'com.example.examplemod.daily.DailyRewardsCheck',

@@ -1,0 +1,54 @@
+// Opt-in client test. Each run has a separate world, settings and screenshots.
+gradle.projectsEvaluated {
+    def p = gradle.rootProject
+    def dir = p.file("build/checks/master-store-client/${UUID.randomUUID()}")
+    def probe = p.sourceSets.create('masterStoreClientTest') {
+        java.srcDir('src/mineVisualTest/java')
+        java.include('**/MasterStoreProbe.java', '**/MasterStoreWorld.java',
+                     '**/CargoSetupGameTest.java', '**/MorzhegradRailGameTest.java')
+        resources.srcDirs = []
+        compileClasspath += p.sourceSets.main.output + p.sourceSets.main.compileClasspath
+        runtimeClasspath += p.sourceSets.main.runtimeClasspath
+    }
+    [p.sourceSets.main, probe].each { set ->
+        def classes = new File(dir,"classes/${set.name}")
+        def resources = new File(dir,"resources/${set.name}")
+        set.java.destinationDirectory.set(classes)
+        p.tasks.named(set.compileJavaTaskName).configure { destinationDirectory.set(classes) }
+        set.output.resourcesDir = resources
+        p.tasks.named(set.processResourcesTaskName).configure { destinationDir = resources }
+    }
+    p.tasks.named(probe.processResourcesTaskName).configure { from(p.sourceSets.main.output) }
+    p.neoForge.mods.named(p.mod_id).configure { modSourceSets.set([probe]) }
+    p.neoForge.runs.named('client').configure {
+        gameDirectory = dir
+        programArguments.addAll('--width','1280','--height','960')
+        systemProperty 'ccec.telemetry.disabled', 'true'
+        systemProperty 'ccec.qa.store', dir.canonicalPath
+        if (p.hasProperty('storeFixture')) systemProperty 'ccec.qa.fixture', 'true'
+    }
+    p.tasks.named('prepareDevMods').configure { enabled = false }
+    def mods = p.tasks.register('prepareStoreClient', Copy) {
+        notCompatibleWithConfigurationCache('Client acceptance uses a new world')
+        from(p.configurations.devRuntimeMods)
+        from(p.file('libs/FarmersDelight-1.21.1-1.3.4.jar'))
+        from(p.configurations.tfmgDevMod)
+        from(p.file('libs/electroenergetics-1.21.1-1.1.2.jar'))
+        into(new File(dir,'mods'))
+        doLast {
+            new File(dir,'options.txt').setText('onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nlang:ru_ru\nrenderDistance:5\nsimulationDistance:5\nguiScale:2\nfullscreen:false\nmaxFps:60\nsoundCategory_master:0.0\n','UTF-8')
+            logger.lifecycle("Store client: ${dir}")
+        }
+    }
+    p.tasks.named('runClient').configure {
+        dependsOn mods, probe.classesTaskName
+        maxHeapSize = '3200m'
+        jvmArgs '-XX:ActiveProcessorCount=5'
+        doLast {
+            def report = new File(dir,'store.txt')
+            if (!report.isFile() || report.readLines('UTF-8').last() != 'PASS')
+                throw new GradleException("Store client test failed in ${dir}")
+            logger.lifecycle("Captured store screens in ${dir}/screenshots")
+        }
+    }
+}

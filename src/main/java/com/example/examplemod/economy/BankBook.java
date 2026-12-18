@@ -5,7 +5,9 @@ import java.util.*;
 
 /** Personal banking within EconomyManager's save. The primary account IS the existing wallet. */
 public final class BankBook {
-    public enum Action { VIEW, RESOLVE, CREATE, EDIT, CLOSE, TRANSFER, REQUEST, PAY_REQUEST, DECLINE, CANCEL }
+    // Ordinals are sent over the wire. Treasury actions have a separate authorization path.
+    public enum Action { VIEW, RESOLVE, CREATE, EDIT, CLOSE, TRANSFER, REQUEST, PAY_REQUEST, DECLINE, CANCEL,
+        CITY_DEPOSIT, CITY_WITHDRAW }
     public enum Kind { SAVINGS, TARGET }
     public enum State { OPEN, PAID, DECLINED, CANCELLED }
     public interface Wallet {long balance(UUID owner);boolean debit(UUID owner,long amount);boolean canCredit(UUID owner,long amount);void credit(UUID owner,long amount);long maximum();void dirty();}
@@ -21,6 +23,11 @@ public final class BankBook {
     public List<Account> accounts(UUID owner){return accounts.values().stream().filter(a->a.owner.equals(owner)).toList();}
     public List<Payment> requests(UUID owner){return requests.values().stream().filter(r->r.owner.equals(owner)||r.payer.equals(owner)).sorted(Comparator.comparingInt((Payment r)->r.state==State.OPEN&&r.expires>System.currentTimeMillis()?0:1).thenComparing(Comparator.comparingLong(Payment::created).reversed()).thenComparing(Payment::id)).limit(64).toList();}
     public List<Entry> history(UUID owner){return List.copyOf(history.getOrDefault(owner,List.of()));}
+    Payment payment(UUID id) { return requests.get(id); }
+    List<Payment> expiredBetween(long previous, long now) {
+        return requests.values().stream().filter(p -> p.state == State.OPEN
+                && p.expires > previous && p.expires <= now).toList();
+    }
     public long balance(UUID owner,UUID id){if(id==null)return wallet.balance(owner);var a=accounts.get(id);return a!=null&&a.owner.equals(owner)?a.balance:-1;}
     private void revisionUp(UUID owner){revisions.put(owner,revision(owner)==Long.MAX_VALUE?Long.MAX_VALUE:revision(owner)+1);}
     public static boolean text(String value,int maximum){return value!=null&&!value.isBlank()&&value.length()<=maximum&&value.chars().noneMatch(c->Character.isISOControl(c)||c==167);}
@@ -29,13 +36,34 @@ public final class BankBook {
     private boolean creditable(UUID owner,UUID id,long amount){long value=balance(owner,id);return value>=0&&value<=Long.MAX_VALUE-amount&&(id!=null||wallet.canCredit(owner,amount));}
     private boolean debit(UUID owner,UUID id,long amount){if(id==null)return wallet.debit(owner,amount);var a=accounts.get(id);accounts.put(id,new Account(a.id,a.owner,a.name,a.kind,a.balance-amount,a.goal));return true;}
     private void credit(UUID owner,UUID id,long amount){if(id==null)wallet.credit(owner,amount);else{var a=accounts.get(id);accounts.put(id,new Account(a.id,a.owner,a.name,a.kind,Math.addExact(a.balance,amount),a.goal));}}
+    String checkRevision(UUID owner, Command c) {
+        var seen = receipts.get(owner);
+        if (seen != null && seen.contains(c.nonce)) return "duplicate";
+        if (c.revision != revision(owner)) return "stale";
+        return revision(owner) == Long.MAX_VALUE ? "limit" : "ok";
+    }
+
+    private void remember(UUID owner, UUID nonce) {
+        var seen = receipts.computeIfAbsent(owner, k -> new LinkedHashSet<>());
+        seen.add(nonce);
+        while (seen.size() > 256) seen.remove(seen.iterator().next());
+    }
+
+    void recordCityTransfer(UUID owner, Command c, String cityName, long now) {
+        boolean deposit = c.action == Action.CITY_DEPOSIT;
+        entry(owner, new Entry(c.nonce, now, deposit ? "city_deposit" : "city_withdraw",
+                deposit ? -c.amount : c.amount, null, cityName));
+        revisionUp(owner);
+        remember(owner, c.nonce);
+    }
+
     /** Validate completely before the first balance mutation. Expected revisions remain replay-safe after receipt pruning. */
     public synchronized String execute(UUID owner,Command c,long now){
         if(owner==null||c==null||c.nonce==null||c.action==null||c.text==null)return "invalid";
         if(c.action==Action.VIEW||c.action==Action.RESOLVE)return "ok";
-        if(receipts.getOrDefault(owner,new LinkedHashSet<>()).contains(c.nonce))return "duplicate";
-        if(c.revision!=revision(owner))return "stale";
-        if(revision(owner)==Long.MAX_VALUE)return "limit";
+        if(c.action==Action.CITY_DEPOSIT||c.action==Action.CITY_WITHDRAW)return "permission";
+        String check = checkRevision(owner, c);
+        if (!check.equals("ok")) return check;
         UUID changedPeer=null;String kind="";long delta=0;String note=c.text;Payment payment=null;
         if(c.action==Action.CREATE){if(accounts.containsKey(c.nonce)||accounts(owner).size()>=8||!text(c.text,32)||c.kind<0||c.kind>=Kind.values().length||c.goal<0)return "invalid";}
         else if(c.action==Action.EDIT||c.action==Action.CLOSE){var a=accounts.get(c.source);if(a==null||!a.owner.equals(owner))return "permission";if(c.action==Action.CLOSE&&a.balance!=0)return "not_empty";if(c.action==Action.EDIT&&(!text(c.text,32)||c.goal<0))return "invalid";}
@@ -61,7 +89,7 @@ public final class BankBook {
         }
         if(c.action==Action.TRANSFER&&delta==0)note=accountName(owner,c.source)+" → "+accountName(owner,c.destination)+" · "+c.amount+" CR"+(c.text.isBlank()?"":" · "+c.text);
         entry(owner,new Entry(c.nonce,now,kind,delta,changedPeer,note));revisionUp(owner);if(changedPeer!=null)revisionUp(changedPeer);
-        var seen=receipts.computeIfAbsent(owner,k->new LinkedHashSet<>());seen.add(c.nonce);while(seen.size()>256)seen.remove(seen.iterator().next());
+        remember(owner, c.nonce);
         requests.entrySet().removeIf(e->e.getValue().expires<now-30L*24*60*60*1000);wallet.dirty();return "ok";
     }
     private String accountName(UUID owner,UUID id){return id==null?"CR":accounts.get(id).name;}

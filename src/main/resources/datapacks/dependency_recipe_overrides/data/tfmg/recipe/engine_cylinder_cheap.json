@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "P": {
+      "tag": "c:plates/iron"
+    },
+    "F": {
+      "item": "minecraft:flint_and_steel"
+    }
+  },
+  "pattern": [
+    " F ",
+    "P P",
+    "P P"
+  ],
+  "result": {
+    "count": 1,
+    "id": "tfmg:simple_engine_cylinder",
+    "components": {
+      "tfmg:engine_cylinder": {
+        "valid_fuels": [
+          "tfmg:creosote",
+          "tfmg:furnace_gas"
+        ]
+      }
+    }
+  }
+}

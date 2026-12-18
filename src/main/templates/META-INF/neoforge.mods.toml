@@ -122,8 +122,8 @@ config="${mod_id}.powerbridge.mixins.json"
 [[dependencies.${mod_id}]]
     modId="tfmg"
     type="required"
-    versionRange="[1.2.0]"
-    reason="Industrial mine blueprints use TFMG blocks and the DC bridge uses the TFMG 1.2.0 electrical API."
+    versionRange="[1.2.3a-community]"
+    reason="Industrial mine blueprints and the DC bridge require TFMG Community Edition for compatibility with Bits 'n' Bobs."
     ordering="NONE"
     side="BOTH"
 

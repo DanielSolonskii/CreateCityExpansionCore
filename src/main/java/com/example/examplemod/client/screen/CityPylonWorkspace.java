@@ -3,6 +3,7 @@ package com.example.examplemod.client.screen;
 import com.example.examplemod.CreateCityExpansionCore;
 import com.example.examplemod.client.uiedit.UiEditLayout;
 import com.example.examplemod.client.uiedit.UiEditModel;
+import com.example.examplemod.network.LandActionPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -15,6 +16,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Vector3f;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -205,36 +207,55 @@ public final class CityPylonWorkspace extends Screen {
         int fx=geometry.frameX(),fy=geometry.frameY(),fw=geometry.frameWidth(),fh=geometry.frameHeight();
         int sidebar=geometry.sidebarWidth();
         // The world remains visible outside this bounded frame.
-        g.fill(0,0,width,height,0x68000000);
-        rounded(g,fx,fy,fw,fh,6,LINE);rounded(g,fx+1,fy+1,fw-2,fh-2,5,BG);
+        boolean management = page == root && !root.workspaceProjects();
+        g.fill(0,0,width,height,management ? 0x99000000 : 0x68000000);
+        rounded(g,fx,fy,fw,fh,6,LINE);
+        rounded(g,fx+1,fy+1,fw-2,fh-2,5,BG);
         rounded(g,fx+1,fy+1,fw-2,29,5,METAL);
         g.fill(fx+1,fy+25,fx+fw-1,fy+30,METAL);
         g.fill(fx+1,fy+29,fx+fw-1,fy+30,LINE);
         chromeMotion.beginFrame();
         UiEditLayout.clearElements("centerBack");
+        UiEditLayout.clearElements("estateEntry");
+        var estates = canOpenEstates() ? geometry.estateEntry() : null;
         var close = geometry.closeRect();
         SocialHubIcons.paintButton(g,font,close,Component.empty(),SocialHubIcons.Icon.CLOSE,chromeMotion,
                 close.contains(mx,my),true,false,false);
         if (page == overview || page == root) {
             UiEditLayout.clearElements("nav[");
             UiEditLayout.clearElements("profileEntry");
-            int cityWidth = Math.max(1, fw / 3 - 20);
+            int titleWidth = estates == null ? Math.max(1, fw / 3) : geometry.overviewTitleWidth(estates);
+            int cityWidth = estates == null ? Math.max(1, fw / 3 - 20) : geometry.overviewCityWidth(estates, titleWidth);
             if (page == root) {
                 var back = centerBack();
                 SocialHubIcons.paintButton(g,font,back,Component.empty(),SocialHubIcons.Icon.CHAT_BACK,chromeMotion,
-                        back.contains(mx,my),true,false,false);
+                        back.contains(mx,my),true,false,false,management);
+                if (management && cityWidth > 65) {
+                    SocialHubIcons.Icon.CITY.draw(g,fx+41,fy+7,true,0);
+                    g.drawString(font,fit(font,Component.literal(root.getMenu().getCityName()),cityWidth-44),
+                            fx+62,fy+11,CommunityStyle.TEXT,false);
+                }
             } else {
                 SocialHubIcons.Icon.CITY.draw(g,fx+11,fy+7,false,0);
                 g.drawString(font,fit(font,Component.literal(root.getMenu().getCityName()),cityWidth),
                         fx+31,fy+11,MUTED,false);
+                if (estates != null) {
+                    SocialHubIcons.paintButton(g, font, estates, Component.literal("Владения"), SocialHubIcons.Icon.HOME,
+                            chromeMotion, estates.contains(mx, my), true, false, true, true);
+                }
             }
             String key = page==overview ? "title" : root.workspaceProjects() ? "structures" : "management";
             var title = Component.translatable("gui.createcityexpansioncore.workspace.center."+key);
-            g.drawCenteredString(font,fit(font,title,Math.max(1,fw/3)),fx+fw/2,fy+11,BRASS_TEXT);
+            if (titleWidth > 0) g.drawCenteredString(font,fit(font,title,titleWidth),fx+fw/2,fy+11,
+                    BRASS_TEXT);
         } else {
-            g.drawString(font,Component.literal("CITY PYLON"),fx+13,fy+11,BRASS_TEXT,false);
-            if(fw>=600)g.drawString(font,Component.translatable("gui.createcityexpansioncore.workspace.terminal"),fx+105,fy+11,MUTED,false);
             var profileEntry=PlayerProfileLayout.workspaceEntry(fx,fy,fw);
+            int titleSpace = profileEntry.x() - fx - 39;
+            if (titleSpace > 0) {
+                SocialHubIcons.Icon.CITY.draw(g,fx+11,fy+7,true,0);
+                g.drawString(font,fit(font,Component.translatable("gui.createcityexpansioncore.workspace.center.title"),
+                        titleSpace),fx+31,fy+11,BRASS_TEXT,false);
+            }
             button(g,font,profileEntry.x(),profileEntry.y(),profileEntry.width(),profileEntry.height(),
                     Component.translatable("gui.createcityexpansioncore.profile.my_profile"),false,profileEntry.contains(mx,my));
             g.fill(fx+1,fy+30,fx+sidebar,fy+fh-1,METAL);
@@ -246,7 +267,7 @@ public final class CityPylonWorkspace extends Screen {
                 var nav=geometry.navRect(i);boolean selected=section==i;
                 int x=nav.x(),y=nav.y(),w=nav.width(),h=nav.height();
                 boolean hover=in(mx,my,x,y,w,h);
-                rounded(g,x,y,w,h,4,selected?0xFF383123:hover?PANEL:METAL);
+                rounded(g,x,y,w,h,4,selected ? 0xff473b2b : hover ? PANEL : METAL);
                 if(selected)g.fill(x,y+4,x+2,y+h-4,BRASS);
                 if(h>=18||sidebar<60)g.renderItem(new ItemStack(ICONS[i]),x+7,y+(h-16)/2);
                 int tx=x+(h>=20?29:7);
@@ -277,6 +298,11 @@ public final class CityPylonWorkspace extends Screen {
         UiEditLayout.clearElements("newspaper.");
         if (page == overview) newspaper.render(g,font,geometry,width,mx,my);
         if (canCollect()) renderCollect(g, mx, my);
+        if (estates != null && estates.width() < 32 && estates.contains(mx, my))
+            g.renderTooltip(font, Component.literal("Владения"), mx, my);
+    }
+    private boolean canOpenEstates() {
+        return page == overview && valid() && root.getMenu().canManageTerritory();
     }
     private boolean canCollect(){return page==overview&&valid()&&minecraft.gameMode!=null&&minecraft.player!=null
             &&minecraft.player.getUUID().equals(root.getMenu().getOwner());}
@@ -293,6 +319,10 @@ public final class CityPylonWorkspace extends Screen {
             var close=geometry.closeRect();
             if(in(x,y,close.x(),close.y(),close.width(),close.height())){root.onClose();return true;}
             if(page==overview&&newspaper.mouseClicked(geometry,width,x,y))return true;
+            if (canOpenEstates() && geometry.estateEntry().contains(x, y)) {
+                PacketDistributor.sendToServer(LandActionPayload.open(false));
+                return true;
+            }
             if(page==root&&centerBack().contains(x,y)){onClose();return true;}
             if(page!=overview&&page!=root&&PlayerProfileLayout.workspaceEntry(fx,fy,geometry.frameWidth()).contains(x,y)) {
                 PlayerProfileScreen.open(this,minecraft.player.getUUID());return true;

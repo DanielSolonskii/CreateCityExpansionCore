@@ -5,7 +5,7 @@ import "./profile-tabs.css";
 const alpha = {
   id: "alpha_player",
   title: "Альфа-игрок",
-  description: "первый альфа тестер. спасибо за игру!",
+  description: "Спасибо, что играли с нами с первых дней!",
   pixels: [
     ".+++......+++.",
     "..+++....+++..",

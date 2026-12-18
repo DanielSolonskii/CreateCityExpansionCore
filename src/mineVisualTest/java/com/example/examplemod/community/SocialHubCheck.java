@@ -7,6 +7,17 @@ public final class SocialHubCheck {
     private static int count;private static void require(boolean v,String label){count++;if(!v)throw new AssertionError(label);}
     public static void main(String[] args){
         CommunityControlsCheck.run();
+        var groupInbox = new CommunityInbox();
+        var ownerId = java.util.UUID.randomUUID();
+        var roomId = java.util.UUID.randomUUID();
+        for (int i = 0; i < 3; i++) groupInbox.groupMessage(ownerId,roomId,java.util.UUID.randomUUID(),"Team",i);
+        groupInbox = CommunityInbox.load(groupInbox.save(new net.minecraft.nbt.CompoundTag(),null),null);
+        if (groupInbox.unread(ownerId) != 1 || !roomId.equals(groupInbox.history(ownerId).getFirst().group()))
+            throw new AssertionError("room coalescing or persistence");
+        groupInbox.groupRead(ownerId,roomId,false);
+        if (groupInbox.unread(ownerId) != 0) throw new AssertionError("room read");
+        groupInbox.groupRead(ownerId,roomId,true);
+        if (!groupInbox.history(ownerId).isEmpty()) throw new AssertionError("room leave");
         var inbox=new CommunityInbox();UUID alice=UUID.randomUUID(),bob=UUID.randomUUID(),peer=UUID.randomUUID(),nonce=UUID.randomUUID(),alliance=UUID.randomUUID();
         inbox.add(alice,nonce,"friend_request",peer,null,null,"Player",1);require(inbox.unread(alice)==1&&inbox.history(bob).isEmpty(),"history belongs only to recipient");inbox.read(bob,nonce);require(inbox.unread(alice)==1,"foreign UUID cannot mark another inbox read");inbox.read(alice,nonce);require(inbox.unread(alice)==0,"owner can read event");
         inbox.add(alice,nonce,"friend_request",peer,null,null,"Player",2);require(inbox.history(alice).size()==1,"replayed nonce does not duplicate notice");

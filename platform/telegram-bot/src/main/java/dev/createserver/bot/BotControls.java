@@ -27,10 +27,15 @@ final class BotControls {
       };
    }
 
-   static List<List<String>> keyboard(boolean active, boolean admin) {
+   static List<List<String>> keyboard(boolean active, boolean admin, boolean appEnabled) {
       ArrayList<List<String>> rows = new ArrayList<>();
       if (active) {
-         rows.add(List.of("🌍 Сервер", "👤 Мой профиль"));
+         if (appEnabled) {
+            rows.add(List.of("👤 Мой профиль", "🏙 Города"));
+            rows.add(List.of("🌍 Сервер", "🔔 Уведомления"));
+         } else {
+            rows.add(List.of("🌍 Сервер", "👤 Мой профиль"));
+         }
          rows.add(List.of("💬 Помощь", "📥 Скачать игру"));
       } else {
          rows.add(List.of("📥 Скачать игру", "🔑 У меня есть код"));

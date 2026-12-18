@@ -1,63 +1,212 @@
 package com.example.examplemod.client.journey;
+
+import com.example.examplemod.client.screen.LogisticsCommunityChrome;
+import com.example.examplemod.journey.JourneyModel.Marker;
 import com.example.examplemod.journey.JourneyRequestPayload.Action;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import java.util.*;
 
+import static com.example.examplemod.client.journey.JourneyAtlasStyle.*;
+import static com.example.examplemod.client.journey.JourneyClient.tr;
+
+/** The top card stays on the current instruction when the player browses places and walks. */
 public final class JourneyScreen extends Screen {
+    private static final int LIST_TOP = 107, ROW = 40;
     private final Screen parent;
     private final String marker;
     private int page;
-    private int tab;
+    private int tab = 2;
+    private String signature = "";
+    private List<Entry> items = List.of();
+
+    private record Entry(String id, String title, String detail, Marker place, boolean done, boolean current) {}
+
     public JourneyScreen(Screen parent,String marker){super(JourneyClient.tr("journal"));this.parent=parent;this.marker=marker;}
     private int left(){return Math.max(8,(width-440)/2);}
     private int panelWidth(){return Math.min(440,width-16);}
-    private int rows(){return Math.max(1,(height-144)/42);}
-    private List<net.minecraft.nbt.CompoundTag> entries(){
-        if(tab==1)return JourneyClient.chains;
-        if(tab==2){var list=new ArrayList<net.minecraft.nbt.CompoundTag>();for(var m:JourneyClient.markers.values()){var t=new net.minecraft.nbt.CompoundTag();t.putString("Id",m.id);t.putString("Title",m.title);t.putString("Description",m.description);list.add(t);}return list;}
-        return JourneyClient.quests.stream().filter(q->marker==null||q.getString("Marker").equals(marker)||q.getList("Objectives",10).stream().anyMatch(v->((net.minecraft.nbt.CompoundTag)v).getString("Target").equals(marker))).toList();
-    }
-    @Override protected void init(){
-        int x=left(),w=panelWidth();var entries=entries();page=Math.min(page,Math.max(0,(entries.size()-1)/rows()));int start=page*rows();
-        for(int i=start;i<Math.min(entries.size(),start+rows());i++){var q=entries.get(i);boolean pinned=q.getBoolean("Pinned"),done=q.getBoolean("Done"),available=q.getBoolean("Available");int y=94+(i-start)*42;
-            if(tab!=0){addRenderableWidget(JourneyAtlasStyle.builder(JourneyClient.tr(tab==1?"start":"details"),b->{if(tab==1){JourneyClient.request(Action.START,q.getString("Id"));onClose();}else minecraft.setScreen(new JourneyDetailScreen(this,q.getString("Id"),false));}).bounds(x+w-94,y,86,20).build());continue;}
-            var button=JourneyAtlasStyle.builder(JourneyClient.tr(done?"done":!available?"locked":"track"),b->{JourneyClient.request(Action.TRACK_QUEST,q.getString("Id"));}).bounds(x+w-94,y,86,20).build();button.active=available&&!done;addRenderableWidget(button);
-            if(pinned)addRenderableWidget(JourneyAtlasStyle.builder(Component.literal("×"),b->JourneyClient.request(Action.UNPIN,q.getString("Id"))).bounds(x+w-116,y,20,20).build());
+    private int rows() { return Math.max(1, (height - LIST_TOP - 35) / ROW); }
+
+    private List<Entry> entries() {
+        var result = new ArrayList<Entry>();
+        if (tab == 1) {
+            for (var chain : JourneyClient.chains) {
+                int done = chain.getInt("Done"), total = chain.getInt("Total");
+                String id = chain.getString("Id");
+                result.add(new Entry(id, chain.getString("Title"), tr("guide.progress", done, total).getString(),
+                        null, done >= total, id.equals(JourneyClient.chain)));
+            }
+        } else {
+            for (var place : JourneyClient.markers.values()) {
+                boolean visited = JourneyClient.visited.contains(place.id);
+                boolean current = place.id.equals(JourneyClient.target) && !JourneyClient.hasAtlasGoal();
+                String detail = current ? JourneyClient.navigationDetail(place).getString()
+                        : visited ? tr("visited").getString() : place.description;
+                result.add(new Entry(place.id, place.title, detail, place, visited, current));
+            }
         }
-        if(marker!=null&&JourneyClient.markers.containsKey(marker))addRenderableWidget(JourneyAtlasStyle.builder(JourneyClient.tr("track_place"),b->{JourneyClient.request(Action.TRACK_MARKER,marker);onClose();}).bounds(x,67,Math.min(158,w),20).build());
-        else if (JourneyClient.hasAtlasGoal()) {
-            addRenderableWidget(JourneyAtlasStyle.builder(JourneyClient.tr("navigation_cancel"), b -> {
+        result.sort(Comparator.comparing(Entry::current).reversed().thenComparing(Entry::done));
+        return result;
+    }
+
+    private void selectTab(int next) {
+        tab = next;
+        page = 0;
+        rebuildWidgets();
+    }
+
+    private void choose(Action action, String id) {
+        JourneyClient.request(action, id);
+        onClose();
+    }
+
+    private void details(String id) {
+        minecraft.setScreen(new JourneyDetailScreen(this, id, false));
+    }
+
+    @Override protected void init() {
+        int x = left(), w = panelWidth(), right = x + w;
+        items = entries();
+        page = Math.clamp(page, 0, Math.max(0, (items.size() - 1) / rows()));
+        int start = page * rows();
+        for (int i = start; i < Math.min(items.size(), start + rows()); i++) {
+            var entry = items.get(i);
+            boolean route = entry.place() == null;
+            boolean finished = route && entry.done();
+            String label = finished ? "done" : route ? (entry.current() ? "guide.resume" : "start")
+                    : entry.current() ? "place" : "track_place";
+            addRenderableWidget(button(right - 106, LIST_TOP + (i - start) * ROW + 8, 98, label, () -> {
+                if (route) choose(Action.START, entry.id());
+                else if (entry.current()) details(entry.id());
+                else choose(Action.TRACK_MARKER, entry.id());
+            })).active = !finished;
+        }
+        int bx = right - 132;
+        var quest = JourneyHud.currentQuest();
+        if (marker != null && JourneyClient.markers.containsKey(marker)) {
+            addRenderableWidget(button(bx, 43, 124, "track_place", () -> choose(Action.TRACK_MARKER, marker)));
+            addRenderableWidget(button(bx, 68, 124, "guide.read", () -> details(marker)));
+        } else if (JourneyClient.hasAtlasGoal()) {
+            addRenderableWidget(button(bx, 55, 124, "navigation_cancel", () -> {
                 JourneyClient.cancelNavigation();
                 rebuildWidgets();
-            }).bounds(x, 67, Math.min(158, w), 20).build());
-        } else {
+            }));
+        } else if (JourneyClient.paused || JourneyClient.serverGuidanceHidden() || JourneyClient.showingGuidance()) {
             boolean resume = JourneyClient.paused || JourneyClient.detour || JourneyClient.serverGuidanceHidden();
             String label = JourneyClient.detour ? "return_to_route" : resume ? "resume" : "pause";
-            addRenderableWidget(JourneyAtlasStyle.builder(JourneyClient.tr(label), b -> {
+            addRenderableWidget(button(bx, 43, 124, label, () -> {
                 if (resume) JourneyClient.request(Action.RESUME, "");
                 else JourneyClient.cancelNavigation();
                 onClose();
-            }).bounds(x, 67, Math.min(158, w), 20).build());
+            }));
+            if (quest != null || JourneyClient.markers.containsKey(JourneyClient.target)) {
+                addRenderableWidget(button(bx, 68, 124, "guide.read", () -> {
+                    if (quest != null) minecraft.setScreen(new JourneyDetailScreen(this, quest.getString("Id"), true));
+                    else details(JourneyClient.target);
+                }));
+            }
         }
-        int bottom=height-28;
-        addRenderableWidget(JourneyAtlasStyle.builder(Component.literal("‹"),b->{page=Math.max(0,page-1);rebuildWidgets();}).bounds(x,bottom,26,20).build());
-        addRenderableWidget(JourneyAtlasStyle.builder(Component.literal("›"),b->{if((page+1)*rows()<entries.size())page++;rebuildWidgets();}).bounds(x+30,bottom,26,20).build());
-        addRenderableWidget(JourneyAtlasStyle.builder(JourneyClient.tr("close"),b->onClose()).bounds(x+w-86,bottom,86,20).build());
-        addRenderableWidget(JourneyAtlasStyle.builder(JourneyClient.tr("tab."+((tab+1)%3)),b->{tab=(tab+1)%3;page=0;rebuildWidgets();}).bounds(x+w-104,67,104,20).build());
+        addRenderableWidget(button(right - 140, 9, 68, "tab.2", () -> selectTab(2)));
+        addRenderableWidget(button(right - 68, 9, 68, "tab.1", () -> selectTab(1)));
+        int bottom = height - 29;
+        addRenderableWidget(builder(Component.literal("‹"), b -> { page--; rebuildWidgets(); })
+                .bounds(x, bottom, 26, 20).build()).active = page > 0;
+        addRenderableWidget(builder(Component.literal("›"), b -> { page++; rebuildWidgets(); })
+                .bounds(x + 30, bottom, 26, 20).build()).active = start + rows() < items.size();
+        addRenderableWidget(button(right - 86, bottom, 86, "close", this::onClose));
     }
-    private String signature="";
-    @Override public void tick(){String next=JourneyClient.quests.toString()+JourneyClient.chains+JourneyClient.paused+JourneyClient.detour+JourneyClient.hasAtlasGoal()+JourneyClient.serverGuidanceHidden();if(!signature.equals(next)){signature=next;rebuildWidgets();}}
-    @Override public void render(GuiGraphics g,int mx,int my,float delta){
-        g.fill(0,0,width,height,0xef10191f);int x=left(),w=panelWidth();g.drawString(font,title,x,14,JourneyAtlasStyle.TEXT,false);
-        var m=JourneyClient.markers.get(marker);String subtitle=m!=null?m.title:JourneyClient.hasAtlasGoal()?JourneyClient.navigationSummary().getString():JourneyClient.tr("journal_hint").getString();g.drawString(font,font.plainSubstrByWidth(subtitle,w),x,31,JourneyAtlasStyle.BRASS,false);
-        if(m!=null){g.drawString(font,font.plainSubstrByWidth(m.description,w),x,46,JourneyAtlasStyle.MUTED,false);}else if(!JourneyClient.chain.isEmpty()){var c=JourneyClient.chains.stream().filter(v->v.getString("Id").equals(JourneyClient.chain)).findFirst().orElse(null);if(c!=null)g.drawString(font,font.plainSubstrByWidth(c.getString("Title")+" · "+c.getInt("Done")+"/"+c.getInt("Total"),w),x,46,JourneyAtlasStyle.MUTED,false);}
-        var entries=entries();for(int i=page*rows();i<Math.min(entries.size(),(page+1)*rows());i++){var q=entries.get(i);int y=94+(i-page*rows())*42;g.fill(x-3,y-3,x+w+3,y+35,q.getString("Id").equals(JourneyClient.activeQuest)?0xff35413f:JourneyAtlasStyle.RAISED);g.drawString(font,font.plainSubstrByWidth(q.getString("Title"),Math.max(10,w-124)),x+5,y+3,q.getBoolean("Done")?JourneyAtlasStyle.BRASS:JourneyAtlasStyle.TEXT,false);String detail=tab==1?q.getInt("Done")+"/"+q.getInt("Total"):tab==2?q.getString("Description"):q.getInt("DoneCount")+"/"+q.getList("Objectives",10).size()+" · "+q.getString("Description");g.drawString(font,font.plainSubstrByWidth(detail,Math.max(10,w-124)),x+5,y+18,JourneyAtlasStyle.MUTED,false);}
-        if(entries.isEmpty())g.drawString(font,JourneyClient.tr("empty"),x,102,JourneyAtlasStyle.MUTED,false);super.render(g,mx,my,delta);
+
+    @Override public void tick() {
+        String next = Long.toString(JourneyClient.journalRevision) + JourneyClient.hasAtlasGoal() + JourneyClient.serverGuidanceHidden();
+        if (!signature.equals(next)) {
+            signature = next;
+            rebuildWidgets();
+        }
     }
+
+    private void summary(GuiGraphics g, int x, int w) {
+        var place = JourneyClient.markers.get(marker != null ? marker : JourneyClient.target);
+        var quest = marker == null ? JourneyHud.currentQuest() : null;
+        String heading = tr("guide.ready").getString();
+        String action = tr(tab == 1 ? "guide.walks" : "journal_hint").getString();
+        int available = w - 24;
+        if (JourneyClient.hasAtlasGoal() && marker == null) {
+            heading = tr("guide.destination").getString();
+            action = JourneyClient.navigationSummary().getString();
+            available -= 130;
+        } else if (quest != null || place != null || JourneyClient.paused || JourneyClient.serverGuidanceHidden()) {
+            heading = quest != null ? quest.getString("Title") : place != null ? place.title : tr("guide.paused").getString();
+            action = quest != null ? quest.getString("Description") : place != null ? place.description : "";
+            if (JourneyClient.paused || JourneyClient.serverGuidanceHidden()) {
+                action = tr("guide.paused").getString() + (action.isBlank() ? "" : " · " + action);
+            } else if (action.isBlank() && place != null) action = JourneyClient.navigationDetail(place).getString();
+            available -= 130;
+        }
+        panel(g, x, 35, w, 64);
+        String context = "";
+        if (quest != null) {
+            for (var chain : JourneyClient.chains) {
+                if (!JourneyClient.chain.equals(chain.getString("Id"))) continue;
+                context = chain.getString("Title") + "   ·   " + tr("guide.step",
+                        Math.min(chain.getInt("Done") + 1, chain.getInt("Total")), chain.getInt("Total")).getString();
+                break;
+            }
+        }
+        if (!context.isBlank()) g.drawString(font, font.plainSubstrByWidth(context, available), x + 12, 43, BRASS, false);
+        int top = context.isBlank() ? 44 : 56;
+        g.drawString(font, font.plainSubstrByWidth(heading, available), x + 12, top, TEXT, false);
+        var lines = font.split(Component.literal(action), available);
+        for (int i = 0; i < Math.min(context.isBlank() ? 3 : 2, lines.size()); i++)
+            g.drawString(font, lines.get(i), x + 12, top + 13 + i * 11, MUTED, false);
+    }
+
+    @Override public void render(GuiGraphics g, int mx, int my, float delta) {
+        g.fill(0, 0, width, height, 0xed141310);
+        int x = left(), w = panelWidth();
+        g.drawString(font, font.plainSubstrByWidth(title.getString(), w - 145), x, 15, TEXT, false);
+        summary(g, x, w);
+        long now = Util.getMillis();
+        int start = page * rows();
+        for (int i = start; i < Math.min(items.size(), start + rows()); i++) {
+            Entry item = items.get(i);
+            int y = LIST_TOP + (i - start) * ROW;
+            boolean hover = item.place() != null && mx >= x && mx < x + w - 110 && my >= y && my < y + 36;
+            LogisticsCommunityChrome.panel(g, x, y, w, 36, item.current() ? 0xff473b2b : hover ? RAISED : SURFACE);
+            int tx = x + 11;
+            if (item.place() != null) {
+                mark(g, x + 21, y + 18, item.place(), item.current(), hover, now, JourneyClient.reduced(), item.done() && !item.current());
+                tx += 32;
+            }
+            int space = x + w - 115 - tx;
+            g.drawString(font, font.plainSubstrByWidth(item.title(), space), tx, y + 7, item.current() ? BRASS : TEXT, false);
+            String detail = item.detail();
+            if (font.width(detail) > space) detail = font.plainSubstrByWidth(detail, space - font.width("…")) + "…";
+            g.drawString(font, detail, tx, y + 20, MUTED, false);
+        }
+        if (items.isEmpty()) g.drawString(font, tr("empty"), x + 8, LIST_TOP + 10, MUTED, false);
+        String counter = (page + 1) + " / " + Math.max(1, (items.size() + rows() - 1) / rows());
+        if (tab == 2) counter += "   ·   " + tr("guide.visited", JourneyClient.visited.size(), items.size()).getString();
+        g.drawString(font, font.plainSubstrByWidth(counter, w - 160), x + 64, height - 23, MUTED, false);
+        super.render(g, mx, my, delta);
+        int active = x + w - (tab == 2 ? 140 : 68);
+        g.fill(active + 6, 27, active + 62, 29, BRASS);
+    }
+
     @Override public boolean isPauseScreen(){return false;}
-    @Override public boolean mouseClicked(double mx,double my,int button){if(button==0&&mx>=left()&&mx<left()+panelWidth()-124&&my>=94&&my<94+rows()*42){int index=page*rows()+((int)my-94)/42;var entries=entries();if(index<entries.size()&&tab!=1){minecraft.setScreen(new JourneyDetailScreen(this,entries.get(index).getString("Id"),tab==0));return true;}}return super.mouseClicked(mx,my,button);}
+    @Override public boolean mouseClicked(double mx, double my, int button) {
+        if (button == 0 && tab == 2 && mx >= left() && mx < left() + panelWidth() - 110
+                && my >= LIST_TOP && my < LIST_TOP + rows() * ROW && (my - LIST_TOP) % ROW < 36) {
+            int index = page * rows() + ((int) my - LIST_TOP) / ROW;
+            if (index < items.size()) {
+                details(items.get(index).id());
+                return true;
+            }
+        }
+        return super.mouseClicked(mx, my, button);
+    }
     @Override public void onClose(){minecraft.setScreen(parent);}
 }

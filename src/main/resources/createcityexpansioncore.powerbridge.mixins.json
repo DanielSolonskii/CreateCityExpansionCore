@@ -13,6 +13,7 @@
     "TfmgFeBlocksMixin",
     "TfmgNetworkMixin",
     "TfmgCableEndpointMixin",
+    "TfmgCableSaveMixin",
     "TfmgSpoolStateMixin"
   ],
   "injectors": { "defaultRequire": 1 }

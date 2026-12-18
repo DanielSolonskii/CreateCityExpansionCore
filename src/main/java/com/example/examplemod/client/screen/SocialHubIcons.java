@@ -14,17 +14,9 @@ import java.util.Map;
 /** Approved native 16px artwork. Both palettes keep identical silhouettes and transparent padding. */
 public final class SocialHubIcons {
     public static final int SIZE=16,INSET=8,LABEL_OFFSET=INSET+SIZE+8;
-    private static final ResourceLocation[] ACTIVE=new ResourceLocation[SocialHubScreen.Section.values().length];
-    private static final ResourceLocation[] IDLE=new ResourceLocation[ACTIVE.length];
-    static {
-        for(var section:SocialHubScreen.Section.values()){
-            String name=switch(section){case FINANCES->"bank";case HOME->"home";case MESSAGES->"messages";case FRIENDS->"friends";case CITY->"city";case ALLIANCE->"alliance";case INBOX->"notifications";case PROFILE->"profile";case COMMUNITY->"friends";};
-            ACTIVE[section.ordinal()]=texture("active",name);IDLE[section.ordinal()]=texture("idle",name);
-        }
-    }
     enum Icon {
         PROFILE, STATISTICS, PROJECTS, SEARCH, EDIT, SAVE, REFRESH, SETTINGS, FRIENDS, MESSAGES, NOTIFICATIONS,
-        CHAT_MORE, CHAT_SEND, CHAT_BACK, CHAT_BLOCK, CLOSE, NEXT, CHECK, ACTION, CITY, HOME, ALLIANCE, BANK, GIFT,
+        CHAT_MORE, CHAT_SEND, CHAT_BACK, CHAT_BLOCK, CLOSE, NEXT, CHECK, ACTION, CITY, HOME, ALLIANCE, BANK(BankIcons.Icon.CARD), GIFT,
         REPRESENTATIVE,
         ACCESS(BankIcons.Icon.LOCK), TRANSFER(BankIcons.Icon.TRANSFER), REQUEST(BankIcons.Icon.REQUEST),
         RECEIPT(BankIcons.Icon.RECEIPT), SAVINGS(BankIcons.Icon.SAVINGS),
@@ -63,7 +55,7 @@ public final class SocialHubIcons {
         void draw(GuiGraphics graphics, int x, int y, boolean highlighted, float hover) {
             graphics.pose().pushPose();
             try {
-                scaleAround(graphics, x + SIZE / 2f, y + SIZE / 2f, 1 + 0.12f * hover);
+                CommunityMotion.animate(graphics, this, x, y, hover);
                 if (bankGlyph != null) BankIcons.draw(graphics, bankGlyph, x, y);
                 else if (glyph != null) glyph.draw(graphics, x, y, highlighted);
                 else graphics.blit(highlighted ? active : idle, x, y, 0, 0, SIZE, SIZE, SIZE, SIZE);
@@ -157,11 +149,20 @@ public final class SocialHubIcons {
 
     static void paintButton(GuiGraphics g, Font font, WorldMapUiLayout.Rect bounds, Component label, Icon icon,
             HoverMotion hoverMotion, boolean hovered, boolean enabled, boolean selected, boolean primary) {
+        paintButton(g, font, bounds, label, icon, hoverMotion, hovered, enabled, selected, primary,
+                SocialHubScreen.current() != null);
+    }
+
+    /** Embedded Community pages can choose the same style without replacing the active screen. */
+    static void paintButton(GuiGraphics g, Font font, WorldMapUiLayout.Rect bounds, Component label, Icon icon,
+            HoverMotion hoverMotion, boolean hovered, boolean enabled, boolean selected, boolean primary,
+            boolean community) {
         float motion = hoverMotion.amount(bounds, enabled && hovered);
         g.pose().pushPose();
         try {
             scaleButton(g, bounds, motion);
-            WorldMapChrome.control(g, bounds, selected, enabled && hovered, enabled, primary);
+            if (community) CommunityStyle.control(g, bounds, selected, enabled && hovered, enabled, primary);
+            else WorldMapChrome.control(g, bounds, selected, enabled && hovered, enabled, primary);
             boolean iconOnly = label.getString().isEmpty() || bounds.width() < 32;
             if (icon == Icon.CLOSE && iconOnly && enabled) {
                 WorldMapChrome.rounded(g, bounds.x(), bounds.y(), bounds.width(), bounds.height(), 4, 0xFF806747);
@@ -174,6 +175,7 @@ public final class SocialHubIcons {
                 int x = bounds.x() + SIZE + 10;
                 int y = bounds.y() + (bounds.height() - font.lineHeight) / 2;
                 int color = !enabled ? WorldMapChrome.MUTED : selected ? WorldMapChrome.ACCENT : WorldMapChrome.TEXT;
+                if (community) color = !enabled ? CommunityStyle.MUTED : selected ? CommunityStyle.ACCENT : CommunityStyle.TEXT;
                 if (enabled && (icon == Icon.LEAVE || icon == Icon.DISSOLVE)) color = 0xFFFFAB93;
                 g.drawString(font, WorldMapChrome.fit(font, label, Math.max(1, bounds.right()-x-5)), x, y, color, false);
             }
@@ -235,12 +237,6 @@ public final class SocialHubIcons {
             boolean highlighted, float hover) {
         int x = row.x() + INSET;
         int y = row.y() + (row.height() - SIZE) / 2;
-        graphics.pose().pushPose();
-        try {
-            scaleAround(graphics, x + SIZE / 2f, y + SIZE / 2f, 1 + 0.12f * hover);
-            graphics.blit((highlighted ? ACTIVE : IDLE)[section.ordinal()], x, y, 0, 0, SIZE, SIZE, SIZE, SIZE);
-        } finally {
-            graphics.pose().popPose();
-        }
+        navigationIcon(section).draw(graphics, x, y, highlighted, hover);
     }
 }

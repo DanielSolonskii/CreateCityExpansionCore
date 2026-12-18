@@ -78,7 +78,7 @@ class PlayerPanelTest {
         PlayerPanel.page(backend,123,"pref:news:off");
         var page=PlayerPanel.page(backend,123,"pref:news:off");
         assertThat(preferences).containsEntry("news",false).containsEntry("maintenance",true).containsEntry("reports",true);
-        assertThat(page.text()).contains("общие с Mini App","очередь");
+        assertThat(page.text()).contains("общие с Mini App","сообщения из очереди могут ещё прийти");
         assertThat(page.keyboard().toString()).contains("pref:news:on","pref:maintenance:off","pref:reports:off");
         assertThat(requests).hasSize(2).allMatch(r->r.startsWith("POST /api/internal/telegram/companion/123/preferences ")&&r.contains("\"enabled\":false"));
         requests.clear();PlayerPanel.page(backend,123,"notifications");assertThat(requests.getFirst()).startsWith("GET ");

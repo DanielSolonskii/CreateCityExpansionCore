@@ -1,0 +1,14 @@
+{
+  "parent": "createcityexpansioncore:block/estate_office",
+  "display": {
+    "gui": {
+      "rotation": [33, 143, 0],
+      "translation": [0, 0.6, 0],
+      "scale": [0.66, 0.66, 0.66]
+    },
+    "fixed": {
+      "rotation": [0, 180, 0],
+      "scale": [0.65, 0.65, 0.65]
+    }
+  }
+}

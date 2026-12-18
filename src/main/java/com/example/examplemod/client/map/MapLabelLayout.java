@@ -16,6 +16,7 @@ public final class MapLabelLayout {
     private final TreeSet<Label> candidates = new TreeSet<>(Comparator.comparing(Label::priority).thenComparing(Label::id));
     private Map<String, Integer> previous = new HashMap<>();
     private Map<String, Integer> next = new HashMap<>();
+    private final Map<String,Integer> missed = new HashMap<>();
     private final BitSet occupied = new BitSet();
     private record RoadLabel(boolean selected,String id,int x,int y,int w,int h,Runnable draw) {}
     private final TreeSet<RoadLabel> roadLabels=new TreeSet<>(Comparator.comparing(RoadLabel::selected).reversed().thenComparing(RoadLabel::id));
@@ -82,8 +83,11 @@ public final class MapLabelLayout {
                 reserve(x-2, y-1, label.width+4, 11);
                 paint.draw(label.text, label.color, x, y);
                 next.put(label.id, side);
+                missed.remove(label.id);
                 break;
             }
+            if (remembered >= 0 && !next.containsKey(label.id) && missed.merge(label.id,1,Integer::sum)<=4)
+                next.put(label.id,remembered);
         }
         for(var road:roadLabels) {
             if(!fits(road.x,road.y,road.w,road.h))continue;
@@ -93,6 +97,7 @@ public final class MapLabelLayout {
         roadLabels.clear();
         var swap = previous;
         previous = next;
+        missed.keySet().retainAll(previous.keySet());
         next = swap;
         candidates.clear();
     }

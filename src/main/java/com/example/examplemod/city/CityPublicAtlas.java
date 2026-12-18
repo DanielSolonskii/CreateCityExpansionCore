@@ -18,7 +18,7 @@ public final class CityPublicAtlas {
 
     public record View(UUID viewId, UUID requestId, UUID token, ResourceLocation dimension, BlockPos anchor,
                        List<ResourceLocation> dimensions, List<CityPublicProfile> cities, long expires,
-                       UUID worldId, UUID memberCityId) { }
+                       UUID worldId, UUID memberCityId, List<CityPublicProfile> directory) { }
 
     private static boolean allow(ServerPlayer player) {
         long tick = now(player);
@@ -126,24 +126,23 @@ public final class CityPublicAtlas {
                     player.serverLevel().dimension().location().equals(request.dimension())
                     && player.distanceToSqr(menu.getPylonPos().getCenter()) <= 64 &&
                     manager.getCityByPylon(request.dimension(),menu.getPylonPos()) != null) anchor = menu.getPylonPos();
+            var directory = atlasCities(manager, player.getUUID(), request.dimension(), hud);
+            var local = directory.stream().filter(c -> c.dimension().equals(request.dimension())).toList();
             current = new View(request.viewId(), request.requestId(), UUID.randomUUID(), request.dimension(), anchor,
-                    List.copyOf(dimensions), profiles(manager, player.getUUID(), request.dimension()),
-                    now(player)+300, CityMapSavedData.get(level).worldId(), memberId);
+                    List.copyOf(dimensions), local, now(player)+300, CityMapSavedData.get(level).worldId(), memberId, directory);
         } else {
             if (current == null || !current.viewId.equals(request.viewId()) || !current.requestId.equals(request.requestId())
                     || !current.token.equals(request.token()) || !current.dimension.equals(request.dimension())
                     || !current.memberCityId.equals(memberId)) return;
             current = new View(current.viewId, current.requestId, current.token, current.dimension, current.anchor,
-                    current.dimensions, current.cities, now(player)+300, current.worldId, current.memberCityId);
+                    current.dimensions, current.cities, now(player)+300, current.worldId, current.memberCityId, current.directory);
         }
-        if (request.offset() < 0 || request.offset() > current.cities.size()) return;
+        if (request.offset() < 0 || request.offset() > current.directory.size()) return;
         var views = CLIENTS.computeIfAbsent(player.connection, ignored -> new ClientViews(new HashMap<>()));
         var old = views.views.put(hud, current);
         if (old != null && (!old.viewId.equals(current.viewId) || !old.dimension.equals(current.dimension)
                 || !old.anchor.equals(current.anchor))) unwatch(player,old);
-        var directory = new CityDirectoryPayload(current.token, current.anchor, current.dimension, request.offset(),
-                current.cities.size(), current.dimensions, CityDirectoryPager.page(current.cities,request.offset()),
-                current.viewId, current.requestId, current.worldId, current.memberCityId);
+        var directory = directoryPage(current, request.offset());
         if (hud) PacketDistributor.sendToPlayer(player,new MinimapDirectoryPayload(directory));
         else PacketDistributor.sendToPlayer(player,directory);
         if (request.offset() != 0) return;
@@ -167,9 +166,33 @@ public final class CityPublicAtlas {
         PacketDistributor.sendToPlayer(player, new CityIdentityResultPayload(request.city(), request.requestId(), result));
     }
     public static List<CityPublicProfile> profiles(CityManager manager, UUID viewer, ResourceLocation dimension) {
-        return manager.getCities().stream().filter(c -> c.getPylonDimension().equals(dimension))
+        return atlasCities(manager, viewer, dimension, false).stream().filter(c -> c.dimension().equals(dimension)).toList();
+    }
+
+    /** One immutable generation per request. Remote owners never become local pylons or confer private map access. */
+    static List<CityPublicProfile> atlasCities(CityManager manager, UUID viewer, ResourceLocation dimension, boolean hud) {
+        var registry = manager.estates();
+        return manager.getCities().stream()
+                .filter(c -> c.getPylonDimension().equals(dimension) || !hud && registry.hasEstates(c.getId()))
                 .sorted(Comparator.comparing(City::getName).thenComparing(City::getId))
                 .map(c -> new CityPublicProfile(c.getId(), c.getName(), c.getPylonDimension(), c.getPylonPos(), c.getColorRgb(),
-                        c.getMemberCount(), c.getClaimedPlotCount(), c.hasMember(viewer), c.isAdmin(viewer), c.getIdentityRevision(), c.getIdentity())).toList();
+                        c.getMemberCount(), c.getClaimedPlotCount(), c.hasMember(viewer), c.isAdmin(viewer), c.getIdentityRevision(), c.getIdentity(),
+                        hud || !registry.hasEstates(c.getId()) ? List.of() : registry.list(c.getId()).stream()
+                                .filter(e -> e.dimension().equals(dimension))
+                                .map(EstatePublicProfile::from).toList()))
+                .filter(c -> c.dimension().equals(dimension) || !c.estates().isEmpty()).toList();
+    }
+
+    static CityDirectoryPayload directoryPage(View view, int offset) {
+        var cities = new ArrayList<CityPublicProfile>();
+        var owners = new ArrayList<CityPublicProfile>();
+        int remaining = CityDirectoryPayload.MAX_ESTATES_PER_PAGE;
+        for (var city : CityDirectoryPager.page(view.directory, offset)) {
+            if (city.estates().size() > remaining) break;
+            remaining -= city.estates().size();
+            (city.dimension().equals(view.dimension) ? cities : owners).add(city);
+        }
+        return new CityDirectoryPayload(view.token, view.anchor, view.dimension, offset,
+                view.directory.size(), view.dimensions, cities, view.viewId, view.requestId, view.worldId, view.memberCityId, owners);
     }
 }

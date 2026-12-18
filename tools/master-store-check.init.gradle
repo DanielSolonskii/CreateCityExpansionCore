@@ -1,0 +1,14 @@
+gradle.beforeProject { p ->
+    if (p == p.rootProject) p.layout.buildDirectory.set(p.layout.projectDirectory.dir("build/store-qa"))
+}
+gradle.projectsEvaluated {
+    def p = gradle.rootProject
+    p.tasks.named('generateModMetadata').configure { into(p.layout.buildDirectory.dir('generated/sources/modMetadata')) }
+    p.tasks.named('prepareDevMods').configure { enabled = false }
+    p.tasks.register('checkMasterStore', JavaExec) {
+        dependsOn p.tasks.named('mineVisualTestClasses')
+        classpath = p.sourceSets.mineVisualTest.runtimeClasspath
+        mainClass = 'com.example.examplemod.cargo.center.MasterStoreChecks'
+        javaLauncher = p.javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    }
+}

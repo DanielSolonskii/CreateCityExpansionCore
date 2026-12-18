@@ -1,0 +1,54 @@
+services:
+  otelcol:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol-contrib/collector.yaml"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on: [dashboard]
+    environment:
+      METRICS_KEY: ${METRICS_KEY:?use the same metrics key as dashboard}
+    volumes:
+      - ./monitoring/otelcol.yaml:/etc/otelcol-contrib/collector.yaml:ro
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    depends_on: [otelcol]
+    command: ["--config.file=/etc/prometheus/prometheus.yaml", "--storage.tsdb.path=/prometheus"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ./monitoring/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+      - ./monitoring/rules.yaml:/etc/prometheus/rules.yaml:ro
+      - ./monitoring/alertmanagers.yaml:/etc/prometheus/alertmanagers.yaml:ro
+      - prometheus-data:/prometheus
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    restart: unless-stopped
+    depends_on: [prometheus]
+    security_opt: [no-new-privileges:true]
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3000}:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    secrets: [grafana_admin_password]
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+secrets:
+  grafana_admin_password:
+    # An empty variable leaves the secret without a source and fails validation.
+    environment: ${GRAFANA_ADMIN_PASSWORD:+GRAFANA_ADMIN_PASSWORD}
+volumes:
+  prometheus-data:
+  grafana-data:

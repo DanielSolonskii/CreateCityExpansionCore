@@ -42,6 +42,19 @@ public class CityPylonBlockEntity extends BlockEntity {
      */
     private boolean active;
 
+    // A canceled NeoForge placement discards this entity together with its uncommitted callback.
+    private transient Runnable pendingPlacement;
+
+    void afterPlacement(Runnable action) {
+        pendingPlacement = action;
+    }
+
+    void finishPlacement() {
+        Runnable action = pendingPlacement;
+        pendingPlacement = null;
+        if (action != null) action.run();
+    }
+
     public CityPylonBlockEntity(BlockPos pos, BlockState state) {
         super(
                 CreateCityExpansionCore.CITY_PYLON_BLOCK_ENTITY.get(),

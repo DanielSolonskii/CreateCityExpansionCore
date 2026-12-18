@@ -16,7 +16,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Adapter for TFMG 1.2.0. A network is settled once after its loaded block entities tick. */
+/** Adapter for TFMG Community Edition. Settle each network after its loaded block entities tick. */
 public final class TfmgBridgePort extends DcBridgeEntity implements IElectric, DcBridgeEntity.ActivePort {
     private static final Map<ServerLevel, List<TfmgBridgePort>> TICKED = new IdentityHashMap<>();
 
@@ -50,12 +50,14 @@ public final class TfmgBridgePort extends DcBridgeEntity implements IElectric, D
         if (!isTfmgSection()) return;
         var endpoint=terminal();endpoint.connections.clear();
         var list=tag.getList("TerminalCables",10);
-        for(int i=0;i<list.size();i++) endpoint.connections.add(com.drmangotea.tfmg.content.electricity.connection.cables.CableConnection.loadConnection(list.getCompound(i)));
+        for (int i = 0; i < list.size(); i++) {
+            endpoint.connections.add(TfmgTerminal.readCable(list.getCompound(i), worldPosition));
+        }
     }
 
     TfmgBridgePort(BlockPos pos, BlockState state) {
         super(pos, state);
-        data = new ElectricBlockValues(pos.asLong());
+        data = new ElectricBlockValues(pos);
     }
 
     static void registerEvents() {
@@ -151,7 +153,7 @@ public final class TfmgBridgePort extends DcBridgeEntity implements IElectric, D
                 port.recordOutput(voltage, voltage <= 0 ? 0 : supplied / voltage, supplied);
                 port.observeShort(target > 0 && voltage <= 1 && nativeDemand > port.outputLimitWatts(target) * 2);
             } else if (port.importing()) {
-                int drawn = port.data.notEnoughPower ? 0 : port.getPowerUsage();
+                float drawn = port.data.notEnoughPower ? 0 : port.getPowerUsage();
                 port.recordInput(voltage, voltage <= 0 ? 0 : drawn / (double) voltage, drawn);
             }
         }
@@ -212,7 +214,7 @@ public final class TfmgBridgePort extends DcBridgeEntity implements IElectric, D
     @Override
     public LevelAccessor getLevelAccessor() { return level; }
     @Override
-    public long getPos() { return worldPosition.asLong(); }
+    public BlockPos getPos() { return worldPosition; }
     @Override
     public void sendStuff() { sendData(); }
     @Override
@@ -252,7 +254,7 @@ public final class TfmgBridgePort extends DcBridgeEntity implements IElectric, D
     @Override
     public int voltageGeneration() { return powerGeneration() > 0 ? volts() : 0; }
     @Override
-    public int powerGeneration() { return exporting() ? advertisedWatts : 0; }
+    public float powerGeneration() { return exporting() ? advertisedWatts : 0; }
 
     @Override
     public void remove() {

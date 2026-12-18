@@ -1,6 +1,7 @@
 package com.example.examplemod.quarry;
 
 import com.example.examplemod.multiblock.MineBlueprints;
+import com.example.examplemod.territory.LandGuard;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -28,7 +29,7 @@ final class QuarryBridge {
         var staged=new LinkedHashMap<BlockPos,Piece>();
         for(var part:plan.moving.entrySet()){
             var pos=plan.plan.worldPosition(part.getKey(),controller,direction);
-            if(!level.hasChunkAt(pos))return false;
+            if(!level.hasChunkAt(pos) || !LandGuard.sameDomain(level,controller,pos))return false;
             var state=level.getBlockState(pos);
             if(!matches(part.getValue(),state))return false;
             staged.put(part.getKey(),new Piece(pos.subtract(controller),state));
@@ -52,7 +53,7 @@ final class QuarryBridge {
         pieces.clear();
         for(var part:returning.values()){
             var pos=controller.offset(part.offset());
-            if(level.hasChunkAt(pos) && level.getBlockState(pos).isAir()
+            if(level.hasChunkAt(pos) && LandGuard.canTransfer(level,controller,pos) && level.getBlockState(pos).isAir()
                     && level.setBlock(pos,part.state(),Block.UPDATE_CLIENTS|Block.UPDATE_KNOWN_SHAPE))continue;
             Block.popResource(level,controller,new ItemStack(part.state().getBlock()));
         }

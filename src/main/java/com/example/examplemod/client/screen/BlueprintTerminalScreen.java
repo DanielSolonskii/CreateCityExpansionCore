@@ -155,10 +155,10 @@ public final class BlueprintTerminalScreen extends CommunityPage {
         int y = details.y();
         rounded(graphics, x, y, 333, 116, 5, INSET);
         for (int line = 12; line < 333; line += 12) {
-            graphics.fill(x + line, y + 1, x + line + 1, y + 115, 0xff25343a);
+            graphics.fill(x + line, y + 1, x + line + 1, y + 115, CommunityStyle.SURFACE);
         }
         for (int line = 12; line < 116; line += 12) {
-            graphics.fill(x + 1, y + line, x + 332, y + line + 1, 0xff25343a);
+            graphics.fill(x + 1, y + line, x + 332, y + line + 1, CommunityStyle.SURFACE);
         }
         preview.draw(graphics, x + 5, y + 4, 323, 108);
         int tierCount = selected.maxTier().level();
@@ -232,7 +232,7 @@ public final class BlueprintTerminalScreen extends CommunityPage {
     private int materials(GuiGraphics graphics, int x, int y, int width,
                           Component title, Map<java.util.List<Item>, Integer> items) {
         int height = 21 + items.size() * 19;
-        section(graphics, x, y, width, height, title, 0xff77bdd2);
+        section(graphics, x, y, width, height, title, CommunityStyle.ACCENT);
         int rowY = y + 19;
         for (var entry : items.entrySet()) {
             ItemStack stack = entry.getKey().get((int)((net.minecraft.Util.getMillis() / 2000) % entry.getKey().size())).getDefaultInstance();

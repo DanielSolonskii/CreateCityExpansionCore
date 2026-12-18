@@ -5,6 +5,9 @@ import com.example.examplemod.city.CityInvite;
 import com.example.examplemod.city.CityManager;
 import com.example.examplemod.city.CityMapNetworkHandlers;
 import com.example.examplemod.city.CityTerritoryHandlers;
+import com.example.examplemod.estate.LandOffice;
+import com.example.examplemod.network.LandActionPayload;
+import com.example.examplemod.network.LandViewPayload;
 import com.example.examplemod.city.CityInviteDirectory;
 import com.example.examplemod.city.CityMapSavedData;
 import com.example.examplemod.city.CityProjectNetworkHandlers;
@@ -16,6 +19,7 @@ import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import com.example.examplemod.network.CityInviteNotificationPayload;
 import com.example.examplemod.network.CityMapTilePayload;
 import com.example.examplemod.block.CityPylonBlock;
+import com.example.examplemod.estate.EstateOfficeBlock;
 import com.example.examplemod.block.CityPylonBlockEntity;
 import com.example.examplemod.fluid.ModFluids;
 import com.example.examplemod.client.screen.MineControllerScreen;
@@ -491,6 +495,13 @@ public static PayloadHandler<CityInviteNotificationPayload> CITY_INVITE_NOTIFICA
      * =========================================
      */
 
+    public static final DeferredBlock<EstateOfficeBlock> ESTATE_OFFICE =
+            BLOCKS.registerBlock("estate_office", EstateOfficeBlock::new, BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.WOOD).strength(2.5F, 6.0F).sound(SoundType.WOOD).noOcclusion()
+                    .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK));
+    public static final DeferredItem<BlockItem> ESTATE_OFFICE_ITEM =
+            ITEMS.registerSimpleBlockItem("estate_office", ESTATE_OFFICE);
+
     public static final DeferredBlock<CityPylonBlock>
             CITY_PYLON =
             BLOCKS.registerBlock(
@@ -793,6 +804,10 @@ modEventBus.addListener(
 
         modContainer.registerConfig(ModConfig.Type.COMMON, com.example.examplemod.city.LandPrices.SPEC,
                 "createcityexpansioncore-land-prices.toml");
+        modContainer.registerConfig(ModConfig.Type.SERVER, com.example.examplemod.estate.EstateLimits.SPEC,
+                "createcityexpansioncore-estates.toml");
+        modContainer.registerConfig(ModConfig.Type.SERVER, com.example.examplemod.city.WarSettlementRules.SPEC,
+                "createcityexpansioncore-wars.toml");
         modContainer.registerConfig(
                 ModConfig.Type.COMMON,
                 Config.SPEC
@@ -802,6 +817,11 @@ modEventBus.addListener(
 
     private void registerCommands(RegisterCommandsEvent event) {
         GeologyCommand.register(event.getDispatcher());
+        event.getDispatcher().register(Commands.literal("estate")
+                .executes(ctx -> LandOffice.openHere(ctx.getSource().getPlayerOrException(), ""))
+                .then(Commands.argument("city", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                        .executes(ctx -> LandOffice.openHere(ctx.getSource().getPlayerOrException(),
+                                ctx.getArgument("city", String.class)))));
         com.example.examplemod.economy.EconomyCommands.register(event.getDispatcher());
         /*
          * =========================================
@@ -826,6 +846,25 @@ modEventBus.addListener(
                                     CityManager.get(overworld);
 
                             City existingCity = cityManager.getCityByOwner(player.getUUID());
+                            if (existingCity != null && cityManager.politicsUnavailable()) {
+                                player.sendSystemMessage(Component.literal("Удаление города временно недоступно. Проверьте сохранение государств."));
+                                return 0;
+                            }
+                            if (existingCity != null && cityManager.hasPoliticalMembership(existingCity.getId())) {
+                                player.sendSystemMessage(Component.literal("Сначала выйдите из государства или учредительного проекта через /state."));
+                                return 0;
+                            }
+                            if (existingCity != null && cityManager.hasTreaty(existingCity.getId())) {
+                                player.sendSystemMessage(Component.literal("Сначала завершите действующие договоры города через /diplomacy."));
+                                return 0;
+                            }
+                            if (existingCity != null && (!cityManager.estates().available()
+                                    || cityManager.estates().hasEstates(existingCity.getId()))) {
+                                player.sendSystemMessage(Component.literal(cityManager.estates().available()
+                                        ? "Перед удалением города закрой его владения."
+                                        : "Удаление города недоступно. Администратору нужно проверить данные владений."));
+                                return 0;
+                            }
                             if (existingCity != null && com.example.examplemod.economy.EconomyManager.get(overworld).projects().hasActive(existingCity.getId())) {
                                 player.sendSystemMessage(Component.translatable("gui.createcityexpansioncore.projects.delete_blocked"));
                                 return 0;
@@ -2157,6 +2196,15 @@ registrar.playToClient(
          * смену цвета на клиенте нельзя.
          */
 
+        registrar.playToServer(LandActionPayload.TYPE, LandActionPayload.STREAM_CODEC,
+                (request, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof ServerPlayer player) LandOffice.handle(player, request);
+                }));
+        registrar.playToClient(LandViewPayload.TYPE, LandViewPayload.STREAM_CODEC,
+                (view, context) -> context.enqueueWork(() -> {
+                    if (com.example.examplemod.client.CityPublicDirectory.currentConnection(context.connection()))
+                        com.example.examplemod.client.screen.LandOfficeScreen.accept(view);
+                }));
         registrar.playToClient(com.example.examplemod.network.LandMarketPayload.TYPE,
                 com.example.examplemod.network.LandMarketPayload.CODEC,
                 (payload, context) -> context.enqueueWork(() -> {

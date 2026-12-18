@@ -18,7 +18,7 @@ abstract class TfmgNetworkMixin {
         // Native add deduplicates by network ID, which cable traversal has already changed.
         // A converter must be counted once by its physical position, not mistaken for the bus.
         var members=((ElectricalNetwork)(Object)this).getMembers();
-        if (members.stream().noneMatch(existing->existing.getPos()==real.getPos())) members.add(real);
+        if (members.stream().noneMatch(existing -> real.getPos().equals(existing.getPos()))) members.add(real);
         ci.cancel();
     }
     @ModifyVariable(method = "updateNetwork", index = 1,

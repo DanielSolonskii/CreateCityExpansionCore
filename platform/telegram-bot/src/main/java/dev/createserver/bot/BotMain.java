@@ -22,6 +22,7 @@ public final class BotMain {
          URI backendUri = URI.create(env.getOrDefault("BACKEND_URL", "http://127.0.0.1:8080"));
          String launcher = launcherUrl(env);
          String macLauncher = downloadUrl(env, "LAUNCHER_MACOS_DOWNLOAD_URL");
+         String appUrl = MiniAppMenu.url(env);
          requireSafeTransport(backendUri);
          ProxyConfiguration proxy = ProxyConfiguration.fromEnvironment(env);
 
@@ -34,7 +35,7 @@ public final class BotMain {
          TelegramClient telegram = new TelegramClient(token, BotHttpClients.telegram(proxy));
          BackendClient backend = new BackendClient(backendUri, secret, BotHttpClients.backend());
          Set<Long> admins = ReportAdminPanel.configured(env);
-         BotHandler handler = new BotHandler(username, launcher, macLauncher, backend, telegram, admins);
+         BotHandler handler = new BotHandler(username, launcher, macLauncher, backend, telegram, admins, appUrl);
          long offset = 0L;
          ScheduledExecutorService broadcasts = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "broadcast-delivery");
@@ -46,6 +47,7 @@ public final class BotMain {
                handler.notifyBroadcasts();
                handler.notifySupport();
                CommunityBot.deliver(backend, telegram);
+               MayorNotifications.deliver(backend, telegram, appUrl);
                CompanionNotifications.deliver(admins, backend, telegram);
                CompanionMediaCache.refresh(env.get("COMPANION_MEDIA_DIR"), backend, telegram);
             } catch (InterruptedException var6x) {

@@ -1,0 +1,708 @@
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "free",
+    "box_uv": false
+  },
+  "name": "botanist_satchel",
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "Specimen bag",
+      "uuid": "a30ccf23-7e97-5ed6-a1e1-415deafc916e",
+      "type": "cube",
+      "to": [
+        -0.6,
+        16,
+        -1.6
+      ],
+      "origin": [
+        0,
+        24,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 2
+        },
+        "south": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 2
+        },
+        "west": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 2
+        },
+        "east": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 2
+        },
+        "up": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 2
+        },
+        "down": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 2
+        }
+      },
+      "from": [
+        -5,
+        11,
+        -3.9
+      ]
+    },
+    {
+      "name": "Satchel flap",
+      "uuid": "0ca10944-7fa3-50b5-85f0-c078fe5be0bc",
+      "type": "cube",
+      "to": [
+        -0.5,
+        16.25,
+        -3.8
+      ],
+      "origin": [
+        0,
+        24,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            48,
+            0,
+            56,
+            8
+          ],
+          "texture": 2
+        },
+        "south": {
+          "uv": [
+            48,
+            0,
+            56,
+            8
+          ],
+          "texture": 2
+        },
+        "west": {
+          "uv": [
+            48,
+            0,
+            56,
+            8
+          ],
+          "texture": 2
+        },
+        "east": {
+          "uv": [
+            48,
+            0,
+            56,
+            8
+          ],
+          "texture": 2
+        },
+        "up": {
+          "uv": [
+            48,
+            0,
+            56,
+            8
+          ],
+          "texture": 2
+        },
+        "down": {
+          "uv": [
+            48,
+            0,
+            56,
+            8
+          ],
+          "texture": 2
+        }
+      },
+      "from": [
+        -5.1,
+        14,
+        -4.18
+      ]
+    },
+    {
+      "name": "Shoulder strap",
+      "uuid": "1360ef1a-31e0-531f-a829-67fafdf0b2a7",
+      "type": "cube",
+      "to": [
+        0.65,
+        24,
+        -2.31
+      ],
+      "origin": [
+        0,
+        19,
+        -2.27
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "down": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        }
+      },
+      "from": [
+        -0.6,
+        14,
+        -2.45
+      ],
+      "rotation": [
+        0,
+        0,
+        -29
+      ]
+    },
+    {
+      "name": "Pressed leaf",
+      "uuid": "a4f79b9e-ae1e-5c12-be30-beedb9c62c4a",
+      "type": "cube",
+      "to": [
+        -2.2,
+        18,
+        -3.48
+      ],
+      "origin": [
+        -3,
+        15,
+        -3.65
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0,
+            8,
+            8,
+            16
+          ],
+          "texture": 0
+        }
+      },
+      "from": [
+        -4.4,
+        15,
+        -3.8
+      ],
+      "rotation": [
+        0,
+        0,
+        26
+      ]
+    },
+    {
+      "name": "Bag clasp",
+      "uuid": "2dacb9f1-3654-5781-9b7b-1131e214442c",
+      "type": "cube",
+      "to": [
+        -2.35,
+        15.1,
+        -4.05
+      ],
+      "origin": [
+        0,
+        24,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            56,
+            0,
+            64,
+            8
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            56,
+            0,
+            64,
+            8
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            56,
+            0,
+            64,
+            8
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            56,
+            0,
+            64,
+            8
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            56,
+            0,
+            64,
+            8
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            56,
+            0,
+            64,
+            8
+          ],
+          "texture": 0
+        }
+      },
+      "from": [
+        -3.3,
+        13.65,
+        -4.25
+      ]
+    },
+    {
+      "name": "Rear shoulder strap",
+      "uuid": "9ca77675-99cf-5679-b80b-d5f871aec96d",
+      "type": "cube",
+      "to": [
+        0.65,
+        24,
+        2.47
+      ],
+      "origin": [
+        0,
+        19,
+        2.51
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "down": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        }
+      },
+      "from": [
+        -0.6,
+        14,
+        2.33
+      ],
+      "rotation": [
+        0,
+        0,
+        -29
+      ]
+    },
+    {
+      "name": "Shoulder saddle",
+      "uuid": "c7b1ea06-e391-59ba-b3f1-14970e30265a",
+      "type": "cube",
+      "to": [
+        3.07,
+        24.32,
+        2.46
+      ],
+      "origin": [
+        2.42,
+        23.96,
+        0.0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "down": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        }
+      },
+      "from": [
+        1.77,
+        23.6,
+        -2.46
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Hip return",
+      "uuid": "f23dc43a-b9c7-5deb-81e5-a401403b017a",
+      "type": "cube",
+      "to": [
+        -3.97,
+        15.05,
+        2.46
+      ],
+      "origin": [
+        -4.155,
+        14.525,
+        0.014999999999999902
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        },
+        "down": {
+          "uv": [
+            40,
+            0,
+            48,
+            8
+          ],
+          "texture": 1
+        }
+      },
+      "from": [
+        -4.34,
+        14.0,
+        -2.43
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "id": "0",
+      "name": "field_botanist",
+      "width": 64,
+      "height": 64,
+      "uv_width": 64,
+      "uv_height": 64,
+      "source": "data:image/png;base64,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",
+      "internal": true
+    },
+    {
+      "name": "Ремни",
+      "id": "1",
+      "uuid": "d13ea718-53ca-592b-9943-4672f9ef4369",
+      "width": 64,
+      "height": 64,
+      "uv_width": 64,
+      "uv_height": 64,
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAiUlEQVR42u3UsQnDMBAFUK2QFVKmc50mdcgA8QApskE2yAAe2EGCAxFCcGl078FhhKv/OamUnXuej+vrOrVZHrc27/nSzvVfGV0UEOHTFlBDx8RGpCjgX/j6TVNAH7y/FikK6IPXiW1IcQUi7PcDmO4R/LUJ99Nh/AIAAAAAAAAAAAAAAAAAgM0+uh599RNgGVAAAAAASUVORK5CYII=",
+      "personnel_tint_source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAgklEQVR42u3UMQqDQBAF0L2WV7LMXSzSewabXMLOOm0ukbALA4uIWAbnPRhksfqf2S3lzy3T47u+5jbh897auf4rdxcF9FIWUEPHxEakKOAsfP2mKaAP3l+LFAX0wevENqS4AhF2/wCmewSPNuE5DvcvAAAAAAAAAAAAAAAAAAC47AdHds9En1Q9AwAAAABJRU5ErkJggg==",
+      "personnel_top": 9659724,
+      "personnel_bottom": 9659724,
+      "internal": true
+    },
+    {
+      "name": "Сумка",
+      "id": "2",
+      "uuid": "3db99b19-515c-5560-8633-35d8b14655cb",
+      "width": 64,
+      "height": 64,
+      "uv_width": 64,
+      "uv_height": 64,
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAxUlEQVR42u3VMWrDQBAFUF3AhUs3LlIaDE5pkiLuhHHhwoVTuUoRcoHcIAfIgRVmYWBRhOpk/R58JLHVfEZS1/1x708Pw+fxseT77VTy9fpSnuNst1oM5/12OGzWvxJn3X+XBeTw4wJi0ChgKnHWTAExdCY3Igu49c8lH5e+JO6bKWBu+Lg2vwFZQD14/VrEoFMbkFvQRAH14JHchrivB6/TTAE57PgDeHcfwalNuG6W5Vc3lw4AAAAAAAAAAAAAAAAAuBs/hJ3pmkG9pZ0AAAAASUVORK5CYII=",
+      "personnel_tint_source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAwUlEQVR42u3VMU7DQBAF0D0QF6DiEJwhjTu4Bk2aKEoPV3ABJ6CjiJSaljIXcDQrjbQKlutk/Z70ZVtbzdfYLuXGjbvX6efrvSb9/Z7qc5w9Pz1Mb9v99DJs/iXOyr3LAlptATFoFDCXOOumgBg6kxuRBXyM3zWfx3NN3HdTwNLwce1+A7KAdvD2tYhB5zYgt6CLAtrBI7kNcd8O3qabAnLY6w/g6j6Cc5twGB7rr24pBQAAAAAAAAAAAAAAAABYjQvwuXeBjWrODQAAAABJRU5ErkJggg==",
+      "personnel_top": 9659724,
+      "personnel_bottom": 9659724,
+      "internal": true
+    }
+  ],
+  "outliner": [
+    {
+      "name": "Body",
+      "uuid": "9b98ee36-9dd0-54bc-901e-aa9aaf8f5f46",
+      "origin": [
+        0,
+        24,
+        0
+      ],
+      "children": [
+        "a30ccf23-7e97-5ed6-a1e1-415deafc916e",
+        "0ca10944-7fa3-50b5-85f0-c078fe5be0bc",
+        "1360ef1a-31e0-531f-a829-67fafdf0b2a7",
+        "a4f79b9e-ae1e-5c12-be30-beedb9c62c4a",
+        "2dacb9f1-3654-5781-9b7b-1131e214442c",
+        "9ca77675-99cf-5679-b80b-d5f871aec96d",
+        "c7b1ea06-e391-59ba-b3f1-14970e30265a",
+        "f23dc43a-b9c7-5deb-81e5-a401403b017a"
+      ]
+    }
+  ]
+}

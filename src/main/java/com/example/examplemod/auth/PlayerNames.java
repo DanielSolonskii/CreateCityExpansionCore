@@ -32,32 +32,48 @@ public final class PlayerNames extends SavedData {
             return verified;
         }
         String profile = player.getGameProfile().getName();
-        if (usable(profile)) return profile;
+        if (usable(profile) && !PlayerDisplayNames.placeholder(player.getUUID(), profile)) return profile;
         return name(player.getServer(), player.getUUID());
     }
+
+    /** Keep historical nicknames intact. Repair only missing and technical values in outgoing views. */
+    public static String historical(MinecraftServer server, UUID id, String recorded) {
+        if (!PlayerDisplayNames.placeholder(id, recorded)) return recorded;
+        return id == null || server == null ? PlayerDisplayNames.UNKNOWN : name(server, id);
+    }
+
     public static String name(MinecraftServer server, UUID id) {
+        if (id == null) return PlayerDisplayNames.UNKNOWN;
         ServerPlayer online = server.getPlayerList().getPlayer(id);
         if (online != null) {
             String verified = AuthenticationBootstrap.verifiedDisplayName(online);
             if (usable(verified)) { remember(server, id, verified); return verified; }
-            if (usable(online.getGameProfile().getName())) return online.getGameProfile().getName();
+            String profile = online.getGameProfile().getName();
+            if (usable(profile) && !PlayerDisplayNames.placeholder(id, profile)) return profile;
         }
-        String saved = get(server).names.get(id);
-        if (usable(saved)) return saved;
+        PlayerNames data = get(server);
+        String saved = data.names.get(id);
+        if (usable(saved) && !PlayerDisplayNames.placeholder(id, saved)) return saved;
         // Older authenticated players already have the server-owned display name in playerdata.
         // Inspect each missing entry once, rather than doing disk I/O on every GUI refresh.
-        if (get(server).inspected.add(id)) {
+        if (data.inspected.add(id)) {
             var file = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR).resolve(id + ".dat");
             if (java.nio.file.Files.isRegularFile(file)) try {
                 CompoundTag tag = net.minecraft.nbt.NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.create(16L * 1024 * 1024));
                 var component = net.minecraft.network.chat.Component.Serializer.fromJson(tag.getString("CustomName"), server.registryAccess());
                 String legacy = component == null ? null : component.getString();
-                if (usable(legacy)) { remember(server, id, legacy); return legacy; }
+                if (usable(legacy) && !PlayerDisplayNames.placeholder(id, legacy)) {
+                    remember(server, id, legacy);
+                    return legacy;
+                }
             } catch (Exception ignored) { /* Missing/corrupt legacy data cannot block a player list. */ }
         }
         var cache = server.getProfileCache();
         String cached = cache == null ? null : cache.get(id).map(p -> p.getName()).orElse(null);
-        return usable(cached) ? cached : "Игрок " + id.toString().substring(0, 8);
+        if (usable(cached) && !PlayerDisplayNames.placeholder(id, cached)) return cached;
+        String previous = com.example.examplemod.profile.ProfileSavedData.get(server).skin(id).name();
+        return usable(previous) ? PlayerDisplayNames.orElse(id, previous, PlayerDisplayNames.UNKNOWN)
+                : PlayerDisplayNames.UNKNOWN;
     }
     public static PlayerNames load(CompoundTag tag, HolderLookup.Provider lookup) {
         PlayerNames result = new PlayerNames();

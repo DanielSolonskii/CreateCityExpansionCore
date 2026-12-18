@@ -40,7 +40,24 @@ public final class CargoShipmentRegistry extends net.minecraft.world.level.saved
         public UUID source(){return source;} public UUID finalPoint(){return finalPoint;}
         public ItemStack type(){return type.copy();} public int quantity(){return quantity;} public List<CargoRoutePlanner.Leg> route(){return route;}
         public CompoundTag trip(){return trip.copy();}
+        // Hot router checks must not copy all route geometry, charge records and return paths.
+        boolean fleet() { return trip.getBoolean("Fleet"); }
+        UUID fleetTrain() { return trip.getUUID("Train"); }
+        OwnerRef fleetCarrier() { return OwnerRef.load(trip.getCompound("Carrier")); }
+        boolean matchesItem(ItemStack item) { return ItemStack.isSameItemSameComponents(type,item); }
         public boolean pickup(){return trip.getBoolean("Pickup");}
+        CargoInfrastructure.Location counter() { return pickup() ? inventory : null; }
+        /** Unloaded stops cannot be inspected. Never load a remote chunk to dispatch a parcel. */
+        boolean receiverIntact(MinecraftServer server) {
+            var destination = CargoWarehouseRegistry.get(server).find(destinationWarehouse).orElse(null);
+            if (destination == null || !receiver.equals(destination.receiver())) return false;
+            var level = server.getLevel(net.minecraft.resources.ResourceKey.create(
+                    net.minecraft.core.registries.Registries.DIMENSION, receiver.dimension()));
+            if (level == null) return false;
+            if (!level.hasChunkAt(receiver.pos()) || !level.hasChunkAt(inventory.pos())) return true;
+            return inventory.equals(CargoWarehouseRegistry.receivingInventory(server, destination))
+                    && pickup() == CargoWarehouseRegistry.isPickup(server, inventory);
+        }
         public boolean packagingClaimed(){return packagingClaimed;}
         boolean recordedReceiverOwner() { return receiverOwner != null; }
         boolean pendingPhysicalEvidence() {
@@ -124,6 +141,14 @@ public final class CargoShipmentRegistry extends net.minecraft.world.level.saved
     private CompoundTag unavailableData;
     private RuntimeException loadFailure;
     private final LinkedHashMap<UUID,Shipment> entries=new LinkedHashMap<>();
+    /** Derived from the durable stage. Retain the complete journal for receipts, history and replay checks. */
+    private final Map<UUID,Shipment> active=new LinkedHashMap<>();
+    private final Collection<Shipment> activeView=Collections.unmodifiableCollection(active.values());
+    Collection<Shipment> active() { return activeView; }
+    private void indexStage(Shipment shipment) {
+        if (ShipmentLocks.active(shipment.stage)) active.put(shipment.id,shipment);
+        else active.remove(shipment.id);
+    }
     private final Map<UUID,UUID> parcelShipments=new HashMap<>();
     public static CargoShipmentRegistry get(MinecraftServer s){if(!s.isSameThread())throw new IllegalStateException("Server thread");return fromStorage(s.overworld().getDataStorage(),() -> CargoCheckpoint.dataFile(s,DATA_NAME));}
     static CargoShipmentRegistry fromStorage(DimensionDataStorage storage,java.util.function.Supplier<java.nio.file.Path> file){
@@ -143,10 +168,11 @@ public final class CargoShipmentRegistry extends net.minecraft.world.level.saved
     }
     public Optional<Shipment> find(UUID id){return Optional.ofNullable(entries.get(id));}
     public Optional<Shipment> forParcel(UUID parcel) { return find(parcelShipments.get(parcel)); }
-    /** Confirms the exact box alighted from the charter and reached the frozen receiver. */
+    /** Local parcels still require the observed box, exact contents, router arrival and frozen receiver. */
     public boolean pickupArrival(MinecraftServer server, Shipment shipment, UUID parcel, ItemStack box,
                                  net.minecraft.resources.ResourceLocation dimension, net.minecraft.core.BlockPos target, net.minecraft.core.BlockPos packager) {
-        return shipment.trip.getBoolean("Pickup") && shipment.trip.getBoolean("Fleet")
+        boolean local = shipment.source.equals(shipment.finalPoint) && shipment.route.isEmpty();
+        return shipment.pickup() && (local || shipment.trip.getBoolean("Fleet"))
                 && acceptsDelivery(server, shipment, parcel, box, dimension, target, packager);
     }
 
@@ -176,8 +202,18 @@ public final class CargoShipmentRegistry extends net.minecraft.world.level.saved
                 && box.getCount() == 1 && PackageItem.getContents(box).serializeNBT(server.registryAccess())
                         .equals(observed.getCompound("Contents"));
     }
+    public int incomingAt(UUID buyer, net.minecraft.resources.ResourceLocation dimension, net.minecraft.core.BlockPos pos) {
+        int count=0;
+        for(var sh:active.values()){
+            if(sh.pickup() && sh.creator.equals(buyer) && sh.inventory.dimension().equals(dimension)
+                    && sh.inventory.pos().equals(pos) && ShipmentLocks.active(sh.stage)
+                    && !sh.cancellationRequested && sh.delivered()<sh.quantity) count++;
+        }
+        return count;
+    }
+
     public boolean hasActivePickup(net.minecraft.resources.ResourceLocation dimension, net.minecraft.core.BlockPos pos) {
-        return entries.values().stream().anyMatch(shipment -> shipment.pickup()
+        return active.values().stream().anyMatch(shipment -> shipment.pickup()
                 && ShipmentLocks.active(shipment.stage) && shipment.inventory.dimension().equals(dimension)
                 && shipment.inventory.pos().equals(pos));
     }
@@ -197,7 +233,7 @@ public final class CargoShipmentRegistry extends net.minecraft.world.level.saved
         shipment.parcels.get(parcel).remove("UnpackUnconfirmed");
         setDirty();
     }
-    public boolean inUse(String kind,UUID id){return entries.values().stream().anyMatch(shipment->ShipmentLocks.blocks(shipment.stage,kind,id,new ShipmentLocks.References(shipment.sourceWarehouse,shipment.destinationWarehouse,shipment.source,shipment.finalPoint,shipment.route)));}
+    public boolean inUse(String kind,UUID id){return active.values().stream().anyMatch(shipment->ShipmentLocks.blocks(shipment.stage,kind,id,new ShipmentLocks.References(shipment.sourceWarehouse,shipment.destinationWarehouse,shipment.source,shipment.finalPoint,shipment.route)));}
     public void requireUnused(String kind,UUID id){if(inUse(kind,id))throw new IllegalArgumentException("shipment_in_use");}
     public boolean claimPackaging(UUID id){var shipment=entries.get(id);if(shipment==null||shipment.cancellationRequested||shipment.packagingClaimed||shipment.stage!=Stage.REQUESTED)return false;
         shipment.packagingClaimed=true;setDirty();return true;}
@@ -266,20 +302,30 @@ public final class CargoShipmentRegistry extends net.minecraft.world.level.saved
     }
     public void failed(UUID id,String reason){var value=entries.get(id);if(value==null)return;value.stage=Stage.FAILED;value.problem=reason;event(value,"FAILED: "+reason);}
     public void completed(UUID id){var value=entries.get(id);if(value!=null&&value.physicalComplete()&&value.stage!=Stage.COMPLETED){value.stage=Stage.COMPLETED;event(value,"COMPLETED");}}
-    private void event(Shipment value,String text){if(value.history.isEmpty()||!value.history.getLast().equals(text)){value.history.add(text);if(value.history.size()>64)value.history.removeFirst();}setDirty();}
+    private void event(Shipment value,String text){
+        indexStage(value);
+        if(value.history.isEmpty()||!value.history.getLast().equals(text)){
+            value.history.add(text);
+            if(value.history.size()>64)value.history.removeFirst();
+        }
+        setDirty();
+    }
     /** Called only for the actual Router slot, after stamping and state transitions. */
     public static void observe(MinecraftServer server,UUID point,CargoInfrastructure.Location location,ItemStack stack,CargoTransshipment.Status status){
         if(point==null||stack.getCount()!=1||!PackageItem.isPackage(stack))return;
         var address=CargoAddress.parse(PackageItem.getAddress(stack)).orElse(null);var parcel=CargoParcelIdentity.id(stack).orElse(null);
         if(address==null||address.shipment()==null||parcel==null)return;var data=get(server);var shipment=data.entries.get(address.shipment());
         if(shipment==null||shipment.stage==Stage.COMPLETED||shipment.stage==Stage.FAILED&&!shipment.cancellationRequested||shipment.stage==Stage.CANCELLED||!shipment.finalPoint.equals(address.finalPoint()))return;
-        CompoundTag contents=PackageItem.getContents(stack).serializeNBT(server.registryAccess());var current=shipment.parcels.get(parcel);
+        var current=shipment.parcels.get(parcel);
+        if(current!=null && (current.getBoolean("Recovered") || current.getBoolean("Delivered"))) return;
+        var inventory=PackageItem.getContents(stack);
+        CompoundTag contents=inventory.serializeNBT(server.registryAccess());
         if(current==null){
             if(!point.equals(shipment.source)||data.parcelShipments.containsKey(parcel)){data.blocked(shipment.id,"Unexpected first parcel observation");return;}
-            int units=0;var inventory=PackageItem.getContents(stack);for(int slot=0;slot<inventory.getSlots();slot++){var item=inventory.getStackInSlot(slot);if(!item.isEmpty()&&!ItemStack.isSameItemSameComponents(item,shipment.type)){data.blocked(shipment.id,"Unexpected parcel contents");return;}units+=item.getCount();}
+            int units=0;for(int slot=0;slot<inventory.getSlots();slot++){var item=inventory.getStackInSlot(slot);if(!item.isEmpty()&&!ItemStack.isSameItemSameComponents(item,shipment.type)){data.blocked(shipment.id,"Unexpected parcel contents");return;}units+=item.getCount();}
             if(units<=0||shipment.packaged()+units>shipment.quantity){data.blocked(shipment.id,"Physical quantity mismatch");return;}
             current=new CompoundTag();current.putUUID("Id",parcel);current.put("Contents",contents);current.putInt("Units",units);current.putIntArray("Hops",new int[0]);shipment.parcels.put(parcel,current);data.parcelShipments.put(parcel,shipment.id);shipment.stage=Stage.PACKAGED;data.event(shipment,"PACKAGED "+shipment.packaged()+"/"+shipment.quantity);
-        }else if(current.getBoolean("Recovered")||current.getBoolean("Delivered")){return;}else if(!contents.equals(current.getCompound("Contents"))){data.failed(shipment.id,"Parcel contents changed");return;}
+        }else if(!contents.equals(current.getCompound("Contents"))){data.failed(shipment.id,"Parcel contents changed");return;}
         var previousLocation=current.getCompound("Location");
         boolean changedLocation=current.hasUUID("ObservedStation") || !previousLocation.contains("Pos")
                 || previousLocation.getLong("Pos")!=location.pos().asLong()
@@ -319,7 +365,7 @@ public final class CargoShipmentRegistry extends net.minecraft.world.level.saved
     public void reconcile(MinecraftServer server) {
         var receipts = CargoDeliveryReceipts.get(server);
         if (!receipts.available()) return;
-        for (var shipment : entries.values()) {
+        for (var shipment : active.values()) {
             if (shipment.stage == Stage.COMPLETED || shipment.stage == Stage.CANCELLED
                     || shipment.stage == Stage.FAILED && !shipment.cancellationRequested) continue;
             for (var entry : shipment.parcels.entrySet()) {
@@ -359,6 +405,10 @@ public final class CargoShipmentRegistry extends net.minecraft.world.level.saved
         }
     }
     public static CargoShipmentRegistry load(CompoundTag root,HolderLookup.Provider lookup){if(root.getInt("Version")<1||root.getInt("Version")>3)throw new IllegalArgumentException("Shipment version");var data=new CargoShipmentRegistry();for(Tag raw:root.getList("Entries",10)){var t=(CompoundTag)raw;var route=new ArrayList<CargoRoutePlanner.Leg>();for(Tag value:t.getList("Route",10)){var v=(CompoundTag)value;route.add(new CargoRoutePlanner.Leg(v.getUUID("Line"),v.getUUID("From"),v.getUUID("Next"),v.getUUID("Train"),v.getLong("Tariff")));}
-        var shipment=new Shipment(t.getUUID("Id"),t.getUUID("Creator"),OwnerRef.load(t.getCompound("Owner")),t.getUUID("SourceWarehouse"),t.getUUID("DestinationWarehouse"),t.getUUID("Source"),t.getUUID("Final"),ItemStack.parseOptional(lookup,t.getCompound("Item")),t.getInt("Quantity"),route,CargoInfrastructure.Location.load(t.getCompound("Receiver")),CargoInfrastructure.Location.load(t.getCompound("Inventory")));shipment.trip=t.getCompound("Trip").copy();shipment.receiverOwner=t.contains("ReceiverOwner")?OwnerRef.load(t.getCompound("ReceiverOwner")):null;shipment.packagingClaimed=t.getBoolean("PackagingClaimed");shipment.rejectedBeforeDispatch=t.getBoolean("RejectedBeforeDispatch");shipment.cancellationRequested=t.getBoolean("CancellationRequested");shipment.stage=Stage.valueOf(t.getString("Stage"));shipment.problem=t.getString("Problem");for(Tag value:t.getList("History",8))shipment.history.add(value.getAsString());for(Tag value:t.getList("Parcels",10)){var parcel=((CompoundTag)value).copy();UUID id=parcel.getUUID("Id");if(shipment.parcels.putIfAbsent(id,parcel)!=null||data.parcelShipments.putIfAbsent(id,shipment.id)!=null)throw new IllegalArgumentException("Duplicate physical parcel");}if(data.entries.putIfAbsent(shipment.id,shipment)!=null)throw new IllegalArgumentException("Duplicate shipment");}return data;}
+        var shipment=new Shipment(t.getUUID("Id"),t.getUUID("Creator"),OwnerRef.load(t.getCompound("Owner")),t.getUUID("SourceWarehouse"),t.getUUID("DestinationWarehouse"),t.getUUID("Source"),t.getUUID("Final"),ItemStack.parseOptional(lookup,t.getCompound("Item")),t.getInt("Quantity"),route,CargoInfrastructure.Location.load(t.getCompound("Receiver")),CargoInfrastructure.Location.load(t.getCompound("Inventory")));shipment.trip=t.getCompound("Trip").copy();shipment.receiverOwner=t.contains("ReceiverOwner")?OwnerRef.load(t.getCompound("ReceiverOwner")):null;shipment.packagingClaimed=t.getBoolean("PackagingClaimed");shipment.rejectedBeforeDispatch=t.getBoolean("RejectedBeforeDispatch");shipment.cancellationRequested=t.getBoolean("CancellationRequested");shipment.stage=Stage.valueOf(t.getString("Stage"));shipment.problem=t.getString("Problem");for(Tag value:t.getList("History",8))shipment.history.add(value.getAsString());for(Tag value:t.getList("Parcels",10)){var parcel=((CompoundTag)value).copy();UUID id=parcel.getUUID("Id");if(shipment.parcels.putIfAbsent(id,parcel)!=null||data.parcelShipments.putIfAbsent(id,shipment.id)!=null)throw new IllegalArgumentException("Duplicate physical parcel");}if(data.entries.putIfAbsent(shipment.id,shipment)!=null)throw new IllegalArgumentException("Duplicate shipment");
+        data.indexStage(shipment);
+    }
+    return data;
+    }
     @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider lookup){if(unavailableData!=null)return unavailableData.copy();root.putInt("Version",3);var list=new ListTag();for(var shipment:entries.values()){var t=new CompoundTag();t.putUUID("Id",shipment.id);t.putUUID("Creator",shipment.creator);t.put("Owner",shipment.owner.save());t.putUUID("SourceWarehouse",shipment.sourceWarehouse);t.putUUID("DestinationWarehouse",shipment.destinationWarehouse);t.putUUID("Source",shipment.source);t.putUUID("Final",shipment.finalPoint);t.put("Trip",shipment.trip.copy());t.put("Item",shipment.type.save(lookup));t.putInt("Quantity",shipment.quantity);t.put("Receiver",shipment.receiver.save());t.put("Inventory",shipment.inventory.save());if(shipment.receiverOwner!=null)t.put("ReceiverOwner",shipment.receiverOwner.save());t.putBoolean("PackagingClaimed",shipment.packagingClaimed);if(shipment.rejectedBeforeDispatch)t.putBoolean("RejectedBeforeDispatch",true);t.putBoolean("CancellationRequested",shipment.cancellationRequested);t.putString("Stage",shipment.stage.name());t.putString("Problem",shipment.problem);var history=new ListTag();for(String event:shipment.history)history.add(StringTag.valueOf(event));t.put("History",history);var parcels=new ListTag();for(var p:shipment.parcels.values())parcels.add(p.copy());t.put("Parcels",parcels);var route=new ListTag();for(var leg:shipment.route){var v=new CompoundTag();v.putUUID("Line",leg.line());v.putUUID("From",leg.from());v.putUUID("Next",leg.next());v.putUUID("Train",leg.train());v.putLong("Tariff",leg.tariff());route.add(v);}t.put("Route",route);list.add(t);}root.put("Entries",list);return root;}
 }

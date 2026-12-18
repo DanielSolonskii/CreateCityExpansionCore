@@ -17,7 +17,7 @@ class PostgresIntegrationTest {
 
     @Test
     void realPostgresStartsWithMigrationAndJpa() {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("23");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("25");
         assertThat(health.isAvailable()).isTrue();
     }
 }

@@ -42,21 +42,28 @@ impl Proof {
 pub(super) fn scan(root:&Path,entries:&[Entry],progress:&SharedProgress,workers:usize,proof:&Proof)->Result<Vec<Entry>,String>{
     use std::sync::atomic::{AtomicUsize,Ordering};
     let next=AtomicUsize::new(0);let results=Mutex::new(Vec::new());
-    std::thread::scope(|scope|{for _ in 0..workers.clamp(1,2).min(entries.len().max(1)){
+    std::thread::scope(|scope|{for _ in 0..workers.clamp(1,4).min(entries.len().max(1)){
         let next=&next;let results=&results;
-        scope.spawn(move||loop{
+        scope.spawn(move||{
+          let mut buffer = vec![0; 256 * 1024];
+          loop {
             let i=next.fetch_add(1,Ordering::Relaxed);let Some(e)=entries.get(i)else{break;};
             let result:Result<bool,String>=(||{
-                let p=safe(root,&e.path)?;if e.mode=="seed"&&p.exists(){return Ok(false);}
-                if !p.exists(){return Ok(true);}
+                let p=safe(root,&e.path)?;
+                if !p.try_exists().map_err(|_|"Не удалось проверить файл")?{return Ok(true);}
+                if e.mode=="seed"{return Ok(false);}
                 let before=stamp(&p)?;
                 if !proof.full&&asset(&e.path){if let Some(old)=proof.old.records.get(&e.path){if before.size==e.size&&old.sha==e.sha256&&old.stamp==before&&old.verified<=now()&&now()-old.verified<7*86400{
                     proof.records.lock().unwrap().insert(e.path.clone(),old.clone());progress.lock().unwrap().cached_files+=1;return Ok(false);
                 }}}
-                let found=matches(&p,e)?;if before.size==e.size{progress.lock().unwrap().verified_bytes+=before.size;}if !found{return Ok(true);}
+                if before.size != e.size { return Ok(true); }
+                let (size, sha) = digest_with_buffer(&p, &mut buffer)?;
+                progress.lock().unwrap().verified_bytes += size;
+                if size != e.size || sha != e.sha256 { return Ok(true); }
                 if before!=stamp(&p)?{return Err("Файл изменился во время проверки".into());}
                 proof.remember(e,before);Ok(false)
             })();results.lock().unwrap().push((i,result));progress.lock().unwrap().checked_files+=1;
+          }
         });
     }});
     let mut results=results.into_inner().unwrap();results.sort_by_key(|(i,_)|*i);let mut pending=Vec::new();

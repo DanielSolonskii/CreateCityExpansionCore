@@ -17,6 +17,8 @@ public final class AllianceCheck {
     private static AllianceBook.Command command(Action action,AllianceBook.Alliance a,UUID target,String text){return new AllianceBook.Command(UUID.randomUUID(),action,a==null?null:a.id,target,a==null?0:a.revision,text,"Shared purpose",0xD3A363,1);}
     private static String apply(AllianceBook b,Action action,AllianceBook.Alliance a,UUID target,String text,AllianceBook.CityRef city,Map<UUID,AllianceBook.CityRef> cities){return b.apply(command(action,a,target,text),city.owner(),city,cities,"Owner",NOW);}
     public static void main(String[] args){
+        StateCheck.run();
+        com.example.examplemod.client.screen.WarPresentationCheck.run();
         var aCity=city("Alpha");var bCity=city("Beta");var cCity=city("Gamma");var outsider=city("Outside");
         var cities=new LinkedHashMap<UUID,AllianceBook.CityRef>();for(var c:List.of(aCity,bCity,cCity,outsider))cities.put(c.id(),c);
         var data=new AllianceSavedData();var b=data.book;
@@ -53,6 +55,23 @@ public final class AllianceCheck {
         for(int i=0;i<205;i++)apply(b,Action.CHAT,a,null,"Line "+i,aCity,cities);eq(a.chat.size(),200,"bounded retained chat");
         var publicView=AllianceService.summary(a,cities);require(!publicView.contains("Chat")&&!publicView.contains("Proposals")&&!publicView.contains("Representatives"),"public summary excludes private data");
         var retained=a.chat.getLast();var remembered=new LinkedHashSet<>(b.requests);b.requests.clear();var retainedReplay=new AllianceBook.Command(retained.id(),Action.CHAT,a.id,null,a.revision,retained.text(),"",0,0);eq(b.apply(retainedReplay,retained.author(),aCity,cities,retained.name(),NOW),"duplicate","retained message remains idempotent after request cache eviction");b.requests.addAll(remembered);
+        var messageId = retained.id();
+        eq(apply(b,Action.REACT,a,messageId,"🔥",outsider,cities),"permission","outsider cannot react");
+        eq(apply(b,Action.REACT,a,chat.request(),"👍",aCity,cities),"stale","cannot react to expired message");
+        eq(apply(b,Action.REACT,a,messageId,"bad",aCity,cities),"invalid","only known reactions");
+        long oldRevision = a.revision;
+        var reaction = command(Action.REACT,a,messageId,"😂");
+        eq(b.apply(reaction,resident,aCity,cities,"Resident",NOW),"ok","city resident can react");
+        eq(b.apply(reaction,resident,aCity,cities,"Resident",NOW),"duplicate","duplicate request is safe");
+        eq(apply(b,Action.REACT,a,messageId,"😂",aCity,cities),"ok","another member reacts");
+        var counts = new CompoundTag();
+        a.chat.getLast().reactions().writeSummary(counts,resident);
+        eq(com.example.examplemod.social.ChatReactions.readSummary(counts),
+                List.of(new com.example.examplemod.social.ChatReactions.Chip("😂",2,true)), "member sees own aggregated reaction");
+        require(!counts.toString().contains(resident.toString()),"summary excludes actor identities");
+        eq(apply(b,Action.REACT,a,messageId,"",aCity,cities),"ok","remove own reaction");
+        eq(a.chat.getLast().reactions().choices(),Map.of(resident,"😂"),"other member's choice retained");
+        eq(a.revision,oldRevision,"reaction does not change council revision");
         var loaded=AllianceSavedData.load(data.save(new CompoundTag(),null),null);var restored=loaded.book.get(a.id);eq(restored.name,a.name,"name persists");eq(restored.cities,a.cities,"cities persist");eq(restored.representatives,a.representatives,"representatives persist");eq(restored.chat,a.chat,"bounded chat survives restart");eq(loaded.book.apply(chat,resident,aCity,cities,"Resident",NOW),"duplicate","request replay survives restart");
         apply(b,Action.REPRESENTATIVE,a,bCity.owner(),"",bCity,cities);apply(b,Action.INVITE,a,cCity.id(),"",aCity,cities);var pending=a.proposals.values().iterator().next();apply(b,Action.YES,a,pending.id,"",bCity,cities);require(a.invitations.containsKey(cCity.id()),"second invitation");b.reconcile(cities,NOW+AllianceBook.EXPIRY+1);require(!a.invitations.containsKey(cCity.id()),"invitation expires in real time");
         var noB=new LinkedHashMap<>(cities);noB.remove(bCity.id());require(b.reconcile(noB,NOW),"deleted city reconciles");require(!a.cities.contains(bCity.id())&&a.proposals.isEmpty(),"deleted city loses alliance access");

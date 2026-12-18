@@ -25,6 +25,7 @@ public final class CityRelationsCheck {
         require(loaded.claimPlot(existing,new CityPlot(dim,30,0),owner)==CityClaimResult.LIMIT_REACHED,"old oversized city cannot expand");
     }
     public static void main(String[] args) {
+        StateTerritoryCheck.run();
         CityManager manager = new CityManager();
         City a = manager.createCity("Alpha", UUID.randomUUID(), new BlockPos(0, 64, 0));
         City b = manager.createCity("Beta", UUID.randomUUID(), new BlockPos(100, 64, 0));

@@ -1,0 +1,156 @@
+.military-preview {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: clamp(288px, 28vw, 444px);
+  border: 1px solid #795434;
+  border-radius: 12px;
+  background: #19130f;
+}
+.battle-scene {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -2;
+  width: 72%;
+  background: url("../assets/battlefield.webp") center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.battle-scene img, .battle-scene canvas { position: absolute; }
+.battle-scene img { transform-origin: 50% 80%; }
+.battle-scene canvas { inset: 0; width: 100%; height: 100%; }
+.military-preview::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #17120fee, #17120f 28%, #17120fd9 36%, transparent 57%),
+    linear-gradient(0deg, #100c0988, transparent 25%, transparent 88%, #22130a30);
+}
+.military-preview::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, #f8c88509 1px, transparent 1px),
+    linear-gradient(#f8c88509 1px, transparent 1px);
+  background-size: 34px 34px;
+  mask-image: linear-gradient(90deg, black, transparent 62%);
+}
+.military-copy {
+  padding: clamp(18px, 3.8cqw, 42px) 4.7cqw;
+  color: #fff3de;
+}
+.military-kicker, .military-copy time, .military-more, .military-details h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.military-kicker {
+  color: #ffbf78;
+  font-size: clamp(10px, 1.5cqw, 13px);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .18em;
+}
+.military-kicker::after {
+  content: "";
+  width: 62px;
+  height: 1px;
+  background: linear-gradient(90deg, #db9655, transparent);
+}
+#root .companion-shell .military-copy h1, #root .companion-shell .military-copy h1 span {
+  font-family: Oswald, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -.012em;
+  font-size: clamp(32px, 6.1cqw, 63px);
+  line-height: 1.12;
+  text-shadow: 0 2px 6px #100a07a6;
+  margin: 1.1cqw 0 2.4cqw;
+}
+#root .companion-shell .military-copy h1 span {
+  display: block;
+  margin: 0;
+  color: #ffb868;
+}
+.military-copy time {
+  font-size: clamp(12px, 1.95cqw, 16px);
+  font-weight: 700;
+}
+.military-copy time svg { color: #e7ae77; }
+.military-clock {
+  display: flex;
+  gap: 2cqw;
+  margin: 2cqw 0 3cqw;
+}
+.military-clock span {
+  position: relative;
+  width: max(42px, 6.3cqw);
+  text-align: center;
+  color: #dfc4a9;
+  font-size: clamp(10px, 1.55cqw, 13px);
+  font-weight: 600;
+}
+#root .companion-shell .military-clock strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #fff5e3;
+  font: 500 clamp(26px, 4.6cqw, 42px)/1.2 Oswald, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.military-clock span + span::before {
+  content: ":";
+  position: absolute;
+  top: clamp(2px, .42cqw, 5px);
+  left: -1cqw;
+  transform: translateX(-50%);
+  font-size: clamp(18px, 3.2cqw, 29px);
+  color: #d59052;
+}
+.military-more, .battle-pause, .military-details button {
+  border-radius: 7px;
+  cursor: pointer;
+  font-weight: 800;
+}
+.military-more {
+  gap: 14px;
+  background: #ffbd74;
+  border: 1px solid #ffcc91;
+  padding: 8px 15px;
+  color: #2a1c10;
+  font-size: clamp(13px, 1.85cqw, 16px);
+}
+.military-more:hover { background: #ffd194; }
+.battle-pause, .military-details button {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #ffdda95e;
+  background: #1b130ed4;
+  color: #fff0d9;
+}
+.battle-pause:hover, .military-details button:hover { background: #55351e; }
+.battle-pause svg { fill: currentColor; }
+html[data-motion="minimal"] .battle-pause { display: none; }
+@media (prefers-reduced-motion: reduce) { .battle-pause { display: none; } }
+.military-details {
+  width: 520px;
+  padding: 30px 34px;
+  border: 1px solid #745335;
+  border-radius: 12px;
+  background: #1c1917;
+  color: #fff3df;
+}
+.military-details::backdrop { background: #0c0907bf; }
+.military-details h2 { margin: 0; font-size: 26px; }
+.military-details h3 { margin: 22px 0 6px; font-size: 16px; color: #ffc078; }
+.military-details h3 svg { width: 19px; }
+.military-details p { margin: 0; color: #e5d7c8; font-size: 15px; line-height: 1.55; }

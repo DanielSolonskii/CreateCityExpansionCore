@@ -1,5 +1,7 @@
 package com.example.examplemod.devtools;
 
+import com.example.examplemod.client.screen.CommunityPalette;
+
 import com.example.examplemod.client.screen.AtlasFormStyle;
 import com.example.examplemod.client.screen.CommunityButton;
 
@@ -85,18 +87,18 @@ public final class SequenceRecipeScreen extends Screen {
             try{store();String id=BuiltInRegistries.ITEM.getKey(sample.getItem()).toString();var target=displayed.get(i);target.remove("tag");target.remove("item");target.remove("id");target.addProperty(i==1||i==2?"id":"item",id);draft.syncIntermediate();rebuild();}catch(Exception e){error=e.getMessage();}return true;}
         return super.mouseClicked(x,y,button);
     }
-    @Override public void render(GuiGraphics g,int mx,int my,float pt){g.pose().pushPose();g.pose().scale(scale,scale,1);g.fill(0,0,width,height,0xff172026);super.render(g,(int)(mx/scale),(int)(my/scale),pt);
-        g.drawString(font,title,12,10,0xffdfbd77);g.drawString(font,"Исходный ингредиент",12,65,0xffffffff);g.drawString(font,"Промежуточный предмет",170,65,0xffffffff);
-        g.drawString(font,"Результат "+(resultIndex+1)+" / "+draft.recipe().getAsJsonArray("results").size(),335,65,0xffffffff);
-        g.drawString(font,"Повторения",540,53,0xffffffff);g.drawString(font,"Количество",470,83,0xffffffff);g.drawString(font,"Вес / шанс",550,83,0xffffffff);
-        g.drawString(font,"Этап "+(stage+1)+" из "+draft.steps().size(),12,195,0xffdfbd77);
-        if(type().equals("create:deploying"))g.drawString(font,"Добавляемый предмет / тег",330,236,0xffffffff);
-        if(time!=null)g.drawString(font,"Время, тики",12,262,0xffffffff);
-        if(fluid!=null){g.drawString(font,"ID жидкости или тега (например minecraft:water)",12,262,0xffffffff);g.drawString(font,"Объём, mB",325,262,0xffffffff);}
-        if(!SequenceRecipeDraft.TYPES.contains(type()))g.drawString(font,"Параметры неизвестной операции сохранены без изменений; доступны в JSON.",12,250,0xffe4cf94);
-        for(int i=0;i<displayed.size();i++){g.fill(sx(i)-1,sy(i)-1,sx(i)+18,sy(i)+18,i==selectedSlot?0xffdfbd77:0xff53616c);g.renderItem(stack(displayed.get(i)),sx(i),sy(i));}
-        int invX=(width-180)/2,invY=height-80;for(int i=0;i<36;i++){int x=invX+i%9*20,y=invY+i/9*18;g.fill(x-1,y-1,x+18,y+17,0xff34414b);g.renderItem(minecraft.player.getInventory().getItem(i),x,y);}
-        g.drawString(font,font.plainSubstrByWidth(error,width-24),12,height-100,0xffe4cf94);g.pose().popPose();}
+    @Override public void render(GuiGraphics g,int mx,int my,float pt){g.pose().pushPose();g.pose().scale(scale,scale,1);g.fill(0,0,width,height,CommunityPalette.SURFACE);super.render(g,(int)(mx/scale),(int)(my/scale),pt);
+        g.drawString(font,title,12,10,CommunityPalette.ACCENT);g.drawString(font,"Исходный ингредиент",12,65,CommunityPalette.TEXT);g.drawString(font,"Промежуточный предмет",170,65,CommunityPalette.TEXT);
+        g.drawString(font,"Результат "+(resultIndex+1)+" / "+draft.recipe().getAsJsonArray("results").size(),335,65,CommunityPalette.TEXT);
+        g.drawString(font,"Повторения",540,53,CommunityPalette.TEXT);g.drawString(font,"Количество",470,83,CommunityPalette.TEXT);g.drawString(font,"Вес / шанс",550,83,CommunityPalette.TEXT);
+        g.drawString(font,"Этап "+(stage+1)+" из "+draft.steps().size(),12,195,CommunityPalette.ACCENT);
+        if(type().equals("create:deploying"))g.drawString(font,"Добавляемый предмет / тег",330,236,CommunityPalette.TEXT);
+        if(time!=null)g.drawString(font,"Время, тики",12,262,CommunityPalette.TEXT);
+        if(fluid!=null){g.drawString(font,"ID жидкости или тега (например minecraft:water)",12,262,CommunityPalette.TEXT);g.drawString(font,"Объём, mB",325,262,CommunityPalette.TEXT);}
+        if(!SequenceRecipeDraft.TYPES.contains(type()))g.drawString(font,"Параметры неизвестной операции сохранены без изменений; доступны в JSON.",12,250,CommunityPalette.PRIMARY_TEXT);
+        for(int i=0;i<displayed.size();i++){g.fill(sx(i)-1,sy(i)-1,sx(i)+18,sy(i)+18,i==selectedSlot?CommunityPalette.ACCENT:CommunityPalette.EDGE);g.renderItem(stack(displayed.get(i)),sx(i),sy(i));}
+        int invX=(width-180)/2,invY=height-80;for(int i=0;i<36;i++){int x=invX+i%9*20,y=invY+i/9*18;g.fill(x-1,y-1,x+18,y+17,CommunityPalette.RAISED);g.renderItem(minecraft.player.getInventory().getItem(i),x,y);}
+        g.drawString(font,font.plainSubstrByWidth(error,width-24),12,height-100,CommunityPalette.PRIMARY_TEXT);g.pose().popPose();}
     @Override public void resize(Minecraft mc,int w,int h){try{store();}catch(Exception e){error=e.getMessage();}super.resize(mc,w,h);}
     @Override public void onClose(){minecraft.setScreen(parent);}
     @Override public boolean mouseReleased(double x,double y,int b){return super.mouseReleased(x/scale,y/scale,b);}

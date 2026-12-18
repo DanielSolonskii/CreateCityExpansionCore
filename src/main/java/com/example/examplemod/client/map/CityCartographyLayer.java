@@ -129,7 +129,7 @@ public final class CityCartographyLayer {
             }
             var icon=f.kind()==Kind.STATION?AtlasPlaceIcon.STATION:
                     f.kind()==Kind.BUILDING?AtlasPlaceIcon.valueOf(f.icon().name()):null;
-            int radius=icon==null?5:AtlasPlaceIcon.radius(m.zoom());
+            int radius=icon==null?5:m.markerRadius();
             if(icon!=null) {
                 var hovered=m.getHoveredSelection();
                 icon.badge(g,sx,sy,radius,selected,hovered!=null && f.id().equals(hovered.id()));
@@ -196,7 +196,23 @@ public final class CityCartographyLayer {
         finally { g.disableScissor(); }
     }
     private static void paint(GuiGraphics g,CityMapPanel m,Kind kind,Shape shape,List<BlockPos> vertices,List<BlockPos> entrances,boolean selected,boolean draft) {
-        int n=vertices.size(), color=selected?0xffffe598:color(kind);
+        paint(g,m,kind,shape,vertices,entrances,selected,draft,selected?0xffffe598:color(kind));
+    }
+    public static void project(GuiGraphics g,CityMapPanel map,List<BlockPos> vertices,boolean area,int tint,boolean selected){
+        if(vertices.isEmpty())return;
+        // Avoid allocating screen points or rasterizing sites entirely outside the viewport.
+        int outside=15;
+        for(var vertex:vertices){
+            int x=map.worldToScreenX(vertex.getX()+.5),y=map.worldToScreenY(vertex.getZ()+.5);
+            outside&=(x<map.viewportLeft()-3?1:x>map.viewportRight()+3?2:0)
+                    | (y<map.viewportTop()-3?4:y>map.viewportBottom()+3?8:0);
+            if(outside==0)break;
+        }
+        if(outside!=0)return;
+        paint(g,map,Kind.BUILDING,area?Shape.POLYGON:Shape.LINE,vertices,List.of(),selected,selected,tint);
+    }
+    private static void paint(GuiGraphics g,CityMapPanel m,Kind kind,Shape shape,List<BlockPos> vertices,List<BlockPos> entrances,boolean selected,boolean draft,int color) {
+        int n=vertices.size();
         int[] xs=new int[n],ys=new int[n];
         for(int i=0;i<n;i++){var p=vertices.get(i); xs[i]=m.worldToScreenX(p.getX()+.5);ys[i]=m.worldToScreenY(p.getZ()+.5);}
         if(shape==Shape.POLYGON && n>=3){
@@ -243,7 +259,7 @@ public final class CityCartographyLayer {
             if(!visible(m,f))continue;
             if((f.kind()==Kind.STATION || f.kind()==Kind.BUILDING) &&
                     AtlasPlaceIcon.contains(mouseX,mouseY,m.worldToScreenX(d.label.getX()+.5),
-                    m.worldToScreenY(d.label.getZ()+.5),AtlasPlaceIcon.radius(m.zoom())))return selection(f);
+                    m.worldToScreenY(d.label.getZ()+.5),m.markerRadius()))return selection(f);
             if(x<d.minX-radius || x>d.maxX+radius || z<d.minZ-radius || z>d.maxZ+radius)continue;
             var pts=f.vertices();
             boolean inside=false;double distance=Double.POSITIVE_INFINITY;

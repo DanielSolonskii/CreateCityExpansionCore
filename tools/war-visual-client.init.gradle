@@ -1,0 +1,49 @@
+// Opt-in client acceptance. Test snapshots and the single-player save live under build/.
+gradle.projectsEvaluated {
+    def p = gradle.rootProject
+    def dir = p.file("build/checks/war-visual/${UUID.randomUUID()}")
+    def player = p.findProperty('warPlayer')?.toString()?.toBoolean()
+    def probe = p.sourceSets.create(player ? 'warPlayerTest' : 'warVisualTest') {
+        resources.srcDirs = []
+        compileClasspath += p.sourceSets.main.output + p.sourceSets.main.compileClasspath
+        runtimeClasspath += p.sourceSets.main.runtimeClasspath
+    }
+    p.tasks.named(probe.processResourcesTaskName).configure { from(p.sourceSets.main.output) }
+    p.neoForge.mods.named(p.mod_id).configure { modSourceSets.set([probe]) }
+    p.neoForge.runs.named('client').configure {
+        gameDirectory = dir
+        boolean compact = p.findProperty('warCompact')?.toString()?.toBoolean()
+        programArguments.addAll('--width',compact?'1410':'1500','--height',compact?'810':'870')
+        systemProperty 'ccec.telemetry.disabled', 'true'
+        systemProperty(player ? 'ccec.qa.war.player' : 'ccec.qa.war', dir.canonicalPath)
+        systemProperty 'ccec.qa.war.views', p.findProperty('warViews') ?: ''
+    }
+    p.tasks.named('prepareDevMods').configure { enabled = false }
+    def master = p.findProperty('warAudio')?.toString()?.toBoolean() ? '0.12' : '0.0'
+    def mods = p.tasks.register('prepareWarVisualClient', Copy) {
+        notCompatibleWithConfigurationCache('Each QA run needs a fresh game directory and world')
+        from(p.configurations.devRuntimeMods)
+        from(p.file('libs/FarmersDelight-1.21.1-1.3.4.jar'))
+        from(p.configurations.tfmgDevMod)
+        from(p.file('libs/electroenergetics-1.21.1-1.1.2.jar'))
+        into(new File(dir,'mods'))
+        doLast {
+            new File(dir,'options.txt').setText('onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nlang:ru_ru\nrenderDistance:9\nsimulationDistance:5\nguiScale:2\nfullscreen:false\nmaxFps:60\nsoundCategory_music:0.0\nsoundCategory_master:' + master + '\n','UTF-8')
+            def config = new File(dir, 'config')
+            config.mkdirs()
+            new File(config,'ccec-minimap.properties').setText('enabled=false\n','UTF-8')
+            logger.lifecycle("War UI client directory: ${dir}")
+        }
+    }
+    p.tasks.named('runClient').configure {
+        dependsOn mods, probe.classesTaskName
+        maxHeapSize = '3200m'
+        jvmArgs '-XX:ActiveProcessorCount=5'
+        doLast {
+            def result = new File(dir,player ? 'campaign.txt' : 'war-visual.txt')
+            if (!result.isFile() || result.readLines('UTF-8').last() != 'PASS')
+                throw new GradleException("War client check failed in ${dir}")
+            logger.lifecycle("Captured war screens in ${dir}/screenshots")
+        }
+    }
+}

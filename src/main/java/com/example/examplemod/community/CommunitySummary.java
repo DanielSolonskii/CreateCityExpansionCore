@@ -4,6 +4,7 @@ import com.example.examplemod.projects.*;
 import com.example.examplemod.economy.EconomyManager;
 import com.example.examplemod.alliance.*;
 import com.example.examplemod.auth.PlayerNames;
+import com.example.examplemod.auth.PlayerDisplayNames;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.nbt.*;
 import java.util.*;
@@ -32,6 +33,26 @@ public final class CommunitySummary {
             var project = projects.get(id);
             return project != null && CommunityActions.visible(project, actor) ? project : null;
         }, projects.journal());
+        if (includeInbox) {
+            for (Tag raw : out.getList("Inbox", Tag.TAG_COMPOUND)) {
+                var row = (CompoundTag) raw;
+                String kind = row.getString("Kind");
+                String recorded = row.getString("Name");
+                if (row.hasUUID("Peer") && (kind.equals("message") || kind.equals("friend_request")
+                        || kind.equals("friend_accepted") || kind.equals("friend_request_closed"))) {
+                    row.putString("Name", PlayerNames.historical(s, row.getUUID("Peer"), recorded));
+                } else if (kind.startsWith("cr_") && !kind.equals("cr_deposit") && !kind.equals("cr_withdraw")) {
+                    // Legacy bank notices store only the formatted amount and the counterparty label.
+                    String separator = " CR · ";
+                    int at = recorded.indexOf(separator);
+                    if (at < 0) continue;
+                    int start = at + separator.length();
+                    String label = recorded.substring(start);
+                    if (PlayerDisplayNames.placeholder(null, label))
+                        row.putString("Name", recorded.substring(0,start) + PlayerDisplayNames.UNKNOWN);
+                }
+            }
+        }
         var tasks=new ListTag();
         for(var c:cities.getCities()){var invite=c.getInvite(p.getUUID());if(invite!=null&&tasks.size()<24){var t=task("invite",c.getId(),c.getName(),"invite");t.putUUID("Token",invite.token());t.putBoolean("Allowed",cities.getMemberCity(p.getUUID())==null&&(invite.getInvokerId()==null||c.isAdmin(invite.getInvokerId())));tasks.add(t);}}
         int projectTotal=0;
@@ -42,7 +63,8 @@ public final class CommunitySummary {
         if(own!=null){var a=alliances.city(own.getId());if(a!=null){out.putUUID("AllianceId",a.id);out.putString("AllianceName",a.name);var ref=new AllianceBook.CityRef(own.getId(),own.getName(),own.getOwner(),own.getMembers().stream().map(CityMember::getPlayerId).collect(java.util.stream.Collectors.toSet()));
             UUID read=inbox.allianceRead(p.getUUID(),a.id);int at=-1;for(int i=0;i<a.chat.size();i++)if(a.chat.get(i).id().equals(read))at=i;
             boolean unread=read==null?inbox.history(p.getUUID()).stream().anyMatch(e->!e.read()&&e.kind().equals("alliance_message")&&a.id.equals(e.alliance())):a.chat.subList(at+1,a.chat.size()).stream().anyMatch(m->!m.author().equals(p.getUUID()));out.putInt("AllianceUnread",unread?1:0);
-            if(alliances.council(a,ref,p.getUUID()))for(var vote:a.proposals.values())if(tasks.size()<24&&vote.expires>System.currentTimeMillis()&&vote.electorate.contains(own.getId())&&!vote.votes.containsKey(own.getId()))tasks.add(task("council",a.id,a.name,"vote"));
+            for(var vote:a.proposals.values())if(tasks.size()<24&&vote.expires>System.currentTimeMillis()
+                    && alliances.canVote(a,ref,p.getUUID(),vote))tasks.add(task("council",a.id,a.name,"vote"));
         }
             for(var incoming:alliances.all())if(tasks.size()<24&&incoming.invitations.getOrDefault(own.getId(),0L)>System.currentTimeMillis()){var t=task("alliance",incoming.id,incoming.name,"alliance");t.putBoolean("Allowed",own.isOwner(p.getUUID()));tasks.add(t);}
         }

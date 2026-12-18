@@ -13,7 +13,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 @EventBusSubscriber(modid="createcityexpansioncore",bus=EventBusSubscriber.Bus.MOD)
 public final class BoardNetwork {
-    public enum Action { SAVE, SEARCH, ROSTER, INVITE, ACCEPT, DECLINE, START_STAGE, FINISH_STAGE }
+    public enum Action { SAVE, SEARCH, ROSTER, INVITE, ACCEPT, DECLINE, START_STAGE, FINISH_STAGE, SAVE_CITY, SAVE_SERVER, COMPLETE, DESIGN }
     public record Request(int menu, Action action, String text, String description, int page, UUID target) implements CustomPacketPayload {
         static final Type<Request> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("createcityexpansioncore","board_action"));
         static final StreamCodec<RegistryFriendlyByteBuf,Request> CODEC=StreamCodec.of((buf,r)->{
@@ -30,7 +30,7 @@ public final class BoardNetwork {
         @Override public Type<State> type(){return TYPE;}
     }
     @SubscribeEvent public static void register(RegisterPayloadHandlersEvent event) {
-        var channel=event.registrar("board-1");
+        var channel=event.registrar("board-6");
         channel.playToServer(Request.TYPE,Request.CODEC,(r,ctx)->ctx.enqueueWork(()->{
             if(ctx.player() instanceof ServerPlayer player && player.containerMenu instanceof BoardMenu menu && menu.containerId==r.menu) menu.handle(r,player);
         }));

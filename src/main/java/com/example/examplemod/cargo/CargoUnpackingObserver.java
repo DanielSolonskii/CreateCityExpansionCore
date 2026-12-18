@@ -76,7 +76,7 @@ public final class CargoUnpackingObserver {
                 }
                 if (nativeHandler == UnpackingHandler.DEFAULT && (orderShipment != null || !simulate)) {
                     try {
-                        proof = begin(level, target, state, side, items, box);
+                        proof = begin(level, target, state, side, items, box, simulate);
                     } catch (RuntimeException unsupported) {
                         if (orderShipment != null) return false;
                     }
@@ -138,7 +138,7 @@ public final class CargoUnpackingObserver {
         return moved;
     }
 
-    private static Observation begin(Level level, BlockPos pos, BlockState state, Direction side, List<ItemStack> items, ItemStack box) {
+    private static Observation begin(Level level, BlockPos pos, BlockState state, Direction side, List<ItemStack> items, ItemStack box, boolean simulate) {
         if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread() || box.getCount() != 1 || !PackageItem.isPackage(box)
                 || !level.hasChunkAt(pos) || items.isEmpty() || items.size() > 9) return null;
         UUID parcel = CargoParcelIdentity.id(box).orElse(null);
@@ -161,7 +161,12 @@ public final class CargoUnpackingObserver {
         }
         if (types.isEmpty()) return null;
         return new Observation(server, target, inventory, inventory.getSlots(), parcel, route.finalPoint(), types,
-                amounts.stream().mapToLong(Long::longValue).toArray(), totals(inventory, types));
+                amounts.stream().mapToLong(Long::longValue).toArray(), beforeTransfer(inventory,types,simulate));
+    }
+
+    // Create may probe a full vault many times. Only a real transfer needs before/after evidence.
+    static long[] beforeTransfer(IItemHandler inventory, List<ItemStack> types, boolean simulate) {
+        return simulate ? new long[0] : totals(inventory, types);
     }
 
     public static IItemHandler receivingHandler(ServerLevel level, BlockPos pos, BlockState state, Direction side) {

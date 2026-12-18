@@ -54,7 +54,7 @@ final class GrowthPanel {
             int t=top+i*PITCH;
             boolean hover=mx>=x && mx<x+LEFT && my>=t && my<t+33;
             rounded(g,x,t,LEFT-5,33,4,c==card?BRASS_TEXT:hover?GREEN:LINE);
-            rounded(g,x+1,t+1,LEFT-7,31,3,c==card?0xff393328:hover?0xff2b373b:DEEP);
+            rounded(g,x+1,t+1,LEFT-7,31,3,c == card ? 0xff473b2b : hover ? METAL : DEEP);
             if(c.getBoolean("active"))g.fill(x+4,t+29,x+4+(LEFT-13)*c.getInt("progress")/100,t+31,GREEN);
             if(!c.getString("icon").isBlank())g.renderItem(BuiltInRegistries.ITEM.get(ResourceLocation.parse(c.getString("icon"))).getDefaultInstance(),x+4,t+8);
             var pos=BlockPos.of(c.getLong("pos"));
@@ -66,7 +66,7 @@ final class GrowthPanel {
         }
         if(cards.size()>visible){
             int h=visible*PITCH;
-            g.fill(x+LEFT-4,top,x+LEFT-2,top+h,0xff435257);
+            g.fill(x+LEFT-4,top,x+LEFT-2,top+h,LINE);
             int sy=top+h*scroll/cards.size();
             g.fill(x+LEFT-4,sy,x+LEFT-2,sy+Math.max(4,h*visible/cards.size()),BRASS_TEXT);
         }
@@ -102,12 +102,12 @@ final class GrowthPanel {
             label(g,f,(row.contains("label")?row.getString("label"):stack.getHoverName().getString()),r+19,t+4,rw-tw-30,TEXT);
             g.drawString(f,amount,r+rw-5-tw,t+4,GREEN,false);
         }
-        if(rows.size()>visibleRows)g.fill(r+rw-2,top+42,r+rw,top+42+18*visibleRows,0xff435257);
+        if(rows.size()>visibleRows)g.fill(r+rw-2,top+42,r+rw,top+42+18*visibleRows,LINE);
         if(rows.size()>visibleRows)g.fill(r+rw-2,top+42+18*visibleRows*material/rows.size(),r+rw,top+42+18*visibleRows*(material+visibleRows)/rows.size(),BRASS_TEXT);
         if(rows.size()==1 && end-top>=160){
             var row=rows.getCompound(0);
             int need=row.getInt("need"),used=row.getInt("used");
-            g.fill(r,top+66,r+rw,top+67,0xff425159);
+            g.fill(r,top+66,r+rw,top+67,LINE);
             label(g,f,"Сдано",r,top+76,rw,MUTED);
             String total=used+" / "+need;
             g.drawString(f,total,r+rw-f.width(total),top+76,TEXT,false);

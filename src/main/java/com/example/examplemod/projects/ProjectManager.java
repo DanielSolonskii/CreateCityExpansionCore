@@ -4,6 +4,8 @@ import java.util.*;
 import java.util.function.Predicate;
 import java.util.function.BiPredicate;
 import static com.example.examplemod.projects.Project.*;
+import com.example.examplemod.projectboard.BoardLedger;
+import com.example.examplemod.projectboard.BoardScope;
 
 /** One lifecycle, with scope-specific authority/funding. All calls run on the server thread. */
 public final class ProjectManager {
@@ -32,16 +34,18 @@ public final class ProjectManager {
     private final Accounts accounts;
     private final Map<UUID,Project> projects=new LinkedHashMap<>();
     private long serverIssued;
+    private final BoardLedger boards = new BoardLedger();
+    public BoardLedger boards(){return boards;}
     private final ProjectJournal journal=new ProjectJournal();
     public ProjectJournal journal(){return journal;}
     public ProjectManager(Accounts accounts){this.accounts=Objects.requireNonNull(accounts);}
     public List<Project> all(){return List.copyOf(projects.values());}
     public Project get(UUID id){return projects.get(id);}
-    public long serverIssued(){return serverIssued;}
-    public long serverReserved(){return projects.values().stream().filter(p->p.scope()==Scope.SERVER).mapToLong(Project::reserved).reduce(0,Math::addExact);}
+    public long serverIssued(){return Math.addExact(serverIssued,boards.issued());}
+    public long serverReserved(){return projects.values().stream().filter(p->p.scope()==Scope.SERVER).mapToLong(Project::reserved).reduce(boards.reserved(BoardScope.SERVER,null),Math::addExact);}
     public long serverLimit(){return Math.max(0,accounts.serverBudget());}
-    public long serverAvailable(){return Math.max(0,serverLimit()-serverIssued-Math.min(serverReserved(),Math.max(0,serverLimit()-serverIssued)));}
-    public boolean hasActive(UUID city){return projects.values().stream().anyMatch(p->Objects.equals(p.city(),city)&&!p.status().terminal());}
+    public long serverAvailable(){return Math.max(0,Math.max(0,serverLimit()-serverIssued())-serverReserved());}
+    public boolean hasActive(UUID city){return boards.reserved(BoardScope.CITY,city)>0 || projects.values().stream().anyMatch(p->Objects.equals(p.city(),city)&&!p.status().terminal());}
     public List<Project> visible(Actor actor,int filter) {
         return projects.values().stream().filter(p -> visibleTo(actor, p))
                 .filter(p->switch(filter){case 1->p.author().equals(actor.player())||p.executor()!=null&&p.executor().representative().equals(actor.player());
@@ -225,7 +229,15 @@ public final class ProjectManager {
         projects.clear();
         if(old.size()!=issuanceReceipts.size())accounts.dirty();
     }
-    public net.minecraft.nbt.CompoundTag save(){var records=new ArrayList<>(issuanceReceipts);records.addAll(all());var tag=ProjectCodec.save(records);tag.putLong("ServerIssued",serverIssued);tag.put("CommunityJournal",journal.save());return tag;}
+    public net.minecraft.nbt.CompoundTag save(){
+        var records=new ArrayList<>(issuanceReceipts);records.addAll(all());
+        var tag=ProjectCodec.save(records);
+        // ServerIssued remains the exact sum of legacy paid Project records.
+        tag.putLong("ServerIssued",serverIssued);
+        tag.put("BoardLedger",boards.save());
+        tag.put("CommunityJournal",journal.save());
+        return tag;
+    }
     public void load(net.minecraft.nbt.CompoundTag tag) {
         issuanceReceipts=List.of();journal.load(tag.getCompound("CommunityJournal"));projects.clear();for(Project p:ProjectCodec.load(tag)) {
             if(projects.putIfAbsent(p.id(),p)!=null)throw new IllegalStateException("Duplicate project in save");
@@ -233,6 +245,9 @@ public final class ProjectManager {
         long paid=projects.values().stream().filter(p->p.scope()==Scope.SERVER&&p.paid()).mapToLong(Project::reward).reduce(0,Math::addExact);
         serverIssued=tag.contains("ServerIssued")?tag.getLong("ServerIssued"):paid;
         if(serverIssued<0||serverIssued!=paid)throw new IllegalStateException("Server projects issuance ledger mismatch");
-        Math.addExact(serverIssued,serverReserved());
+        if(tag.contains("BoardLedger") && tag.getCompound("BoardLedger").isEmpty())
+            throw new IllegalStateException("Missing construction ledger");
+        boards.load(tag.getCompound("BoardLedger"));
+        Math.addExact(serverIssued(),serverReserved());
     }
 }

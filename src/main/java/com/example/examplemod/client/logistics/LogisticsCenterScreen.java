@@ -1,232 +1,241 @@
 package com.example.examplemod.client.logistics;
 
-import com.example.examplemod.client.screen.AtlasFormStyle;
-
+import com.example.examplemod.cargo.center.CenterDelta;
 import com.example.examplemod.cargo.center.CenterRequest;
 import com.example.examplemod.client.CommunityFx;
+import com.example.examplemod.client.screen.AtlasFormStyle;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
+
 import java.util.*;
 import static com.example.examplemod.client.logistics.LogisticsSkin.*;
 
-/** Native dispatch workspace. Browsing is read-only; server forms own every mutation. */
+/** Task-first freight desk. Selection requests read the server's current capabilities before opening a form. */
 public final class LogisticsCenterScreen extends Screen implements CenterResponseScreen {
-    private static final String[] IDS = {"dashboard", "map", "trains", "lines", "points", "warehouses", "trade", "shipments", "access", "companies", "fleet", "roads", "debts", "trade_contracts", "master_city"};
-    private static final String[] TASKS = {"buy", "send", "track", "network"};
-    private record Navigation(int section, ActionButton button) {}
-    private boolean networkMode, openNetwork, guideChecked, operator;
-    private int section, sidebar, scroll, page, detailScroll, detailContentHeight, navScroll, dashboardScroll;
+    private static final String[] IDS = {"dashboard","map","trains","lines","points","warehouses","trade","shipments",
+            "access","companies","fleet","roads","debts","trade_contracts","master_city"};
+    private MasterExchange exchange;
+    private boolean networkMode, management, operator, pending, readTimedOut, reverse, onlyProblems;
+    private int section, scroll, page;
+    private String query="", lastResult="", intent="";
+    private long sent, received, searchChanged, retryAt, opened;
     private UUID selected, lastRequest;
     private CompoundTag state = new CompoundTag();
-    private long sent, received, searchChanged, sectionChanged = net.minecraft.Util.getMillis(), selectedAt, clickedAt;
-    private boolean pending, reverse, onlyProblems, readTimedOut;
+    private FreightDesk.Grid grid;
     private EditBox search;
-    private ActionButton mapButton, sellButton;
-    private ActionButton terminalPonder, warehousePonder;
-    private CenterLayout layout;
-    private ActionButton previousPage, nextPage, actionsButton, refreshButton, sortButton, problemButton, mapLaunchButton, networkButton;
-    private final List<ActionButton> dashboardButtons = new ArrayList<>();
-    private final List<Navigation> navigationButtons = new ArrayList<>();
-    private String query = "", lastResult = "", actionsHint = "";
+    private ActionButton primary,previous,next,more;
+    private final List<ActionButton> cards = new ArrayList<>();
+    private final List<FreightDesk.Task> tasks = new ArrayList<>();
+    private List<CompoundTag> rows = List.of();
+    LogisticsMapOverlay.ReturnToMap mapReturn;
 
     public LogisticsCenterScreen() { super(tr("title")); }
-
     public record View(int section, boolean network, boolean reverse, boolean onlyProblems, String query,
-                       int page, int scroll, int detailScroll, int navScroll, int dashboardScroll, UUID selected) {
+                       int page, int scroll, boolean management, String intent, UUID selected) {
         public LogisticsCenterScreen restore() {
-            var center=new LogisticsCenterScreen();
-            center.section=section; center.networkMode=network; center.reverse=reverse; center.onlyProblems=onlyProblems;
-            center.query=query; center.page=page; center.scroll=scroll; center.detailScroll=detailScroll;
-            center.navScroll=navScroll; center.dashboardScroll=dashboardScroll; center.selected=selected;
-            center.guideChecked=true;
-            return center;
+            var c=new LogisticsCenterScreen();
+            c.section=section; c.networkMode=network; c.reverse=reverse; c.onlyProblems=onlyProblems;
+            c.query=query; c.page=page; c.scroll=scroll; c.selected=selected; c.intent=intent; c.management=management;
+            return c;
         }
     }
-    public View view() {
-        return new View(section,networkMode,reverse,onlyProblems,query,page,scroll,detailScroll,navScroll,dashboardScroll,selected);
+    public View view() { return new View(section,networkMode,reverse,onlyProblems,query,page,scroll,management,intent,selected); }
+
+    static Component desk(String key,Object... values){return Component.translatable("ccec.center.desk."+key,values);}
+    public void focusObject(String kind, UUID id) {
+        int target=switch(kind) {
+            case "train"->2; case "line"->3; case "point","station"->4; case "warehouse"->5;
+            case "offer"->6; case "shipment"->7; case "company"->9; case "fleet"->10; case "road"->11;
+            case "debt"->12; case "trade_contract"->13; case "master_city"->14; default->kind.startsWith("company_")?9:0;
+        };
+        networkMode=Set.of(2,3,4,8,9,10,11,12,14).contains(target);management=false;
+        reset(target,""); selected=id;showSelected=id!=null;
     }
-    LogisticsMapOverlay.ReturnToMap mapReturn;
-    @Override public void onClose() {
-        var destination=mapReturn;
-        mapReturn=null;
-        if (destination != null && destination.restore()) return;
+
+    private void reset(int next,String purpose) {
+        exchange=null;section=next;intent=purpose;query=lastResult="";selected=lastRequest=null;showSelected=false;
+        page=scroll=0;received=searchChanged=retryAt=0;reverse=onlyProblems=pending=readTimedOut=false;
+        state=new CompoundTag();rows=List.of();
+    }
+
+    private void selectSection(int next,String purpose) {
+        if (section==0 && next==13 && purpose.isEmpty()) { minecraft.setScreen(new MasterStoreScreen(this));return; }
+        if (next==6 && purpose.isEmpty()) { minecraft.setScreen(new CargoMarketScreen(this));return; }
+        reset(next,next==14&&purpose.isEmpty()?"MARKET_BOARD":purpose);rebuildWidgets();
+    }
+
+    void openMarketSeller() {
+        reset(5,"PUBLISH");networkMode=management=false;minecraft.setScreen(this);
+    }
+
+    @Override public void onClose(){
+        if(mapReturn!=null){var destination=mapReturn;mapReturn=null;if(destination.restore())return;}
+        if(intent.equals("MARKET_CONFIG")||intent.equals("ARCHIVE")){selectSection(14,"MARKET_BOARD");return;}
+        if(section==13&&exchange!=null){selectSection(13,"");return;}
+        if(section!=0){selectSection(0,"");return;}
+        if(management){management=false;rebuildWidgets();return;}
         super.onClose();
     }
 
-    public void focusObject(String kind, UUID id) {
-        guideChecked = true;
-        query = ""; reverse = onlyProblems = false; page = scroll = detailScroll = dashboardScroll = 0;
-        state = new CompoundTag(); received = 0;
-        section = switch (kind) { case "train" -> 2; case "line" -> 3; case "point", "station" -> 4; case "warehouse" -> 5; case "offer" -> 6; case "shipment" -> 7; case "company" -> 9; case "fleet" -> 10; case "road" -> 11; case "debt" -> 12; case "trade_contract" -> 13; case "master_city" -> 14; default -> kind.startsWith("company_")?9:0; };
-        selected = id;
-        if (section == 2 || section == 3 || section == 4 || section == 8) networkMode = true;
+    private void openMap(){LogisticsMapOverlay.open(this,state.getCompound("SelectedRow"));}
+    private void openGuide(){minecraft.setScreen(state.contains("Guide")?new EconomicHelpScreen(this,state.getCompound("Guide")):CenterGuideScreen.forSection(this,section,intent));}
+    private ActionButton button(int x,int y,int w,Component label,int icon,Runnable run){
+        return addRenderableWidget(new ActionButton(x,y,w,22,label,run,icon));
     }
-
-    @Override protected void init() {
+    @Override protected void init(){
         CommunityFx.load();
-        layout = CenterLayout.of(width, height); sidebar = layout.sidebar();
-        navigationButtons.clear(); dashboardButtons.clear(); actionsHint = "";
-        var mode = new ActionButton(6, 42, sidebar - 12, 22,
-                layout.compact() ? Component.empty() : tr(networkMode ? "mode.network" : "mode.player"),
-                () -> { networkMode = !networkMode; navScroll = 0; selectSection(0); rebuildWidgets(); }, 21);
-        addRenderableWidget(mode.hint(tr("mode.help")).narration(tr(networkMode ? "mode.network" : "mode.player")));
-        rebuildNavigation();
-        var help = layout.help();
-        addRenderableWidget(new ActionButton(help.x(), help.y(), help.width(), help.height(),
-                layout.compact() ? Component.empty() : tr("ui.help"), this::openGuide, 15)
-                .hint(tr("ui.help_hint")).narration(tr("ui.help")));
-        ensureNavigationVisible();
-
-        var s = layout.search();
-        search = AtlasFormStyle.field(font, s.x(), s.y(), s.width(), s.height(), tr("search"));
-        search.setHint(tr("search")); search.setMaxLength(96); search.setValue(query);
-        search.setTooltip(net.minecraft.client.gui.components.Tooltip.create(tr("setup_route.search_hint")));
-        search.setResponder(value -> { query = value; searchChanged = net.minecraft.Util.getMillis(); });
-        addRenderableWidget(search);
-        var box = layout.toolbar(0);
-        refreshButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.empty(), this::refresh, 16)
-                .hint(tr("setup_route.refresh_hint")).narration(tr("refresh")));
-        box = layout.toolbar(1);
-        sortButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.empty(),
-                () -> { reverse = !reverse; scroll = 0; }, 17).hint(tr("setup_route.sort_hint")).narration(tr("sort")));
-        box = layout.toolbar(2);
-        problemButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.empty(),
-                () -> { onlyProblems = !onlyProblems; scroll = 0; }, 13).hint(tr("setup_route.problems_hint")).narration(tr("problems")));
-        box = layout.map();
-        mapButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), box.width() < 50 ? Component.empty() : tr("map"), this::openMap, 1).hint(tr("map_hint")).narration(tr("map")));
-        sellButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), tr("market.sell"), () -> selectSection(5)).hint(tr("market.sell_hint")));
-        box = layout.previous();
-        previousPage = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.empty(), () -> {
-            if (page > 0) { page--; scroll = 0; refresh(); }
-        }, 18).hint(tr("setup_route.previous_hint")).narration(tr("ui.previous_page")));
-        box = layout.next();
-        nextPage = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), Component.empty(), () -> {
-            if ((page + 1) * 32 < state.getInt("Total")) { page++; scroll = 0; refresh(); }
-        }, 19).hint(tr("setup_route.next_hint")).narration(tr("ui.next_page")));
-        box = layout.actions();
-        int ponderWidth = Math.min(82, box.x() - layout.next().right() - 8);
-        int ponderX = box.x() - 4 - ponderWidth;
-        terminalPonder = addRenderableWidget(CargoPonder.button(ponderX, box.y(), ponderWidth, box.height(), false));
-        warehousePonder = addRenderableWidget(CargoPonder.button(ponderX, box.y(), ponderWidth, box.height(), true));
-        actionsButton = addRenderableWidget(new ActionButton(box.x(), box.y(), box.width(), box.height(), tr("actions"),
-                () -> {
-                    var form = buyerForm();
-                    minecraft.setScreen(form == null ? new CenterActionsScreen(this, state) : new CenterActionScreen(this, form, state.copy()));
-                }, 27).primary().hint(tr("home.actions_help")));
-        mapLaunchButton = addRenderableWidget(new ActionButton(layout.left() + 16, height - 91,
-                Math.min(230, layout.area() - 32), 28, tr("ui.open_map"), this::openMap, 1).primary().hint(tr("map_hint")));
-        networkButton = addRenderableWidget(new ActionButton(s.x(), s.y(), s.width(), s.height(), tr("visual.network"),
-                () -> minecraft.setScreen(new CenterNetworkScreen(this))).hint(tr("visual.network_help")));
-        int[] targets = {6, 5, 7, 4}, symbols = {6, 5, 7, 4};
-        for (int i = 0; i < TASKS.length; i++) {
-            final int target = targets[i]; var card = layout.dashboardCard(i);
-            var button = new ActionButton(card.x(), card.y(), card.width(), Math.min(34, card.height()), tr("home." + TASKS[i]), () -> {
-                if (target == 4) minecraft.setScreen(new CargoSetupScreen(this));
-                else selectSection(target);
-            }, symbols[i]).hint(tr("home." + TASKS[i] + ".hint"));
-            addWidget(button); dashboardButtons.add(button);
+        managementOperator=operator;opened=net.minecraft.Util.getMillis();grid=FreightDesk.grid(width,height,section==0);
+        cards.clear();tasks.clear();search=null;
+        if(intent.startsWith("MARKET_")){
+            if(exchange==null)exchange=new MasterExchange(this,section==14,intent.equals("MARKET_CONFIG"));
+            exchange.init(state);
+            if(!pending&&received==0)refresh();
+            return;
         }
-        updateControls();
-        refresh();
-    }
-
-    private void updateControls() {
-        if (search == null) return;
-        boolean list = section >= 2;
-        networkButton.visible = section == 3;
-        terminalPonder.visible = section == 4;
-        warehousePonder.visible = section == 5;
-        sellButton.visible = section == 6;
-        mapButton.visible = !sellButton.visible;
-        search.visible = list && section != 3; search.active = search.visible;
-        if (!search.visible && search.isFocused()) setFocused(null);
-        refreshButton.visible = sortButton.visible = problemButton.visible = list;
-        sortButton.selected(reverse); problemButton.selected(onlyProblems);
-        mapLaunchButton.visible = section == 1;
-        previousPage.visible = nextPage.visible = list && state.getInt("Total") > 32;
-        previousPage.active = !pending && page > 0;
-        nextPage.active = !pending && (page + 1) * 32 < state.getInt("Total");
-        actionsButton.visible = list;
-        actionsButton.active = !pending && !state.getList("Forms", 10).isEmpty();
-        boolean buying = buyerForm() != null;
-        actionsButton.setMessage(tr(buying ? "action.BUY" : "actions"));
-        String hint = buying ? "home.buy.hint" : actionsButton.active ? "home.actions_help" : pending ? "ui.wait_actions" : "ui.no_actions";
-        if (!hint.equals(actionsHint)) { actionsHint = hint; actionsButton.hint(tr(hint)); }
-        positionDashboard();
-        positionNavigation();
-    }
-
-    private CompoundTag buyerForm() {
-        if (section != 6 || selected == null) return null;
-        var row = state.getCompound("SelectedRow");
-        if (!row.hasUUID("Id") || !selected.equals(row.getUUID("Id")) || row.getBoolean("Manage")
-                || !"QUEUED".equals(row.getString("Status")) || row.getInt("Remaining") < 1) return null;
-        for (var entry : state.getList("Forms", 10)) {
-            var form = (CompoundTag) entry;
-            if ("BUY".equals(form.getString("Action"))) return form;
+        int x=grid.left(),w=grid.width(),end=x+w;
+        if(section==0){
+            tasks.addAll(management?FreightDesk.MANAGE:networkMode?FreightDesk.BUILD:FreightDesk.TRADE);
+            int y=grid.top()-31;
+            int tab=(w-10)/2;
+            button(x,y,tab,desk("trade"),6,()->{networkMode=management=false;rebuildWidgets();}).selected(!networkMode);
+            button(end-tab,y,tab,desk("build"),4,()->{networkMode=true;management=false;rebuildWidgets();}).selected(networkMode&&!management);
+            int actionWidth=(w-12)/3;
+            button(x,grid.bottom()+7,actionWidth,tr("map"),1,this::openMap);
+            button(x+actionWidth+6,grid.bottom()+7,actionWidth,tr("ui.help"),15,this::openGuide);
+            if(operator&&management)button(end-actionWidth,grid.bottom()+7,actionWidth,desk("operator"),23,()->selectSection(14,""));
+            else button(end-actionWidth,grid.bottom()+7,actionWidth,management?tr("back"):desk("manage"),management?18:21,()->{management=!management;rebuildWidgets();});
+        } else {
+            button(x,7,26,Component.empty(),18,this::onClose).hint(tr("back")).narration(tr("back"));
+            button(end-26,7,26,Component.empty(),15,this::openGuide).hint(tr("ui.help")).narration(tr("ui.help"));
+            button(end-56,7,26,Component.empty(),1,this::openMap).hint(tr("map")).narration(tr("map"));
+            if(section==13||section==14)button(end-130,7,70,tr("exchange.rates"),-1,
+                    ()->selectSection(section,"MARKET_BOARD")).primary().hint(tr("exchange.hint"));
+            boolean ponder=section==4||section==5;
+            if(ponder)addRenderableWidget(CargoPonder.button(end-125,7,65,22,section==5));
+            int ty=grid.top()-27;
+            search=AtlasFormStyle.field(font,x+2,ty+1,w-98,19,tr("search"));
+            search.setMaxLength(96);search.setValue(query);search.setHint(tr("search"));
+            search.setResponder(v->{query=v;searchChanged=net.minecraft.Util.getMillis();});addRenderableWidget(search);
+            button(end-86,ty,26,Component.empty(),13,()->{onlyProblems=!onlyProblems;scroll=0;refreshCards();})
+                    .selected(onlyProblems).hint(tr("setup_route.problems_hint")).narration(tr("problems"));
+            button(end-56,ty,26,Component.empty(),17,()->{reverse=!reverse;scroll=0;refreshCards();})
+                    .selected(reverse).hint(tr("setup_route.sort_hint")).narration(tr("sort"));
+            button(end-26,ty,26,Component.empty(),16,this::refresh).hint(tr("setup_route.refresh_hint")).narration(tr("refresh"));
+            var footer=CenterLayout.of(width,height);
+            previous=footerButton(footer.previous(),Component.empty(),18,()->changePage(-1)).hint(tr("ui.previous_page"));
+            next=footerButton(footer.next(),Component.empty(),19,()->changePage(1)).hint(tr("ui.next_page"));
+            primary=footerButton(footer.actions(),tr("actions"),-1,this::doPrimary).primary();
+            more=footerButton(footer.more(),desk("more"),27,()->minecraft.setScreen(new CenterActionsScreen(this,snapshot())));
         }
-        return null;
+        refreshCards();
+        if(!pending && received==0)refresh();
     }
 
-    private int dashboardContentBottom() {
-        int bottom = layout.dashboardCard(3).bottom();
-        if (height < 260) return bottom + 4;
-        int columns = layout.area() >= 440 ? 4 : 2;
-        return bottom + 18 + 20 + ((4 + columns - 1) / columns) * 46 + 18
-                + font.wordWrapHeight(tr("ui.dashboard_tip"), layout.area() - 4) + 8;
+    private ActionButton footerButton(CenterLayout.Rect box,Component label,int glyph,Runnable run){
+        return button(box.x(),box.y(),box.width(),label,glyph,run);
+    }
+    private void changePage(int n){page+=n;scroll=0;selected=null;refresh();}
+    private void refreshCards(){
+        if(exchange!=null){rebuildWidgets();return;}
+        int focus=cards.indexOf(getFocused());
+        cards.forEach(this::removeWidget);cards.clear();
+        if(section!=0){
+            var list=new ArrayList<CompoundTag>();
+            for(Tag raw:state.getList("Rows",10)){
+                var row=(CompoundTag)raw;
+                if(!onlyProblems||CenterPresentation.problem(row.getString("Status")))list.add(row);
+            }
+            if(reverse)Collections.reverse(list);
+            rows=list;
+        }
+        int count=section==0?tasks.size():rows.size();
+        for(int i=0;i<count;i++){
+            int index=i;
+            var box=grid.box(i,scroll);
+            Component label=section==0?desk(tasks.get(i).key()):Component.literal(name(rows.get(i)));
+            var button=new ActionButton(box.x(),box.y(),box.width(),box.height(),label,()->activateCard(index));
+            addWidget(button);cards.add(button);
+        }
+        positionCards();updateControls();
+        if(focus>=0&&focus<cards.size()&&cards.get(focus).visible)setFocused(cards.get(focus));
     }
 
-    private void positionDashboard() {
-        int bottom = height - 58;
-        dashboardScroll = Math.clamp(dashboardScroll, 0, CenterPresentation.scrollLimit(dashboardContentBottom() - 58, bottom - 58));
-        for (int i = 0; i < dashboardButtons.size(); i++) {
-            var box = layout.dashboardCard(i); var button = dashboardButtons.get(i);
-            button.setY(box.y() - dashboardScroll);
-            button.visible = section == 0 && button.getY() >= 58 && button.getY() + button.getHeight() <= bottom;
-            button.active = button.visible;
+    private void positionCards(){
+        scroll=Math.clamp(scroll,0,grid.limit(cards.size()));
+        for(int i=0;i<cards.size();i++){
+            var b=cards.get(i);var box=grid.box(i,scroll);b.setY(box.y());
+            b.visible=box.bottom()>grid.top() && box.y()<grid.bottom();
+            b.active=b.visible;
         }
     }
-
-    private void positionNavigation() {
-        if (layout == null) return;
-        navScroll = Math.clamp(navScroll, 0, layout.navigationLimit(navigationButtons.size()));
-        var viewport = layout.navigation();
-        for (int i = 0; i < navigationButtons.size(); i++) {
-            var entry = navigationButtons.get(i); var box = layout.navigationRow(i, navScroll);
-            entry.button().setY(box.y()); entry.button().selected(entry.section() == section);
-            entry.button().visible = box.y() >= viewport.y() && box.bottom() <= viewport.bottom();
-        }
+    private void activateCard(int i){
+        if(section==0){var task=tasks.get(i);selectSection(task.section(),task.intent());return;}
+        var row=rows.get(i);
+        if(row.hasUUID("Id")) minecraft.setScreen(new CenterDetailsScreen(this,row));
     }
 
-    private static int sectionIcon(int target){return switch(target){case 9->12;case 10->2;case 11->3;case 12->22;case 13->23;case 14->23;default->target;};}
-    private void rebuildNavigation(){
-        for(var entry:navigationButtons)removeWidget(entry.button());navigationButtons.clear();
-        for(int target:navigation()){
-            var button=new ActionButton(6,70,sidebar-12,layout.navigationStep()-3,
-                layout.compact()?Component.empty():tr("tab."+IDS[target]),()->selectSection(target),sectionIcon(target));
-            button.hint(tr("nav_hint."+IDS[target])).narration(tr("tab."+IDS[target]));
-            addWidget(button);navigationButtons.add(new Navigation(target,button));
-        }
+    private String createCode(){return switch(section){
+        case 2->"TRAIN_REGISTER";case 4->"POINT_CREATE";case 5->"WAREHOUSE_REGISTER";case 9->"COMPANY_CREATE";
+        case 11->"ROAD_REGISTER";default->"";
+    };}
+    private void updateControls(){
+        if(section==0||exchange!=null)return;
+        previous.visible=next.visible=state.getInt("Total")>32;
+        previous.active=!pending&&page>0;next.active=!pending&&(page+1)*32<state.getInt("Total");
+        boolean canCreate=FreightDesk.form(state,createCode())!=null;
+        boolean any=!state.getList("Forms",10).isEmpty();
+        primary.visible=canCreate||any||section==3||section==7||section==13||section==10||section==5;
+        primary.active=!pending;
+        String code=canCreate?createCode():"";
+        Component label=canCreate?tr("action."+code):section==3?tr("visual.network"):any?tr("actions"):
+                section==7?desk("shop"):section==10?desk("trains"):desk("stores");
+        primary.setMessage(label);
+        more.visible=canCreate&&state.getList("Forms",10).size()>1;
+        more.active=!pending;
+        if(section==5&&state.contains("Choices")&&state.getCompound("Choices").getList("ManagedPoints",10).isEmpty())
+            primary.setMessage(desk("terminal"));
     }
-
-    private void ensureNavigationVisible() {
-        int[] nav = navigation();
-        for (int i = 0; i < nav.length; i++) if (nav[i] == section) {
-            int top = i * layout.navigationStep(), bottom = top + layout.navigationStep();
-            if (top < navScroll) navScroll = top;
-            if (bottom > navScroll + layout.navigation().height()) navScroll = bottom - layout.navigation().height();
-        }
-        positionNavigation();
+    private void doPrimary(){
+        if(section==5&&state.getCompound("Choices").getList("ManagedPoints",10).isEmpty()){selectSection(4,"");return;}
+        var create=FreightDesk.form(state,createCode());
+        if(create!=null)openForm(create);
+        else if(section==3)minecraft.setScreen(new CenterNetworkScreen(this));
+        else if(!state.getList("Forms",10).isEmpty()) minecraft.setScreen(new CenterActionsScreen(this,snapshot()));
+        else if(section==7)selectSection(6,"");
+        else if(section==10)selectSection(2,"");
+        else selectSection(5,"");
     }
-
+    void exchangePage(String mode){selectSection(section,mode);}
+    void exchangeWidget(ActionButton widget){addRenderableWidget(widget);}
+    void exchangeRefresh(){rebuildWidgets();}
+    boolean exchangeReady(){return !pending&&!readTimedOut;}
+    void exchangeItem(UUID id){selected=id;refresh();}
+    void exchangeContract(UUID contract) {
+        reset(13,"");networkMode=management=false;
+        selected=contract;showSelected=contract!=null;rebuildWidgets();
+    }
+    void exchangeEditor(boolean edit) {
+        minecraft.setScreen(new MarketPolicyScreen(this,edit?state.getCompound("SelectedRow"):new CompoundTag(),state.getString("Held"),state.getLong("TransactionLimit")));
+    }
+    UUID savePolicy(UUID policy,CompoundTag values){
+        selected=policy;
+        return mutate("MASTER_POLICY",values);
+    }
+    void openForm(CompoundTag form){
+        if(form.getString("Action").equals("WAREHOUSE_RECEIVER"))minecraft.setScreen(new EquipmentWizardScreen(this,snapshot()));
+        else minecraft.setScreen(new CenterActionScreen(this,form,snapshot()));
+    }
+    String intent(){return intent;}
+    boolean ready(UUID id){var row=state.getCompound("SelectedRow");return id!=null&&!pending&&row.hasUUID("Id")&&id.equals(row.getUUID("Id"));}
     private void request(CompoundTag q) {
         q.putBoolean("CenterV2", true); q.putUUID("Request", UUID.randomUUID()); q.putString("Section", IDS[section]);
+        if(exchange!=null||intent.equals("ARCHIVE"))q.putString("Focus",intent);
         q.putString("Search", query); q.putInt("Page", page); if (selected != null) q.putUUID("Selected", selected);
-        lastRequest = q.getUUID("Request"); PacketDistributor.sendToServer(new CenterRequest(q));
+        lastRequest = q.getUUID("Request"); retryAt=0; PacketDistributor.sendToServer(new CenterRequest(q));
         sent = net.minecraft.Util.getMillis(); pending = true; readTimedOut = false;
     }
     private void refresh() {
@@ -239,326 +248,222 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
         var q = new CompoundTag(); q.putString("Action", "VIEW"); q.putString("StockSearch", value); request(q); return lastRequest;
     }
     CompoundTag snapshot() { return state.copy(); }
-    void selectForDetails(UUID id) { selected = id; detailScroll = 0; selectedAt = net.minecraft.Util.getMillis(); refresh(); }
+    void selectForDetails(UUID id) { selected = id; if (!ready(id)) refresh(); }
     UUID mutate(String action, CompoundTag values, UUID quote) {
+        // Both the card shortcut and More use this path. Switch on submit so cancelling
+        // leaves the terminal selected and the reply can select the new warehouse.
+        if (section == 4 && "WAREHOUSE_REGISTER".equals(action)) reset(5, "");
         var q = new CompoundTag(); q.putString("Action", action); q.putString("Kind", state.getCompound("SelectedRow").getString("Kind"));
         q.putBoolean("Confirmed", true); q.put("Values", values.copy()); if (quote != null) q.putUUID("QuoteToken", quote);
         request(q); return lastRequest;
     }
-    @Override public void accept(CompoundTag data) {
-        if (data.hasUUID("Request") && !data.getUUID("Request").equals(lastRequest) && !data.getBoolean("Open")) return;
-        if (!data.getString("Section").equals(IDS[section]) && !data.getBoolean("Open")) return;
-        if (!data.getBoolean("Unchanged")) { state = com.example.examplemod.cargo.center.CenterDelta.apply(state, data); page = state.getInt("Page"); }
-        else if (data.contains("Hash")) state.putInt("Hash", data.getInt("Hash"));
-        if(state.contains("Operator")&&operator!=state.getBoolean("Operator")){operator=state.getBoolean("Operator");rebuildNavigation();ensureNavigationVisible();}
-        received = net.minecraft.Util.getMillis(); pending = false; readTimedOut = false;
-        lastResult = !data.getString("Result").equals("ok") || data.getBoolean("Mutation") ? result(data.getString("Result")) : "";
-        updateControls();
-        if (openNetwork && section == 3 && minecraft.screen == this) { openNetwork = false; minecraft.setScreen(new CenterNetworkScreen(this)); }
-    }
-    @Override public void tick() {
-        super.tick(); long now = net.minecraft.Util.getMillis();
-        if (pending && CenterPresentation.timedOut(sent, now)) { pending = false; readTimedOut = true; lastResult = text("timeout"); }
-        if (searchChanged > 0 && now - searchChanged > 350) { searchChanged = 0; page = scroll = 0; refresh(); }
-        else if (!pending && !readTimedOut && now - sent > 3000) refresh();
-        updateControls();
-        if (!guideChecked && com.example.examplemod.client.OnboardingClient.stateReady() && minecraft.screen == this && minecraft.player != null && (received > 0 || readTimedOut)) {
-            guideChecked = true;
-            if (!com.example.examplemod.client.OnboardingClient.skipped() && LogisticsTutorial.shouldOpen()) minecraft.setScreen(new CenterGuideScreen(this));
+    @Override public void accept(CompoundTag data){
+        if(!data.getBoolean("Open")&&((data.hasUUID("Request")&&!data.getUUID("Request").equals(lastRequest))
+                ||!data.getString("Section").equals(IDS[section])))return;
+        if(data.getBoolean("Unchanged")&&!data.contains("Hash")&&"ok".equals(data.getString("Result"))){
+            // A rate-limited read is not an empty page or an authorization response.
+            retryAt=net.minecraft.Util.getMillis()+270;return;
+        }
+        pending=readTimedOut=false;retryAt=0;received=net.minecraft.Util.getMillis();
+        if(!data.getBoolean("Unchanged")){
+            state=CenterDelta.apply(state,data);
+            page=state.getInt("Page");operator=state.getBoolean("Operator");
+        }
+        boolean ok="ok".equals(data.getString("Result"));
+        lastResult=!ok||data.getBoolean("Mutation")?result(data.getString("Result")):"";
+        CompoundTag row=state.getCompound("SelectedRow");
+        if(ok&&data.getBoolean("Mutation")&&row.hasUUID("Id"))selected=row.getUUID("Id");
+        if(minecraft.screen==this&&!data.getBoolean("Unchanged")){
+            if(section==0&&operator!=managementOperator)rebuildWidgets();
+            else refreshCards();
+        }
+        if(showSelected&&minecraft.screen==this&&ready(selected)){
+            showSelected=false;minecraft.setScreen(new CenterDetailsScreen(this,row));
         }
     }
-    private List<CompoundTag> rows() {
-        var rows = new ArrayList<CompoundTag>();
-        for (Tag raw : state.getList("Rows", 10)) {
-            var row = (CompoundTag) raw;
-            if (!onlyProblems || CenterPresentation.problem(row.getString("Status"))) rows.add(row);
+    private boolean showSelected, managementOperator;
+    void afterForm(String action){
+        if(Set.of("POINT_CREATE","WAREHOUSE_REGISTER","POINT_BIND","POINT_STATION","POINT_POSTBOX","TRAIN_REGISTER").contains(action)){
+            query="";page=scroll=0;showSelected=selected!=null;
         }
-        if (reverse) Collections.reverse(rows); return rows;
+        if(action.equals("PUBLISH")||action.equals("SEND")||action.equals("PICKUP_OPEN"))intent="";
+        received=0;
     }
-    void openSetupSection(String kind) {
-        networkMode = true;
-        focusObject(kind, null);
-        minecraft.setScreen(this);
+    @Override public void tick(){
+        super.tick();long now=net.minecraft.Util.getMillis();
+        if(retryAt!=0&&now>=retryAt){retryAt=0;refresh();}
+        if(pending&&CenterPresentation.timedOut(sent,now)){pending=false;readTimedOut=true;lastResult=text("timeout");}
+        // A detail screen also ticks its parent. Apply the pending filter when the list is visible again.
+        if(minecraft.screen==this&&searchChanged>0&&now-searchChanged>320){searchChanged=0;scroll=page=0;selected=null;showSelected=false;refresh();}
+        else if(!pending&&!readTimedOut&&now-sent>(exchange!=null?9000:intent.equals("ARCHIVE")?15000:3500))refresh();
+        if(section!=0&&minecraft.screen==this)updateControls();
     }
 
-    void openMarketSeller() {
-        minecraft.setScreen(this);
-        selectSection(5);
+    private String guidance(){
+        if(intent.equals("ARCHIVE"))return text("exchange.journal_hint");
+        if(!intent.isBlank())return desk("guide."+intent).getString();
+        return switch(section){
+            case 4->desk("guide.point").getString();
+            case 5->desk("guide.store").getString();
+            case 7->desk("guide.orders").getString();
+            case 10->desk("guide.train").getString();
+            case 13->desk("guide.supply").getString();
+            default->text("section_hint."+IDS[section]);
+        };
+    }
+    private void heading(GuiGraphics g,int x,int y,String str,int max,float scale){
+        g.pose().pushPose();g.pose().translate(x,y,0);g.pose().scale(scale,scale,1);
+        g.drawString(font,fit(str,(int)(max/scale)),0,0,TEXT,false);g.pose().popPose();
+    }
+    private void renderDashboard(GuiGraphics g){
+        int x=grid.left(),w=grid.width(),h=Math.clamp(height/5,42,84);
+        int y=grid.top()-h-37;
+        surface(g,x,y,w,h,0xff483624);
+        FreightScene.draw(g,x+w-2,y+h-2,w*46/100,h-4,reducedMotion()?900:net.minecraft.Util.getMillis());
+        int textWidth=w*54/100-12;
+        heading(g,x+12,y+h/2-13,desk(management?"manage":networkMode?"build":"title").getString(),textWidth,w<400?1:1.45f);
+        int ready=state.getInt("WaitingOrders");
+        String status=management?desk("admin_hint").getString():networkMode?
+                desk("built",state.getInt("PointCount"),state.getInt("WarehouseCount")).getString():
+                ready>0?desk("waiting",ready).getString():desk("active",state.getInt("ActiveShipments")).getString();
+        if(received==0)status=readTimedOut?text("timeout"):text("loading");
+        g.drawString(font,fit(status,textWidth),x+12,y+h/2+6,ready>0&&!networkMode?TEAL:BRASS,false);
     }
 
-    private void selectSection(int next) {
-        if (next == 6) {
-            minecraft.setScreen(new CargoMarketScreen(this));
+    static String address(CompoundTag location){
+        return CenterText.location(location,key->Component.translatable(key).getString());
+    }
+    static String subline(CompoundTag row){
+        if(row.getBoolean("Pickup"))return row.getString("DestinationName")+" · "+address(row.getCompound("Location"));
+        if(!row.getString("FleetHint").isBlank())return Component.translatable(row.getString("FleetHint")).getString();
+        return switch(row.getString("Kind")){
+            case "trade_contract" -> desk("demand",row.getInt("Remaining"),row.getLong("Price")).getString();
+            case "point" -> !row.getBoolean("Manage")||row.getString("Status").equals("CONFIGURED")?CenterText.ownerName(row,key->Component.translatable(key).getString()):
+                    desk("step."+FreightDesk.next(row,"")).getString();
+            case "warehouse" -> row.getString("PointName")+" · "+CenterText.ownerName(row,key->Component.translatable(key).getString());
+            case "shipment" -> desk("received",row.getInt("Delivered"),row.getInt("Quantity")).getString()
+                    +(row.contains("TotalCr")?" · "+row.getLong("TotalCr")+" CR":"");
+            default ->summary(row);
+        };
+    }
+
+    private void renderCard(GuiGraphics g,int i,CenterLayout.Rect b,boolean hover){
+        boolean home=section==0;
+        var row=home?null:rows.get(i);
+        var task=home?tasks.get(i):null;
+        int glyph=home?task.glyph():switch(section){case 10->2;case 13,14->23;case 9->12;case 11->3;case 12->22;default->section;};
+        String title=home?desk(task.key()).getString():name(row);
+        String description=home?desk(task.key()+".hint").getString():subline(row);
+        String status="";
+        boolean highlight=false;
+        if(!home){
+            String key=FreightDesk.caption(row);
+            status=key.isBlank()?value(row.getString("Status")):desk(key).getString();
+            if(section==13)status=row.getString("BlockedReason").isBlank()?desk("supply").getString():result(row.getString("BlockedReason"));
+            if(section==10&&!row.getString("Access").isBlank())status=value(row.getString("Access"))+" · "+status;
+            highlight=CenterPresentation.problem(row.getString("Status"));
+        } else if(task.section()==7&&state.getInt("WaitingOrders")>0){
+            description=desk("waiting",state.getInt("WaitingOrders")).getString();highlight=true;
+        }
+        int x=b.x(),y=b.y(),w=b.width(),h=b.height();
+        float reveal=reducedMotion()?1:CenterPresentation.ease(net.minecraft.Util.getMillis()-opened-Math.min(i,6)*22L,240);
+        int accent=highlight||glyph==23||glyph==6?BRASS:TEAL;
+        surface(g,x,y,w,h,hover?blend(RAISED,accent,.09f):blend(SIDEBAR,PANEL,reveal));
+        if(hover)g.fill(x+6,y+h-2,x+w-6,y+h-1,accent);
+        boolean large=home&&h>=70;
+        int ix=x+(large?12:8),iy=y+(large?12:(h-26)/2);
+        badge(g,ix,iy,glyph,accent);
+        if(!home&&section==13&&!row.getString("Item").isBlank()){
+            var id=net.minecraft.resources.ResourceLocation.tryParse(row.getString("Item"));
+            if(id!=null)net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).ifPresent(item->{
+                g.fill(ix+2,iy+2,ix+24,iy+24,RAISED);g.renderItem(item.getDefaultInstance(),ix+5,iy+5);
+            });
+        }
+        int tx=x+(large?46:41),ty=y+(large?21:h<45?(h-9)/2:home?h/2-12:8);
+        g.drawString(font,fit(title,w-(tx-x)-18),tx,ty,hover?accent:TEXT,false);
+        g.drawString(font,"›",b.right()-13,ty,hover?BRASS:MUTED,false);
+        if(large){
+            var lines=font.split(Component.literal(description),w-24);
+            for(int n=0;n<Math.min(lines.size(),(h-44)/11);n++)
+                g.drawString(font,lines.get(n),x+12,y+43+n*11,highlight?BRASS:MUTED,false);
+        } else if(home&&h>=44)g.drawString(font,fit(description,w-53),tx,ty+15,MUTED,false);
+        else if(!home){
+            g.drawString(font,fit(status,w-53),tx,y+(h<55?20:25),highlight?BRASS:TEAL,false);
+            g.drawString(font,fit(description,w-52),tx,b.bottom()-(h<55?14:22),MUTED,false);
+            if(row.getString("Kind").equals("shipment")&&row.getInt("Quantity")>0){
+                int filled=(int)((w-12)*Math.clamp((double)row.getInt("Delivered")/row.getInt("Quantity"),0,1));
+                g.fill(x+6,b.bottom()-5,b.right()-6,b.bottom()-3,EDGE);
+                g.fill(x+6,b.bottom()-5,x+6+filled,b.bottom()-3,TEAL);
+            }
+        }
+    }
+
+    @Override public void render(GuiGraphics g,int mx,int my,float dt){
+        background(g,width,height);
+        if(exchange!=null){
+            exchange.draw(g,mx,my,readTimedOut?text("timeout"):lastResult,pending);
+            super.render(g,mx,my,dt);
+            exchange.tooltip(g,mx,my);
             return;
         }
-
-        openNetwork = false; query = "";
-        if (search != null) search.setValue("");
-        searchChanged = 0; reverse = onlyProblems = false; section = next; selected = null;
-        scroll = page = detailScroll = dashboardScroll = 0; state = new CompoundTag(); received = 0; lastResult = "";
-        sectionChanged = net.minecraft.Util.getMillis(); ensureNavigationVisible(); updateControls(); refresh();
-    }
-    private int[] navigation() {
-        int[] base=networkMode?new int[]{0,10,4,5,11,7,6,13,9,12,8,1,2}:new int[]{0,6,13,5,7,9,10,12,1};
-        if(!operator)return base;
-        int[] withOperator=java.util.Arrays.copyOf(base,base.length+1);withOperator[base.length]=14;return withOperator;
-    }
-    private void openMap() { LogisticsMapOverlay.open(this, state.getCompound("SelectedRow")); }
-    private void openGuide() { guideChecked = true; minecraft.setScreen(state.contains("Guide")?new EconomicHelpScreen(this,state.getCompound("Guide")):new CenterGuideScreen(this)); }
-    private void openDetails(CompoundTag row) { minecraft.setScreen(new CenterDetailsScreen(this, row)); }
-
-    @Override public void render(GuiGraphics g, int mx, int my, float dt) {
-        background(g, width, height);
-        g.fill(0, 0, sidebar, height, SIDEBAR); g.vLine(sidebar, 0, height, EDGE);
-        icon(g, 17, 15, 4, ACCENT);
-        if (!layout.compact()) { g.drawString(font, "CCEC", 39, 15, TEXT, false); g.drawString(font, text("ui.workspace"), 16, 29, MUTED, false); }
-        var nav = layout.navigation();
-        g.enableScissor(nav.x(), nav.y(), nav.right(), nav.bottom());
-        for (var entry : navigationButtons) if (entry.button().visible) entry.button().render(g, mx, my, dt);
-        g.disableScissor();
-        if (layout.navigationLimit(navigationButtons.size()) > 0) {
-            int thumb = Math.max(10, nav.height() * nav.height() / (navigationButtons.size() * layout.navigationStep()));
-            int y = nav.y() + (nav.height() - thumb) * navScroll / layout.navigationLimit(navigationButtons.size());
-            g.fill(sidebar - 3, y, sidebar - 2, y + thumb, TEAL);
-        }
-        int left = layout.left(), area = layout.area();
-        g.drawString(font, text("ui.workspace") + " / " + text(networkMode ? "mode.network" : "mode.player"), left, 13, MUTED, false);
-        g.pose().pushPose(); g.pose().translate(left, 30, 0); g.pose().scale(1.35f, 1.35f, 1);
-        g.drawString(font, fit(text("tab." + IDS[section]), (int) (area / 1.35f)), 0, 0, TEXT, false); g.pose().popPose();
-        float reveal = reducedMotion() ? 1 : CenterPresentation.ease(net.minecraft.Util.getMillis() - sectionChanged, 260);
-        g.fill(left, 49, left + (int) (Math.min(area, 100) * reveal), 50, ACCENT);
-        if (section == 0) renderDashboard(g, mx, my, dt);
-        else if (section == 1) renderMapPreview(g);
-        else {
-            surface(g, left, layout.toolbarY() - 6, area, 31, RAISED);
-            renderRows(g, mx, my);
-            if (layout.detailWidth() > 0) renderDetails(g, layout.details(), mx, my);
-        }
-        renderStatus(g);
-        super.render(g, mx, my, dt);
-        if (section >= 2 && mx >= left && mx < left + area && my >= layout.body().y() - 7 && my < layout.body().y())
-            g.renderTooltip(font, tr("section_hint." + IDS[section]), mx, my);
-        if (my > height - 22 && mx > sidebar && !lastResult.isEmpty()) g.renderTooltip(font, Component.literal(lastResult), mx, my);
-    }
-
-    private void renderRows(GuiGraphics g, int mx, int my) {
-        var rows = rows(); var viewport = layout.list();
-        scroll = Math.clamp(scroll, 0, CenterPresentation.scrollLimit(layout.listContentHeight(rows.size()), viewport.height()));
-        g.enableScissor(viewport.x(), viewport.y(), viewport.right(), viewport.bottom());
-        long now = net.minecraft.Util.getMillis();
-        for (int i = 0; i < rows.size(); i++) {
-            var row = rows.get(i); var box = layout.row(i, scroll);
-            if (box.bottom() < viewport.y() || box.y() > viewport.bottom()) continue;
-            boolean picked = row.hasUUID("Id") && row.getUUID("Id").equals(selected), hover = box.contains(mx, my);
-            float enter = reducedMotion() ? 1 : CenterPresentation.ease(now - sectionChanged - Math.min(i, 8) * 22L, 240);
-            surface(g, box.x(), box.y(), box.width(), box.height(), blend(BG, picked ? blend(RAISED, ACCENT, .17f) : hover ? RAISED : PANEL, enter));
-            if (picked) g.fill(box.x(), box.y() + 3, box.x() + 2, box.bottom() - 3, ACCENT);
-            int symbol = switch (row.getString("Kind")) { case "station" -> 11; case "train", "fleet" -> 2; case "line", "road" -> 3; case "point" -> 4; case "warehouse" -> 5; case "offer" -> 6; case "shipment" -> 7; default -> section; };
-            icon(g, box.x() + 11, box.y() + 9, symbol, picked ? ACCENT : MUTED);
-            int statusWidth = Math.min(104, Math.max(50, box.width() / 3));
-            g.drawString(font, fit(name(row), box.width() - statusWidth - 48), box.x() + 32, box.y() + 9, TEXT, false);
-            boolean problem = CenterPresentation.problem(row.getString("Status"));
-            boolean offer = "offer".equals(row.getString("Kind"));
-            String headline = offer ? row.getLong("Price") + " CR" : value(row.getString("Status"));
-            if (offer) g.fill(box.right() - statusWidth - 4, box.y() + 5, box.right() - 5, box.y() + 21, 0xff374030);
-            g.drawString(font, fit(headline, statusWidth - 8), box.right() - statusWidth, box.y() + 9, offer || problem ? BRASS : TEAL, false);
-            g.drawString(font, fit(summary(row), box.width() - 70), box.x() + 32, box.y() + box.height() - 15, MUTED, false);
-            g.drawString(font, "›", box.right() - 18, box.y() + box.height() - 16, TEAL, false);
-        }
-        if (rows.isEmpty()) renderEmpty(g, viewport);
-        g.disableScissor();
-        int limit = CenterPresentation.scrollLimit(layout.listContentHeight(rows.size()), viewport.height());
-        if (limit > 0) scrollbar(g, viewport.right() + 3, viewport.y(), viewport.height(), layout.listContentHeight(rows.size()), scroll);
-        if (viewport.contains(mx, my)) {
-            int index = (my - viewport.y() + scroll) / layout.rowStep();
-            if (index >= 0 && index < rows.size() && layout.row(index, scroll).contains(mx, my)) {
-                var row = rows.get(index); var box = layout.row(index, scroll);
-                if (mx > box.right() - 28) g.renderTooltip(font, tr("ui.open_details"), mx, my);
-                else if (mx > box.right() - Math.min(104, Math.max(50, box.width() / 3)))
-                    g.renderTooltip(font, "offer".equals(row.getString("Kind")) ? tr("market.unit_price") : Component.literal(value(row.getString("Status"))).append(" · ").append(tr("section_hint." + IDS[section])), mx, my);
-                else if (font.width(name(row)) > box.width() - 150) g.renderTooltip(font, Component.literal(name(row)), mx, my);
+        int x=grid.left(),w=grid.width(),end=x+w;
+        if(section==0)renderDashboard(g);
+        else{
+            String label=switch(intent){case "PUBLISH"->desk("sell").getString();case "SEND"->desk("send").getString();
+                case "COUNTER"->desk("counter").getString();case "OFFERS"->desk("offers").getString();case "ARCHIVE"->text("exchange.journal");default->text("tab."+IDS[section]);};
+            heading(g,x+34,13,label,w-(section==4||section==5||section==13||section==14?165:100),w<400?1:1.25f);
+            if(grid.top()>=74)g.drawString(font,fit(guidance(),w-6),x+2,grid.top()-42,MUTED,false);
+            if(cards.isEmpty()){
+                String msg=readTimedOut?text("timeout"):received==0?text("loading"):onlyProblems?text("filtered_empty"):
+                        !query.isBlank()?text("search_empty"):desk("empty").getString();
+                int cy=grid.top()+9;
+                g.drawString(font,fit(msg,w-16),x+6,cy,BRASS,false);
+                if(received>0&&query.isBlank()&&!onlyProblems){
+                    var help=desk(switch(section){case 4->"empty_point";case 5->"empty_store";case 7->"empty_orders";
+                        case 10->"empty_fleet";case 13->"empty_supply";default->"empty_other";});
+                    g.enableScissor(x,cy+13,end,grid.bottom());g.drawWordWrap(font,help,x+6,cy+17,w-12,MUTED);g.disableScissor();
+                }
             }
+            String status=lastResult.isBlank()?(pending?text("sync"):state.getInt("Total")>32?(page+1)+" / "+((state.getInt("Total")+31)/32):""):lastResult;
+            g.drawString(font,fit(status,w),x,height-13,MUTED,false);
         }
-    }
-
-    private void renderEmpty(GuiGraphics g, CenterLayout.Rect box) {
-        surface(g, box.x(), box.y(), box.width(), box.height(), PANEL);
-        String key = readTimedOut ? "timeout" : received == 0 ? "loading" : onlyProblems ? "filtered_empty" : !query.isBlank() ? "search_empty" : state.getBoolean("Implemented") ? "empty" : "unavailable";
-        int y = box.y() + 12;
-        icon(g, box.x() + 12, y, readTimedOut ? 13 : sectionIcon(section), readTimedOut ? BRASS : ACCENT);
-        g.drawWordWrap(font, tr(key), box.x() + 34, y, Math.max(30, box.width() - 48), MUTED);
-        if (box.height() > 90 && received > 0 && query.isBlank() && !onlyProblems) {
-            int hintY = y + font.wordWrapHeight(tr(key), Math.max(30, box.width() - 48)) + 20;
-            g.drawWordWrap(font, tr("section_hint." + IDS[section]), box.x() + 14, hintY, box.width() - 28, MUTED);
-        }
-    }
-
-    private void renderDashboard(GuiGraphics g, int mx, int my, float dt) {
-        int left = layout.left(), area = layout.area(), bottom = height - 58;
-        if (height >= 260) g.drawString(font, text(networkMode ? "home.network_intro" : "home.intro"), left, 65, MUTED, false);
-        positionDashboard();
-        g.enableScissor(left, 58, left + area, bottom);
-        int maxBottom = 0;
-        int[] accents = {0xff7bd8ff, 0xffffc47c, 0xff8ce7a9, 0xffc3a9ff};
-        long elapsed = net.minecraft.Util.getMillis() - sectionChanged;
-        boolean staticMotion = reducedMotion();
-        for (int i = 0; i < TASKS.length; i++) {
-            var box = layout.dashboardCard(i); int y = box.y() - dashboardScroll;
-            maxBottom = Math.max(maxBottom, box.bottom());
-            int accent = accents[i];
-            boolean hovered = mx >= box.x() && mx < box.right() && my >= Math.max(58, y)
-                    && my < Math.min(bottom, y + box.height());
-            float reveal = staticMotion ? 1 : CenterPresentation.ease(elapsed - i * 45L, 300);
-            surface(g, box.x(), y, box.width(), box.height(), blend(PANEL, accent, hovered ? .20f : .10f));
-            var button = dashboardButtons.get(i);
-            if (button.visible) button.render(g, mx, my, dt);
-            int accentWidth = (int) ((box.width() - 8) * reveal);
-            if (accentWidth > 0) g.fill(box.x() + 4, y + 2, box.x() + 4 + accentWidth, y + 4, accent);
-            if (box.height() > 40 && y + box.height() - 6 > 58 && y + 37 < bottom) {
-                g.enableScissor(box.x() + 8, Math.max(58, y + 37), box.right() - 8, Math.max(58, Math.min(bottom, y + box.height() - 6)));
-                g.drawWordWrap(font, tr("home." + TASKS[i] + ".hint"), box.x() + 10, y + 40, box.width() - 20, MUTED);
-                g.disableScissor();
-            }
-        }
-        if (height >= 260) {
-            int top = maxBottom + 18 - dashboardScroll;
-            g.drawString(font, text("home.available"), left, top, MUTED, false);
-            String[] metrics = {"TrainCount", "PointCount", "WarehouseCount", "ShipmentCount"}; int[] symbols = {2, 4, 5, 7};
-            int columns = area >= 440 ? 4 : 2, cw = (area - (columns - 1) * 8) / columns;
-            for (int i = 0; i < metrics.length; i++) {
-                int x = left + i % columns * (cw + 8), y = top + 20 + i / columns * 46;
-                surface(g, x, y, cw, 39, RAISED); icon(g, x + 9, y + 12, symbols[i], ACCENT);
-                g.drawString(font, received == 0 ? "—" : Integer.toString(state.getInt(metrics[i])), x + 30, y + 7, TEXT, false);
-                g.drawString(font, fit(text("metric." + metrics[i]), cw - 38), x + 30, y + 23, MUTED, false);
-            }
-            int hintY = top + 20 + ((4 + columns - 1) / columns) * 46 + 18;
-            g.drawWordWrap(font, tr("ui.dashboard_tip"), left + 2, hintY, area - 4, MUTED);
+        g.enableScissor(x,grid.top(),end,grid.bottom());
+        String hint="";
+        for(int i=0;i<cards.size();i++){
+            var b=grid.box(i,scroll);var button=cards.get(i);
+            if(!button.visible)continue;
+            boolean over=b.contains(mx,my)&&my>=grid.top()&&my<grid.bottom();
+            renderCard(g,i,b,over||button.isFocused());
+            if(over&&section==0&&b.height()<70)hint=desk(tasks.get(i).key()+".hint").getString();
+            if(over&&section!=0){String line=subline(rows.get(i));if(font.width(line)>b.width()-52)hint=line;}
         }
         g.disableScissor();
-    }
-
-    private void renderMapPreview(GuiGraphics g) {
-        int x = layout.left(), w = layout.area(), top = 62, bottom = height - 58;
-        surface(g, x, top, w, Math.max(36, bottom - top), PANEL);
-        g.enableScissor(x + 8, top + 8, x + w - 8, bottom - 6);
-        if (height >= 260) {
-            int cy = top + 55, a = x + w / 5, b = x + w / 2, c = x + w * 4 / 5;
-            g.hLine(a, c, cy, EDGE);
-            if (!reducedMotion()) {
-                int p = a + (int) ((net.minecraft.Util.getMillis() % 2600) / 2600.0 * (c - a));
-                g.fill(p, cy - 1, p + 4, cy + 2, TEAL);
-            }
-            for (int node : new int[]{a, b, c}) { surface(g, node - 14, cy - 14, 28, 28, RAISED); icon(g, node - 6, cy - 6, node == b ? 2 : 5, TEAL); }
-            g.drawCenteredString(font, tr("ui.route_preview"), x + w / 2, top + 14, MUTED);
-            g.drawWordWrap(font, tr("map_hint"), x + 16, cy + 33, w - 32, MUTED);
-        } else if (height >= 220) g.drawWordWrap(font, tr("ui.map_compact"), x + 16, top + 12, w - 32, MUTED);
-        g.disableScissor();
-    }
-
-    private void renderDetails(GuiGraphics g, CenterLayout.Rect box, int mx, int my) {
-        surface(g, box.x(), box.y(), box.width(), box.height(), PANEL);
-        float reveal = reducedMotion() ? 1 : CenterPresentation.ease(net.minecraft.Util.getMillis() - selectedAt, 240);
-        g.fill(box.x() + 3, box.y(), box.x() + 3 + (int) ((box.width() - 6) * reveal), box.y() + 1, TEAL);
-        var row = state.getCompound("SelectedRow");
-        if (row.isEmpty()) detailScroll = 0;
-        g.enableScissor(box.x() + 8, box.y() + 8, box.right() - 8, box.bottom() - 8);
-        int y = box.y() + 14 - detailScroll, visualTop = -1;
-        if (row.isEmpty()) {
-            icon(g, box.x() + 14, y, 13, TEAL);
-            g.drawWordWrap(font, tr("select_hint"), box.x() + 14, y + 26, box.width() - 28, MUTED); y += 80;
-        } else {
-            var title = Component.literal(name(row));
-            g.drawWordWrap(font, title, box.x() + 14, y, box.width() - 28, TEXT);
-            y += font.wordWrapHeight(title, box.width() - 28) + 8;
-            g.drawString(font, fit(value(row.getString("Status")), box.width() - 28), box.x() + 14, y,
-                    CenterPresentation.problem(row.getString("Status")) ? BRASS : TEAL, false); y += 24;
-            if (box.height() >= 180) { visualTop = y; y = CenterVisualContent.render(g, row, box.x() + 14, y, box.width() - 28, selectedAt, mx, my); }
-            var details = row.copy();
-            details.remove("Stock"); details.remove("Details");
-            for (var field : fields(details)) {
-                icon(g, box.x() + 14, y, field.icon(), MUTED);
-                var label = Component.literal(field.label());
-                g.drawWordWrap(font, label, box.x() + 33, y, box.width() - 47, MUTED);
-                y += font.wordWrapHeight(label, box.width() - 47) + 5;
-                var value = Component.literal(field.value());
-                g.drawWordWrap(font, value, box.x() + 14, y, box.width() - 28, TEXT);
-                y += font.wordWrapHeight(value, box.width() - 28) + 16;
-            }
+        int limit=grid.limit(cards.size());
+        if(limit>0){
+            int h=Math.max(9,grid.height()*grid.height()/(grid.height()+limit));
+            int y=grid.top()+(grid.height()-h)*scroll/limit;
+            g.fill(end+3,y,end+5,y+h,BRASS);
         }
-        detailContentHeight = y + detailScroll - box.y() + 14;
-        detailScroll = Math.clamp(detailScroll, 0, CenterPresentation.scrollLimit(detailContentHeight, box.height() - 16));
-        g.disableScissor();
-        if (detailContentHeight > box.height() - 16) scrollbar(g, box.right() - 4, box.y() + 8, box.height() - 16, detailContentHeight, detailScroll);
-        if (visualTop >= 0 && mx >= box.x() + 8 && mx < box.right() - 8 && my >= box.y() + 8 && my < box.bottom() - 8)
-            CenterVisualContent.tooltip(g, row, box.x() + 14, visualTop, box.width() - 28, mx, my);
+        super.render(g,mx,my,dt);
+        if(!hint.isBlank())g.renderTooltip(font,font.split(Component.literal(hint),Math.min(240,w-20)),mx,my);
     }
-
-    private void renderStatus(GuiGraphics g) {
-        int left = layout.left(), right = width - layout.margin();
-        g.fill(sidebar + 1, height - 54, width, height, BG); g.hLine(left, right, height - 55, EDGE);
-        if (pending) {
-            int x = reducedMotion() ? left : left + (int) ((net.minecraft.Util.getMillis() % 1400) / 1400.0 * Math.max(1, layout.area() - 30));
-            g.fill(x, height - 55, Math.min(right, x + 30), height - 54, TEAL);
-        }
-        String message = !lastResult.isEmpty() ? lastResult : pending ? text("sync") : received == 0 ? text("loading") : text("fresh");
-        int color = readTimedOut || !lastResult.isEmpty() && !lastResult.equals(text("success")) ? BRASS : MUTED;
-        g.fill(left + 1, height - 13, left + 4, height - 10, readTimedOut ? BRASS : pending ? MUTED : TEAL);
-        g.drawString(font, fit(message, layout.area() - 14), left + 10, height - 16, color, false);
-        if (section >= 2 && layout.area() > 380) {
-            String label = state.getInt("Total") > 32 ? (page + 1) + " / " + ((state.getInt("Total") + 31) / 32)
-                    : Component.translatable("ccec.center.count", state.getInt("Total")).getString();
-            int labelX = layout.next().right() + 8;
-            int labelEnd = terminalPonder.visible || warehousePonder.visible ? terminalPonder.getX() : layout.actions().x();
-            g.drawString(font, fit(label, Math.min(145, labelEnd - labelX - 3)), labelX, height - 40, MUTED, false);
-        }
+    @Override public boolean mouseClicked(double x,double y,int button){
+        if(exchange!=null)return super.mouseClicked(x,y,button);
+        if(y>=grid.top()&&y<grid.bottom())return super.mouseClicked(x,y,button);
+        for(var card:cards)card.visible=false;
+        try{return super.mouseClicked(x,y,button);}finally{positionCards();}
     }
-
-    private static void scrollbar(GuiGraphics g, int x, int top, int viewport, int content, int scroll) {
-        int thumb = Math.max(8, viewport * viewport / Math.max(1, content));
-        int y = top + (viewport - thumb) * scroll / Math.max(1, content - viewport);
-        g.fill(x, top, x + 2, top + viewport, EDGE); g.fill(x, y, x + 2, y + thumb, TEAL);
+    @Override public boolean keyPressed(int key,int scan,int mods){
+        if(key==290||key==72&&hasControlDown()){openGuide();return true;}
+        if(search!=null&&!search.isFocused()&&(key==70&&hasControlDown()||key==47)){setFocused(search);return true;}
+        if(key==82&&hasControlDown()){refresh();return true;}
+        if(exchange!=null)return super.keyPressed(key,scan,mods);
+        if(key==267||key==266){scroll+=(key==267?1:-1)*grid.height();positionCards();return true;}
+        return super.keyPressed(key,scan,mods);
     }
-
-    @Override public boolean mouseClicked(double x, double y, int button) {
-        if (button != 0) return super.mouseClicked(x, y, button);
-        if (section >= 2 && layout.list().contains(x, y)) {
-            int index = (int) (y - layout.list().y() + scroll) / layout.rowStep(); var rows = rows();
-            if (index >= 0 && index < rows.size() && layout.row(index, scroll).contains(x, y)) {
-                var row = rows.get(index);
-                if (!row.hasUUID("Id")) return true;
-                long now = net.minecraft.Util.getMillis();
-                boolean doubleClick = row.getUUID("Id").equals(selected) && now - clickedAt < 300;
-                clickedAt = now;
-                if (layout.detailWidth() == 0 || x >= layout.list().right() - 28 || doubleClick) openDetails(row);
-                else selectForDetails(row.getUUID("Id"));
-                return true;
-            }
-        }
-        return super.mouseClicked(x, y, button);
+    @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){
+        if(exchange!=null)return exchange.scroll(vertical);
+        scroll-=(int)(vertical*30);positionCards();return true;
     }
-    @Override public boolean keyPressed(int key, int scan, int modifiers) {
-        if (key == 290 || key == 72 && hasControlDown()) { openGuide(); return true; }
-        if (!search.isFocused() && (key == 70 && hasControlDown() || key == 47)) { if (search.visible) { setFocused(search); search.setFocused(true); return true; } }
-        if (!search.isFocused() && key == 82 && hasControlDown()) { refresh(); return true; }
-        if (getFocused() == null && key == 257 && !state.getCompound("SelectedRow").isEmpty()) { if (claimActivationKey(key)) openDetails(state.getCompound("SelectedRow")); return true; }
-        if (!search.isFocused() && (key == 266 || key == 267) && section >= 2) {
-            int limit = CenterPresentation.scrollLimit(layout.listContentHeight(rows().size()), layout.list().height());
-            scroll = Math.clamp(scroll + (key == 267 ? 1 : -1) * layout.list().height(), 0, limit); return true;
-        }
-        if (!search.isFocused() && hasControlDown() && (key == 264 || key == 265)) {
-            int[] nav = navigation(); for (int i = 0; i < nav.length; i++) if (nav[i] == section) { selectSection(nav[Math.floorMod(i + (key == 264 ? 1 : -1), nav.length)]); break; } return true;
-        }
-        return super.keyPressed(key, scan, modifiers);
-    }
-    @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
-        if (layout.navigation().contains(x, y)) { navScroll = Math.clamp(navScroll - (int) (vertical * layout.navigationStep()), 0, layout.navigationLimit(navigationButtons.size())); positionNavigation(); return true; }
-        if (section == 0 && x > sidebar) { dashboardScroll = Math.max(0, dashboardScroll - (int) (vertical * 28)); positionDashboard(); return true; }
-        if (section < 2) return super.mouseScrolled(x, y, horizontal, vertical);
-        if (layout.detailWidth() > 0 && layout.details().contains(x, y)) {
-            detailScroll = Math.clamp(detailScroll - (int) (vertical * 26), 0, CenterPresentation.scrollLimit(detailContentHeight, layout.details().height() - 16)); return true;
-        }
-        if (layout.list().contains(x, y)) { scroll = Math.clamp(scroll - (int) (vertical * 28), 0, CenterPresentation.scrollLimit(layout.listContentHeight(rows().size()), layout.list().height())); return true; }
-        return super.mouseScrolled(x, y, horizontal, vertical);
-    }
-    @Override public boolean isPauseScreen() { return false; }
+    @Override public boolean isPauseScreen(){return false;}
 }

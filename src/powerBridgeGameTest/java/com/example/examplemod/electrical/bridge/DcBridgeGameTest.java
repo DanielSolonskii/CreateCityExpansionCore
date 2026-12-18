@@ -9,14 +9,12 @@ import com.george_vi.electroenergetics.content.creative_battery.CreativeBatteryD
 import com.george_vi.electroenergetics.foundation.nodes.InWorldNode;
 import com.george_vi.electroenergetics.simulation.electrical_properties.ElectricalProperties;
 import com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity;
-import com.simibubi.create.foundation.blockEntity.behaviour.ValueSettingsBehaviour.ValueSettings;
 import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
@@ -44,33 +42,31 @@ public final class DcBridgeGameTest {
 
         var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.CREATIVE);
         player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() - 1.5);
-        var behaviour = bridge.getBehaviour(ScrollValueBehaviour.TYPE);
-        var board = behaviour.createBoard(player, null);
-        helper.assertTrue(board.rows().size() == 3 && board.maxValue() == 99, "One compact Create board shows three rows");
-        String label = "gui.createcityexpansioncore.powerbridge.";
-        helper.assertTrue(board.title().getContents().equals(Component.translatable(label + "voltage_total", 1234).getContents()),
-                "The title starts with the saved sum");
-        var hovered = board.formatter().format(new ValueSettings(1, 44));
-        helper.assertTrue(hovered.equals(Component.translatable(label + "voltage_value", 400)), "The cursor shows only the hundreds contribution");
-        helper.assertTrue(board.title().getContents().equals(Component.translatable(label + "voltage_total", 1434).getContents()),
-                "The title previews the updated sum");
-        var thousands = board.formatter().format(new ValueSettings(2, 20));
-        helper.assertTrue(thousands.equals(Component.translatable(label + "voltage_value_kv", 2)), "The thousands row shows kilovolts");
-        behaviour.setValueSettings(player, new ValueSettings(0, 37), false);
-        behaviour.setValueSettings(player, new ValueSettings(1, 44), false);
-        behaviour.setValueSettings(player, new ValueSettings(2, 20), false);
-        helper.assertTrue(bridge.selectedVoltage() == 2437 && bridge.volts() == 2437, "Rows sum to 2437 V");
-        behaviour.setValueSettings(player, new ValueSettings(3, 10), false);
-        behaviour.setValueSettings(player, new ValueSettings(0, 100), false);
-        helper.assertTrue(bridge.selectedVoltage() == 2437, "Invalid rows and positions are rejected");
-        for (int row = 0; row < 3; row++) {
-            behaviour.setValueSettings(player, new ValueSettings(row, 99), false);
+        var behaviour = (DcBridgeVoltage) bridge.getBehaviour(ScrollValueBehaviour.TYPE);
+        helper.assertTrue(!behaviour.acceptsValueSettings(), "Voltage uses the dedicated editor");
+        var settings = new net.minecraft.nbt.CompoundTag();
+        var registries = level.registryAccess();
+        behaviour.writeToClipboard(registries, settings, Direction.NORTH);
+        helper.assertTrue(settings.getInt("Voltage") == 1234, "Clipboard preserves the selected voltage");
+        settings.putInt("Voltage", 2437);
+        helper.assertTrue(behaviour.readFromClipboard(registries, settings, player, Direction.NORTH, true)
+                && bridge.selectedVoltage() == 1234, "Preview leaves voltage unchanged");
+        helper.assertTrue(behaviour.readFromClipboard(registries, settings, player, Direction.NORTH, false)
+                && bridge.selectedVoltage() == 2437 && bridge.volts() == PowerBridge.outputVoltage(2437),
+                "A nearby player can configure the bridge");
+        for (int invalid : new int[]{-1, 20001}) {
+            settings.putInt("Voltage", invalid);
+            helper.assertTrue(!behaviour.readFromClipboard(registries, settings, player, Direction.NORTH, false)
+                    && bridge.selectedVoltage() == 2437, "Invalid voltage rejected");
         }
+        settings.putInt("Voltage", 10_999);
+        behaviour.readFromClipboard(registries, settings, player, Direction.NORTH, false);
         helper.assertTrue(bridge.selectedVoltage() == 10_999 && bridge.volts() == PowerBridge.outputVoltage(10_999),
-                "Server caps the sum at the configured voltage limit");
+                "Server caps the output at the configured voltage limit");
         player.setPos(pos.getX() + 20, pos.getY(), pos.getZ());
-        behaviour.setValueSettings(player, new ValueSettings(0, 0), false);
-        helper.assertTrue(bridge.selectedVoltage() == 10_999, "A player out of reach cannot change the voltage");
+        settings.putInt("Voltage", 0);
+        helper.assertTrue(!behaviour.readFromClipboard(registries, settings, player, Direction.NORTH, false)
+                && bridge.selectedVoltage() == 10_999, "A player out of reach cannot change the voltage");
         var commandRoot = level.getServer().getCommands().getDispatcher().getRoot();
         var command = commandRoot.getChild("ccec").getChild("powerbridge");
         var admin = level.getServer().createCommandSourceStack();
@@ -103,7 +99,8 @@ public final class DcBridgeGameTest {
                     "TFMG Forge Energy capability must be blocked on the server");
             var stored = (AccumulatorBlockEntity) level.getBlockEntity(accumulator);
             stored.energy.setEnergy(10_000);
-            helper.assertTrue(!stored.canPower() && stored.powerGeneration() == 0 && stored.getChargingRate() == 0,
+            helper.assertTrue(stored.powerGeneration() == 0 && stored.voltageGeneration() == 0
+                            && stored.energy.extractEnergy(100, false) == 0 && stored.energy.receiveEnergy(100, false) == 0,
                     "Previously stored FE cannot supply a native TFMG network");
         }
         helper.succeed();
@@ -142,10 +139,10 @@ public final class DcBridgeGameTest {
             helper.assertTrue(bridge.outputWatts() > 1_000 && load.getData().getVoltage() >= 200,
                     "Bridge supplements the native generator: " + bridge.readings(false));
             bridge.cycleRedstone();
-            helper.runAfterDelay(10, () -> {
+            helper.startSequence().thenExecuteAfter(10, () -> {
                 helper.assertTrue(terminal.powerGeneration() == 0 && !bridge.enabled(), "No redstone signal disables the bridge");
                 level.setBlockAndUpdate(bridgePos.above(), Blocks.REDSTONE_BLOCK.defaultBlockState());
-                helper.runAfterDelay(25, () -> {
+                helper.startSequence().thenExecuteAfter(25, () -> {
                     NeoForge.EVENT_BUS.unregister(circuit);
                     helper.assertTrue(bridge.enabled() && bridge.outputWatts() > 1_000, "Redstone restores the bridge");
                     helper.succeed();
@@ -179,13 +176,13 @@ public final class DcBridgeGameTest {
             helper.assertTrue(a.powerGeneration() > 0 && b.powerGeneration() > 0, "Both bridges supply the bus");
             helper.assertTrue(((IElectric) level.getBlockEntity(load)).getData().getVoltage() >= 200, "TFMG load receives voltage");
             supply[0] = false;
-            helper.runAfterDelay(12, () -> {
+            helper.startSequence().thenExecuteAfter(12, () -> {
                 helper.assertTrue(a.powerGeneration() == 0 && b.powerGeneration() > 0, "Live bridge takes over");
                 helper.assertTrue(a.acDetected(), "EE AC is rejected even with one simulation sample per tick");
                 helper.assertTrue(((IElectric) level.getBlockEntity(load)).getData().getVoltage() >= 200, "Remaining bridge supports the load");
                 supply[1] = false;
                 NeoForge.EVENT_BUS.unregister(circuit);
-                helper.runAfterDelay(12, () -> {
+                helper.startSequence().thenExecuteAfter(12, () -> {
                     helper.assertTrue(((IElectric) level.getBlockEntity(load)).getData().getVoltage() == 0, "No output after source loss");
                     helper.succeed();
                 });
@@ -222,12 +219,12 @@ public final class DcBridgeGameTest {
             double[] deliveredJoules = {0};
             int dischargeTicks = 40;
             for (int tick = 1; tick <= dischargeTicks; tick++) {
-                helper.runAfterDelay(tick, () -> {
+                helper.startSequence().thenExecuteAfter(tick, () -> {
                     helper.assertTrue(bridge.readingWatts(true) == 0, "The removed generator supplies no input");
                     deliveredJoules[0] += bridge.outputWatts() / 20;
                 });
             }
-            helper.runAfterDelay(dischargeTicks + 1, () -> {
+            helper.startSequence().thenExecuteAfter(dischargeTicks + 1, () -> {
                 NeoForge.EVENT_BUS.unregister(circuit);
                 double roundingJoules = 2 * dischargeTicks * Math.ulp(storedJoules);
                 helper.assertTrue(deliveredJoules[0] <= storedJoules + roundingJoules,

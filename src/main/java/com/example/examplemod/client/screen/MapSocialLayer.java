@@ -55,7 +55,7 @@ public final class MapSocialLayer {
             map.labels().reserve(rect.x(),rect.y(),18,18);
             if(group.size()>1 && !rect.contains(mx,my)){String count="+"+(group.size()-1);map.labels().offer("friends/"+profile.getId(),count,0xFF78D7C1,sx,sy,12,mc.font.width(count),MapLabelLayout.Priority.NORMAL);}
             next.add(new Hit(rect,group.stream().map(info->info.getProfile().getId()).toList(),null));
-            if(rect.contains(mx,my)){String name=profile.getName();map.labels().offer("friend/"+profile.getId(),name,0xFF78D7C1,sx,sy,13,mc.font.width(name),MapLabelLayout.Priority.HOVER);}
+            if(rect.contains(mx,my)){String name=ClientPlayerNames.online(group.getFirst());map.labels().offer("friend/"+profile.getId(),name,0xFF78D7C1,sx,sy,13,mc.font.width(name),MapLabelLayout.Priority.HOVER);}
         }
         if(visible.iterator().hasNext()) {
             // GuiGraphics queues the frames in managed mode. Vanilla blits both skin layers immediately.

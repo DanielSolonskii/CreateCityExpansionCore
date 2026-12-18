@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="blockledger"
+version="${version}"
+displayName="BlockLedger"
+description="Server-side block and container history, inspection, rollback and restore."
+
+[[mixins]]
+config="blockledger.mixins.json"
+
+[[dependencies.blockledger]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.251,21.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.blockledger]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"

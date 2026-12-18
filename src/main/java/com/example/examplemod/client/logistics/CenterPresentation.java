@@ -1,5 +1,10 @@
 package com.example.examplemod.client.logistics;
 
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+
+import java.util.List;
 import java.util.Set;
 
 /** Pure UI policy. A lost mutation receipt is never permission to send a second mutation. */
@@ -10,6 +15,34 @@ public final class CenterPresentation {
     private CenterPresentation() {}
     public static boolean problem(String status) { return PROBLEMS.contains(status); }
     public static boolean timedOut(long sent, long now) { return now - sent >= RESPONSE_TIMEOUT_MS; }
+    static int parcelUnits(ListTag items) {
+        int units = 0;
+        for (int i = 0; i < items.size(); i++) {
+            var item = items.getCompound(i);
+            // ItemStack's codec omits the default count of one.
+            if (!item.getString("id").isBlank()) units += item.contains("count", Tag.TAG_ANY_NUMERIC) ? item.getInt("count") : 1;
+        }
+        return units;
+    }
+
+    static CompoundTag defaultDestination(String counter, List<CompoundTag> pickups, List<CompoundTag> warehouses) {
+        var available = pickups.stream().filter(row -> !row.getBoolean("Unavailable")).toList();
+        if (!counter.isBlank()) {
+            // The city published a specific counter. Let the buyer choose if it has since closed.
+            return available.stream().filter(row -> counter.equals(row.getString("Value"))).findFirst().orElse(null);
+        }
+        if (available.size() == 1) return available.getFirst();
+        if (available.isEmpty() && warehouses.size() == 1 && !warehouses.getFirst().getBoolean("Unavailable"))
+            return warehouses.getFirst();
+        return null;
+    }
+
+    static void selectStock(CompoundTag choices, CompoundTag selected) {
+        var stock = choices.getList("Stock", Tag.TAG_COMPOUND);
+        stock.removeIf(raw -> ((CompoundTag) raw).getString("Value").equals(selected.getString("Value")));
+        stock.add(0, selected.copy());
+        choices.put("Stock", stock);
+    }
     public static boolean validNumber(String key, String value) {
         try {
             if (value == null || !value.matches("[0-9]{1,19}")) return false;

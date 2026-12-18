@@ -154,6 +154,373 @@ public final class PublicTradeGameTest {
         physicalPurchase(test, true, true);
     }
 
+    /** Two sellers of the same item, three real counters, one local buyer without a warehouse or a train. */
+    @GameTest(template = "auger_empty", timeoutTicks = 450, batch = "shop_pickup")
+    public static void localShopCounter(GameTestHelper test) {
+        var level = test.getLevel();
+        var server = level.getServer();
+        var buyer = player(level, "ShopCustomer");
+        var merchant = player(level, "ShopMerchant");
+        var other = player(level, "OtherMerchant");
+        var point = CargoPointRegistry.create(server, merchant.getUUID(), "Local shops");
+        var base = test.absolutePos(new BlockPos(1, 2, 1));
+        var routerPos = base.offset(1, 0, 1);
+        place(level, merchant, routerPos, CargoBlocks.ROUTER.get().defaultBlockState());
+        var router = (CargoRouterBlockEntity) level.getBlockEntity(routerPos);
+        test.assertTrue(CargoPointRegistry.bindRouter(merchant, point.id(), level, routerPos), "Connect the local router");
+        var seller = seller(merchant, point.id(), base.offset(2, 0, 3));
+        var rival = seller(other, point.id(), base.offset(2, 0, 6));
+        var receivers = new ArrayList<PackagerBlockEntity>();
+        var outlets = new ArrayList<CargoWarehouseRegistry.Warehouse>();
+        for (int i = 0; i < 3; i++) {
+            var pos = base.offset(5, 0, 1 + 3 * i);
+            receivers.add(packager(level, pos));
+            level.setBlockAndUpdate(pos.west(), CargoBlocks.PICKUP.get().defaultBlockState());
+            outlets.add(warehouse(i < 2 ? merchant : other, point.id(), pos.east(2), pos));
+        }
+        var entries = new ArrayList<>(outlets);
+        entries.add(seller.warehouse());
+        entries.add(rival.warehouse());
+        var saved = CargoWarehouseRegistry.get(server).save(new CompoundTag(), server.registryAccess());
+        for (var w : entries) {
+            var tag = new CompoundTag();
+            tag.putUUID("Id", w.id());
+            tag.putUUID("Creator", w.creator());
+            tag.putUUID("Point", w.point());
+            tag.putString("Name", "Local " + entries.indexOf(w));
+            tag.put("Ticker", w.ticker().save());
+            tag.putUUID("Instance", w.tickerInstance());
+            tag.putUUID("Network", w.network());
+            saved.getList("Entries", Tag.TAG_COMPOUND).add(tag);
+        }
+        var registry = CargoWarehouseRegistry.load(saved, server.registryAccess());
+        server.overworld().getDataStorage().set("ccec_cargo_warehouses", registry);
+        for (var w : outlets) {
+            var actor = w.creator().equals(merchant.getUUID()) ? merchant : other;
+            test.assertTrue(registry.attachReceiverAt(actor, w.id(), w.receiver()), "Open each physical counter");
+        }
+        var item = Items.GOLD_INGOT.getDefaultInstance();
+        var buyerOwner = OwnerRef.player(buyer.getUUID());
+        var sellerOwner = OwnerRef.player(merchant.getUUID());
+        var accounts = EconomyManager.get(level).accounts();
+        accounts.credit(buyerOwner, 20);
+        UUID selected = UUID.randomUUID(), foreign = UUID.randomUUID(), request = UUID.randomUUID();
+        UUID shipment = UUID.nameUUIDFromBytes((buyer.getUUID() + "/" + request).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String shop = "PLAYER/" + merchant.getUUID();
+        var counter = receivers.get(1).getBlockPos().west();
+        UUID interruptedRequest = UUID.randomUUID();
+        UUID interrupted = UUID.nameUUIDFromBytes((buyer.getUUID() + "/" + interruptedRequest)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(
+                CargoFulfillment.available(server, seller.warehouse(), item) == 12
+                        && CargoFulfillment.available(server, rival.warehouse(), item) == 12, "Both shops have actual stock"))
+            .thenExecute(() -> {
+                var invalid = new CompoundTag();
+                invalid.putString("Stock", CargoFulfillment.stockKey(server, item));
+                invalid.putString("Quantity", "8");
+                invalid.putString("Price", "3");
+                invalid.putString("Access", "UNKNOWN");
+                assertDenied(test, () -> CargoFulfillment.publish(merchant, seller.warehouse().id(), invalid, selected),
+                        "setup_permission");
+                test.assertTrue(EconomyManager.get(level).cargo().offer(selected).isEmpty(),
+                        "A failed private listing must never become public");
+                publish(seller, item, selected, 3);
+                publish(rival, item, foreign, 2);
+                var catalog = CargoMarket.view(buyer, new CompoundTag());
+                var directory = catalog.getList("Shops", Tag.TAG_COMPOUND);
+                test.assertTrue(directory.stream().map(CompoundTag.class::cast)
+                        .anyMatch(row -> shop.equals(row.getString("Value")) && row.getInt("Offers") == 1),
+                        "Shop belongs to the merchant and counts visible offers");
+                var query = new CompoundTag();
+                query.putString("Shop", shop);
+                var store = CargoMarket.view(buyer, query);
+                var points = store.getList("PickupPoints", Tag.TAG_COMPOUND);
+                test.assertTrue(points.size() == 2 && points.stream().map(CompoundTag.class::cast)
+                        .allMatch(p -> shop.equals(p.getString("Shop")) && !p.getBoolean("Unavailable"))
+                        && points.stream().map(CompoundTag.class::cast).anyMatch(p ->
+                                p.getString("Value").equals(outlets.get(1).id().toString())
+                                        && p.getCompound("Location").getLong("Pos") == counter.asLong()),
+                        "Map exposes both shop counters, neither the rival counter nor a private source");
+                var products = store.getList("Rows", Tag.TAG_COMPOUND);
+                test.assertTrue(products.size() == 1 && products.getCompound(0).getLong("Price") == 3,
+                        "Another shop's cheaper item cannot leak into this shop");
+                query.putString("Product", products.getCompound(0).getString("Product"));
+                var values = new CompoundTag();
+                values.putString("Pickup", "true");
+                values.putString("Destination", outlets.get(1).id().toString());
+                values.putString("Quantity", "4");
+                query.put("Values", values);
+                var offers = CargoMarket.view(buyer, query).getList("Rows", Tag.TAG_COMPOUND);
+                test.assertTrue(offers.size() == 1 && offers.getCompound(0).getUUID("Id").equals(selected)
+                        && offers.getCompound(0).getLong("Total") == 12 && offers.getCompound(0).getLong("Delivery") == 0,
+                        "Four units cost 12 CR delivered locally without a train");
+                query.putUUID("Checkout", foreign);
+                test.assertTrue(!CargoMarket.view(buyer, query).contains("Checkout"), "Checkout respects the shop filter");
+                query.putUUID("Checkout", selected);
+                var stale = query.copy();
+                stale.getCompound("Values").putString("Destination", outlets.get(2).id().toString());
+                test.assertTrue(!CargoMarket.view(buyer, stale).contains("Checkout"),
+                        "A stale counter from another shop cannot replace the selected shop's pickup");
+                var checkout = CargoMarket.view(buyer, query);
+                var terms = checkout.getCompound("Values");
+                test.assertTrue(terms.getString("Destination").equals(outlets.get(1).id().toString())
+                        && terms.getString("Owner").equals("PLAYER/" + buyer.getUUID())
+                        && checkout.getCompound("Checkout").getList("Forms", Tag.TAG_COMPOUND).stream()
+                        .map(CompoundTag.class::cast).anyMatch(form -> form.getString("Action").equals("BUY")),
+                        "Checkout retains selected pickup and payer");
+                for (String amount : List.of("9", "0", "999999999999999999999")) {
+                    var invalidAmount = terms.copy();
+                    invalidAmount.putString("Quantity", amount);
+                    var blocked = CargoFulfillment.quote(buyer, selected, true, invalidAmount);
+                    var checks = blocked.getList("Checks", Tag.TAG_COMPOUND);
+                    String cause = amount.equals("9") ? "delivery_offer_changed" : "delivery_quantity_invalid";
+                    test.assertTrue(!blocked.hasUUID("Token") && blocked.getBoolean("Local") && checks.size() == 1
+                            && cause.equals(checks.getCompound(0).getString("Detail"))
+                            && "BLOCKED".equals(checks.getCompound(0).getString("Status")),
+                            "Show the actual local quantity problem without suggesting a train");
+                }
+                var quote = CargoFulfillment.quote(buyer, selected, true, terms);
+                test.assertTrue(quote.hasUUID("Token") && quote.getLong("Total") == 12
+                        && accounts.balance(buyerOwner) == 20, "Quote has no financial side effects");
+                var order = new CompoundTag();
+                order.putUUID("Selected", selected);
+                order.putUUID("Request", request);
+                order.putUUID("QuoteToken", quote.getUUID("Token"));
+                order.put("Values", terms);
+                CargoFulfillment.confirm(buyer, order, true);
+                CargoFulfillment.confirm(buyer, order, true);
+                var conflict = order.copy();
+                conflict.getCompound("Values").putString("Destination", outlets.getFirst().id().toString());
+                assertDenied(test, () -> CargoFulfillment.confirm(buyer, conflict, true), "delivery_quote_changed");
+                test.assertTrue(accounts.balance(buyerOwner) == 8 && accounts.balance(sellerOwner) == 0,
+                        "A duplicate confirmation reserves funds only once");
+                var registryView = CargoShipmentRegistry.get(server);
+                var dimension = level.dimension().location();
+                test.assertTrue(quote.getBoolean("Local") && quote.getCompound("Counter").getLong("Pos") == counter.asLong()
+                                && registryView.incomingAt(buyer.getUUID(), dimension, counter) == 1
+                                && registryView.incomingAt(merchant.getUUID(), dimension, counter) == 0
+                                && registryView.incomingAt(buyer.getUUID(), dimension, receivers.getFirst().getBlockPos().west()) == 0,
+                        "Only the buyer sees a pending delivery at the quoted counter");
+            })
+            .thenWaitUntil(() -> test.assertTrue(!seller.packager().inventory.extractItem(0, 1, true).isEmpty(), "Stock packed"))
+            .thenExecute(() -> test.assertTrue(router.inputHandler().insertItem(0,
+                    seller.packager().inventory.extractItem(0, 1, false), false).isEmpty(), "Parcel reaches router"))
+            .thenWaitUntil(() -> test.assertTrue(!router.inputHandler().extractItem(0, 1, true).isEmpty(), "Local parcel arrived"))
+            .thenExecute(() -> {
+                var box = router.inputHandler().extractItem(0, 1, false);
+                test.assertTrue(!receivers.get(0).unwrapBox(box.copy(), false)
+                        && receivers.get(1).unwrapBox(box, false), "Only the selected outlet accepts the box");
+            })
+            .thenWaitUntil(() -> test.assertTrue(accounts.balance(sellerOwner) == 12, "Seller paid on physical delivery"))
+            .thenExecute(() -> {
+                var query = new CompoundTag();
+                query.putString("Section", "shipments");
+                query.putUUID("Selected", shipment);
+                var mine = CenterView.snapshot(buyer, query);
+                var row = mine.getCompound("SelectedRow");
+                test.assertTrue(mine.getInt("WaitingOrders") == 1 && row.getBoolean("Pickup") && row.getBoolean("Waiting")
+                                && CargoShipmentRegistry.get(server).incomingAt(buyer.getUUID(), level.dimension().location(), counter) == 0
+                                && row.getCompound("Location").getLong("Pos") == counter.asLong(),
+                        "Only buyer sees their collection address and waiting count");
+                for (var guest : List.of(merchant, other)) {
+                    var view = CenterView.snapshot(guest, query);
+                    var otherRow = view.getCompound("SelectedRow");
+                    test.assertTrue(view.getInt("WaitingOrders") == 0 && !otherRow.contains("Location")
+                            && !otherRow.contains("Waiting"), "Order does not disclose collection details to a seller");
+                }
+                var receipts = CargoDeliveryReceipts.get(server);
+                buyer.setPos(counter.getX() + .5, counter.getY(), counter.getZ() + 1.5);
+                merchant.setPos(buyer.getX(), buyer.getY(), buyer.getZ());
+                var parcels = CargoDeliveryReceipts.pickupView(buyer, counter, false).getList("Rows", Tag.TAG_COMPOUND);
+                test.assertTrue(parcels.size() == 1, "Buyer sees exactly one parcel");
+                var parcel = parcels.getCompound(0).getUUID("Parcel");
+                var bag = buyer.getInventory();
+                for (int slot = 1; slot < 36; slot++) bag.setItem(slot, new ItemStack(Items.STONE, 64));
+                bag.setItem(0, new ItemStack(Items.GOLD_INGOT, 62));
+                test.assertTrue(!receipts.claim(merchant, counter, parcel) && receipts.claim(buyer, counter, parcel)
+                                && bag.getItem(0).getCount() == 64 && !receipts.claim(buyer, counter, parcel)
+                                && receipts.waitingOrders(buyer.getUUID()).contains(shipment),
+                        "Two ingots fit, the rest stay in the buyer's parcel even after another attempt");
+                bag.setItem(1, ItemStack.EMPTY);
+                test.assertTrue(receipts.claim(buyer, counter, parcel) && !receipts.claim(buyer, counter, parcel)
+                                && bag.getItem(1).is(Items.GOLD_INGOT) && bag.getItem(1).getCount() == 2
+                                && receipts.waitingOrders(buyer.getUUID()).isEmpty()
+                                && !CenterView.snapshot(buyer, query).getCompound("SelectedRow").getBoolean("Waiting"),
+                        "The buyer collects only the remainder and the waiting marker disappears");
+                var delivery = new CompoundTag();
+                delivery.putString("Owner", "PLAYER/" + buyer.getUUID());
+                delivery.putString("Pickup", "true");
+                delivery.putString("Destination", outlets.getFirst().id().toString());
+                delivery.putString("Quantity", "1");
+                var quote = CargoFulfillment.quote(buyer, selected, true, delivery);
+                var order = new CompoundTag();
+                order.putUUID("Selected", selected);
+                order.putUUID("Request", interruptedRequest);
+                order.putUUID("QuoteToken", quote.getUUID("Token"));
+                order.put("Values", delivery);
+                CargoFulfillment.confirm(buyer, order, true);
+                test.assertTrue(accounts.balance(buyerOwner) == 5, "Second purchase has a real hold");
+                level.setBlockAndUpdate(receivers.getFirst().getBlockPos().west(), Blocks.BARREL.defaultBlockState());
+            })
+            .thenWaitUntil(() -> test.assertTrue(accounts.balance(buyerOwner) == 8
+                    && EconomyManager.get(level).cargo().order(interrupted).orElseThrow().state() == CargoCommerceBook.State.REFUNDED,
+                    "Replacing the pickup with an ordinary barrel before packaging releases the hold"))
+            .thenExecute(() -> {
+                var rejected = CargoShipmentRegistry.get(server).find(interrupted).orElseThrow();
+                test.assertTrue(rejected.stage() == CargoShipmentRegistry.Stage.CANCELLED && rejected.parcelCount() == 0
+                                && accounts.balance(sellerOwner) == 12
+                                && EconomyManager.get(level).cargo().offer(selected).orElseThrow().remaining() == 4,
+                        "Only undelivered units return to the listing without a second payment");
+                cityStorefront(test, seller, buyer, outlets.get(1), outlets.get(2), counter, base.above(2));
+            }).thenSucceed();
+    }
+
+    private static void cityStorefront(GameTestHelper test, Seller seller, ServerPlayer buyer,
+                                       CargoWarehouseRegistry.Warehouse outlet, CargoWarehouseRegistry.Warehouse rival,
+                                       BlockPos counter, BlockPos customs) {
+        var level = test.getLevel();
+        var server = level.getServer();
+        var owner = seller.actor();
+        var op = new ServerPlayer(server, level, new GameProfile(UUID.randomUUID(), "MarketOperator"),
+                ClientInformation.createDefault()) {
+            @Override public boolean hasPermissions(int level) { return level <= 2; }
+        };
+        var manager = com.example.examplemod.city.CityManager.get(server.overworld());
+        var city = manager.createCity("Market city", owner.getUUID(), level.dimension().location(), new BlockPos(69001, 70, 69001));
+        var warehouse = seller.warehouse();
+        var location = new CargoInfrastructure.Location(level.dimension().location(), seller.packager().getBlockPos());
+        var registry = CargoWarehouseRegistry.get(server);
+        test.assertTrue(registry.attachReceiverAt(owner, warehouse.id(), location), "The regular warehouse has a barrel receiver");
+        var access = new CargoOwners.Access(new OwnerRef(OwnerRef.Kind.CITY, city.getId()), AccessMode.PUBLIC, Set.of(), Set.of());
+        var request = new CompoundTag();
+        var terms = new CompoundTag();
+        terms.putString("Owner", "PLAYER/" + buyer.getUUID());
+        terms.putString("Quantity", "1");
+        terms.putString("Pickup", "true");
+        terms.putString("Destination", outlet.id().toString());
+        var listing = EconomyManager.get(level).cargo().offers().stream()
+                .filter(o -> o.warehouse().equals(warehouse.id()) && o.active() && o.remaining() > 0).findFirst().orElseThrow();
+        var quote = CargoFulfillment.quote(buyer, listing.id(), true, terms);
+        request.putUUID("Request", UUID.randomUUID());
+        request.putUUID("Selected", listing.id());
+        request.putUUID("QuoteToken", quote.getUUID("Token"));
+        request.put("Values", terms);
+        test.assertTrue(CargoOwners.get(server).change(server, owner.getUUID(), "warehouse/" + outlet.id(),
+                owner.getUUID(), AccessMode.PRIVATE, access), "Assign the counter to the city after obtaining a quote");
+        assertDenied(test, () -> CargoFulfillment.confirm(buyer, request, true), "delivery_quote_changed");
+        test.assertTrue(EconomyManager.get(level).accounts().balance(OwnerRef.player(buyer.getUUID())) == 8,
+                "Changing the owner of the counter must invalidate the quote before a debit");
+        test.assertTrue(CargoOwners.get(server).change(server, owner.getUUID(), "warehouse/" + warehouse.id(),
+                owner.getUUID(), AccessMode.PRIVATE, access), "Assign the warehouse to the city");
+        level.setBlockAndUpdate(customs, CargoBlocks.CUSTOMS_BUFFER.get().defaultBlockState());
+        op.moveTo(customs.getX() + .5, customs.getY() + 1, customs.getZ() + .5, 0, 90);
+        var command = new CompoundTag();
+        command.putString("Action", "MASTER_BIND");
+        command.putBoolean("Confirmed", true);
+        command.putUUID("Request", UUID.randomUUID());
+        var values = new CompoundTag();
+        values.putString("Warehouse", city.getId() + "/" + warehouse.id());
+        command.put("Values", values);
+        MasterCityCenter.execute(op, command);
+        var book = MasterCityTradeService.book(server);
+        test.assertTrue(book.binding().warehouse().equals(warehouse.id()), "Bind the ordinary city warehouse");
+        assertDenied(test, () -> registry.attachReceiverAt(owner, warehouse.id(), outlet.receiver()), "setup_warehouse_master");
+        var transfer = new CompoundTag();
+        transfer.putString("Action", "ACCESS");
+        transfer.putString("Kind", "warehouse");
+        transfer.putUUID("Selected", warehouse.id());
+        var change = new CompoundTag();
+        change.putString("Owner", "PLAYER/" + owner.getUUID());
+        change.putString("Access", "PRIVATE");
+        transfer.put("Values", change);
+        assertDenied(test, () -> CenterOperations.execute(owner, transfer), "setup_warehouse_master");
+        test.assertTrue(location.equals(registry.find(warehouse.id()).orElseThrow().receiver())
+                        && !registry.publishedPickup(warehouse.id()), "Failed changes keep the city receiving warehouse intact");
+        var config = new CompoundTag();
+        config.putString("Section", "master_city");
+        config.putString("Focus", "MARKET_CONFIG");
+        var setup = MasterCityCenter.snapshot(op, config);
+        var choices = setup.getCompound("Choices");
+        test.assertTrue(setup.getBoolean("Bound") && !setup.contains("Reason")
+                        && choices.getList("Counters", Tag.TAG_COMPOUND).stream().map(CompoundTag.class::cast)
+                                .anyMatch(c -> c.getString("Value").equals(outlet.id().toString()))
+                        && choices.getList("MasterWarehouses", Tag.TAG_COMPOUND).stream().map(CompoundTag.class::cast)
+                                .noneMatch(c -> c.getString("Value").endsWith(outlet.id().toString())),
+                "The pickup counter and the receiving warehouse have different roles");
+        command.putString("Action", "MASTER_STOREFRONT");
+        values.remove("Warehouse");
+        for (var invalid : List.of(warehouse.id(), rival.id())) {
+            values.putString("Counter", invalid.toString());
+            command.putUUID("Request", UUID.randomUUID());
+            assertDenied(test, () -> MasterCityCenter.execute(op, command), "master_counter_invalid");
+        }
+        values.putString("Counter", outlet.id().toString());
+        command.putUUID("Request", UUID.randomUUID());
+        assertDenied(test, () -> MasterCityCenter.execute(buyer, command), "master_operator_required");
+        assertDenied(test, () -> MasterCityCenter.snapshot(buyer, config), "master_operator_required");
+        test.assertTrue(book.storefront() == null, "Rejected changes leave the city address intact");
+        MasterCityCenter.execute(op, command);
+        var policy = new MasterCityTradeBook.Policy(UUID.randomUUID(), "Iron",
+                (CompoundTag) Items.IRON_INGOT.getDefaultInstance().save(server.registryAccess()),
+                MasterCityTradeBook.Direction.EXPORT, 64, 128, 16, 64, 10, 25, 5, false, "City", 0, 3_600_000, 20);
+        command.putString("Action","MASTER_POLICY");
+        command.putUUID("Request",UUID.randomUUID());
+        var draft=MasterExchangeView.editor(policy);
+        draft.remove("Id");
+        draft.remove("Revision");
+        draft.putString("Editing","false");
+        command.put("Values",draft);
+        MasterCityCenter.execute(op,command);
+        policy=book.policy(command.getUUID("Selected")).orElseThrow();
+        book.configureBudget(1000, op.getUUID());
+        book.enabled(true, op.getUUID());
+        assertDenied(test, () -> registry.detachReceiver(owner, warehouse.id()), "setup_warehouse_master");
+        MasterCityTradeService.run(server, op.getUUID());
+        var board = new CompoundTag();
+        board.putString("Section", "trade_contracts");
+        board.putString("Focus", "MARKET_BOARD");
+        board.putUUID("Selected", policy.id());
+        var publicView = MasterCityCenter.snapshot(buyer, board);
+        var instrument = publicView.getCompound("Instrument");
+        test.assertTrue(publicView.getString("Counter").equals(outlet.id().toString())
+                        && publicView.getCompound("Address").getLong("Pos") == counter.asLong()
+                        && publicView.getString("Shop").equals("CITY/" + city.getId())
+                        && !publicView.contains("Budget") && !instrument.contains("Stock")
+                        && instrument.getLong("ContractPrice") == 12 && instrument.getInt("Remaining") == 16
+                        && instrument.getList("History", Tag.TAG_LONG_ARRAY).size() == 1,
+                "Public board contains a real city pickup and the actual new bid without private stock or budget");
+        var admin=board.copy();
+        admin.putString("Section","master_city");
+        var before=MasterCityCenter.snapshot(op,admin);
+        var edit=before.getCompound("SelectedRow").copy();
+        edit.putString("Editing","true");
+        edit.putString("Price","14");
+        command.put("Values",edit);
+        command.putUUID("Request",UUID.randomUUID());
+        MasterCityCenter.execute(op,command);
+        test.assertTrue(book.policy(policy.id()).orElseThrow().buyPrice()==14
+                && MasterCityCenter.snapshot(buyer,board).getCompound("Instrument").getLong("ContractPrice")==12,
+                "An operator can edit the next bid without changing an agreed price");
+        command.putUUID("Request",UUID.randomUUID());
+        assertDenied(test,()->MasterCityCenter.execute(op,command),"master_policy_changed");
+        admin.putString("Focus","ARCHIVE");
+        test.assertTrue(MasterCityCenter.snapshot(op,admin).getInt("Total")==2,"Journal shows settings and the open contract");
+        registry.setPickupOpen(owner, outlet.id(), false);
+        test.assertTrue(!MasterCityCenter.snapshot(buyer, board).contains("Address"),
+                "Unpublishing the physical pickup immediately hides the public city address");
+        book.enabled(false, op.getUUID());
+    }
+
+    private static void assertDenied(GameTestHelper test, Runnable request, String reason) {
+        try {
+            request.run();
+        } catch (IllegalArgumentException denied) {
+            test.assertTrue(reason.equals(denied.getMessage()), "Expected " + reason + ", got " + denied.getMessage());
+            return;
+        }
+        test.assertTrue(false, "Request should fail with " + reason);
+    }
+
     private static void physicalPurchase(GameTestHelper test, boolean rail, boolean pickup) {
         var level = test.getLevel();
         var server = level.getServer();

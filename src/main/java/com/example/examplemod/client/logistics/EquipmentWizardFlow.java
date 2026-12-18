@@ -26,6 +26,8 @@ final class EquipmentWizardFlow {
     String result(){return result;}
     String hint(){return hint;}
     CompoundTag equipment(){return equipment.copy();}
+    boolean local(){return equipment.contains("EquipmentRouter", 10);}
+    boolean counter(){return equipment.getBoolean("EquipmentCounter");}
     CompoundTag packager(){return packager.copy();}
     boolean canSave(){return stage==Stage.REVIEW&&!busy()&&!uncertain&&equipment.hasUUID("EquipmentToken");}
     boolean canResume(){return stage==Stage.SELECT&&session!=null&&!busy()&&!uncertain;}
@@ -61,7 +63,8 @@ final class EquipmentWizardFlow {
         if(!matches(data)||stage!=Stage.SELECT||busy()||!data.getBoolean("EquipmentSelection"))return Event.IGNORE;
         if(data.getBoolean("EquipmentCancelled")){String reason=data.getString("EquipmentHint");clear();hint=reason;return Event.CANCELLED;}
         if(!data.hasUUID("EquipmentToken")||!session.equals(data.getUUID("EquipmentToken"))
-                ||!data.contains("EquipmentPackager")||!data.contains("EquipmentPostbox"))return Event.IGNORE;
+                ||!data.contains("EquipmentPackager",10)
+                || data.contains("EquipmentPostbox",10) == data.contains("EquipmentRouter",10))return Event.IGNORE;
         equipment=data.copy();packager=data.getCompound("EquipmentPackager").copy();stage=Stage.REVIEW;pickStep=2;hint="";
         return Event.REVIEW;
     }

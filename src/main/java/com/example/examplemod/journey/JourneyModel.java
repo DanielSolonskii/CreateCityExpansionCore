@@ -43,6 +43,7 @@ public final class JourneyModel {
     }
     public static final class Progress {
         public final Set<String> completed=new LinkedHashSet<>(),met=new LinkedHashSet<>(),accepted=new LinkedHashSet<>();
+        public final Set<String> visited = new LinkedHashSet<>();
         public String chain="",activeQuest="",activeMarker="";
         public boolean autoStarted,paused,graduated;
         public boolean accept(String id){if(completed.contains(id))return false;if(!accepted.contains(id)&&accepted.size()>=3)throw new IllegalArgumentException("Only three pinned quests are allowed");accepted.add(id);activeQuest=id;activeMarker="";paused=false;return true;}

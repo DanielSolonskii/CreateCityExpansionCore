@@ -1,6 +1,7 @@
 package com.example.examplemod.cargo.center;
 
 import com.example.examplemod.cargo.CargoPointRegistry;
+import com.example.examplemod.cargo.CargoTrainRegistry;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -43,6 +44,30 @@ public final class ShipmentInspection {
 
     static boolean visibleLeg(CargoRoutePlanner.Leg leg, Set<UUID> points, Predicate<UUID> allowedLine) {
         return points.contains(leg.from()) && points.contains(leg.next()) && allowedLine.test(leg.line());
+    }
+
+    static boolean visibleLeg(ServerPlayer actor, CargoShipmentRegistry.Shipment shipment, CargoRoutePlanner.Leg leg,
+                              Set<UUID> points, Predicate<UUID> allowedLine) {
+        return visibleLeg(leg,points,id->allowsService(actor,shipment,leg,allowedLine));
+    }
+
+    private static boolean allowsService(ServerPlayer actor, CargoShipmentRegistry.Shipment shipment,
+                                         CargoRoutePlanner.Leg leg, Predicate<UUID> allowedLine) {
+        var trip=shipment.trip();
+        return allowsService(trip,leg,allowedLine,train->{
+            var server=actor.getServer();
+            var registered=CargoTrainRegistry.find(server,train).orElse(null);
+            if (registered==null || !CargoOwners.train(server,OwnerRef.player(actor.getUUID()),registered)) return false;
+            var owner=CargoOwners.get(server).owner("train/"+train,registered.ownerId());
+            return owner.save().equals(trip.getCompound("Carrier"));
+        });
+    }
+
+    /** World fleet legs use the train ID instead of an entry in the legacy line registry. */
+    static boolean allowsService(CompoundTag trip, CargoRoutePlanner.Leg leg, Predicate<UUID> line, Predicate<UUID> train) {
+        if (!trip.getBoolean("Fleet")) return line.test(leg.line());
+        return trip.hasUUID("Train") && leg.train().equals(leg.line()) && leg.train().equals(trip.getUUID("Train"))
+                && train.test(leg.train());
     }
 
     /** Highlight only the next planned leg following a contiguous set of actual handoff receipts. */
@@ -147,7 +172,7 @@ public final class ShipmentInspection {
         var legs=shipment.route();
         for(int i=0;i<Math.min(32,legs.size());i++) {
             var leg=legs.get(i);
-            if (!visibleLeg(leg,visible,id->permitsLine(actor,id))) continue;
+            if (!visibleLeg(actor,shipment,leg,visible,id->permitsLine(actor,id))) continue;
             var row=new CompoundTag();
             row.putString("From",name(actor,visible,leg.from()));
             row.putString("To",name(actor,visible,leg.next()));
@@ -162,7 +187,8 @@ public final class ShipmentInspection {
         if (shipment.route().size()>32 || !CenterView.visiblePoint(actor,shipment.source())
                 || !CenterView.visiblePoint(actor,shipment.finalPoint())) return false;
         for(var leg:shipment.route()) {
-            if (!permitsLine(actor,leg.line()) || !CenterView.visiblePoint(actor,leg.from()) || !CenterView.visiblePoint(actor,leg.next())) return false;
+            if (!allowsService(actor,shipment,leg,id->permitsLine(actor,id))
+                    || !CenterView.visiblePoint(actor,leg.from()) || !CenterView.visiblePoint(actor,leg.next())) return false;
         }
         return true;
     }

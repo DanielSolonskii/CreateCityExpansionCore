@@ -1,5 +1,7 @@
 package com.example.examplemod.client.logistics;
 
+import com.example.examplemod.client.screen.CommunityPalette;
+
 import com.example.examplemod.client.CommunityFx;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -46,7 +48,7 @@ final class CenterNetworkScreen extends Screen implements CenterResponseScreen {
             int y=top+box.top()-scroll;end=y+box.height()+12;
             if(y+box.height()<top||y>bottom)continue;
             var line=box.line();boolean hover=mx>=left&&mx<left+panelWidth&&my>=Math.max(top,y)&&my<Math.min(bottom,y+box.height());
-            surface(g,left,y,panelWidth,box.height(),hover?0xff1b303a:PANEL);
+            surface(g,left,y,panelWidth,box.height(),hover?CommunityPalette.RAISED:PANEL);
             g.fill(left,y+5,left+2,y+box.height()-5,hover?TEAL:EDGE);
             icon(g,left+14,y+13,3,TEAL);
             int statusWidth=Math.min(112,panelWidth/3);

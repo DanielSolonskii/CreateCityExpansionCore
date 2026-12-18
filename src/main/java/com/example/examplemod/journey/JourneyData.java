@@ -10,6 +10,8 @@ import static com.example.examplemod.journey.JourneyModel.*;
 public final class JourneyData extends SavedData {
     private CompoundTag unavailable;
     CompoundTag routeDraft = new CompoundTag();
+    // Independent of unpublished edits. Null preserves the legacy walking tour selection order.
+    Boolean publishedAutoStart;
     public final Map<String,Marker> markers=new LinkedHashMap<>();
     public final Map<String,Quest> quests=new LinkedHashMap<>();
     public final Map<String,Chain> chains=new LinkedHashMap<>();

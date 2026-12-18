@@ -1,6 +1,6 @@
 # Industrial Electro Energetics
 
-For Minecraft 1.21.1 with Electro Energetics 1.1.2 and The Factory Must Grow 1.2.0.
+For Minecraft 1.21.1 with Electro Energetics 1.1.2 and The Factory Must Grow Community Edition 1.2.3a.
 
 1. Copy the `industrial-ee` directory into the server world's `datapacks` directory.
 2. Use `/datapack list` to confirm it is active. If needed, run `/datapack enable "file/industrial-ee" last`.
@@ -47,6 +47,8 @@ The recipe test loads and checks the Propulsion pack when the Propulsion mod is 
 ## Industrial TFMG ore recovery
 
 Requires Minecraft 1.21.1, Create 6.0.10 and TFMG 1.2.0. Copy the `industrial-tfmg-ores` folder into the world's `datapacks` folder and run `/reload`. Check `/datapack list enabled` and run `/datapack enable "file/industrial-tfmg-ores" last` if needed.
+
+Both TFMG steel cogwheel recipes accept any ingot in `c:ingots/steel`. One shaft and one ingot make four small cogwheels. One shaft and two ingots make two large cogwheels, even if the ingots come from different mods.
 
 Use a steel or firebrick-lined Chemical Vat with a powered Industrial Mixer. Fit the mixing blade for heated recipes and the centrifuge attachment for the other recipes. A heated vat needs at least two fed Blaze Burners underneath it with ordinary fuel. Raw ores in the table are the items dropped by mining.
 

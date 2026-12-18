@@ -43,11 +43,41 @@ final class CommunityBot {
                     var buttons=new ArrayList<List<Map<String,String>>>();String title;
                     if(kind.equals("MESSAGE")){title="RE:CREATED · Сообщение от "+peer;buttons.add(List.of(Map.of("text","Ответить","callback_data","community:reply:"+id),Map.of("text","Отключить диалог","callback_data","community:mute:"+id)));}
                     else if(kind.equals("INVITE")){title="RE:CREATED · Приглашение в город от "+peer;if(n.path("invitation").asBoolean())buttons.add(List.of(Map.of("text","Принять","callback_data","community:accept:"+id),Map.of("text","Отклонить","callback_data","community:decline:"+id)));}
-                    else title="RE:CREATED · Результат действия";
+                    else if (kind.startsWith("CR_")) {
+                        title = "RE:CREATED · Финансы";
+                        body = financeText(kind, peer, body);
+                    } else title="RE:CREATED · Результат действия";
                     String outcome="UNCERTAIN";try{telegram.sendPage(actor,new BotPage(title+(body.isBlank()?"\nПодробности доступны в «Сообществе» в игре.":"\n"+body),buttons));outcome="SENT";}catch(TelegramClient.Rejected failure){outcome="FAILED";}catch(IOException uncertain){}
                     backend.deviceRequest("/api/internal/community/ack",Map.of("id",id,"attemptToken",token,"outcome",outcome));
                 }
             }
         }catch(IOException|IllegalArgumentException unavailable){System.err.println("Community notifications deferred.");}
+    }
+
+    static String financeText(String kind, String peer, String amount) {
+        String title = switch (kind) {
+            case "CR_IN" -> "Получен перевод";
+            case "CR_OUT" -> "Перевод отправлен";
+            case "CR_DUE" -> "Вам пришёл запрос на оплату";
+            case "CR_REQUEST" -> "Запрос на оплату отправлен";
+            case "CR_PAID" -> "Вы оплатили запрос";
+            case "CR_RECEIVED" -> "Ваш запрос оплачен";
+            case "CR_DECLINED" -> "Ваш запрос отклонён";
+            case "CR_REFUSED" -> "Вы отклонили запрос";
+            case "CR_CANCELLED" -> "Запрос отозван отправителем";
+            case "CR_RECALLED" -> "Вы отозвали запрос";
+            case "CR_EXPIRED" -> "Срок запроса истёк";
+            case "CR_DEPOSIT" -> "Вы пополнили казну города";
+            case "CR_WITHDRAW" -> "Вы получили деньги из казны";
+            default -> throw new IllegalArgumentException("Invalid finance kind");
+        };
+        if (amount.isBlank()) return title + "\nПодробности в разделе «Финансы» в игре.";
+        String sign = switch (kind) {
+            case "CR_IN", "CR_RECEIVED", "CR_WITHDRAW" -> "+";
+            case "CR_OUT", "CR_PAID", "CR_DEPOSIT" -> "−";
+            default -> "";
+        };
+        String cr = String.format(Locale.US, "%,d", Long.parseLong(amount)).replace(',', ' ');
+        return title + "\n" + sign + cr + " CR" + (peer.isBlank() ? "" : " · " + peer);
     }
 }

@@ -82,9 +82,12 @@ pub(crate) fn safe(root: &Path, relative: &str) -> Result<PathBuf, String> {
     Ok(current)
 }
 fn digest(path: &Path) -> Result<(u64, String), String> {
+    digest_with_buffer(path, &mut vec![0; 256 * 1024])
+}
+fn digest_with_buffer(path: &Path, buffer: &mut [u8]) -> Result<(u64, String), String> {
     let mut file = File::open(path).map_err(|_| "Не удалось прочитать управляемый файл")?;
-    let mut hash = Sha256::new(); let mut size = 0; let mut buffer = vec![0; 256 * 1024];
-    loop { let n = file.read(&mut buffer).map_err(|_| "Ошибка проверки файла")?; if n == 0 { break; } hash.update(&buffer[..n]); size += n as u64; }
+    let mut hash = Sha256::new(); let mut size = 0;
+    loop { let n = file.read(buffer).map_err(|_| "Ошибка проверки файла")?; if n == 0 { break; } hash.update(&buffer[..n]); size += n as u64; }
     Ok((size, format!("{:x}", hash.finalize())))
 }
 fn matches(path: &Path, entry: &Entry) -> Result<bool, String> {
@@ -163,10 +166,16 @@ fn recover(root: &Path, settings: &Settings) -> Result<(), String> {
 fn phase(progress: &SharedProgress, value: &str, message: &str) { let mut p = progress.lock().unwrap(); p.phase = value.into(); p.message = message.into(); }
 pub fn reconcile(root:&Path,settings:&Settings,progress:&SharedProgress)->Result<String,String>{Ok(prepare(root,settings,progress,true)?.version)}
 pub(crate) fn prepare(root:&Path,settings:&Settings,progress:&SharedProgress,full:bool)->Result<cache::Proof,String>{
-    let mut proof=cache::Proof::new(root,full);
-    match reconcile_inner(root,settings,progress,&proof){Ok(version)=>{proof.version=version;proof.save(root);Ok(proof)},Err(error)=>{phase(progress,"FAILED",&error);Err(error)}}
+    prepare_for_launch(root,settings,progress,full,None)
 }
-fn reconcile_inner(root: &Path, settings: &Settings, progress: &SharedProgress, proof:&cache::Proof) -> Result<String, String> {
+pub(crate) fn prepare_for_launch(root:&Path,settings:&Settings,progress:&SharedProgress,full:bool,
+    attempt:Option<&crate::telemetry::Attempt>)->Result<cache::Proof,String>{
+    if let Some(a)=attempt { a.entering("UPDATE"); a.stage("CHECK_START"); }
+    let mut proof=cache::Proof::new(root,full);
+    match reconcile_inner(root,settings,progress,&proof,attempt){Ok(version)=>{proof.version=version;proof.save(root);Ok(proof)},Err(error)=>{phase(progress,"FAILED",&error);Err(error)}}
+}
+fn reconcile_inner(root: &Path, settings: &Settings, progress: &SharedProgress, proof:&cache::Proof,
+    attempt:Option<&crate::telemetry::Attempt>) -> Result<String, String> {
     *progress.lock().unwrap() = Progress { phase: "CHECKING".into(), message: "Проверка обновлений".into(), ..Progress::default() };
     if !secure_url(&settings.manifest_url) { return Err("Release URL должен использовать HTTPS".into()); }
     let state = safe(root, ".recreated")?;
@@ -186,6 +195,7 @@ fn reconcile_inner(root: &Path, settings: &Settings, progress: &SharedProgress, 
     }
     let envelope: Envelope = serde_json::from_slice(&bytes).map_err(|_| "Некорректный signed manifest")?;
     let manifest = authenticated(&envelope, settings)?;
+    if let Some(a)=attempt { a.build(&manifest.version); }
     let receipt = safe(root, ".recreated/receipt.json")?;
     let previous: Option<Envelope> = match fs::read(&receipt) {
         Ok(bytes) => Some(serde_json::from_slice(&bytes).map_err(|_| "Некорректный installed receipt")?),
@@ -205,6 +215,14 @@ fn reconcile_inner(root: &Path, settings: &Settings, progress: &SharedProgress, 
     }
     let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(4);
     let pending = cache::scan(root, &manifest.files, progress, workers, proof)?;
+    // Both envelopes have been authenticated. An identical release has no stale
+    // entries, so a clean scan needs no staging, journal or receipt replacement.
+    if pending.is_empty() && previous.as_ref().is_some_and(|old|
+        old.signature == envelope.signature && old.manifest == envelope.manifest
+    ) {
+        phase(progress, "READY", "Сборка готова");
+        return Ok(manifest.version);
+    }
     let current: HashSet<_> = manifest.files.iter().map(|e| e.path.to_ascii_lowercase()).collect();
     let stale: Vec<_> = previous_manifest.iter().flat_map(|m| m.files.iter()).filter(|e| e.mode == "managed" && !current.contains(&e.path.to_ascii_lowercase())).cloned().collect();
     let staging = safe(root, ".recreated/staging")?;
@@ -214,7 +232,11 @@ fn reconcile_inner(root: &Path, settings: &Settings, progress: &SharedProgress, 
     phase(progress, "DOWNLOADING", "Загрузка файлов");
     let downloads=safe(root,".recreated/downloads")?;
     fs::create_dir_all(&downloads).map_err(|_|"Не удалось создать кэш докачки")?;
-    download::batch(root,&client,&pending,progress)?;
+    if !pending.is_empty() {
+        if let Some(a)=attempt { a.stage("DOWNLOAD_START"); }
+        download::batch(root,&client,&pending,progress)?;
+        if let Some(a)=attempt { a.stage("DOWNLOAD_END"); }
+    }
     for (index, entry) in pending.iter().enumerate() {
         let cached = safe(root, &format!(".recreated/downloads/{}.part", entry.sha256))?;
         let staged = staging.join(format!("{index}.part"));
@@ -367,6 +389,23 @@ mod tests {
     }
     impl Drop for Fixture {
         fn drop(&mut self) { self.stop.store(true, Ordering::Relaxed); self.worker.take().unwrap().join().unwrap(); fs::remove_dir_all(&self.root).unwrap(); }
+    }
+    #[test]
+    fn unchanged_release_keeps_receipt_and_does_not_stage() {
+        let fixture = Fixture::new();
+        fixture.release(1, &[("libraries/a.jar", "managed", b"jar")]);
+        fixture.apply().unwrap();
+        let receipt = fixture.root.join(".recreated/receipt.json");
+        let mut bytes = fs::read(&receipt).unwrap();
+        bytes.push(b'\n');
+        fs::write(&receipt, &bytes).unwrap();
+        let result = fixture.apply().unwrap();
+        assert_eq!(result.phase, "READY");
+        assert_eq!(result.verified_bytes, 3);
+        assert_eq!(fs::read(receipt).unwrap(), bytes);
+        fixture.release(2, &[("libraries/a.jar", "managed", b"jar")]);
+        assert_eq!(fixture.apply().unwrap().changed_files, 0);
+        assert_ne!(fs::read(fixture.root.join(".recreated/receipt.json")).unwrap(), bytes);
     }
     #[test]
     fn disabled_mod_is_reused_and_replaced_by_signed_update() {

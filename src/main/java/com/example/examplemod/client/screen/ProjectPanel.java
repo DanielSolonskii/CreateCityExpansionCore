@@ -66,7 +66,9 @@ final class ProjectPanel {
     public boolean blocksDrag(double x,double y){return open&&(picking||confirmation!=null||panel!=null&&panel.contains(x,y));}
     private static Component tr(String key,Object...args){return Component.translatable("gui.createcityexpansioncore.projects."+key,args);}
     private UUID me(){return Minecraft.getInstance().player.getUUID();}
-    private String name(UUID id){String known=ProjectClientState.names.getString(id.toString());return known.isBlank()?tr("member",id.toString().substring(0,8)).getString():known;}
+    private String name(UUID id) {
+        return ClientPlayerNames.display(id,ProjectClientState.names.getString(id.toString()));
+    }
     private Project selected(){return ProjectClientState.mapRecords().stream().filter(p->p.id().equals(selected)).findFirst().orElse(null);}
     private boolean highlighted(UUID id){
         var pinned=map.getSelection();
@@ -254,7 +256,7 @@ final class ProjectPanel {
             text(overlaps.isEmpty()?tr("no_conflicts"):tr("conflicts",String.join(", ",overlaps.stream().map(net.minecraft.nbt.Tag::getAsString).toList())),WorldMapChrome.ACCENT);
         }
         var badge=ProjectLayout.row(body,scroll,y,20);
-        WorldMapChrome.rounded(graphics,badge.x(),badge.y(),badge.width(),20,3,0xFF263137);
+        WorldMapChrome.rounded(graphics,badge.x(),badge.y(),badge.width(),20,3,CommunityStyle.RAISED);
         graphics.fill(badge.x(),badge.y()+3,badge.x()+3,badge.bottom()-3,ProjectMapStyle.color(p.scope(),p.status()));
         graphics.drawString(font,tr("status."+p.status().name().toLowerCase(Locale.ROOT)),badge.x()+9,badge.y()+6,ProjectMapStyle.color(p.scope(),p.status()),false);y+=28;
         if(!p.description().isBlank())text(Component.literal(p.description()),WorldMapChrome.TEXT);
@@ -324,7 +326,11 @@ final class ProjectPanel {
     private void section(Component label) {
         y+=5;var r=ProjectLayout.row(body,scroll,y,1);graphics.fill(r.x(),r.y(),r.right(),r.bottom(),WorldMapChrome.EDGE);y+=9;text(label,WorldMapChrome.MUTED);
     }
-    private String applicantName(Applicant applicant){return applicant.kind()==ApplicantKind.CITY?tr("city_applicant",name(applicant.id()),name(applicant.representative())).getString():name(applicant.id());}
+    private String applicantName(Applicant applicant) {
+        if (applicant.kind()!=ApplicantKind.CITY) return name(applicant.id());
+        String city = ProjectClientState.names.getString(applicant.id().toString());
+        return tr("city_applicant",city.isBlank()?"—":city,name(applicant.representative())).getString();
+    }
     private Component operationConfirm(Project project,Component action) {
         var overlaps=ProjectClientState.conflicts.getList(project.id().toString(),net.minecraft.nbt.Tag.TAG_STRING);
         return project.scope()==Scope.SERVER&&!overlaps.isEmpty()?tr("conflict_confirm",action,String.join(", ",overlaps.stream().map(net.minecraft.nbt.Tag::getAsString).toList())):action;
@@ -427,7 +433,7 @@ final class ProjectPanel {
         if(!viewport.contains(x,z))return;
         if(!chosen&&mapHits.stream().anyMatch(h->overlaps(h.bounds(),box)))return;
         int color=ProjectMapStyle.color(marker.scope(),marker.status());boolean hover=box.contains(mouseX,mouseY);
-        WorldMapChrome.rounded(g,box.x(),box.y(),box.width(),box.height(),5,chosen?0xFFECE8D5:hover?0xFF59686C:color);
+        WorldMapChrome.rounded(g,box.x(),box.y(),box.width(),box.height(),5,chosen?CommunityStyle.TEXT:hover?CommunityStyle.ACCENT:color);
         WorldMapChrome.rounded(g,box.x()+1,box.y()+1,box.width()-2,box.height()-2,4,WorldMapChrome.INSET);
         AtlasPlaceIcon.forProject(marker.scope()).draw(g, x-8, z-8, 16);
         mapHits.add(new MapHit(box,marker.id()));

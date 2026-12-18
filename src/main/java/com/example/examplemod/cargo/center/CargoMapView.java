@@ -120,22 +120,19 @@ public final class CargoMapView {
             var leg=legs.get(next);
             appendLeg(server,rails,seen,dimension,leg.line(),leg.from(),leg.next(),true);
             routeStop(server,stops,leg.from()); routeStop(server,stops,leg.next());
-        } else if (fleet && next==0 && visible.contains(shipment.source()) && visible.contains(shipment.finalPoint())) {
+        } else if (fleet && next==0 && legs.size()==1 && visible.contains(shipment.source())
+                && visible.contains(shipment.finalPoint())
+                && ShipmentInspection.visibleLeg(actor,shipment,legs.getFirst(),visible,id->false)) {
             routeStop(server,stops,shipment.source()); routeStop(server,stops,shipment.finalPoint());
             var current=PublicFleetRegistry.get(server).currentTrip(shipment.id());
             var trip=current.isEmpty()?shipment.trip():current;
-            var registration=trip.hasUUID("Train")?CargoTrainRegistry.find(server,trip.getUUID("Train")).orElse(null):null;
-            if(registration!=null && CargoOwners.train(server,OwnerRef.player(actor.getUUID()),registration)) {
-                // The customer's freight section is distinct from the carrier's approach and return.
-                var phase=trip.getCompound("Phases").getCompound("DELIVERY");
-                if(!phase.isEmpty()) {
-                    var phases=new CompoundTag(); phases.put("DELIVERY",phase);
-                    var delivery=new CompoundTag(); delivery.put("Phases",phases);
-                    for(var raw:PublicFleetRegistry.map(server,delivery).getList("Rails",Tag.TAG_COMPOUND)) {
-                        if(rails.size()>=2048) break;
-                        var edge=(CompoundTag)raw;
-                        if((dimension.isEmpty() || dimension.equals(edge.getString("Dimension"))) && seen.add(key(edge))) rails.add(edge);
-                    }
+            if (trip.hasUUID("Train") && trip.getUUID("Train").equals(legs.getFirst().train())) {
+                var delivery=new CompoundTag();
+                delivery.put("Phases",deliveryPhases(trip.getCompound("Phases")));
+                for(var raw:PublicFleetRegistry.map(server,delivery).getList("Rails",Tag.TAG_COMPOUND)) {
+                    if(rails.size()>=2048) break;
+                    var edge=(CompoundTag)raw;
+                    if((dimension.isEmpty() || dimension.equals(edge.getString("Dimension"))) && seen.add(key(edge))) rails.add(edge);
                 }
             }
         }
@@ -149,6 +146,19 @@ public final class CargoMapView {
             trace.putString("Dispatch",fleet?PublicFleetRegistry.get(server).progress(shipment.id()):CargoCharters.get(server).progress(shipment.id()));
         }
         result.put("Shipment",trace);
+    }
+
+    /** Show approved freight paths only. Never include empty approaches, repositioning or the return home. */
+    static CompoundTag deliveryPhases(CompoundTag phases) {
+        var result=new CompoundTag();
+        for (int cycle=0;cycle<64;cycle++) {
+            String key="DELIVERY"+cycle;
+            var phase=phases.getCompound(key);
+            if (!phase.isEmpty()) result.put(key,phase);
+        }
+        var legacy=phases.getCompound("DELIVERY");
+        if (result.isEmpty() && !legacy.isEmpty()) result.put("DELIVERY",legacy);
+        return result;
     }
     private static RailKey key(CompoundTag t){double x1=t.getDouble("X"),z1=t.getDouble("Z"),x2=t.getDouble("ToX"),z2=t.getDouble("ToZ");boolean swap=x1>x2||(x1==x2&&z1>z2);return new RailKey(t.getString("Dimension"),swap?x2:x1,swap?z2:z1,swap?x1:x2,swap?z1:z2);}
     private static void routeStops(net.minecraft.server.MinecraftServer server,CompoundTag result,List<CargoRoutePlanner.Leg> legs){

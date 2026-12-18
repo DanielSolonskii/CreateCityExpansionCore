@@ -2,10 +2,13 @@ package com.example.examplemod.client.journey;
 
 import com.example.examplemod.CreateCityExpansionCore;
 import com.example.examplemod.client.map.CityMapPanel;
+import com.example.examplemod.client.screen.LogisticsCommunityChrome;
 import com.example.examplemod.journey.JourneyCodec;
 import com.example.examplemod.journey.JourneyEditorPayload;
+import com.example.examplemod.journey.JourneyModel.Kind;
 import com.example.examplemod.journey.JourneyModel.Marker;
 import com.example.examplemod.journey.JourneyModel.Point;
+import com.example.examplemod.journey.JourneyRouteDraft;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -16,6 +19,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -40,6 +44,7 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -63,10 +68,11 @@ import static com.example.examplemod.journey.JourneyRouteDraft.MAX_WAYPOINTS;
 public final class JourneyRouteEditorScreen extends Screen {
     private static final int CARD_HEIGHT = 33;
     private static final int BODY_TOP = 62;
-    private static final int BACKGROUND = 0xff10171b;
-    private static final int SELECTED = 0xff35413f;
+    private static final int BACKGROUND = LogisticsCommunityChrome.SIDEBAR;
+    private static final int SELECTED = 0xff473b2b;
     private static final int ERROR = 0xfff2a496;
     private static Placement placement;
+    private static InterruptedDraft interrupted;
 
     private enum Action {
         VISIT(0), INTERACT(2), ITEM(4), OPEN_PYLON(3);
@@ -87,12 +93,14 @@ public final class JourneyRouteEditorScreen extends Screen {
         boolean usesBlock() { return this == INTERACT || this == OPEN_PYLON; }
     }
 
-    private enum Pick { STEP, START, WAYPOINT }
-    private enum Dialog { NONE, ADD, ACTION, ITEM, TEST, EXIT, RELOAD, PUBLISH }
+    private enum Pick { STEP, START, WAYPOINT, WALK }
+    private enum Dialog { NONE, ADD, ACTION, ITEM, TEST, EXIT, RELOAD, PUBLISH, WALK }
 
     private record Placement(JourneyRouteEditorScreen editor, Pick pick,
-                             java.lang.ref.WeakReference<ClientLevel> level,
-                             java.lang.ref.WeakReference<LocalPlayer> player, long expires) {}
+                             WeakReference<ClientLevel> level, WeakReference<LocalPlayer> player,
+                             WeakReference<ClientPacketListener> connection, long expires) {}
+    private record InterruptedDraft(WeakReference<ClientPacketListener> connection, CompoundTag draft,
+                                    String revision, int selected) {}
     private record Label(Component text, int x, int y) {}
     private record ItemChoice(Item item, String id, Component name) {}
 
@@ -106,6 +114,7 @@ public final class JourneyRouteEditorScreen extends Screen {
     private long pendingAt;
     private Component status = tr("loading");
     private boolean statusError;
+    private long turnNoticeUntil;
     private boolean reloadNeeded;
     private boolean loaded;
     private boolean initialRequest;
@@ -142,6 +151,8 @@ public final class JourneyRouteEditorScreen extends Screen {
     }
 
     public boolean uses(CityMapPanel panel) { return map == panel; }
+
+    public static boolean placing() { return placement != null; }
 
     private static Component tr(String key, Object... args) {
         return JourneyClient.tr("route_editor." + key, args);
@@ -188,6 +199,14 @@ public final class JourneyRouteEditorScreen extends Screen {
             return;
         }
         boolean ready = pending.isEmpty();
+        int autoX = width - (wide ? 140 : 236);
+        Button auto = button(autoX, 6, 132, tr(draft.getBoolean("AutoStart") ? "auto.on" : "auto.off"), () -> {
+            draft.putBoolean("AutoStart", !draft.getBoolean("AutoStart"));
+            changed();
+            rebuildWidgets();
+        });
+        auto.active = ready;
+        auto.setTooltip(Tooltip.create(tr("auto.tooltip")));
         textBox(8, 34, Math.max(32, width - 218), tr("route_name"), draft.getString("Title"), MAX_TITLE,
                 value -> {
                     draft.putString("Title", value);
@@ -202,25 +221,54 @@ public final class JourneyRouteEditorScreen extends Screen {
         if (wide || !compactMap) {
             button(8, bodyBottom - 25, listWidth - 16, tr("add_step"), () -> show(Dialog.ADD)).active = ready && steps().size() < MAX_STEPS;
             CompoundTag step = step();
-            if (step != null) initForm(step, ready);
+            if (step == null) {
+                button(formLeft + 12, BODY_TOP + 12, width - formLeft - 24, tr("template.use"), this::addTemplate).active = ready;
+            } else {
+                button(8, bodyBottom - 50, listWidth - 16, tr("walk"), () -> show(Dialog.WALK))
+                        .active = ready && firstMissing() >= 0;
+                initForm(step, ready);
+            }
         }
 
         int buttonWidth = (width - 34) / 4;
+        int testWidth = buttonWidth - Math.clamp(90 - buttonWidth, 0, 18);
         int footer = height - 27;
         saveButton = button(8, footer, buttonWidth, tr("save"), () -> send("save"));
         saveButton.active = ready && dirty();
         button(14 + buttonWidth, footer, buttonWidth, tr("check"), () -> send("check")).active = ready && !steps().isEmpty();
-        button(20 + 2 * buttonWidth, footer, buttonWidth, tr("test"), () -> {
+        button(20 + 2 * buttonWidth, footer, testWidth, tr("test"), () -> {
             if (selected > 0) show(Dialog.TEST);
             else testDraft(0);
         }).active = ready && !steps().isEmpty();
-        button(26 + 3 * buttonWidth, footer, buttonWidth, tr("publish"), () -> show(Dialog.PUBLISH)).active = ready && !steps().isEmpty();
+        int publishX = 26 + 2 * buttonWidth + testWidth;
+        button(publishX, footer, width - publishX - 8, tr("publish"), () -> show(Dialog.PUBLISH)).active = ready && !steps().isEmpty();
         if (reloadNeeded && ready) {
             button(width - 86, height - 51, 78, tr("reload"), () -> {
                 if (dirty()) show(Dialog.RELOAD);
                 else send("load");
             });
         }
+    }
+
+    private void addTemplate() {
+        if (!steps().isEmpty()) return;
+        var template = NewcomerTour.template(key -> tr(key).getString()).write();
+        // A start position and a custom route name can already exist on an otherwise empty draft.
+        String name = draft.getString("Title");
+        if (name.isBlank() || name.equals(tr("default_name").getString())) draft.putString("Title", template.getString("Title"));
+        draft.put("Steps", template.getList("Steps", Tag.TAG_COMPOUND));
+        draft.putBoolean("AutoStart", template.getBoolean("AutoStart"));
+        listOffset = 0;
+        changed();
+        select(0);
+    }
+
+    private int firstMissing() {
+        ListTag steps = steps();
+        for (int i = 0; i < steps.size(); i++) {
+            if (point(steps.getCompound(i)) == null) return i;
+        }
+        return -1;
     }
 
     private void initForm(CompoundTag step, boolean ready) {
@@ -262,6 +310,17 @@ public final class JourneyRouteEditorScreen extends Screen {
         formHint(x, y, w, step, ready);
         y += 70;
 
+        formLabel(x, y, JourneyClient.tr("icon"));
+        y += 13;
+        if (inForm(y, 20)) {
+            for (int i = 0; i < 8; i++) {
+                int left = x + w * i / 8;
+                int right = x + w * (i + 1) / 8;
+                iconButton(left, y, right - left - 2, step, i).active = ready;
+            }
+        }
+        y += 26;
+
         formButton(x, y, w, tr(advanced ? "hide_details" : "details"), () -> {
             advanced = !advanced;
             rebuildWidgets();
@@ -287,6 +346,31 @@ public final class JourneyRouteEditorScreen extends Screen {
         y += 26;
         formButton(x, y, w, tr("remove_step"), this::removeSelected, ready);
         formHeight = y + 28 - top;
+    }
+
+    private Button iconButton(int x, int y, int w, CompoundTag step, int icon) {
+        Component label = JourneyClient.tr("icon." + icon);
+        Button button = new Button(x, y, w, 20, label, ignored -> {
+            step.putInt("Icon", icon);
+            changed();
+        }, description -> description.get()) {
+            private final LogisticsCommunityChrome.Control control = new LogisticsCommunityChrome.Control();
+
+            @Override
+            protected void renderWidget(GuiGraphics g, int mx, int my, float delta) {
+                boolean selected = step.getInt("Icon") == icon;
+                control.draw(g, getX(), getY(), getWidth(), getHeight(), active, false, false,
+                        selected, isHovered(), false, isFocused(), JourneyClient.reduced());
+                int cx = getX() + getWidth() / 2;
+                int cy = getY() + getHeight() / 2;
+                for (int[] segment : JourneyAtlasStyle.glyph(icon)) {
+                    JourneyAtlasStyle.line(g, cx + segment[0], cy + segment[1], cx + segment[2], cy + segment[3],
+                            selected ? BRASS : TEXT);
+                }
+            }
+        };
+        button.setTooltip(Tooltip.create(label));
+        return addRenderableWidget(button);
     }
 
     private void formHint(int x, int y, int w, CompoundTag step, boolean active) {
@@ -384,6 +468,20 @@ public final class JourneyRouteEditorScreen extends Screen {
             EditBox filter = textBox(x + 12, 45, w - 24, tr("search_item"), "", 64, this::filterItems);
             setInitialFocus(filter);
             button(x + 12, height - 49, w - 24, tr("cancel"), () -> show(Dialog.NONE));
+        } else if (dialog == Dialog.WALK) {
+            int half = (w - 29) / 2;
+            button(x + 12, height / 2 + 32, half, tr("cancel"), () -> show(Dialog.NONE));
+            button(x + 17 + half, height / 2 + 32, half, tr("walk"), () -> {
+                dialog = Dialog.NONE;
+                int next = firstMissing();
+                if (next < 0) {
+                    rebuildWidgets();
+                    return;
+                }
+                listOffset = Math.max(0, next - listRows() + 1);
+                select(next);
+                beginPlacement(Pick.WALK);
+            });
         } else if (dialog == Dialog.TEST) {
             button(x + 12, height / 2 - 13, w - 24, tr("test_from_start"), () -> launchTestFromDialog(0));
             button(x + 12, height / 2 + 12, w - 24, tr("test_from_step"), () -> launchTestFromDialog(selected));
@@ -408,6 +506,7 @@ public final class JourneyRouteEditorScreen extends Screen {
     }
 
     private void setAction(Action action) {
+        pickMap = false;
         boolean adding = dialog == Dialog.ADD;
         var step = adding ? new CompoundTag() : step();
         if (step == null) return;
@@ -427,8 +526,10 @@ public final class JourneyRouteEditorScreen extends Screen {
             step.remove("Y");
             step.remove("Z");
         }
+        if (adding || !step.contains("Icon") || step.getInt("Icon") == Action.of(step).icon) {
+            step.putInt("Icon", action.icon);
+        }
         step.putString("Type", action.name());
-        step.putInt("Icon", action.icon);
         formScroll = 0;
         changed();
         show(Dialog.NONE);
@@ -561,17 +662,30 @@ public final class JourneyRouteEditorScreen extends Screen {
             draft = reply.getCompound("Value").copy();
             if (draft.isEmpty()) draft.putString("Title", tr("default_name").getString());
             if (!draft.contains("Steps", Tag.TAG_LIST)) draft.put("Steps", new ListTag());
+            if (!draft.contains("AutoStart")) draft.putBoolean("AutoStart", JourneyRouteDraft.parse(draft).autoStart());
             savedDraft = draft.copy();
             revision = reply.getString("Revision");
             if (event.equals("loaded")) {
                 loaded = true;
                 selected = steps().isEmpty() ? -1 : 0;
                 listOffset = formScroll = 0;
+                var previous = interrupted;
+                interrupted = null;
+                if (previous != null && minecraft.getConnection() != null
+                        && previous.connection().get() == minecraft.getConnection()) {
+                    draft = previous.draft();
+                    selected = previous.selected();
+                    listOffset = Math.max(0, selected - listRows() + 1);
+                    // Keep the original revision so a second author's edit still fails the server conflict check.
+                    reloadNeeded = !revision.equals(previous.revision());
+                    revision = previous.revision();
+                }
                 focusSelected();
             }
         }
         stepError = -1;
-        message(event.equals("loaded") ? null : tr(event), false);
+        if (reloadNeeded) message(JourneyClient.tr("error.conflict"), true);
+        else message(event.equals("loaded") ? null : tr(event), false);
         rebuildWidgets();
     }
 
@@ -602,8 +716,8 @@ public final class JourneyRouteEditorScreen extends Screen {
         pickMap = false;
         message(null, false);
         suspended = true;
-        placement = new Placement(this, pick, new java.lang.ref.WeakReference<>(minecraft.level),
-                new java.lang.ref.WeakReference<>(minecraft.player), Util.getMillis() + 600_000);
+        placement = new Placement(this, pick, new WeakReference<>(minecraft.level), new WeakReference<>(minecraft.player),
+                new WeakReference<>(minecraft.getConnection()), Util.getMillis() + 600_000);
         minecraft.setScreen(null);
         if (minecraft.screen != null) {
             placement = null;
@@ -614,7 +728,9 @@ public final class JourneyRouteEditorScreen extends Screen {
     private void capture(Placement session) {
         CompoundTag step = step();
         BlockPos pos = minecraft.player.blockPosition();
-        if (session.pick() == Pick.STEP && step != null && Action.of(step).usesBlock()) {
+        boolean walk = session.pick() == Pick.WALK;
+        boolean turn = session.pick() == Pick.WAYPOINT || walk && hasShiftDown();
+        if (!turn && (walk || session.pick() == Pick.STEP) && step != null && Action.of(step).usesBlock()) {
             if (!(minecraft.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
                 message(tr("aim_block"), true);
                 return;
@@ -636,19 +752,37 @@ public final class JourneyRouteEditorScreen extends Screen {
             draft.put("Start", JourneyCodec.point(point));
         } else if (step == null) {
             return;
-        } else if (session.pick() == Pick.WAYPOINT) {
-            if (!point.dimension().equals(step.getString("Dimension")) || totalWaypoints() >= MAX_WAYPOINTS) {
-                message(tr("waypoint_dimension"), true);
+        } else if (turn) {
+            if (totalWaypoints() >= MAX_WAYPOINTS) {
+                message(tr("walk.limit", MAX_WAYPOINTS), true);
                 return;
             }
             var path = step.getList("Route", Tag.TAG_COMPOUND);
+            String dimension = path.isEmpty() ? step.getString("Dimension") : path.getCompound(0).getString("Dimension");
+            if (!dimension.isEmpty() && !point.dimension().equals(dimension)) {
+                message(tr("waypoint_dimension"), true);
+                return;
+            }
             path.add(JourneyCodec.point(point));
             step.put("Route", path);
         } else if (!setLocation(step, point)) {
             return;
         }
         changed();
-        message(tr("location_saved"), false);
+        if (walk && turn) {
+            message(tr("walk.turn", totalWaypoints(), MAX_WAYPOINTS), false);
+            turnNoticeUntil = Util.getMillis() + 1800;
+            return;
+        }
+        if (walk) {
+            int next = firstMissing();
+            if (next >= 0) {
+                selected = next;
+                listOffset = Math.max(0, next - listRows() + 1);
+                return;
+            }
+        }
+        message(tr(walk ? "walk.finish" : "location_saved"), false);
         if (point.dimension().equals(map.dimensionId().toString())) map.restoreView(point.x() + .5, point.z() + .5, map.zoom());
         placement = null;
         suspended = false;
@@ -690,7 +824,8 @@ public final class JourneyRouteEditorScreen extends Screen {
         var session = placement;
         Minecraft minecraft = Minecraft.getInstance();
         if (session != null && valid(session, minecraft) && minecraft.screen == null
-                && event.getAction() == GLFW.GLFW_PRESS && event.getKey() == GLFW.GLFW_KEY_ENTER) {
+                && event.getAction() == GLFW.GLFW_PRESS
+                && (event.getKey() == GLFW.GLFW_KEY_ENTER || event.getKey() == GLFW.GLFW_KEY_KP_ENTER)) {
             session.editor().capture(session);
         }
     }
@@ -721,13 +856,21 @@ public final class JourneyRouteEditorScreen extends Screen {
     }
 
     @SubscribeEvent
-    public static void placementLogout(ClientPlayerNetworkEvent.LoggingOut event) { dropPlacement(); }
+    public static void placementLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        dropPlacement();
+        interrupted = null;
+    }
 
     private static void dropPlacement() {
         var session = placement;
         if (session == null) return;
         placement = null;
-        session.editor().abandon();
+        var editor = session.editor();
+        if (editor.dirty()) {
+            // Respawns replace the player and dimension changes invalidate the atlas. Keep only the unsaved data.
+            interrupted = new InterruptedDraft(session.connection(), editor.draft.copy(), editor.revision, editor.selected);
+        }
+        editor.abandon();
     }
 
     @SubscribeEvent
@@ -737,15 +880,40 @@ public final class JourneyRouteEditorScreen extends Screen {
         if (session == null || minecraft.screen != null || minecraft.options.hideGui || !valid(session, minecraft)) return;
         var editor = session.editor();
         var g = event.getGuiGraphics();
-        var font = minecraft.font;
         var step = editor.step();
-        boolean block = session.pick() == Pick.STEP && step != null && Action.of(step).usesBlock();
-        Component instruction = editor.statusError && editor.status != null ? editor.status : tr(block ? "capture_block" : "capture_position");
-        int w = Math.min(g.guiWidth() - 16, Math.max(185, font.width(instruction) + 24));
-        int x = (g.guiWidth() - w) / 2;
-        JourneyAtlasStyle.panel(g, x, 10, w, 29);
-        g.drawCenteredString(font, font.plainSubstrByWidth(instruction.getString(), w - 16), g.guiWidth() / 2, 15, editor.statusError ? ERROR : TEXT);
-        g.drawCenteredString(font, tr("capture_cancel"), g.guiWidth() / 2, 26, MUTED);
+        boolean walk = session.pick() == Pick.WALK && step != null;
+        boolean block = (walk || session.pick() == Pick.STEP) && step != null && Action.of(step).usesBlock();
+        boolean compact = g.guiHeight() < 280;
+        int height = walk ? compact ? 38 : 53 : 30;
+        int top = g.guiHeight() - 55 - height;
+        var bounds = JourneyHud.besideMinimap(g, minecraft, walk ? 344 : 296, top - 3, height + 3, true);
+        JourneyAtlasStyle.panel(g, bounds.x(), top, bounds.width(), height);
+        int row = top + (compact ? 5 : 6);
+        if (walk) {
+            String title = step.getString("Title");
+            if (title.isBlank()) title = Action.of(step).label().getString();
+            Component heading = tr("walk.step", editor.selected + 1, editor.steps().size(), title);
+            boolean notice = editor.status != null && !editor.statusError && Util.getMillis() < editor.turnNoticeUntil;
+            placementLine(g, bounds, row, compact && notice ? editor.status : heading, BRASS);
+            row += compact ? 10 : 11;
+            if (!compact && notice) placementLine(g, bounds, top + 39, editor.status, BRASS);
+        }
+        String hint = !block ? "capture_position" : Action.of(step) == Action.OPEN_PYLON ? "walk.pylon" : "capture_block";
+        Component instruction = editor.statusError && editor.status != null ? editor.status : tr(hint);
+        placementLine(g, bounds, row, instruction, editor.statusError ? ERROR : TEXT);
+        placementLine(g, bounds, row + (compact ? 10 : 11), tr(walk ? "walk.keys" : "capture_cancel"), MUTED);
+    }
+
+    private static void placementLine(GuiGraphics g, JourneyHud.Bounds bounds, int y, Component label, int tint) {
+        var font = Minecraft.getInstance().font;
+        int width = Math.max(1, bounds.width() - 14);
+        float scale = Math.clamp((float) width / Math.max(1, font.width(label)), .75f, 1f);
+        String line = font.plainSubstrByWidth(label.getString(), (int) (width / scale));
+        g.pose().pushPose();
+        g.pose().translate(bounds.x() + bounds.width() / 2, y, 0);
+        g.pose().scale(scale, scale, 1);
+        g.drawCenteredString(font, line, 0, 0, tint);
+        g.pose().popPose();
     }
 
     @Override
@@ -759,7 +927,19 @@ public final class JourneyRouteEditorScreen extends Screen {
         }
     }
 
-    private int listRows() { return Math.max(1, (bodyBottom - BODY_TOP - 33) / CARD_HEIGHT); }
+    private int listRows() { return Math.max(1, (bodyBottom - BODY_TOP - 56) / CARD_HEIGHT); }
+
+    private Component statusLine() {
+        if (status != null) return status;
+        Component saved = tr(dirty() ? "unsaved" : "draft_saved");
+        int marked = 0;
+        ListTag steps = steps();
+        for (Tag entry : steps) {
+            if (point((CompoundTag) entry) != null) marked++;
+        }
+        return marked == steps.size() ? saved
+                : saved.copy().append(" · ").append(tr("walk.progress", marked, steps.size()));
+    }
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float delta) {
@@ -767,13 +947,13 @@ public final class JourneyRouteEditorScreen extends Screen {
         g.fill(0, 0, width, height, BACKGROUND);
         g.fill(0, 0, width, BODY_TOP - 3, SURFACE);
         g.fill(0, BODY_TOP - 4, width, BODY_TOP - 3, BRASS);
-        g.drawString(font, tr("title"), 86, 12, BRASS, false);
+        if (wide || width >= 428 || !loaded) g.drawString(font, tr("title"), 86, 12, BRASS, false);
         if (loaded) {
             if (wide || compactMap) renderMap(g, mx, my);
             if (wide || !compactMap) renderSteps(g);
             if (wide || !compactMap) {
                 JourneyAtlasStyle.panel(g, formLeft, BODY_TOP, width - formLeft, bodyBottom - BODY_TOP);
-                if (step() == null) g.drawWordWrap(font, tr("empty"), formLeft + 12, BODY_TOP + 12, width - formLeft - 24, MUTED);
+                if (step() == null) g.drawWordWrap(font, tr("template.hint"), formLeft + 12, BODY_TOP + 41, width - formLeft - 24, MUTED);
                 for (Label label : labels) {
                     g.drawString(font, font.plainSubstrByWidth(label.text().getString(), width - label.x() - 8), label.x(), label.y(), MUTED, false);
                 }
@@ -785,7 +965,7 @@ public final class JourneyRouteEditorScreen extends Screen {
                     g.fill(width - 4, BODY_TOP + 5 + offset, width - 2, BODY_TOP + 5 + offset + thumb, BRASS);
                 }
             }
-            Component current = status == null ? tr(dirty() ? "unsaved" : "draft_saved") : status;
+            Component current = statusLine();
             int max = width - (reloadNeeded && pending.isEmpty() ? 100 : 20);
             var lines = font.split(current, max);
             for (int i = 0; i < Math.min(2, lines.size()); i++) {
@@ -811,10 +991,21 @@ public final class JourneyRouteEditorScreen extends Screen {
             g.drawString(font, Integer.toString(index + 1), 11, y + 5, BRASS, false);
             String name = step.getString("Title");
             if (name.isBlank()) name = tr("new_step").getString();
-            g.drawString(font, font.plainSubstrByWidth(name, listWidth - 39), 29, y + 5, TEXT, false);
-            Component caption = point(step) == null ? tr("no_location") : Action.of(step).label();
-            g.drawString(font, font.plainSubstrByWidth(caption.getString(), listWidth - 39), 29, y + 17, MUTED, false);
+            g.drawString(font, stepLabel(name), 29, y + 5, TEXT, false);
+            boolean missing = point(step) == null;
+            Component caption = missing ? tr("no_location") : Action.of(step).label();
+            g.drawString(font, stepLabel(caption.getString()), 29, y + 17, missing ? BRASS : MUTED, false);
+            for (int[] segment : JourneyAtlasStyle.glyph(step.getInt("Icon"))) {
+                JourneyAtlasStyle.line(g, 16 + segment[0], y + 21 + segment[1], 16 + segment[2], y + 21 + segment[3],
+                        index == selected ? BRASS : MUTED);
+            }
         }
+    }
+
+    private String stepLabel(String value) {
+        int width = listWidth - 39;
+        if (font.width(value) <= width) return value;
+        return font.plainSubstrByWidth(value, width - font.width("…")) + "…";
     }
 
     private void renderMap(GuiGraphics g, int mx, int my) {
@@ -838,7 +1029,8 @@ public final class JourneyRouteEditorScreen extends Screen {
             if (end == null || !end.dimension().equals(dimension)) continue;
             boolean active = index == selected;
             var path = step.getList("Route", Tag.TAG_COMPOUND);
-            Point previous = null;
+            Point previous = index == 0 ? start : point(steps.getCompound(index - 1));
+            if (previous != null && !previous.dimension().equals(dimension)) previous = null;
             for (Tag tag : path) {
                 Point waypoint = point((CompoundTag) tag);
                 if (waypoint == null || !waypoint.dimension().equals(dimension)) continue;
@@ -865,7 +1057,8 @@ public final class JourneyRouteEditorScreen extends Screen {
                 if (radius > 7) JourneyMapLayer.circle(g, x, y, radius, 0x90d0ad73);
             }
             var marker = new Marker("preview_" + index, point);
-            marker.icon = Action.of(step).icon;
+            marker.icon = step.getInt("Icon");
+            marker.kind = Action.of(step) == Action.VISIT ? Kind.GUIDE : Kind.QUEST;
             marker.tint = active ? BRASS : 0x99a7a5;
             JourneyAtlasStyle.mark(g, x, y, marker, active, false, Util.getMillis(), true, false);
             g.drawString(font, Integer.toString(index + 1), x + 12, y - 4, active ? BRASS : TEXT, true);
@@ -878,7 +1071,7 @@ public final class JourneyRouteEditorScreen extends Screen {
     }
 
     private void renderDialog(GuiGraphics g, int mx, int my) {
-        g.fill(0, 0, width, height, 0xb010171b);
+        g.fill(0, 0, width, height, 0xb0100e0b);
         int w = dialogWidth();
         int x = (width - w) / 2;
         if (dialog == Dialog.ITEM) {
@@ -898,6 +1091,10 @@ public final class JourneyRouteEditorScreen extends Screen {
         } else if (dialog == Dialog.ADD || dialog == Dialog.ACTION) {
             JourneyAtlasStyle.panel(g, x, height / 2 - 72, w, 151);
             g.drawString(font, tr("choose_action"), x + 12, height / 2 - 65, BRASS, false);
+        } else if (dialog == Dialog.WALK) {
+            JourneyAtlasStyle.panel(g, x, height / 2 - 62, w, 124);
+            g.drawString(font, tr("walk.title"), x + 12, height / 2 - 51, BRASS, false);
+            g.drawWordWrap(font, tr("walk.hint"), x + 12, height / 2 - 34, w - 24, TEXT);
         } else if (dialog == Dialog.TEST) {
             JourneyAtlasStyle.panel(g, x, height / 2 - 43, w, 108);
             g.drawWordWrap(font, tr("choose_test"), x + 12, height / 2 - 33, w - 24, TEXT);
@@ -906,7 +1103,7 @@ public final class JourneyRouteEditorScreen extends Screen {
             String key = switch (dialog) {
                 case EXIT -> "exit_confirm";
                 case RELOAD -> "reload_confirm";
-                case PUBLISH -> "publish_confirm";
+                case PUBLISH -> draft.getBoolean("AutoStart") ? "auto.publish" : "publish_confirm";
                 default -> throw new IllegalStateException();
             };
             g.drawWordWrap(font, tr(key), x + 12, height / 2 - 32, w - 24, TEXT);
@@ -935,7 +1132,7 @@ public final class JourneyRouteEditorScreen extends Screen {
         }
         if ((wide || compactMap) && x >= mapLeft && x < mapLeft + mapWidth && y >= BODY_TOP && y < bodyBottom) {
             map.interruptCamera();
-            if (pickMap && step() != null) {
+            if (pickMap && step() != null && !Action.of(step()).usesBlock()) {
                 var step = step();
                 Point point;
                 try {

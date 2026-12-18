@@ -78,6 +78,7 @@ impl Context {
 #[cfg(test)] mod tests {
     use super::*;
     #[test] #[cfg(windows)] fn native_broker_vault_http_private_pipe_and_logout() {
+        let _vault = credential_store::VAULT_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         use std::{net::TcpListener,thread,io::{BufRead,BufReader}};
         let listener=TcpListener::bind("127.0.0.1:0").unwrap();
         let base=Url::parse(&format!("http://{}/",listener.local_addr().unwrap())).unwrap();

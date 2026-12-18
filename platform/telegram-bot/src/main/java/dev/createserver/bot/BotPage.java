@@ -5,7 +5,25 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-record BotPage(String text, List<List<Map<String, String>>> keyboard) {
+record BotPage(String text, List<List<Map<String, String>>> keyboard, AppButton app) {
+   record AppButton(String text, String url) {}
+
+   BotPage(String text, List<List<Map<String, String>>> keyboard) {
+      this(text, keyboard, null);
+   }
+
+   BotPage withApp(String label, String url) {
+      return new BotPage(text, keyboard, new AppButton(label, url));
+   }
+
+   List<?> inlineKeyboard(long chatId) {
+      if (app == null || chatId <= 0) return keyboard;
+      var rows = new ArrayList<List<?>>();
+      rows.add(List.of(Map.of("text", app.text(), "web_app", Map.of("url", app.url()))));
+      rows.addAll(keyboard);
+      return rows;
+   }
+
    String html() {
       String safe = this.text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
       int end = safe.indexOf(10);

@@ -16,7 +16,8 @@ backend, Telegram bot, Windows launcher и инфраструктурные ша
 
 | Компонент | Назначение | Контракт сборки |
 | --- | --- | --- |
-| [backend](backend/README.md) | Accounts/verification/devices, game sessions, reports, bridge/telemetry, broadcasts/news, companion/community | Java 21, Gradle 9.2.1, Spring Boot 4.0.8, PostgreSQL/Flyway V1–V14 |
+| [backend](backend/README.md) | Accounts/verification/devices, game sessions, reports, bridge/telemetry, broadcasts/news, companion/community | Java 21, Gradle 9.2.1, Spring Boot 4.0.8, PostgreSQL/Flyway V1–V24 |
+| [telegram-mini-app](docs/telegram-mini-app.md) | Приложение в Telegram, карта, обращения и кабинет мэра | React, TypeScript, Vite, Node 24 |
 | [telegram-bot](telegram-bot/README.md) | Long polling, verification, меню/admin, уведомления | Java 21, Gradle 9.2.1, OkHttp 4.12.0; без прямой БД |
 | [launcher](launcher/README.md) | React/TypeScript/Vite + Tauri/Rust, Windows NSIS | npm/Cargo; package version 0.1.13; есть native compile blocker |
 | [infra](infra/README.md) | Dev PostgreSQL/Redis, systemd/Caddy/TLS/routing и release helpers | Шаблоны под конкретное окружение, не автоматическая установка |
@@ -66,7 +67,7 @@ Backend по умолчанию слушает `127.0.0.1:8080`. Bot и CCEC и�
 service secrets, которые нельзя передавать launcher/VITE. Внешние credentials
 требуют проверенного HTTPS. Private `/api/internal/**` нельзя открывать через
 public proxy. [Caddyfile](infra/caddy/Caddyfile) — snapshot allowlist: часть
-новых news/Mini App/restart routes в нём отсутствует, live rules не проверялись.
+новых news/restart routes в нём отсутствует, live rules не проверялись.
 
 Build/test/commit сами по себе не публикуют release. Server deploy/rollback,
 client channel switch, installer publication и systemd installation — отдельные

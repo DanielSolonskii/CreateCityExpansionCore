@@ -27,6 +27,26 @@ import App from "./App";
 import { idleUpdate, stopped } from "./services/gameGateway";
 afterEach(() => { cleanup(); vi.resetAllMocks(); delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__; });
 describe("Mandatory Launcher update", () => {
+  it("prevents a fast launch racing the initial update check and unlocks after an offline result", async () => {
+    Object.assign(window, { __TAURI_INTERNALS__: {} });
+    let reject!: () => void;
+    const pending = new Promise((_, fail) => { reject = () => fail(Error("offline")); });
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "launcher_update_check") return pending;
+      if (command === "game_status") return stopped;
+      if (command === "update_status") return idleUpdate;
+      if (command === "launcher_news") return [];
+    });
+    render(<App/>);
+    const button = screen.getByRole("button", { name: "Проверяем лаунчер…" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(invoke).not.toHaveBeenCalledWith("game_start");
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("launcher_update_check"));
+    reject();
+    expect((await screen.findByRole("button", {name:"Играть"}) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("keeps game file check enabled while blocking actual Play", async () => {
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     let prepared = false;
@@ -44,7 +64,7 @@ describe("Mandatory Launcher update", () => {
     const check = await screen.findByRole("button", { name: /Проверить сборку/i });
     await screen.findByText("Повторить установку");
     expect((check as HTMLButtonElement).disabled).toBe(false);
-    const panel = screen.getByRole("region", { name: "Обновление Launcher" });
+    const panel = screen.getByRole("region", { name: "Обновление лаунчера" });
     expect(panel.classList.contains("launcher-update")).toBe(true);
     expect(screen.getByRole("button",{name:/Доступно обновление/}).getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(check);

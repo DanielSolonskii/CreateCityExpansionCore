@@ -157,7 +157,7 @@ final class QuarryMachine extends BlockEntity implements MachineDisplaySource, c
         var plan=QuarryPlan.forAssembly(level,worldPosition,facing);
         if(legacyConsole){
             var wing=QuarryController.other(getBlockState(),worldPosition);
-            if(level.hasChunkAt(wing)){
+            if(level.hasChunkAt(wing) && com.example.examplemod.territory.LandGuard.canTransfer(level,worldPosition,wing)){
                 if(level.isEmptyBlock(wing))level.setBlockAndUpdate(wing,getBlockState().setValue(QuarryController.WING,true));
                 legacyConsole=false;setChanged();
             }

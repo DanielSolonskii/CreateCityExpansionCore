@@ -2,6 +2,7 @@ package com.example.examplemod.client.gui;
 
 import net.minecraft.client.gui.GuiGraphics;
 import com.example.examplemod.client.screen.CommunityButton;
+import com.example.examplemod.client.screen.LogisticsCommunityChrome;
 import net.minecraft.network.chat.Component;
 
 public class CityButton extends CommunityButton {
@@ -56,8 +57,7 @@ public class CityButton extends CommunityButton {
     ) {
 
         int accent = switch (style) {
-            case CITY -> 0xFFD09A3A;
-            case INDUSTRIAL -> 0xFF58D7FF;
+            case CITY, INDUSTRIAL -> LogisticsCommunityChrome.ACCENT;
             case DANGER -> 0xFFFF5A4F;
         };
         drawControl(guiGraphics, selected, accent, icon);

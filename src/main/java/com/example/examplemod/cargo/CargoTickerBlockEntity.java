@@ -107,6 +107,18 @@ public final class CargoTickerBlockEntity extends StockCheckingBlockEntity {
     }
 
     /** Delegates physical extraction/packaging to Create. The returned status is NEVER a delivery receipt. */
+    /** A local project can address parcels directly. Never dispatch if the remainder is unaffordable. */
+    public int requestProjectStock(ServerPlayer player, ItemStack type, int requested, int minimum, String address) {
+        if (!mayUse(player) || !player.getUUID().equals(settings.owner()) || !behaviour.mayAdministrate(player)
+                || behaviour.freqId == null || requested < 1 || requested > MAX_REQUEST_COUNT || type.isEmpty()) return -1;
+        var sample = type.copyWithCount(1);
+        int count = Math.min(requested, getAccurateSummary().getCountOf(sample));
+        if (count < minimum) return -1;
+        if (count == 0) return 0;
+        var order = PackageOrderWithCrafts.simple(List.of(new BigItemStack(sample, count)));
+        return LogisticsManager.broadcastPackageRequest(behaviour.freqId, RequestType.PLAYER, order, null, address) ? count : -1;
+    }
+
     public RequestResult requestItems(ServerPlayer player, ItemStack type, int count, UUID finalPoint) {
         if (!mayUse(player)) return RequestResult.DENIED;
         if (type == null || type.isEmpty() || count < 1 || count > MAX_REQUEST_COUNT || finalPoint == null)

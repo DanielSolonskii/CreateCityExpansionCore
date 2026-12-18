@@ -32,7 +32,45 @@ class BroadcastTest {
     BroadcastPanel panel(){return new BroadcastPanel(Set.of(111L),backend,telegram);}
     tools.jackson.databind.JsonNode photo(String caption)throws Exception{return json.readTree(json.writeValueAsString(Map.of("photo",List.of(Map.of("file_id","small"),Map.of("file_id","Photo_123")),"caption",caption)));}
     @Test void photoDraftHasPrivatePreviewAndRequiresExplicitConfirmation()throws Exception{
-        var p=panel();p.page(111,"broadcast:new");var page=p.message(111,123,photo("Новости <тест>"));assertThat(page.text()).contains("Подтвердить","2");assertThat(requests).hasSize(1);assertThat(requests.getFirst()).contains("Photo_123","telegramUserId","111").doesNotContain("/publish");assertThat(sends).hasSize(1);assertThat(sends.getFirst()).contains("sendPhoto","\"chat_id\":111","Photo_123").doesNotContain("parse_mode");p.page(111,"broadcast:send:"+id);assertThat(requests.getLast()).contains("/publish");
+        var p = panel();
+        p.page(111, "broadcast:new");
+        var page = p.message(111, 123, photo("Новости <тест>"));
+        assertThat(page.text()).contains("Черновик", "С изображением", "Игроки ещё не видят этот материал",
+                "каналы и аудиторию в редакторе перед публикацией");
+        assertThat(page.html()).contains("Новости &lt;тест&gt;").doesNotContain("<тест>");
+        assertThat(page.keyboard().toString()).doesNotContain("broadcast:send:");
+        assertThat(requests).hasSize(1);
+        assertThat(requests.getFirst()).contains("Photo_123", "\"telegramUserId\":111").doesNotContain("/publish");
+        assertThat(sends).hasSize(1);
+        assertThat(sends.getFirst()).contains("/sendPhoto", "\"chat_id\":111", "Photo_123", "Новости <тест>")
+                .doesNotContain("parse_mode");
+
+        // Opening the current editor must not publish the draft or contact subscribers.
+        String link = "https://api.recreated.ru/newsroom/#ticket=" + "a".repeat(43);
+        be.createContext("/api/internal/newsroom/link", e -> {
+            assertThat(e.getRequestHeaders().getFirst("X-Bot-Service-Secret")).isEqualTo("fake-service-secret");
+            requests.add(e.getRequestURI() + " " + new String(e.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] bytes = json.writeValueAsBytes(Map.of("url", link));
+            e.sendResponseHeaders(200, bytes.length);
+            e.getResponseBody().write(bytes);
+            e.close();
+        });
+        String callback = page.keyboard().getFirst().getFirst().get("callback_data");
+        assertThat(callback).isEqualTo("admin:newsroom");
+        var editor = new ReportAdminPanel(Set.of(111L), backend, telegram).page(111, callback, "callback");
+        assertThat(editor.text()).contains("Публикация требует отдельного подтверждения");
+        assertThat(editor.keyboard().getFirst().getFirst().get("url")).isEqualTo(link);
+        assertThat(requests).hasSize(2).noneMatch(request -> request.contains("/publish"));
+        assertThat(requests.getLast()).contains("/api/internal/newsroom/link", "\"telegramUserId\":111");
+        assertThat(status).isEqualTo("DRAFT");
+        assertThat(sends).hasSize(1);
+
+        // Older messages still carry an explicit, administrator-only confirmation callback.
+        var confirmed = p.page(111, "broadcast:send:" + id);
+        assertThat(requests).hasSize(3);
+        assertThat(requests.getLast()).contains("/api/internal/broadcasts/" + id + "/publish", "\"telegramUserId\":111");
+        assertThat(confirmed.text()).contains("Отправляется", "Всего: 2");
+        assertThat(sends).hasSize(1);
     }
     @Test void replayDraftUsesSameCommandAndNoSecondBroadcast()throws Exception{var p=panel();p.page(111,"broadcast:new");p.message(111,123,photo("Новости"));p.page(111,"broadcast:new");p.message(111,123,photo("Новости"));assertThat(requests.getFirst()).isEqualTo(requests.getLast());assertThat(requests).allMatch(x->!x.contains("/publish"));}
     @Test void ordinaryUserCannotComposeOrSendForgedCallback()throws Exception{var p=panel();assertThatThrownBy(()->p.page(222,"broadcast:new")).isInstanceOf(java.io.IOException.class);assertThat(p.message(222,1,photo("News"))).isNull();var h=new BotHandler("recreating_bot",null,backend,telegram,Set.of(111L));h.handle(json.readTree("{\"callback_query\":{\"id\":\"cb\",\"data\":\"broadcast:send:"+id+"\",\"from\":{\"id\":222},\"message\":{\"message_id\":1,\"chat\":{\"id\":222,\"type\":\"private\"}}}}"));assertThat(requests).isEmpty();assertThat(sends).isEmpty();}

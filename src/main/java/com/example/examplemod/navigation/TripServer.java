@@ -1,5 +1,6 @@
 package com.example.examplemod.navigation;
 
+import com.example.examplemod.auth.PlayerNames;
 import com.example.examplemod.city.CityMapSavedData;
 import com.example.examplemod.citymap.CityMapService;
 import com.example.examplemod.journey.JourneyObjectLookup;
@@ -57,7 +58,16 @@ public final class TripServer {
             new ArrayBlockingQueue<>(12),r->{var t=new Thread(r,"CCEC passenger itinerary");t.setDaemon(true);return t;});
 
     private static Destination resolve(ServerPlayer p,TripRef key) {
-        if(key.kind()==TripRef.Kind.PLAYER)return new Destination(p.getName().getString(),List.of(new Entry(p.getUUID(),0,List.of(p.blockPosition()))));
+        if (key.kind() == TripRef.Kind.ESTATE) {
+            var manager = com.example.examplemod.city.CityManager.get(p.serverLevel().getServer().overworld());
+            var estate = manager.estates().byId(key.id());
+            if (estate == null || !estate.dimension().equals(p.serverLevel().dimension().location())
+                    || manager.getCity(estate.cityId()) == null || !manager.estates().available()) return null;
+            var feet = WalkingRoutes.landmarkApproaches(p, estate.office(), false);
+            return feet.isEmpty() ? null : new Destination(estate.name(),
+                    List.of(new Entry(key.id(), estate.office().asLong(), feet)));
+        }
+        if(key.kind()==TripRef.Kind.PLAYER)return new Destination(PlayerNames.name(p),List.of(new Entry(p.getUUID(),0,List.of(p.blockPosition()))));
         if (key.kind() == TripRef.Kind.CARTOGRAPHY) {
             var feature = CityMapService.resolve(p, key.id());
             if (feature == null) return null;

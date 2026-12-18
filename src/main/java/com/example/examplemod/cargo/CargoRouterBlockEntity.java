@@ -154,10 +154,10 @@ public final class CargoRouterBlockEntity extends BlockEntity {
         return status == CargoTransshipment.Status.WAITING_TRAIN && ready[slot] ? CargoTransshipment.Status.READY : status;
     }
 
-    private boolean processTransshipment(ServerLevel level, int slot) {
+    private CargoTransshipment.Status processTransshipment(ServerLevel level, int slot) {
         ItemStack stack = buffer.getStackInSlot(slot);
         var outcome = transferOutcome(level, stack);
-        if (outcome.status() == CargoTransshipment.Status.ORDINARY) return true;
+        if (outcome.status() == CargoTransshipment.Status.ORDINARY) return outcome.status();
         boolean changedAddress = outcome.address() != null && !PackageItem.getAddress(stack).equals(outcome.address().toString());
         if (outcome.journey() != null) {
             var custom = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
@@ -172,9 +172,10 @@ public final class CargoRouterBlockEntity extends BlockEntity {
                 setChanged();
             }
         }
-        if (outcome.status() == CargoTransshipment.Status.WAITING_TRAIN) return true;
+        if (outcome.status() == CargoTransshipment.Status.WAITING_TRAIN)
+            return ready[slot] ? CargoTransshipment.Status.READY : outcome.status();
         if (ready[slot]) { ready[slot] = false; setChanged(); }
-        return false;
+        return outcome.status();
     }
 
     /** One explicit next-point -> owned registered train mapping; replaces an existing mapping for that point. */
@@ -202,10 +203,11 @@ public final class CargoRouterBlockEntity extends BlockEntity {
         for (int slot = 0; slot < SLOTS; slot++) {
             ItemStack original = buffer.getStackInSlot(slot);
             if (original.getCount() != 1 || !PackageItem.isPackage(original)) continue;
-            boolean mayDispatch=processTransshipment(level, slot);
-            try { CargoShipmentRegistry.observe(level.getServer(),pointId().orElse(null),new com.example.examplemod.cargo.center.CargoInfrastructure.Location(level.dimension().location(),worldPosition),buffer.getStackInSlot(slot),parcelStatus(slot)); }
+            var status=processTransshipment(level, slot);
+            try { CargoShipmentRegistry.observe(level.getServer(),pointId().orElse(null),new com.example.examplemod.cargo.center.CargoInfrastructure.Location(level.dimension().location(),worldPosition),buffer.getStackInSlot(slot),status); }
             catch (IllegalArgumentException invalid) { /* Physical box stays buffered; malformed metadata cannot create progress. */ }
-            if (!mayDispatch) continue;
+            if (status!=CargoTransshipment.Status.ORDINARY && status!=CargoTransshipment.Status.WAITING_TRAIN
+                    && status!=CargoTransshipment.Status.READY) continue;
             ItemStack stack = buffer.getStackInSlot(slot);
             var addressed = CargoAddress.parse(PackageItem.getAddress(stack)).orElse(null);
             boolean charter = CargoNavigation.charterOrder(level.getServer(), addressed);
@@ -286,7 +288,7 @@ public final class CargoRouterBlockEntity extends BlockEntity {
     }
 
     public static void tick(Level level, BlockPos pos, BlockState state, CargoRouterBlockEntity router) {
-        if (!(level instanceof ServerLevel serverLevel) || level.getGameTime() % 10 != 0
+        if (!(level instanceof ServerLevel serverLevel) || level.getGameTime() % 10 != workPhase(pos)
                 || router.isRemoved() || router.owner == null) return;
         router.prepareAutomatically(serverLevel);
         BlockPos above = pos.above();
@@ -297,6 +299,11 @@ public final class CargoRouterBlockEntity extends BlockEntity {
         if (localAddress == null) return;
         router.send(serverLevel, handler, localAddress);
         router.receive(handler);
+    }
+
+    // Every router retains its 10-tick cadence without a world-wide spike on the same tick.
+    static int workPhase(BlockPos pos) {
+        return Math.floorMod(net.minecraft.util.Mth.getSeed(pos),10);
     }
 
     private void send(ServerLevel level, IItemHandler postbox, String localAddress) {
@@ -314,10 +321,10 @@ public final class CargoRouterBlockEntity extends BlockEntity {
     }
 
     private void receive(IItemHandler postbox) {
+        int destination = 0;
         for (int source = 0; source < postbox.getSlots(); source++) {
-            int destination = -1;
-            for (int slot = 0; slot < SLOTS; slot++) if (buffer.getStackInSlot(slot).isEmpty()) { destination = slot; break; }
-            if (destination < 0) return;
+            while (destination < SLOTS && !buffer.getStackInSlot(destination).isEmpty()) destination++;
+            if (destination == SLOTS) return;
             // Create's wrapper exposes only incoming parcels and may ignore amount during simulation.
             ItemStack preview = postbox.extractItem(source, 1, true);
             if (preview.getCount() != 1 || !PackageItem.isPackage(preview)) continue;

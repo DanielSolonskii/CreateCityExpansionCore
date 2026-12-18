@@ -11,6 +11,16 @@ public final class MapHudCheck {
   require(b.intersects(-100,0,-49,1),"crossing border tile");require(!b.intersects(-100,0,-50,1),"outside tile touching edge");
   require(b.covers(74,89,75,90),"last inside block remains available");
   require(!b.covers(75,89,76,90),"outside block is unavailable");
+  require(CityMapPanel.visibleTerrain(0,-96,-64,-32,0,null).equals(new AtlasMapScale.Tiles(-3,-2,-2,-1)),
+          "negative coordinates and zero exclude a touching tile on the far edge");
+  require(CityMapPanel.visibleTerrain(0,-160,-160,160,160,b).equals(new AtlasMapScale.Tiles(-2,2,-1,2)),
+          "only tiles covering the playable viewport affect terrain status");
+  require(CityMapPanel.visibleTerrain(0,75,0,90,16,b).count()==0,
+          "a viewport touching the border from outside cannot wait for terrain");
+  require(CityMapPanel.visibleTerrain(1,63.9,63.9,64.1,64.1,b).count()==4,
+          "a fractionally visible edge still loads at regional scale");
+  require(CityMapPanel.visibleTerrain(0,0,0,640,512,null).count()==320,
+          "a warm aligned viewport does not wait on a prefetched strip");
   // Every viewport pixel outside a border belongs to precisely one mask; inside belongs to none.
   for(int l:new int[]{-30,5,20,80})for(int t:new int[]{-20,7,25,70}){
    int r=l+30,bottom=t+25;var rects=MapBorderGeometry.outside(5,7,60,48,l,t,r,bottom);
@@ -28,17 +38,34 @@ public final class MapHudCheck {
    for(int corner=0;corner<2;corner++)for(int size:new int[]{96,124,160}){
     var view=MinimapLayout.view(width,height,size,corner);
     require(view.x()>=0&&view.y()>=0&&view.x()+view.size()<width&&view.y()+view.size()+18<height,"HUD bounds");
+    for (double zoom : new double[]{.125, .25, .5, 1, 2}) {
+     int room = view.size()/2 - 34;
+     int metres = MinimapInstrument.scaleMetres(zoom, room);
+     require(metres * zoom <= room && metres * zoom >= room / 2.0, "scale bar fits its column");
+    }
    }
    var settings=MinimapLayout.settings(width,height);
    require(settings.x()>=0&&settings.y()>=0&&settings.x()+settings.width()<=width&&settings.y()+settings.height()<=height,"settings adaptive bounds");
-   for(int i=0;i<7;i++)require(settings.buttonX(i)>=settings.x()&&settings.buttonX(i)+settings.buttonWidth()<settings.x()+settings.width()&&settings.buttonY(i)+20<settings.y()+settings.height()-28,"settings button bounds");
+   for(int i=0;i<9;i++)require(settings.buttonX(i)>=settings.x()&&settings.buttonX(i)+settings.buttonWidth()<settings.x()+settings.width()&&settings.buttonY(i)+20<settings.y()+settings.height()-28,"settings button bounds");
   }
   Path dir=Files.createTempDirectory("ccec-map-hud-");Path file=dir.resolve("preferences.properties");
   try{
-   var preferences=new MinimapPreferences(file);preferences.enabled=false;preferences.zoom=2;preferences.size=156;preferences.corner=1;preferences.save();
+   var preferences=new MinimapPreferences(file);
+   require(preferences.smoothMinimap && !preferences.smoothTerrain,"independent default filters");
+   require(preferences.cityBorders && preferences.estateBorders && preferences.arrivalNotices,"political defaults");
+   preferences.cityBorders=false;preferences.arrivalNotices=false;
+   preferences.smoothMinimap=false;preferences.smoothTerrain=true;
+   preferences.enabled=false;preferences.zoom=2;preferences.size=156;preferences.corner=1;preferences.save();
    var loaded=new MinimapPreferences(file);require(!loaded.enabled&&loaded.zoom==2&&loaded.size==156&&loaded.corner==1,"settings survive restart");
+   require(!loaded.smoothMinimap && loaded.smoothTerrain,"minimap and atlas filters persist separately");
+   require(!loaded.cityBorders && loaded.estateBorders && !loaded.arrivalNotices,"independent political preferences survive restart");
+   loaded.cityBorders=true;loaded.estateBorders=false;loaded.save();
+   loaded=new MinimapPreferences(file);
+   require(loaded.cityBorders && !loaded.estateBorders && !loaded.arrivalNotices,"estate borders can be disabled independently");
    Files.writeString(file,"zoom=NaN\nsize=999999\nopacity=-100\ncorner=9\n");
    loaded=new MinimapPreferences(file);require(loaded.zoom==.5&&loaded.size==160&&loaded.opacity==40&&loaded.corner==1,"corrupt settings clamped");
+   require(loaded.smoothMinimap,"legacy file enables smooth minimap");
+   require(loaded.cityBorders && loaded.estateBorders && loaded.arrivalNotices,"legacy settings preserve notices");
   }finally{Files.deleteIfExists(file);Files.deleteIfExists(dir);}
   var buffer=new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(),net.minecraft.core.RegistryAccess.EMPTY);
   try{

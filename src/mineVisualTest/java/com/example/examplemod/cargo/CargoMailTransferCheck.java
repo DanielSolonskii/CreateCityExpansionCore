@@ -84,6 +84,14 @@ public final class CargoMailTransferCheck {
         for (var mode : CargoTrainRegistry.AccessMode.values()) {
             var registration = new CargoTrainRegistry.Registration(owner, train, "Train", mode);
             require(CargoPackageAssignment.permits(custom, 1, train, registration, true), "assigned train allowed in " + mode);
+            require(CargoPackageAssignment.permitsBoarding(custom, 1, train, registration, true, false, false), "freight service boards assigned mail");
+            require(!CargoPackageAssignment.permitsBoarding(custom, 1, train, registration, true, true, false), "passenger reassignment blocks queued freight");
+            require(!CargoPackageAssignment.permitsBoarding(custom, 1, train, registration, true, false, true), "manual assignment cannot bypass the charter");
+            var charter = custom.copy();
+            charter.getCompound(CargoPackageAssignment.KEY).putUUID("Line", other);
+            require(!CargoPackageAssignment.permitsBoarding(charter, 1, train, registration, true, false, true), "wrong service cannot bind the charter");
+            charter.getCompound(CargoPackageAssignment.KEY).putUUID("Line", train);
+            require(CargoPackageAssignment.permitsBoarding(charter, 1, train, registration, true, false, true), "fleet marker matches the train");
             require(!CargoPackageAssignment.permits(custom, 1, other, registration, true), "foreign train denied in " + mode);
             require(!CargoPackageAssignment.permits(custom, 1, train, registration, false), "removed train denied");
             require(!CargoPackageAssignment.permits(custom, 2, train, registration, true), "invalid stacked packages denied to prevent partial-insert duplication");

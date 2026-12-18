@@ -1,4 +1,7 @@
 .settings-tabs, .mod-filter { display: flex; gap: 5px; margin: 12px 0; }
+.settings-choice { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-top: 6px; }
+.settings-choice .text-button { padding-inline: 0; font-size: 13px; }
+.settings-save .settings-note[role="alert"] { color: #ffc181; margin-bottom: 6px; }
 .settings-tabs { padding: 3px; border-radius: 9px; background: #171514; }
 .settings-tabs button, .mod-settings button {
   cursor: pointer; color: var(--ccec-muted); border: 0; background: transparent; font: 600 13px Manrope, sans-serif;

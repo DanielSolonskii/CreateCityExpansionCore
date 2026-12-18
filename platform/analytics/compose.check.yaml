@@ -1,0 +1,28 @@
+# Isolated test deployment. No production network, volumes, or credentials.
+name: recreated-analytics-smoke
+services:
+  warehouse-test:
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_DB: analytics
+      CLICKHOUSE_USER: smoke
+      CLICKHOUSE_PASSWORD: local-only-test
+    tmpfs:
+      - /var/lib/clickhouse
+    healthcheck:
+      test: ["CMD-SHELL","clickhouse-client --user smoke --password local-only-test --query 'SELECT 1' > /dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+  check:
+    build: .
+    depends_on:
+      warehouse-test:
+        condition: service_healthy
+    environment:
+      TEST_CLICKHOUSE_URL: http://warehouse-test:8123
+      TEST_CLICKHOUSE_USER: smoke
+      TEST_CLICKHOUSE_PASSWORD: local-only-test
+    volumes:
+      - ./tests:/app/tests:ro
+    command: ["node", "--test", "tests/warehouse.test.mjs"]

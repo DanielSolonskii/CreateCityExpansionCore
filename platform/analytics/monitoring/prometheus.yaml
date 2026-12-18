@@ -1,0 +1,19 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files: ["rules.yaml"]
+
+alerting:
+  alertmanagers:
+    - file_sd_configs:
+        - files: ["alertmanagers.yaml"]
+
+scrape_configs:
+  - job_name: analytics-collector
+    static_configs:
+      - targets: ["otelcol:9464"]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: recreated_.+
+        action: keep

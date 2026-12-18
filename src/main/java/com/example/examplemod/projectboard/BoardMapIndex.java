@@ -2,6 +2,9 @@ package com.example.examplemod.projectboard;
 
 import java.util.ArrayList;
 import java.util.TreeMap;
+import java.util.UUID;
+import java.util.Map;
+import com.example.examplemod.profile.PlayerProfile.ProjectEntry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
@@ -10,7 +13,38 @@ import net.minecraft.world.level.saveddata.SavedData;
 
 /** Per-dimension directory. Chunk unloads leave public markers available to distant players. */
 public final class BoardMapIndex extends SavedData {
-    public record Pin(BlockPos pos,String title,boolean accepting) {}
+    public record Pin(BlockPos pos, String title, boolean accepting, BoardScope scope,
+                      String city, String stage, int finished, boolean completed, int openings, BoardFacility facility,
+                      UUID author,int progress,BoardPlan plan) {
+        Pin withPlan(BoardPlan value){
+            return new Pin(pos,title,accepting,scope,city,stage,finished,completed,openings,facility,author,progress,value);
+        }
+        Pin forViewer(UUID viewer){
+            if(scope!=BoardScope.PRIVATE || viewer.equals(author))return this;
+            return new Pin(pos,title,accepting,scope,city,stage,finished,completed,openings,facility,null,progress,plan);
+        }
+    }
+    private record Participation(UUID id,Map<UUID,Integer> roles){}
+    private final Map<Long,Participation> participants=new java.util.HashMap<>();
+
+    // Read the same public sites as the atlas, including sites in unloaded chunks.
+    public static ArrayList<ProjectEntry> forProfile(net.minecraft.server.MinecraftServer server,UUID player){
+        var projects=new java.util.LinkedHashMap<UUID,ProjectEntry>();
+        for(var level:server.getAllLevels()){
+            var index=get(level);
+            index.participants.forEach((key,record)->{
+                var pin=index.pins.get(key);
+                if(pin==null || pin.scope()==BoardScope.PRIVATE || pin.title().isBlank())return;
+                int roles=record.roles().getOrDefault(player,0);
+                if(player.equals(pin.author()))roles|=ProjectEntry.AUTHOR;
+                if(roles!=0)projects.put(record.id(),new ProjectEntry(record.id(),pin.title(),pin.scope()==BoardScope.SERVER,
+                        roles,level.dimension().location().toString(),key,!pin.completed(),pin.facility().large()?pin.progress():-1));
+            });
+        }
+        var result=new ArrayList<>(projects.values());
+        result.sort(java.util.Comparator.comparing(ProjectEntry::active).reversed().thenComparing(ProjectEntry::title).thenComparing(ProjectEntry::id));
+        return result;
+    }
     private final TreeMap<Long,Pin> pins=new TreeMap<>();
     private final java.util.Map<Long,CompoundTag> listings=new java.util.HashMap<>();
     private java.util.List<CompoundTag> recent, payable;
@@ -19,13 +53,29 @@ public final class BoardMapIndex extends SavedData {
     static BoardMapIndex get(ServerLevel level){
         return level.getDataStorage().computeIfAbsent(new Factory<>(BoardMapIndex::new,BoardMapIndex::load,null),"ccec_project_board_map");
     }
+    Pin marketPin(long pos){return pins.get(pos);}
+
     void update(BoardEntity board){
-        var pin=new Pin(board.getBlockPos(),board.title,board.orders.accepting());
+        if(board.draft()){remove(board.getBlockPos());return;}
+        var oldPin=pins.get(board.getBlockPos().asLong());
+        var plan=oldPin==null?null:oldPin.plan();
+        if(plan==null || !plan.project().equals(board.accountId) || !java.util.Objects.equals(plan.city(),board.cityId))
+            plan=BoardPlan.blank(board);
+        var pin=new Pin(board.getBlockPos(),board.title,board.orders.accepting(),board.scope,
+                board.cityName,board.orders.stageName(),board.orders.finishedCount(),board.completed,board.orders.openings(),board.orders.facility,
+                board.owner,board.orders.progress(),plan);
         if(!pin.equals(pins.put(pin.pos().asLong(),pin)))changed();
         long key=pin.pos().asLong();
+        if(board.scope!=BoardScope.PRIVATE && !board.ledgerConflict){
+            var old=participants.get(key);
+            if(old==null || !old.id().equals(board.accountId) || !old.roles().equals(board.orders.credits)){
+                participants.put(key,new Participation(board.accountId,Map.copyOf(board.orders.credits)));
+                setDirty();
+            }
+        }else if(participants.remove(key)!=null)setDirty();
         var requests=board.orders.publicRequests();
         var previous=listings.get(key);
-        if(requests.isEmpty()){
+        if(requests.isEmpty() && (pin.scope()==BoardScope.PRIVATE || pin.completed() || !pin.facility().large() && pin.openings()==0)){
             if(listings.remove(key)!=null)listingChanged();
             return;
         }
@@ -33,13 +83,21 @@ public final class BoardMapIndex extends SavedData {
         listing.putLong("Pos",key);
         listing.putString("Dimension",board.getLevel().dimension().location().toString());
         listing.putString("Title",pin.title());
+        listing.putString("Scope",pin.scope().name());
+        listing.putString("CityName",pin.city());
         listing.putLong("Published",previous==null?System.currentTimeMillis():previous.getLong("Published"));
         listing.putBoolean("Accepting",pin.accepting());
+        listing.putInt("Openings",pin.openings());
+        if(pin.facility().large()){
+            listing.putString("Facility",pin.facility().name());
+            listing.putInt("Progress",pin.progress());
+        }
         listing.put("Requests",requests);
         if(!listing.equals(previous)){listings.put(key,listing);listingChanged();}
     }
     private void listingChanged(){recent=null;payable=null;setDirty();}
     void remove(BlockPos pos){
+        participants.remove(pos.asLong());
         if(pins.remove(pos.asLong())!=null)changed();
         if(listings.remove(pos.asLong())!=null)listingChanged();
     }
@@ -60,6 +118,19 @@ public final class BoardMapIndex extends SavedData {
         candidates.stream().sorted(NEWEST).limit(3).forEach(t->result.add(t.copy()));
         return result;
     }
+    String edit(net.minecraft.server.level.ServerPlayer actor,BlockPos pos,BoardPlan draft){
+        var pin=pins.get(pos.asLong());
+        if(pin==null || pin.plan()==null || !pin.plan().project().equals(draft.project())
+                || !java.util.Objects.equals(pin.plan().city(),draft.city()))return "stale";
+        var cities=com.example.examplemod.city.CityManager.get(actor.serverLevel().getServer().overworld());
+        if(!BoardPlan.editable(pin,actor,cities))return "permission";
+        if(pin.plan().version()!=draft.version() || draft.version()==Long.MAX_VALUE)return "stale";
+        String status=draft.validate(pin,actor,cities);
+        if(!"ok".equals(status))return status;
+        pins.put(pos.asLong(),pin.withPlan(draft.next()));
+        changed();
+        return "ok";
+    }
     private void changed(){revision++;setDirty();}
     BoardMapNetwork.Page page(BoardMapNetwork.Query request){
         boolean first=request.after()==null || request.revision()!=revision;
@@ -73,17 +144,41 @@ public final class BoardMapIndex extends SavedData {
     @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider lookup){
         var rows=new ListTag();
         for(var pin:pins.values()){
-            var row=new CompoundTag();row.putLong("Pos",pin.pos().asLong());row.putString("Title",pin.title());row.putBoolean("Accepting",pin.accepting());rows.add(row);
+            var row=new CompoundTag();row.putLong("Pos",pin.pos().asLong());row.putString("Title",pin.title());row.putBoolean("Accepting",pin.accepting());
+            row.putString("Scope",pin.scope().name());row.putString("CityName",pin.city());
+            row.putString("Stage",pin.stage());row.putInt("Finished",pin.finished());
+            row.putString("Facility",pin.facility().name());
+            row.putInt("Progress",pin.progress());
+            if(pin.author()!=null)row.putUUID("Author",pin.author());
+            if(pin.plan()!=null)row.put("Plan",pin.plan().save());
+            var record=participants.get(pin.pos().asLong());
+            if(record!=null){
+                row.putUUID("ProjectId",record.id());
+                var roles=new CompoundTag();
+                record.roles().forEach((id,flags)->roles.putInt(id.toString(),flags));
+                row.put("Credits",roles);
+            }
+            row.putBoolean("Completed",pin.completed());row.putInt("Openings",pin.openings());rows.add(row);
         }
         root.put("Boards",rows);
         var feed=new ListTag();listings.values().forEach(t->feed.add(t.copy()));root.put("Projects",feed);
         return root;
     }
-    private static BoardMapIndex load(CompoundTag root,HolderLookup.Provider lookup){
+    static BoardMapIndex load(CompoundTag root,HolderLookup.Provider lookup){
         var index=new BoardMapIndex();
         for(var raw:root.getList("Boards",Tag.TAG_COMPOUND)){
             var row=(CompoundTag)raw;long key=row.getLong("Pos");
-            index.pins.put(key,new Pin(BlockPos.of(key),row.getString("Title"),row.getBoolean("Accepting")));
+            index.pins.put(key,new Pin(BlockPos.of(key),row.getString("Title"),row.getBoolean("Accepting"),
+                    BoardScope.read(row.getString("Scope")),row.getString("CityName"),row.getString("Stage"),
+                    row.getInt("Finished"),row.getBoolean("Completed"),row.getInt("Openings"),
+                    BoardFacility.read(row.getString("Facility")),row.hasUUID("Author")?row.getUUID("Author"):null,row.getInt("Progress"),
+                    BoardPlan.load(row.getCompound("Plan"))));
+            if(row.hasUUID("ProjectId")){
+                var credits=new java.util.HashMap<UUID,Integer>();
+                var roles=row.getCompound("Credits");
+                for(String id:roles.getAllKeys())credits.put(UUID.fromString(id),roles.getInt(id));
+                index.participants.put(key,new Participation(row.getUUID("ProjectId"),credits));
+            }
         }
         for(var raw:root.getList("Projects",Tag.TAG_COMPOUND)){
             var listing=(CompoundTag)raw;index.listings.put(listing.getLong("Pos"),listing);

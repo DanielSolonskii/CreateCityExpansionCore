@@ -43,6 +43,38 @@ public final class CityMapFeatureCheck {
         require(!CityMapService.mayEdit(city, OTHER, false, DIM), "outsiders cannot edit");
         require(CityMapService.mayEdit(city, OTHER, true, DIM), "OP can edit another city");
         require(!CityMapService.mayEdit(city, owner, true, OTHER_DIM), "writes require the city's dimension");
+        var lands=new CityManager();
+        var local=lands.createCity("Local",owner,DIM,pos(0,0));
+        local.addMember(resident);
+        var land=CityMapService.drawingLand(lands);
+        var freePlot=CityPlot.at(DIM,pos(150,0));
+        require(land.test(local.getId(),freePlot) && !CityMapService.ownership(lands).test(local.getId(),freePlot),
+                "cartography on wilderness never grants platform ownership");
+        require(CityMapService.mayEditScope(local.getId(),DIM,local,resident,false,DIM)
+                && CityMapService.mayEditScope(local.getId(),DIM,local,owner,false,DIM),"members and owner can draw for their own city");
+        var road=new CityMapFeature(ID,local.getId(),0,DIM,CityMapFeature.Kind.STREET,CityMapFeature.Shape.LINE,
+                "Rural road","","",List.of(pos(0,0),pos(300,0)),List.of());
+        var survey=new CityMapBook();
+        require("ok".equals(survey.change(local.getId(),DIM,ID,0,road,land)),"cross-boundary road saved");
+        require(CityMapBook.load(survey.save(new CompoundTag(),null),null).resolve(ID,DIM,land)!=null,"rural road after restart");
+        var otherCity=lands.createCity("Neighbour",OTHER,DIM,pos(150,0));
+        require(!land.test(local.getId(),freePlot) && land.test(otherCity.getId(),freePlot)
+                && survey.resolve(ID,DIM,land)==null,"claiming an intermediate plot hides the former survey");
+        require("territory".equals(new CityMapBook().change(local.getId(),DIM,ID,0,road,land)),"no drawing across someone else's claim");
+        require(!land.test(UUID.randomUUID(),CityPlot.at(DIM,pos(500,500))),"deleted cities cannot own rural features");
+        var site = pos(-450, 650);
+        var remote = CityPlot.at(DIM, site);
+        var estate = new com.example.examplemod.estate.Estate(UUID.randomUUID(), local.getId(), "Port",
+                DIM, site, 1, java.util.Set.of(remote));
+        require(lands.estates().reserve(estate, owner) == com.example.examplemod.estate.EstateManager.Reservation.OK,
+                "remote holding for cartography");
+        var tangible = CityMapService.ownership(lands);
+        require(tangible.test(local.getId(),remote) && land.test(local.getId(),remote), "city permissions on its estate");
+        require(!tangible.test(CityMapNetwork.OUTSIDE,remote) && !land.test(CityMapNetwork.OUTSIDE,remote)
+                && !tangible.test(otherCity.getId(),remote) && !land.test(otherCity.getId(),remote),
+                "estate cannot be published as wilderness or a neighbouring city");
+        require(lands.estates().release(estate.id(),owner) && tangible.test(CityMapNetwork.OUTSIDE,remote),
+                "publication rights follow closure");
 
         var line = feature(CityMapFeature.Shape.LINE, List.of(pos(-75, 5), pos(75, 5)), List.of());
         var middle = new CityPlot(DIM, 0, 0);

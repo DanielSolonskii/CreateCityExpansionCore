@@ -9,6 +9,7 @@ export function useGameJob() {
   const [update, setUpdate] = useState(idleUpdate);
   const [lastAction, setLastAction] = useState<GameAction>("launch");
   const pending = useRef(false);
+  const jobEvent = useRef(0);
   const revision = useRef(0);
   const refresh = useRef<() => void>(() => {});
 
@@ -25,7 +26,7 @@ export function useGameJob() {
         const [status, progress] = await Promise.all([gameGateway.status(), gameGateway.updateStatus()]);
         if (!alive || ticket !== revision.current) return;
         activeJob ||= status.state === "STARTING";
-        setUpdate(progress);
+        if (!pending.current || (status.state === "STARTING" && progress.phase !== "FAILED")) setUpdate(progress);
         if (!pending.current) {
           setGame(previous => previous.state === "FAILED" && status.state === "STOPPED" ? previous : status);
         }
@@ -38,6 +39,7 @@ export function useGameJob() {
     void poll();
     void listen<GameStatus>("game-job", event => {
       if (!alive) return;
+      jobEvent.current++;
       setGame(event.payload);
       void poll();
     }).then(unlisten => { if (alive) stop = unlisten; else unlisten(); }).catch(() => {});
@@ -56,16 +58,21 @@ export function useGameJob() {
   async function run(action: GameAction) {
     if (pending.current || game.state === "RUNNING" || game.state === "STARTING") return;
     pending.current = true;
+    const initialEvent = jobEvent.current;
+    ++revision.current;
     setLastAction(action);
     setGame({ ...stopped, state: "STARTING", message: "Проверка сборки" });
     setUpdate({ ...idleUpdate, phase: "CHECKING" });
-    refresh.current();
     try {
       if (action === "check") {
-        setUpdate(await gameGateway.prepare());
+        const repair = gameGateway.prepare();
+        refresh.current();
+        setUpdate(await repair);
         setGame(stopped);
       } else {
-        setGame(await gameGateway.start());
+        const initial = await gameGateway.start();
+        // A fast native task can emit its final status before IPC returns STARTING.
+        if (jobEvent.current === initialEvent) setGame(initial);
       }
     } catch (error) {
       setGame({ ...stopped, state: "FAILED", message: error instanceof Error ? error.message : String(error) });

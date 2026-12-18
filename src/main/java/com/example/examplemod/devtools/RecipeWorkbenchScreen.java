@@ -1,5 +1,7 @@
 package com.example.examplemod.devtools;
 
+import com.example.examplemod.client.screen.CommunityPalette;
+
 import com.example.examplemod.client.screen.AtlasFormStyle;
 import com.example.examplemod.client.screen.CommunityButton;
 
@@ -291,36 +293,36 @@ public final class RecipeWorkbenchScreen extends Screen {
         page=(int)Math.round(Math.clamp((y-100-6)/70d,0,1)*maximum);retain();rebuild();}
     @Override public void render(GuiGraphics g,int mx,int my,float pt){
         g.pose().pushPose();g.pose().scale(uiScale,uiScale,1);mx=(int)(mx/uiScale);my=(int)(my/uiScale);
-        g.fill(0,0,width,height,0xff172026);super.render(g,mx,my,pt);
-        g.drawString(font,title,12,10,0xffdfbd77);
-        g.drawString(font,font.plainSubstrByWidth(project==null?"Папка не выбрана":project.toString(),width-24),12,82,0xffa0afb8);
-        g.drawString(font,editing?(filter.isEmpty()?"Поместите предмет в фильтр для поиска рецептов":"Найдено: "+filtered().size()+" · колёсико или полоса прокрутки"):"Тип: "+typeName(document.get("type").getAsString()),12,187,0xffc5d7df);
-        if(editing&&filtered().size()>4){int x=width/2-22;g.fill(x,100,x+8,182,0xff34414b);
-            int y=100+(int)Math.round(70d*page/(filtered().size()-4));g.fill(x,y,x+8,y+12,0xffdfbd77);}
-        g.drawString(font,"Образцы → слоты; Предмет / тег: перебор тегов. Жидкости — кнопка «Жидкости»; форма механики — кнопки под сеткой.",12,198,0xff9ab0bd);
-        if(editing){g.drawString(font,"Фильтр",width-70,92,0xffbbbbbb);g.fill(width-38,103,width-16,126,0xff7b6950);g.renderItem(filter,width-35,106);}
+        g.fill(0,0,width,height,CommunityPalette.SURFACE);super.render(g,mx,my,pt);
+        g.drawString(font,title,12,10,CommunityPalette.ACCENT);
+        g.drawString(font,font.plainSubstrByWidth(project==null?"Папка не выбрана":project.toString(),width-24),12,82,CommunityPalette.MUTED);
+        g.drawString(font,editing?(filter.isEmpty()?"Поместите предмет в фильтр для поиска рецептов":"Найдено: "+filtered().size()+" · колёсико или полоса прокрутки"):"Тип: "+typeName(document.get("type").getAsString()),12,187,CommunityPalette.TEXT);
+        if(editing&&filtered().size()>4){int x=width/2-22;g.fill(x,100,x+8,182,CommunityPalette.RAISED);
+            int y=100+(int)Math.round(70d*page/(filtered().size()-4));g.fill(x,y,x+8,y+12,CommunityPalette.ACCENT);}
+        g.drawString(font,"Образцы → слоты; Предмет / тег: перебор тегов. Жидкости — кнопка «Жидкости»; форма механики — кнопки под сеткой.",12,198,CommunityPalette.MUTED);
+        if(editing){g.drawString(font,"Фильтр",width-70,92,CommunityPalette.MUTED);g.fill(width-38,103,width-16,126,0xff7b6950);g.renderItem(filter,width-35,106);}
         if(grid()){
             var rows=document.getAsJsonArray("pattern");
             for(int r=0;r<rows.size();r++){String line=rows.get(r).getAsString();
                 for(int c=0;c<line.length();c++){int x=width/2+8+c*stepX(),y=104+r*gridStepY();
                     var ingredient=document.getAsJsonObject("key").get(String.valueOf(line.charAt(c)));
                     if(line.charAt(c)==' ')ingredient=null;
-                    g.fill(x-1,y-1,x+gridBox(),y+gridBox(),ingredient!=null&&slots.indexOf(ingredient.getAsJsonObject())==activeSlot?0xffad873d:0xff53616c);
+                    g.fill(x-1,y-1,x+gridBox(),y+gridBox(),ingredient!=null&&slots.indexOf(ingredient.getAsJsonObject())==activeSlot?CommunityPalette.PRIMARY_EDGE:CommunityPalette.EDGE);
                     if(ingredient!=null){g.renderItem(stack(ingredient.getAsJsonObject()),x,y);if(ingredient.getAsJsonObject().has("tag"))g.drawString(font,"#",x+10,y+9,0xffffff66);}}}
-            int x=width/2+8+gridCols()*stepX()+30;g.fill(x-1,127,x+18,146,0xffad873d);g.renderItem(stack(document.getAsJsonObject("result")),x,128);
-            g.drawString(font,"→",width/2+8+gridCols()*stepX()+8,133,0xffffffff);
+            int x=width/2+8+gridCols()*stepX()+30;g.fill(x-1,127,x+18,146,CommunityPalette.PRIMARY_EDGE);g.renderItem(stack(document.getAsJsonObject("result")),x,128);
+            g.drawString(font,"→",width/2+8+gridCols()*stepX()+8,133,CommunityPalette.TEXT);
         }else{
             boolean hasOutput=slots.stream().anyMatch(this::outputSlot);
-            if(hasOutput)g.drawString(font,"→",width/2+77,133,0xffffffff);
+            if(hasOutput)g.drawString(font,"→",width/2+77,133,CommunityPalette.TEXT);
             for(int i=0;i<slots.size();i++){if(groupIndex(i)>=9)continue;int x=slotX(i),y=slotY(i);
-                g.fill(x-1,y-1,x+18,y+18,i==activeSlot||outputSlot(slots.get(i))?0xffad873d:0xff53616c);g.renderItem(stack(slots.get(i)),x,y);
+                g.fill(x-1,y-1,x+18,y+18,i==activeSlot||outputSlot(slots.get(i))?CommunityPalette.PRIMARY_EDGE:CommunityPalette.EDGE);g.renderItem(stack(slots.get(i)),x,y);
                 if(slots.get(i).has("tag"))g.drawString(font,"#",x+10,y+9,0xffffff66);}
         }
         if(java.util.stream.IntStream.range(0,slots.size()).anyMatch(i->groupIndex(i)>=9))
-            g.drawString(font,"Остальные ячейки доступны в JSON",width/2+8,176,0xffbbbbbb);
+            g.drawString(font,"Остальные ячейки доступны в JSON",width/2+8,176,CommunityPalette.MUTED);
         int invX=Math.max(12,(width-180)/2),invY=height-80;
-        if(minecraft.player!=null)for(int i=0;i<36;i++){int x=invX+i%9*20,y=invY+i/9*18;g.fill(x-1,y-1,x+18,y+17,0xff34414b);g.renderItem(minecraft.player.getInventory().getItem(i),x,y);}
-        g.drawString(font,font.plainSubstrByWidth(status,width-24),12,height-94,0xffe4cf94);
+        if(minecraft.player!=null)for(int i=0;i<36;i++){int x=invX+i%9*20,y=invY+i/9*18;g.fill(x-1,y-1,x+18,y+17,CommunityPalette.RAISED);g.renderItem(minecraft.player.getInventory().getItem(i),x,y);}
+        g.drawString(font,font.plainSubstrByWidth(status,width-24),12,height-94,CommunityPalette.PRIMARY_TEXT);
         g.pose().popPose();
     }
     @Override public void mouseMoved(double x,double y){super.mouseMoved(x/uiScale,y/uiScale);}

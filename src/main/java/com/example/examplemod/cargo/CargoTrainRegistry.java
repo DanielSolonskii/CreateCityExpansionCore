@@ -3,6 +3,7 @@ package com.example.examplemod.cargo;
 import com.simibubi.create.content.trains.RailwaySavedData;
 import com.simibubi.create.content.trains.entity.Train;
 import com.example.examplemod.cargo.center.CargoOwners;
+import com.example.examplemod.cargo.center.PublicFleetRegistry;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -64,6 +65,7 @@ public final class CargoTrainRegistry extends SavedData {
         CargoTrainRegistry registry = get(server);
         Registration registration = registry.registrations.get(trainId);
         if (registration == null || !CargoOwners.get(server).owner("train/" + trainId, registration.ownerId()).manages(server, ownerId)) return false;
+        if (!PublicFleetRegistry.get(server).withdrawRegistration(server,ownerId,trainId)) return false;
         registry.registrations.remove(trainId);
         registry.setDirty();
         return true;

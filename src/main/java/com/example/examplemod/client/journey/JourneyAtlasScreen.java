@@ -1,5 +1,7 @@
 package com.example.examplemod.client.journey;
 
+import com.example.examplemod.client.screen.CommunityPalette;
+
 import com.example.examplemod.client.map.CityMapPanel;
 import com.example.examplemod.journey.*;
 import com.example.examplemod.journey.JourneyModel.*;
@@ -95,7 +97,7 @@ public final class JourneyAtlasScreen extends Screen {
             button(192,8,104,"route_editor.advanced",this::startEditing);
         }
         if(editing){button(86,8,100,preview?"preview_exit":"preview",()->{preview=!preview;rebuildWidgets();});button(192,8,78,"new",this::create);}
-        int categoryWidth=Math.min(80,(width-(left==0?102:24))/3);button(8,33,categoryWidth,"markers",()->switchGroup("marker"));button(12+categoryWidth,33,categoryWidth,"quests",()->switchGroup("quest"));button(16+2*categoryWidth,33,categoryWidth,"chains",()->switchGroup("chain"));
+        int categoryWidth=Math.min(80,(width-(left==0?102:24))/3);button(8,33,categoryWidth,"markers",()->switchGroup("marker"));if(editing)button(12+categoryWidth,33,categoryWidth,"quests",()->switchGroup("quest"));button(editing?16+2*categoryWidth:12+categoryWidth,33,categoryWidth,"chains",()->switchGroup("chain"));
         if(left==0)button(width-86,33,78,showList?"properties":"list",()->{showList=!showList;rebuildWidgets();});
         if(left>0||showList){int x=left>0?10:rx+12,w=left>0?left-20:right-24;var search=new EditBox(font,x,69,w,16,JourneyClient.tr("search"));search.setBordered(false);search.setMaxLength(96);search.setValue(filter);search.setHint(JourneyClient.tr("search"));search.setResponder(s->{filter=s;listScroll=0;});addRenderableWidget(search);}
         if(showList&&left==0)return;
@@ -146,7 +148,7 @@ public final class JourneyAtlasScreen extends Screen {
         if(!pending.isEmpty())for(var widget:children())if(widget instanceof AbstractWidget w)w.active=false;
     }
     private void initViewer(){
-        if(group.equals("marker")){var m=JourneyClient.markers.get(selected);if(m!=null){button(rx+12,height-74,right-24,"related",()->picker(JourneyClient.quests.stream().filter(q->q.getString("Marker").equals(m.id)||q.getList("Objectives",10).stream().anyMatch(v->((CompoundTag)v).getString("Target").equals(m.id))).map(q->new Choice(q.getString("Id"),title(q))).toList(),id->{group="quest";selected=id;scroll=0;rebuildWidgets();}));button(rx+12,height-48,right-24,"track_place",()->JourneyClient.request(JourneyRequestPayload.Action.TRACK_MARKER,m.id));}}
+        if(group.equals("marker")){var m=JourneyClient.markers.get(selected);if(m!=null){button(rx+12,height-48,right-24,"track_place",()->JourneyClient.request(JourneyRequestPayload.Action.TRACK_MARKER,m.id));}}
         else if(group.equals("quest")){var q=JourneyClient.quests.stream().filter(v->v.getString("Id").equals(selected)).findFirst().orElse(null);if(q!=null)button(rx+12,height-48,right-24,q.getBoolean("Available")?"track":"locked",()->JourneyClient.request(JourneyRequestPayload.Action.TRACK_QUEST,selected)).active=q.getBoolean("Available");}
         else if(!selected.isEmpty())button(rx+12,height-48,right-24,"start",()->JourneyClient.request(JourneyRequestPayload.Action.START,selected));
     }
@@ -182,12 +184,12 @@ public final class JourneyAtlasScreen extends Screen {
     @Override public void render(GuiGraphics g,int mx,int my,float delta){
         if (!hasLiveMap()) return;
         map.setPrecisionInput(pickPosition || drawRoute);
-        g.fill(0,0,width,height,0xff10171b);map.render(g,mapX,60,mapW,Math.max(20,height-84),mx,my);
+        g.fill(0,0,width,height,CommunityPalette.INSET);map.render(g,mapX,60,mapW,Math.max(20,height-84),mx,my);
         panel(g,rx,60,right,height-84);if(left>0)panel(g,0,60,left,height-84);
         g.fill(0,0,width,59,SURFACE);g.fill(0,58,width,59,BRASS);
         if(width>520)g.drawString(font,JourneyClient.tr(editing?"editor_title":"atlas"),width-250,14,BRASS,false);
         if(left>0||showList){int x=left>0?8:rx+10,w=left>0?left-16:right-20;var list=entries();int rows=Math.max(1,(height-133)/32);listScroll=Math.clamp(listScroll,0,Math.max(0,list.size()-rows));
-            for(int i=listScroll;i<Math.min(list.size(),listScroll+rows);i++){var c=list.get(i);int y=94+(i-listScroll)*32;boolean active=c.id.equals(selected);g.fill(x,y,x+w,y+28,active?0xff35413f:RAISED);if(active)g.fill(x,y,x+2,y+28,BRASS);g.drawString(font,font.plainSubstrByWidth(c.title,w-14),x+7,y+5,TEXT,false);String detail=editing&&dirty(group+":"+c.id)?JourneyClient.tr("draft").getString():c.id;g.drawString(font,font.plainSubstrByWidth(detail,w-14),x+7,y+17,MUTED,false);}
+            for(int i=listScroll;i<Math.min(list.size(),listScroll+rows);i++){var c=list.get(i);int y=94+(i-listScroll)*32;boolean active=c.id.equals(selected);g.fill(x,y,x+w,y+28,active?CommunityPalette.EDGE:RAISED);if(active)g.fill(x,y,x+2,y+28,BRASS);g.drawString(font,font.plainSubstrByWidth(c.title,w-14),x+7,y+5,TEXT,false);String detail=editing&&dirty(group+":"+c.id)?JourneyClient.tr("draft").getString():c.id;g.drawString(font,font.plainSubstrByWidth(detail,w-14),x+7,y+17,MUTED,false);}
             if(list.isEmpty())g.drawString(font,JourneyClient.tr("empty"),x+5,100,MUTED,false);
         }
         if(!(showList&&left==0)){
@@ -198,8 +200,8 @@ public final class JourneyAtlasScreen extends Screen {
         String hint=!status.isEmpty()?JourneyClient.tr(status).getString():preview?JourneyClient.tr("preview_hint").getString():JourneyClient.tr("map_hint").getString();
         g.drawString(font,font.plainSubstrByWidth(hint,width-18),9,height-17,MUTED,false);
         if(editing&&draft()!=null&&!showList&&pending.isEmpty()){int cy=height-65;g.drawString(font,JourneyClient.tr(dirty(key())?"unsaved":"synced"),rx+12,cy,dirty(key())?BRASS:MUTED,false);}
-        if(choices!=null){g.fill(0,0,width,height,0xb010171b);panel(g,width/2-142,40,284,height-66);var options=filteredChoices();int rows=Math.max(1,(height-130)/24);choiceScroll=Math.clamp(choiceScroll,0,Math.max(0,options.size()-rows));for(int i=choiceScroll;i<Math.min(options.size(),choiceScroll+rows);i++){int y=82+(i-choiceScroll)*24;g.fill(width/2-132,y,width/2+132,y+22,my>=y&&my<y+22?0xff35413f:RAISED);g.drawString(font,font.plainSubstrByWidth(options.get(i).title,250),width/2-125,y+7,TEXT,false);}}
-        if(confirmation!=null){g.fill(0,0,width,height,0xc010171b);panel(g,width/2-128,height/2-48,256,98);g.drawWordWrap(font,JourneyClient.tr(confirmationKey),width/2-116,height/2-35,232,TEXT);}
+        if(choices!=null){g.fill(0,0,width,height,0xb0100e0b);panel(g,width/2-142,40,284,height-66);var options=filteredChoices();int rows=Math.max(1,(height-130)/24);choiceScroll=Math.clamp(choiceScroll,0,Math.max(0,options.size()-rows));for(int i=choiceScroll;i<Math.min(options.size(),choiceScroll+rows);i++){int y=82+(i-choiceScroll)*24;g.fill(width/2-132,y,width/2+132,y+22,my>=y&&my<y+22?CommunityPalette.EDGE:RAISED);g.drawString(font,font.plainSubstrByWidth(options.get(i).title,250),width/2-125,y+7,TEXT,false);}}
+        if(confirmation!=null){g.fill(0,0,width,height,0xc0100e0b);panel(g,width/2-128,height/2-48,256,98);g.drawWordWrap(font,JourneyClient.tr(confirmationKey),width/2-116,height/2-35,232,TEXT);}
         super.render(g,mx,my,delta);
     }
     private void renderDetails(GuiGraphics g){

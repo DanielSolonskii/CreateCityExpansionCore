@@ -21,6 +21,6 @@ public final class PowerMixinPlugin implements IMixinConfigPlugin {
         if (!target.startsWith("com.drmangotea.tfmg.")) return true;
         var file = LoadingModList.get().getModFileById("tfmg");
         return file != null && file.getMods().stream()
-                .anyMatch(mod -> mod.getModId().equals("tfmg") && mod.getVersion().toString().equals("1.2.0"));
+                .anyMatch(mod -> mod.getModId().equals("tfmg") && mod.getVersion().toString().equals("1.2.3a-community"));
     }
 }

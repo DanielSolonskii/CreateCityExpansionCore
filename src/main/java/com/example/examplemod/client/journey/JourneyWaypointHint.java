@@ -115,46 +115,27 @@ final class JourneyWaypointHint {
         return pos.getX() == point.x() && pos.getY() == point.y() && pos.getZ() == point.z();
     }
 
-    static void draw(GuiGraphics graphics, Minecraft client, Focus focused, boolean active, Component title,
-                     Component action, Component footer, long now) {
-        int width = Math.min(202, graphics.guiWidth() - 16);
-        int x = Math.clamp(Math.round(anchorX * graphics.guiWidth()) - width / 2, 8, graphics.guiWidth() - width - 8);
-        int textWidth = width - 20;
+    static void draw(GuiGraphics g, Minecraft client, Focus focused, long now) {
         var font = client.font;
-        Component description = Component.literal(focused.turn() ? "" : focused.marker().description);
-        List<FormattedCharSequence> descriptionLines = description.getString().isBlank() ? List.of() : font.split(description, textWidth);
-        List<FormattedCharSequence> actionLines = action.getString().isBlank() ? List.of() : font.split(action, textWidth);
-        int descriptionCount = Math.min(2, descriptionLines.size());
-        int actionCount = Math.min(2, actionLines.size());
-        int footerHeight = footer.getString().isBlank() ? 0 : 12;
-        int height = 39 + descriptionCount * 11 + actionCount * 11 + footerHeight;
-        int lift = (int) (3 * (1 - reveal(now - appearedAt, JourneyClient.reduced())));
-        int y = Math.max(4, Math.round(anchorY * graphics.guiHeight()) - 10 - height + lift);
-
-        panel(graphics, x, y, width, height);
-        graphics.fill(x, y + 7, x + 2, y + height - 7, BRASS);
-        if (focused.turn()) {
-            line(graphics, x + 11, y + 19, x + 16, y + 14, BRASS);
-            line(graphics, x + 16, y + 14, x + 21, y + 19, BRASS);
-        } else {
-            for (var stroke : glyph(focused.marker().icon)) {
-                line(graphics, x + 16 + stroke[0], y + 16 + stroke[1],
-                        x + 16 + stroke[2], y + 16 + stroke[3], BRASS);
-            }
+        Marker marker = focused.marker();
+        Component caption = JourneyClient.tr("waypoint_place", (int) Math.ceil(focused.distance()));
+        int anchor = Math.round(anchorY * g.guiHeight());
+        var bounds = JourneyHud.besideMinimap(g, client, g.guiWidth(), Math.max(4, anchor - 83), 74, false);
+        int width = Math.min(bounds.width(), 204);
+        int x = Math.clamp(Math.round(anchorX * g.guiWidth()) - width / 2, bounds.x(), bounds.x() + bounds.width() - width);
+        List<FormattedCharSequence> lines = marker.description.isBlank() ? List.of()
+                : font.split(Component.literal(marker.description), width - 20);
+        int count = Math.min(2, lines.size());
+        int height = 35 + count * 11;
+        int lift = (int) (4 * (1 - reveal(now - appearedAt, JourneyClient.reduced())));
+        int y = Math.max(4, anchor - 17 - height + lift);
+        if (JourneyClient.showingGuidance() && y < 94) return;
+        panel(g, x, y, width, height);
+        for (var stroke : glyph(marker.icon)) {
+            line(g, x + 15 + stroke[0], y + 16 + stroke[1], x + 15 + stroke[2], y + 16 + stroke[3], BRASS);
         }
-        Component caption = JourneyClient.tr(active ? "waypoint_goal" : focused.turn() ? "waypoint_turn" : "waypoint_place",
-                (int) Math.ceil(focused.distance()));
-        graphics.drawString(font, font.plainSubstrByWidth(caption.getString(), width - 35), x + 27, y + 8, BRASS, false);
-        graphics.drawString(font, font.plainSubstrByWidth(title.getString(), width - 35), x + 27, y + 21, TEXT, false);
-        int row = y + 34;
-        for (int i = 0; i < descriptionCount; i++, row += 11) {
-            graphics.drawString(font, descriptionLines.get(i), x + 10, row, MUTED, false);
-        }
-        for (int i = 0; i < actionCount; i++, row += 11) {
-            graphics.drawString(font, actionLines.get(i), x + 10, row, TEXT, false);
-        }
-        if (footerHeight > 0) {
-            graphics.drawString(font, font.plainSubstrByWidth(footer.getString(), textWidth), x + 10, row, MUTED, false);
-        }
+        g.drawString(font, font.plainSubstrByWidth(caption.getString(), width - 35), x + 27, y + 7, BRASS, false);
+        g.drawString(font, font.plainSubstrByWidth(marker.title, width - 35), x + 27, y + 19, TEXT, false);
+        for (int i = 0; i < count; i++) g.drawString(font, lines.get(i), x + 10, y + 32 + i * 11, MUTED, false);
     }
 }

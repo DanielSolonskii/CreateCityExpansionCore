@@ -10,7 +10,7 @@ import com.example.examplemod.network.CityPlayerSearchResultPayload;
 import com.example.examplemod.network.RespondCityInvitePayload;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.toasts.SystemToast;
+import com.example.examplemod.client.screen.CommunityNoticeClient;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
@@ -180,14 +180,7 @@ public class CityInviteClientHandler {
     }
 
     private static void toast(Component message) {
-        Minecraft minecraft = Minecraft.getInstance();
-        SystemToast.add(
-                minecraft.getToasts(),
-                SystemToast.SystemToastId
-                        .PERIODIC_NOTIFICATION,
-                Component.translatable("gui.createcityexpansioncore.city.invites.title",
-                        Component.translatable("gui.createcityexpansioncore.city.invite")),
-                message);
+        CommunityNoticeClient.city(Component.translatable("gui.createcityexpansioncore.hub.inbox_group.city"), message);
     }
 
     /*
@@ -226,23 +219,7 @@ public class CityInviteClientHandler {
             CityNotificationPayload notification
     ) {
 
-        Minecraft minecraft =
-                Minecraft.getInstance();
-
-        SystemToast.add(
-                minecraft.getToasts(),
-
-                SystemToast.SystemToastId
-                        .PERIODIC_NOTIFICATION,
-
-                Component.literal(
-                        notification.title()
-                ),
-
-                Component.literal(
-                        notification.message()
-                )
-        );
+        CommunityNoticeClient.city(Component.literal(notification.title()), Component.literal(notification.message()));
     }
 
     /*
@@ -255,7 +232,6 @@ public class CityInviteClientHandler {
         if(INVITES.isEmpty())return;
         var invite=INVITES.getLast();
         toast(Component.translatable("gui.createcityexpansioncore.community.city_invite",invite.cityName()));
-        CommunityFx.sound("invite");
     }
 
     /*

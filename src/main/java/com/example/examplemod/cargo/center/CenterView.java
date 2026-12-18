@@ -1,5 +1,6 @@
 package com.example.examplemod.cargo.center;
 
+import com.example.examplemod.auth.PlayerNames;
 import com.example.examplemod.cargo.*;
 import com.example.examplemod.city.CityManager;
 import com.simibubi.create.content.trains.RailwaySavedData;
@@ -31,7 +32,23 @@ public final class CenterView {
         if(EconomicCenter.section(q.getString("Section")))return EconomicCenter.snapshot(actor,q);
         var s=actor.getServer();var requester=OwnerRef.player(actor.getUUID());var data=new CompoundTag();var all=new ArrayList<CompoundTag>();var choices=new CompoundTag();String section=q.getString("Section");data.putString("Section",section);
         var trains=CargoTrainRegistry.get(s).registrations();var points=CargoPointRegistry.get(s).points();var warehouses=CargoWarehouseRegistry.get(s).all();var lines=CargoLineRegistry.get(s).all();var live=RailwaySavedData.load(s).getTrains();
-        var owners=new ListTag();ownerOption(owners,"PLAYER/"+actor.getUUID(),actor.getName().getString(),"PLAYER");var subjects=new ListTag();for(var p:s.getPlayerList().getPlayers())ownerOption(subjects,"PLAYER/"+p.getUUID(),p.getName().getString(),"PLAYER");
+        if (section.equals("dashboard")) {
+            UUID user = actor.getUUID();
+            var inbox = CargoDeliveryReceipts.get(s).waitingOrders(user);
+            data.putInt("WaitingOrders", inbox.size());
+            data.putInt("ActiveShipments", (int) CargoShipmentRegistry.get(s).all().stream()
+                    .filter(sh -> sh.stage()!=CargoShipmentRegistry.Stage.COMPLETED && sh.stage()!=CargoShipmentRegistry.Stage.CANCELLED)
+                    .filter(sh -> ShipmentInspection.permits(actor, sh)).count());
+            data.putInt("WarehouseCount",(int) warehouses.stream().filter(w -> CargoWarehouseRegistry.manages(actor,w)).count());
+            data.putInt("PointCount",(int) points.stream().filter(p -> CargoOwners.point(s,p).manages(s,user)).count());
+            data.putInt("TrainCount",(int) live.values().stream().filter(t -> user.equals(t.owner)).count());
+            data.putInt("PickupCount",(int) warehouses.stream().filter(w -> CargoWarehouseRegistry.get(s).publishedPickup(w.id()))
+                    .filter(w -> CargoWarehouseRegistry.manages(actor,w)).count());
+            data.putBoolean("Implemented",true);
+            data.putBoolean("Operator",actor.hasPermissions(2));
+            return data;
+        }
+        var owners=new ListTag();ownerOption(owners,"PLAYER/"+actor.getUUID(),PlayerNames.name(actor),"PLAYER");var subjects=new ListTag();for(var p:s.getPlayerList().getPlayers())ownerOption(subjects,"PLAYER/"+p.getUUID(),PlayerNames.name(p),"PLAYER");
         for(var city:CityManager.get(s.overworld()).getCities()){ownerOption(subjects,"CITY/"+city.getId(),city.getName(),"CITY");if(city.canManageInfrastructure(actor.getUUID()))ownerOption(owners,"CITY/"+city.getId(),city.getName(),"CITY");}choices.put("Owners",owners);choices.put("Subjects",subjects);EconomicCenter.fillOwners(actor,choices);
         var nativeTrains=new ListTag();for(var train:live.values())if(actor.getUUID().equals(train.owner)&&CargoTrainRegistry.find(s,train.id).isEmpty())option(nativeTrains,train.id.toString(),train.name.getString());choices.put("NativeTrains",nativeTrains);
         var trainOptions=new ListTag();int trainCount=0;for(var t:trains){var access=CenterOperations.access(actor,"train",t.trainId());if(!CargoOwners.permits(s,requester,access))continue;trainCount++;option(trainOptions,t.trainId().toString(),t.displayName());if(!section.equals("trains")&&!section.equals("access"))continue;
@@ -42,7 +59,9 @@ public final class CenterView {
         choices.put("Trains",trainOptions);data.putInt("TrainCount",trainCount);
         var pointOptions=new ListTag();var managedPointOptions=new ListTag();var stationOptions=new ListTag();var routerOptions=new ListTag();int pointCount=0;
         for(var p:points){var access=CenterOperations.access(actor,"point",p.id());if(!visiblePoint(actor,p.id(),access,lines,warehouses))continue;pointCount++;option(pointOptions,p.id().toString(),p.name());
-            if(section.equals("warehouses")&&access.owner().manages(s,actor.getUUID()))option(managedPointOptions,p.id().toString(),p.name());
+            boolean selectedTerminal = section.equals("points") && q.hasUUID("Selected") && p.id().equals(q.getUUID("Selected"));
+            if ((section.equals("warehouses") || selectedTerminal) && access.owner().manages(s, actor.getUUID()))
+                option(managedPointOptions, p.id().toString(), p.name());
             if(section.equals("points")||section.equals("access")){var row=object(actor,p.id(),"point",p.name(),"","WAITING_POINT",access);p.routers().stream().findFirst().ifPresent(r->row.put("Location",new CargoInfrastructure.Location(r.dimension(),r.pos()).save()));pointDetails(actor,p,row);all.add(row);}
             for(var binding:CargoLineRegistry.get(s).stations().entrySet())if(binding.getValue().equals(p.id())){var station=CargoRailConnections.station(s,binding.getKey());option(stationOptions,binding.getKey().toString(),station==null?p.name():p.name()+" / "+station.station().name);}}
         choices.put("Points",pointOptions);choices.put("ManagedPoints",managedPointOptions);choices.put("Stations",stationOptions);choices.put("Routers",routerOptions);data.putInt("PointCount",pointCount);
@@ -50,6 +69,8 @@ public final class CenterView {
             var ticker=CargoWarehouseRegistry.ticker(s,w);
             String tickerStatus;
             if(ticker==null){tickerStatus=equipmentState(s,w.ticker(),CargoTickerBlockEntity.class);if(tickerStatus.equals("CONNECTED"))tickerStatus="SETUP_REQUIRED";}
+            else if (!com.simibubi.create.Create.LOGISTICS.logisticsNetworks.containsKey(w.network()))
+                tickerStatus = "NETWORK_PENDING";
             else tickerStatus=CargoWarehouseRegistry.nativeAuthorized(s,w)?"CONNECTED":"SETUP_REQUIRED";
             var row=object(actor,w.id(),"warehouse",w.name(),"",tickerStatus,CargoWarehouseRegistry.access(s,w));row.put("Location",w.ticker().save());
             var registry = CargoWarehouseRegistry.get(s);
@@ -126,18 +147,33 @@ public final class CenterView {
             for(var raw:pointOptions) shipmentPoints.add(UUID.fromString(((CompoundTag)raw).getString("Value")));
             for(var line:lines) if(CargoOwners.permits(s,requester,CargoLineRegistry.access(s,line))) shipmentLines.add(line.id());
         }
+        var receipts = CargoDeliveryReceipts.get(s);
+        Set<UUID> waiting = "shipments".equals(section) ? receipts.waitingOrders(actor.getUUID()) : Set.of();
+        data.putInt("WaitingOrders", waiting.size());
+        int activeShipments = 0;
         int shipmentCount=0;for(var shipment:CargoShipmentRegistry.get(s).all()){boolean visible=ShipmentInspection.permits(actor,shipment);if(!visible)continue;shipmentCount++;
+            boolean active = shipment.stage()!=CargoShipmentRegistry.Stage.COMPLETED && shipment.stage()!=CargoShipmentRegistry.Stage.CANCELLED;
+            if (active) activeShipments++;
             if(section.equals("shipments")){var row=CenterService.row(shipment.id(),shipment.type().getHoverName().getString(),shipment.problem(),shipment.stage().name());row.putString("Kind","shipment");row.putString("Dispatch",shipment.trip().getBoolean("Fleet")?PublicFleetRegistry.get(s).progress(shipment.id()):CargoCharters.get(s).progress(shipment.id()));if(shipment.trip().getBoolean("Fleet"))row.putString("Warning",PublicFleetRegistry.get(s).warning(shipment.id()));row.putString("OwnerName",shipment.owner().name(s));
                 itemName(row,shipment.type());row.putInt("ItemCount",shipment.quantity());
                 row.putInt("Quantity",shipment.quantity());row.putInt("Packaged",shipment.packaged());row.putInt("Delivered",shipment.delivered());row.putInt("Recovered",shipment.recovered());row.putBoolean("CancellationRequested",shipment.cancellationRequested());
                 row.putString("SourceName",CargoWarehouseRegistry.get(s).find(shipment.sourceWarehouse()).filter(w->CargoWarehouseRegistry.permits(actor,w)).map(CargoWarehouseRegistry.Warehouse::name).orElse(""));
+                row.putBoolean("Active", active);
                 var routeNodes=new ListTag();
                 if(shipmentPoints.contains(shipment.finalPoint()) && shipment.route().size()<=32
-                        && shipment.route().stream().allMatch(leg->ShipmentInspection.visibleLeg(leg,shipmentPoints,shipmentLines::contains))) {
+                        && shipment.route().stream().allMatch(leg->ShipmentInspection.visibleLeg(actor,shipment,leg,shipmentPoints,shipmentLines::contains))) {
                     for(var leg:shipment.route()){var node=new CompoundTag();node.putString("Name",CargoPointRegistry.find(s,leg.from()).map(CargoPointRegistry.Point::name).orElse(""));routeNodes.add(node);}
                     var dest=new CompoundTag();dest.putString("Name",CargoPointRegistry.find(s,shipment.finalPoint()).map(CargoPointRegistry.Point::name).orElse(""));routeNodes.add(dest);
                 }
                 row.put("RouteNodes",routeNodes);row.putString("DestinationName",CargoWarehouseRegistry.get(s).find(shipment.destinationWarehouse()).filter(w->CargoWarehouseRegistry.permits(actor,w)).map(CargoWarehouseRegistry.Warehouse::name).orElse(""));
+                if (shipment.pickup() && shipment.creator().equals(actor.getUUID())) {
+                    row.put("Location", shipment.counter().save());
+                    row.putBoolean("Pickup", true);
+                    row.putBoolean("Waiting", waiting.contains(shipment.id()));
+                    row.putBoolean("CounterKnown", receipts.available());
+                    row.putString("DestinationName", CargoWarehouseRegistry.get(s).find(shipment.destinationWarehouse())
+                            .map(CargoWarehouseRegistry.Warehouse::name).orElse(""));
+                }
                 var details=new ListTag();for(String event:shipment.history()){var t=new CompoundTag();t.putString("Name",ShipmentInspection.historyLabel(event));details.add(t);}row.put("Details",details);var order=book.order(shipment.id()).orElse(null);
                 if(q.hasUUID("Selected") && q.getUUID("Selected").equals(shipment.id()))
                     row.putString("WaitReason",ShipmentInspection.reason(actor,shipment,shipment.latestObservation(),order));
@@ -162,7 +198,7 @@ public final class CenterView {
                         || order.state() == CargoCommerceBook.State.CANCELLED || shipments.find(order.shipment()).isPresent()) continue;
                 if (!actor.hasPermissions(2) && !order.payer().operates(s,actor.getUUID())
                         && !order.seller().operates(s,actor.getUUID())) continue;
-                shipmentCount++;
+                shipmentCount++; activeShipments++;
                 if (!"shipments".equals(section)) continue;
                 var row = CenterService.row(order.id(), order.id().toString(), "", "BLOCKED");
                 row.putString("NameKey","ccec.center.order_review");
@@ -173,8 +209,12 @@ public final class CenterView {
             }
         }
         data.putInt("ShipmentCount",shipmentCount);
+        data.putInt("ActiveShipments", activeShipments);
         if(section.equals("lines")){var network=new ListTag();for(var node:all){if(network.size()>=128)break;network.add(node.copy());}data.put("Network",network);data.putBoolean("NetworkLimited",all.size()>128);}
         String search=q.getString("Search").toLowerCase(Locale.ROOT);all.removeIf(row->!row.getString("Name").toLowerCase(Locale.ROOT).contains(search));all.sort(Comparator.comparing(r->r.getString("Name"),String.CASE_INSENSITIVE_ORDER));
+        if ("shipments".equals(section)) all.sort(Comparator.comparingInt(row ->
+                row.getBoolean("Waiting") ? 0 : row.getBoolean("Active") || row.getString("Kind").equals("order_review") ? 1 : 2));
+        if ("warehouses".equals(section)) all.sort(Comparator.comparing(row -> !row.getBoolean("Manage")));
         data.putInt("Total",all.size());int page=Math.max(0,Math.min(q.getInt("Page"),Math.max(0,(all.size()-1)/32)));data.putInt("Page",page);var rows=new ListTag();for(int i=page*32;i<Math.min(all.size(),page*32+32);i++)rows.add(all.get(i));data.put("Rows",rows);data.put("Choices",choices);
         CompoundTag selected=null;if(q.hasUUID("Selected"))for(var row:all)if(row.getUUID("Id").equals(q.getUUID("Selected")))selected=row;
         data.put("Forms",CenterForms.forms(section,selected));if(selected!=null)data.put("SelectedRow",selected.copy());
@@ -206,7 +246,9 @@ public final class CenterView {
             option(boundStations,binding.getKey().toString(),name.isBlank()?"—":name);
         }
         CenterCardData.point(row,routers,stations,point.routers().size(),count,automatic,unavailable);row.put("BoundRouters",boundRouters);row.put("BoundStations",boundStations);
-        row.putString("Status",charterReady?"CONFIGURED":point.routers().isEmpty()?"WAITING_POINT":"SETUP_REQUIRED");
+        boolean localReady = count == 0 && unavailable < point.routers().size();
+        row.putString("Status", charterReady ? "CONFIGURED" : point.routers().isEmpty() ? "WAITING_POINT"
+                : localReady ? "LOCAL_READY" : "SETUP_REQUIRED");
     }
     static void option(ListTag list,String value,String name){if(list.size()>=256)return;var t=new CompoundTag();t.putString("Value",value);t.putString("Name",name);list.add(t);}
 }

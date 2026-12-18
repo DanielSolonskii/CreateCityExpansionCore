@@ -1,9 +1,11 @@
 package com.example.examplemod.journey;
 
 import com.example.examplemod.journey.JourneyModel.*;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.world.phys.Vec3;
 import java.util.*;
 
 /** Exercises real authoring transactions and wire codecs without a graphical client. */
@@ -38,6 +40,7 @@ public final class JourneyAuthoringCheck {
         var buffer=new RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(),RegistryAccess.EMPTY);
         try{var payload=new JourneyEditorStatePayload(maximum);JourneyEditorStatePayload.STREAM_CODEC.encode(buffer,payload);require(buffer.readableBytes()<32768,"individual catalogue entry bounded");require(JourneyEditorStatePayload.STREAM_CODEC.decode(buffer).data().equals(maximum),"editor catalogue codec roundtrip");buffer.clear();var normal=request(d,"save","marker",m.id,value);JourneyEditorPayload.STREAM_CODEC.encode(buffer,normal);require(buffer.readableBytes()<32768,"edit fits server packet budget");require(JourneyEditorPayload.STREAM_CODEC.decode(buffer).equals(normal),"bounded edit codec roundtrip");}finally{buffer.release();}
         routeTransactions();
+        newcomerTour();
         System.out.println("PASS: "+checks+" authoring permissions, conflicts, migration, references and packet checks");
     }
 
@@ -104,6 +107,104 @@ public final class JourneyAuthoringCheck {
                 "changed prerequisites allow the next eligible step and preserve unrelated progress");
         require(data.chains.size() == 1 && data.markers.size() == 3 && data.marker(legacy.id).point.equals(start),
                 "publication replaces only the managed route without storing old versions");
+    }
+
+    private static void newcomerTour() {
+        String world = "minecraft:overworld";
+        var gate = new Point(world, 20, 64, 20);
+        var square = new Point(world, 40, 64, 30);
+        var visit = new JourneyRouteDraft.Step("Дойдите до ворот", "По мосту", ObjectiveKind.VISIT,
+                gate, 3, "", 1, List.of(new Point(world, 12, 64, 18)), 2);
+        var interact = new JourneyRouteDraft.Step("Нажмите кнопку", "", ObjectiveKind.INTERACT,
+                square, 4, "", 1, List.of(gate), 1);
+        var pylon = new JourneyRouteDraft.Step("Откройте пилон", "", ObjectiveKind.OPEN_PYLON,
+                new Point(world, 46, 64, 33), 4, "", 1, List.of(), 3);
+        var item = new JourneyRouteDraft.Step("Соберите камень", "", ObjectiveKind.ITEM,
+                new Point(world, 60, 64, 30), 4, "minecraft:stone", 3, List.of(), 4);
+        var guided = new JourneyRouteDraft("Первые пять минут", null, List.of(visit, interact, pylon, item), true);
+        var manual = new JourneyRouteDraft("Прогулка", null, List.of(visit), false);
+        var oldWalk = manual.write();
+        var oldMixed = guided.write();
+        oldWalk.remove("AutoStart");
+        oldMixed.remove("AutoStart");
+        require(JourneyRouteDraft.parse(oldWalk).autoStart() && !JourneyRouteDraft.parse(oldMixed).autoStart(),
+                "legacy drafts default to auto-start for walks only");
+        var data = new JourneyData();
+        var publication = editRoute(data, "publish", "", manual.write());
+        var saved = data.save(new CompoundTag(), null);
+        require(JourneyServer.walkingRoute(JourneyData.load(saved, null)) == null,
+                "explicit manual mode survives restart even on a walk");
+        saved.remove("PublishedAutoStart");
+        require(JourneyServer.walkingRoute(JourneyData.load(saved, null)) != null,
+                "old publications without a live auto-start setting retain walk behavior");
+
+        var published = editRoute(data, "publish", publication.revision(), guided.write());
+        editRoute(data, "save", published.revision(), manual.write());
+        data = JourneyData.load(data.save(new CompoundTag(), null), null);
+        Chain route = JourneyServer.walkingRoute(data);
+        require(route == data.chain(JourneyRouteAuthoring.CHAIN_ID) && !JourneyRouteDraft.parse(data.routeDraft).autoStart(),
+                "saving an unpublished manual draft leaves the live four-step tour automatic");
+        var competing = JourneyCodec.load(JourneyCodec.save(data));
+        var landmark = new Marker("station", gate);
+        var legacyQuest = new Quest("visit_station");
+        legacyQuest.enabled = true;
+        legacyQuest.objectives.add(new Objective("arrive", ObjectiveKind.VISIT, landmark.id, 1));
+        var classic = new Chain("legacy");
+        classic.enabled = classic.automatic = true;
+        classic.steps.add(legacyQuest.id);
+        competing.markers.put(landmark.id, landmark);
+        competing.quests.put(legacyQuest.id, legacyQuest);
+        competing.chains.put(classic.id, classic);
+        require(JourneyServer.walkingRoute(competing).id.equals(route.id), "an explicit welcome tour has priority");
+        competing.publishedAutoStart = null;
+        require(JourneyServer.walkingRoute(competing) == classic, "legacy mixed routes require manual enrollment");
+        var outsider = JourneyServer.snapshot(data, new Progress(), false, "");
+        require(outsider.getList("Markers", Tag.TAG_COMPOUND).isEmpty()
+                && outsider.getList("Quests", Tag.TAG_COMPOUND).isEmpty(), "nonparticipants receive no tour details");
+        var busy = new Progress();
+        busy.activeMarker = "chosen";
+        require(!JourneyServer.startNewcomer(data, busy, route) && busy.activeMarker.equals("chosen"),
+                "automatic enrollment respects a player's own destination");
+        busy.activeMarker = "";
+        busy.paused = true;
+        require(!JourneyServer.startNewcomer(data, busy, route), "a paused player is never enrolled");
+        UUID id = UUID.randomUUID();
+        var progress = data.player(id);
+        require(JourneyServer.startNewcomer(data, progress, route) && progress.activeQuest.equals(route.steps.getFirst()),
+                "the newcomer gets a single first objective");
+        var state = JourneyServer.snapshot(data, progress, false, "");
+        var markers = state.getList("Markers", Tag.TAG_COMPOUND);
+        require(markers.size() == 1 && JourneyCodec.marker(markers.getCompound(0)).route.equals(visit.route())
+                && markers.getCompound(0).getString("Description").equals(visit.description()),
+                "only the unlocked stop and its authored directions are shown at the start");
+        progress.met.add(progress.activeQuest + "/complete");
+        require(progress.finish(data.quest(progress.activeQuest)), "arrival advances to the interaction");
+        JourneyServer.advance(data, progress);
+        progress.paused = true;
+        data = JourneyData.load(data.save(new CompoundTag(), null), null);
+        progress = data.player(id);
+        var button = new BlockPos(square.x(), square.y(), square.z());
+        require(progress.paused && JourneyServer.target(data, progress).isEmpty()
+                && !JourneyServer.recordBlockAction(data, progress, ObjectiveKind.INTERACT, button, world, Vec3.atCenterOf(button)),
+                "reconnecting preserves pause and suppresses interaction evidence");
+        progress.paused = false;
+        for (var step : List.of(interact, pylon)) {
+            var pos = new BlockPos(step.point().x(), step.point().y(), step.point().z());
+            require(JourneyServer.recordBlockAction(data, progress, step.type(), pos, world, Vec3.atCenterOf(pos))
+                    && progress.finish(data.quest(progress.activeQuest)), "server interaction proves " + step.type());
+            JourneyServer.advance(data, progress);
+        }
+        var finalQuest = data.quest(progress.activeQuest);
+        require(finalQuest.objectives.getFirst().count() == 3 && JourneyServer.target(data, progress).equals(finalQuest.marker)
+                && !progress.finish(finalQuest), "item collection has a destination and needs independent evidence");
+        progress.met.add(finalQuest.id + "/complete");
+        require(progress.finish(finalQuest), "item evidence completes the final objective");
+        JourneyServer.advance(data, progress);
+        data = JourneyData.load(data.save(new CompoundTag(), null), null);
+        progress = data.player(id);
+        require(progress.graduated && progress.autoStarted && progress.chain.isEmpty() && progress.completed.size() == 4
+                && !JourneyServer.startNewcomer(data, progress, JourneyServer.walkingRoute(data)),
+                "a completed tour survives reconnect without restarting");
     }
 
     private static JourneyRouteAuthoring.Result editRoute(JourneyData data, String action, String base, CompoundTag value) {

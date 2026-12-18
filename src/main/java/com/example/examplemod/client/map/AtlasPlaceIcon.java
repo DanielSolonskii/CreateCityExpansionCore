@@ -17,6 +17,8 @@ public enum AtlasPlaceIcon {
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
             "createcityexpansioncore", "textures/gui/map/place_markers.png");
     private final int tile;
+    private static final ResourceLocation COMPACT = ResourceLocation.fromNamespaceAndPath(
+            "createcityexpansioncore", "textures/gui/map/place_markers_small.png");
 
     AtlasPlaceIcon(int tile) {
         this.tile = tile;
@@ -83,7 +85,9 @@ public enum AtlasPlaceIcon {
         float v0 = (float)(row * CELL) / HEIGHT, v1 = (float)((row + 1) * CELL) / HEIGHT;
         int left = centerX - radius, top = centerY - radius, right = centerX + radius, bottom = centerY + radius;
         var matrix = graphics.pose().last().pose();
-        var vertices = graphics.bufferSource().getBuffer(RenderType.text(TEXTURE));
+        boolean compact = radius == 5 && !selected && !hovered;
+        if (compact) { v0 = 0; v1 = 1; }
+        var vertices = graphics.bufferSource().getBuffer(RenderType.text(compact ? COMPACT : TEXTURE));
         vertices.addVertex(matrix,left,top,0).setColor(-1).setUv(u0,v0).setLight(LightTexture.FULL_BRIGHT);
         vertices.addVertex(matrix,left,bottom,0).setColor(-1).setUv(u0,v1).setLight(LightTexture.FULL_BRIGHT);
         vertices.addVertex(matrix,right,bottom,0).setColor(-1).setUv(u1,v1).setLight(LightTexture.FULL_BRIGHT);

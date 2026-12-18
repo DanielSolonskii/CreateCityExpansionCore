@@ -21,7 +21,7 @@ const snapshot: LauncherSnapshot = {
     playersOnline: null,
     playersMax: null,
     ping: null,
-    message: "Альфа тестирование",
+    message: "",
   },
   build: {
     version: "0.4.2-alpha",

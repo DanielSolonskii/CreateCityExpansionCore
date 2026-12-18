@@ -1,0 +1,810 @@
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "free",
+    "box_uv": false
+  },
+  "name": "mechanical_watch",
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "Chestnut leather band",
+      "uuid": "4ef96c57-eba7-5f61-a0f5-8363a72ddc04",
+      "type": "cube",
+      "from": [
+        3.91,
+        13.55,
+        -2.14
+      ],
+      "to": [
+        8.1,
+        15.1,
+        2.14
+      ],
+      "origin": [
+        5,
+        22,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            1,
+            43,
+            4,
+            46
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            1,
+            43,
+            4,
+            46
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            1,
+            43,
+            4,
+            46
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            1,
+            43,
+            4,
+            46
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            1,
+            43,
+            4,
+            46
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            1,
+            43,
+            4,
+            46
+          ]
+        }
+      }
+    },
+    {
+      "name": "Burnished edge 0",
+      "uuid": "20b3f8d8-0241-5645-9a54-64f98282b54b",
+      "type": "cube",
+      "from": [
+        3.9,
+        13.58,
+        -2.15
+      ],
+      "to": [
+        8.11,
+        13.66,
+        2.15
+      ],
+      "origin": [
+        5,
+        22,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            7,
+            43,
+            10,
+            46
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            7,
+            43,
+            10,
+            46
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            7,
+            43,
+            10,
+            46
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            7,
+            43,
+            10,
+            46
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            7,
+            43,
+            10,
+            46
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            7,
+            43,
+            10,
+            46
+          ]
+        }
+      }
+    },
+    {
+      "name": "Burnished edge 1",
+      "uuid": "74279422-f56a-552c-a301-c18e602767e1",
+      "type": "cube",
+      "from": [
+        3.9,
+        14.96,
+        -2.15
+      ],
+      "to": [
+        8.11,
+        15.040000000000001,
+        2.15
+      ],
+      "origin": [
+        5,
+        22,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            7,
+            43,
+            10,
+            46
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            7,
+            43,
+            10,
+            46
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            7,
+            43,
+            10,
+            46
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            7,
+            43,
+            10,
+            46
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            7,
+            43,
+            10,
+            46
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            7,
+            43,
+            10,
+            46
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rear buckle",
+      "uuid": "fc233ecd-a443-5c1f-ad13-a549eb558c14",
+      "type": "cube",
+      "from": [
+        5.4,
+        13.56,
+        2.14
+      ],
+      "to": [
+        6.58,
+        15.09,
+        2.29
+      ],
+      "origin": [
+        5,
+        22,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            13,
+            43,
+            16,
+            46
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            13,
+            43,
+            16,
+            46
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            13,
+            43,
+            16,
+            46
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            13,
+            43,
+            16,
+            46
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            13,
+            43,
+            16,
+            46
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            13,
+            43,
+            16,
+            46
+          ]
+        }
+      }
+    },
+    {
+      "name": "Case middle",
+      "uuid": "afc223eb-5783-5efe-bd26-138586f26b9d",
+      "type": "cube",
+      "from": [
+        4.6,
+        12.95,
+        -2.46
+      ],
+      "to": [
+        7.42,
+        15.74,
+        -2.13
+      ],
+      "origin": [
+        5,
+        22,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            13,
+            43,
+            16,
+            46
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            13,
+            43,
+            16,
+            46
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            13,
+            43,
+            16,
+            46
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            13,
+            43,
+            16,
+            46
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            13,
+            43,
+            16,
+            46
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            13,
+            43,
+            16,
+            46
+          ]
+        }
+      }
+    },
+    {
+      "name": "Polished bezel",
+      "uuid": "6fd12aa8-2fd9-588a-baca-80b348aa33e1",
+      "type": "cube",
+      "from": [
+        4.68,
+        13.03,
+        -2.53
+      ],
+      "to": [
+        7.34,
+        15.66,
+        -2.46
+      ],
+      "origin": [
+        5,
+        22,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            19,
+            43,
+            22,
+            46
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            19,
+            43,
+            22,
+            46
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            19,
+            43,
+            22,
+            46
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            19,
+            43,
+            22,
+            46
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            19,
+            43,
+            22,
+            46
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            19,
+            43,
+            22,
+            46
+          ]
+        }
+      }
+    },
+    {
+      "name": "Ivory dial",
+      "uuid": "af7f9f61-15e5-5ac4-b5e8-e47a50415a71",
+      "type": "cube",
+      "from": [
+        4.87,
+        13.22,
+        -2.57
+      ],
+      "to": [
+        7.15,
+        15.47,
+        -2.53
+      ],
+      "origin": [
+        5,
+        22,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            1,
+            1,
+            33,
+            33
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            25,
+            43,
+            28,
+            46
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            25,
+            43,
+            28,
+            46
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            25,
+            43,
+            28,
+            46
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            25,
+            43,
+            28,
+            46
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            25,
+            43,
+            28,
+            46
+          ]
+        }
+      }
+    },
+    {
+      "name": "Winding crown",
+      "uuid": "de646921-1a9a-5c01-ab16-e11557108cf6",
+      "type": "cube",
+      "from": [
+        7.42,
+        14.04,
+        -2.42
+      ],
+      "to": [
+        7.67,
+        14.6,
+        -2.16
+      ],
+      "origin": [
+        5,
+        22,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            19,
+            43,
+            22,
+            46
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            19,
+            43,
+            22,
+            46
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            19,
+            43,
+            22,
+            46
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            19,
+            43,
+            22,
+            46
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            19,
+            43,
+            22,
+            46
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            19,
+            43,
+            22,
+            46
+          ]
+        }
+      }
+    },
+    {
+      "name": "Saddle stitch 0",
+      "uuid": "7eec380c-0aea-559e-85f4-60bc9343ba4a",
+      "type": "cube",
+      "from": [
+        4.15,
+        14.32,
+        -2.16
+      ],
+      "to": [
+        4.36,
+        14.4,
+        -2.14
+      ],
+      "origin": [
+        5,
+        22,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            31,
+            43,
+            34,
+            46
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            31,
+            43,
+            34,
+            46
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            31,
+            43,
+            34,
+            46
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            31,
+            43,
+            34,
+            46
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            31,
+            43,
+            34,
+            46
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            31,
+            43,
+            34,
+            46
+          ]
+        }
+      }
+    },
+    {
+      "name": "Saddle stitch 1",
+      "uuid": "fe37399b-e2d8-576b-8255-1465781b92fe",
+      "type": "cube",
+      "from": [
+        7.67,
+        14.32,
+        -2.16
+      ],
+      "to": [
+        7.88,
+        14.4,
+        -2.14
+      ],
+      "origin": [
+        5,
+        22,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            31,
+            43,
+            34,
+            46
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            31,
+            43,
+            34,
+            46
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            31,
+            43,
+            34,
+            46
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            31,
+            43,
+            34,
+            46
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            31,
+            43,
+            34,
+            46
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            31,
+            43,
+            34,
+            46
+          ]
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "Leather and dial.png",
+      "internal": true,
+      "id": "0",
+      "uuid": "51da2826-cd38-5155-9c5a-f9806d96c26e",
+      "width": 64,
+      "height": 64,
+      "uv_width": 64,
+      "uv_height": 64,
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAB1UlEQVR4nO2ZMUvDUBSFTw/Bxf8gLroJTgoWV0kRROjgIpRCQQQnB4cWOhQq4ihiF6H0B3RucS+K4OxPcBXB3aEYwkuTvrRNXo/4TeX0Jjnv3Xubm7SwsbUNZTwA941Spte4aA+yOzkhjhd82ikeTI32qy0Aw27T8uyvoydkDCEOp+63DfaRuS5g2G3aOPOrLfuiyrAHJmI4m2jUoXv8wR7w3VXzsmQg5y3gbI0bpVxpOGloRiXDwdhZMuOYcqWRf0N7ls76vXZCAIC4AMc90P+1NTEPzt0jnIFw6Ycrod9rB3kIvC6DdasSGhOYvtxfHT1eG3qYuF3IYwHDadfr99qBe+cbny4D9uT/K8RU0cVavVirf719QvpOXOrcDs6vsBwQ4jAq2YwScUnIfxZk1ME8jTjzKLXIYc7yyLgkuB/mtODUCKMk/GorUEqdW+fPQEz+2qYl8q/7FAuwLGiHz/WEOF7aA9y+RElaQA7vMbOAEKeg/gcHIQ4hDiEOIQ4hDiEOIQ4hjne8tmJI7x/fhnJ6tG4ou3ubhnJz92IoJ4fmLfLs4RmLhhCHEIcQhxCHEKfwP047hhCHEIcQhxCHEIcQhxCHEIcQhxCHEIcQhxCHrg3Myw+Az406RvgUNAAAAABJRU5ErkJggg=="
+    }
+  ],
+  "outliner": [
+    {
+      "name": "RightArm",
+      "uuid": "2188dad3-2a40-5ed9-a126-c44befb7353c",
+      "origin": [
+        5,
+        22,
+        0
+      ],
+      "children": [
+        "4ef96c57-eba7-5f61-a0f5-8363a72ddc04",
+        "20b3f8d8-0241-5645-9a54-64f98282b54b",
+        "74279422-f56a-552c-a301-c18e602767e1",
+        "fc233ecd-a443-5c1f-ad13-a549eb558c14",
+        "afc223eb-5783-5efe-bd26-138586f26b9d",
+        "6fd12aa8-2fd9-588a-baca-80b348aa33e1",
+        "af7f9f61-15e5-5ac4-b5e8-e47a50415a71",
+        "de646921-1a9a-5c01-ab16-e11557108cf6",
+        "7eec380c-0aea-559e-85f4-60bc9343ba4a",
+        "fe37399b-e2d8-576b-8255-1465781b92fe"
+      ]
+    }
+  ]
+}

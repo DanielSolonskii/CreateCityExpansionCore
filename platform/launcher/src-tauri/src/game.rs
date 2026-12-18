@@ -97,6 +97,35 @@ pub(crate) fn instance_lock(root: &Path) -> std::io::Result<File> {
 fn busy(error: &std::io::Error) -> bool { error.raw_os_error() == Some(32) || error.kind() == std::io::ErrorKind::WouldBlock }
 
 impl GameRuntime {
+    // Reserve the job before the first network call. Keep READY on a launch so a
+    // failed sign-in can be retried without another prepare-only click.
+    fn begin_job(&self, check_only: bool) -> Result<bool, String> {
+        let mut status = self.status.lock().unwrap();
+        if matches!(status.state, Phase::STARTING | Phase::RUNNING) {
+            return Err("Игра или обновление уже запущены".into());
+        }
+        let mut progress = self.update.lock().unwrap();
+        let ready = !check_only && progress.phase == "READY";
+        let message = if check_only { "Проверка обновлений" } else { "Подготовка Minecraft" };
+        if !ready {
+            *progress = crate::update::Progress {
+                phase: "CHECKING".into(), message: message.into(), ..Default::default()
+            };
+        }
+        *status = GameStatus { state: Phase::STARTING, message: message.into(), ..Default::default() };
+        Ok(ready)
+    }
+
+    fn fail_job(&self, message: String) {
+        let mut status = self.status.lock().unwrap();
+        let mut progress = self.update.lock().unwrap();
+        if progress.phase != "READY" {
+            progress.phase = "FAILED".into();
+            progress.message = message.clone();
+        }
+        *status = GameStatus { state: Phase::FAILED, message, ..Default::default() };
+    }
+
     fn status(&self) -> GameStatus {
         let status = self.status.lock().unwrap().clone();
         if matches!(status.state, Phase::STARTING | Phase::RUNNING) { return status; }
@@ -133,30 +162,39 @@ impl GameRuntime {
     fn spawn(&self, username: String, authentication:Option<crate::game_session::Context>) -> Result<GameStatus, String> {
         let expected_account=self.account.lock().unwrap().clone();
         let root = root()?;
-        fs::create_dir_all(&root).map_err(|_| "Не удалось создать Recreated installation")?;
-        let lock = instance_lock(&root).map_err(|error| if busy(&error) { "Minecraft уже запущен" } else { "Не удалось заблокировать instance" })?;
-        let verified=crate::update::prepare(&root,&crate::update::production_settings()?,&self.update,false)?;
+        fs::create_dir_all(&root).map_err(|_| "Не удалось создать папку игры")?;
+        let lock = instance_lock(&root).map_err(|error| if busy(&error) { "Minecraft уже запущен" } else { "Нет доступа к папке игры" })?;
+        let attempt=self.telemetry.lock().unwrap().clone();
+        let verified=crate::update::prepare_for_launch(&root,&crate::update::production_settings()?,&self.update,false,attempt.as_ref())?;
+        if let Some(a)=&attempt { a.event("UPDATE_READY","OK",0); }
         let manifest_file = verified.file(&root,"launch.json",None)?;
-        let manifest: Manifest = serde_json::from_slice(&fs::read(manifest_file).map_err(|_| "Не удалось прочитать manifest")?).map_err(|_| "Некорректный manifest")?;
-        if manifest.schema_version != 1 || manifest.minecraft_version != "1.21.1" || manifest.neo_forge_version != "21.1.251" || manifest.main_class != "cpw.mods.bootstraplauncher.BootstrapLauncher" { return Err("Несовместимый local manifest".into()); }
+        let manifest: Manifest = serde_json::from_slice(&fs::read(manifest_file).map_err(|_| "Не удалось прочитать параметры запуска игры")?).map_err(|_| "Повреждены параметры запуска игры")?;
+        if manifest.schema_version != 1 || manifest.minecraft_version != "1.21.1" || manifest.neo_forge_version != "21.1.251" || manifest.main_class != "cpw.mods.bootstraplauncher.BootstrapLauncher" { return Err("Эта сборка игры несовместима с лаунчером".into()); }
         let java = verified.file(&root,"runtime/java-21/bin/java.exe",None)?;
+        if let Some(a)=&attempt { a.entering("JAVA"); }
         let mut check = Command::new(&java);
         #[cfg(windows)] { use std::os::windows::process::CommandExt; check.creation_flags(0x08000000); }
         let version = check.arg("-version").output().map_err(|_| "Не удалось запустить Java 21")?;
         if !version.status.success() || !String::from_utf8_lossy(&version.stderr).contains("version \"21.") { return Err("Требуется Java 21".into()); }
-        let classpath = manifest.libraries.iter().map(|a| verified.file(&root,&a.path,Some(&a.sha256)).map(|p| p.to_string_lossy().into_owned())).collect::<Result<Vec<_>, _>>()?.join(";");
+        // Resolve paths from instances/alpha to keep profile names out of the Java argument file.
+        let classpath = manifest.libraries.iter().map(|a| verified.file(&root,&a.path,Some(&a.sha256)).map(|_| format!("../../{}", a.path))).collect::<Result<Vec<_>, _>>()?;
         for artifact in &manifest.mods { verified.file(&root,&artifact.path,Some(&artifact.sha256))?; }
         for artifact in &manifest.runtime_artifacts { verified.file(&root,&artifact.path,Some(&artifact.sha256))?; }
         let game = root.join("instances/alpha");
         let natives = root.join("natives/neoforge-21.1.251");
-        fs::create_dir_all(&natives).map_err(|_| "Не удалось подготовить natives")?;
-        fs::create_dir_all(root.join("logs")).map_err(|_| "Не удалось открыть каталог logs")?;
+        fs::create_dir_all(&natives).map_err(|_| "Не удалось подготовить папку библиотек игры")?;
+        fs::create_dir_all(root.join("logs")).map_err(|_| "Не удалось открыть папку журналов игры")?;
+        // BootstrapLauncher compares these absolute paths with the JVM module locations.
+        // Its classpath file is UTF-8 and preserves the same unnormalized path components.
+        let legacy_paths = classpath.iter().map(|path| game.join(path).to_string_lossy().into_owned()).collect::<Vec<_>>();
+        fs::write(root.join("logs/legacy-classpath.txt"), legacy_paths.join("\n"))
+            .map_err(|_| "Не удалось сохранить список библиотек")?;
         let variables = [
-            ("classpath", classpath), ("classpath_separator", ";".into()),
-            ("library_directory", root.join("libraries").to_string_lossy().into_owned()),
-            ("natives_directory", natives.to_string_lossy().into_owned()),
-            ("game_directory", game.to_string_lossy().into_owned()),
-            ("assets_root", root.join("assets").to_string_lossy().into_owned()),
+            ("classpath", classpath.join(";")), ("classpath_separator", ";".into()),
+            ("library_directory", "../../libraries".into()),
+            ("natives_directory", "../../natives/neoforge-21.1.251".into()),
+            ("game_directory", ".".into()),
+            ("assets_root", "../../assets".into()),
             ("assets_index_name", "17".into()), ("launcher_name", "Recreated".into()),
             ("launcher_version", env!("CARGO_PKG_VERSION").into()),
             ("version_name", "neoforge-21.1.251".into()), ("version_type", "release".into()),
@@ -164,13 +202,20 @@ impl GameRuntime {
             // Offline placeholder, NOT a platform/Microsoft credential.
             ("auth_access_token", "0".into()), ("clientid", "0".into()), ("auth_xuid", "0".into()), ("user_type", "legacy".into()),
         ];
+        if let Some(a)=&attempt { a.entering("SETTINGS"); }
         let settings=crate::settings::load()?;
         crate::settings::validate_memory(settings.memory_gb)?;
-        let attempt=self.telemetry.lock().unwrap().clone();
-        if let Some(a)=&attempt{a.event("UPDATE_READY","OK",0);}
-        let mut arguments = vec!["-Xms1G".to_string(), format!("-Xmx{}G",settings.memory_gb)];
-        if let Some(a)=&attempt{arguments.push(format!("-Dccec.launchAttempt={}",a.id));}
+        let attempt=attempt.filter(|_|settings.diagnostics_enabled);
+        if let Some(a)=&attempt { a.entering("PROCESS"); }
+        let mut arguments = vec!["-DlegacyClassPath.file=../../logs/legacy-classpath.txt".to_string(), "-Xms1G".to_string(), format!("-Xmx{}G",settings.memory_gb)];
+        if let Some(a)=&attempt{
+            arguments.push(format!("-Dccec.launchAttempt={}",a.id));
+            arguments.push("-Dccec.telemetry.milestones=true".into());
+        }
         if !settings.diagnostics_enabled{arguments.push("-Dccec.telemetry.disabled=true".into());}
+        if settings.dynamic_resources {
+            arguments.push("-Dmodernfix.config.mixin.perf.dynamic_resources=true".into());
+        }
         if let Some(context)=&authentication {
             arguments.push(format!("-Drecreated.game.tlsHost={}",context.host));
             arguments.push(format!("-Drecreated.game.tlsPort={}",context.port));
@@ -183,20 +228,22 @@ impl GameRuntime {
         arguments.extend(["--width".into(),settings.width.to_string(),"--height".into(),settings.height.to_string()]);
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
         let argument_path = root.join("logs").join(format!("launch-{stamp}.args"));
-        let mut file = File::create(&argument_path).map_err(|_| "Не удалось создать Java argument file")?;
-        for argument in arguments { writeln!(file, "{}", argfile_quote(&argument)?).map_err(|_| "Не удалось сохранить launch arguments")?; }
+        let mut file = File::create(&argument_path).map_err(|_| "Не удалось создать файл параметров запуска")?;
+        for argument in arguments { writeln!(file, "{}", argfile_quote(&argument)?).map_err(|_| "Не удалось сохранить параметры запуска игры")?; }
         drop(file);
         let log_path = root.join("logs").join(format!("game-{stamp}.log"));
-        let output = File::create(&log_path).map_err(|_| "Не удалось создать game log")?;
+        let output = File::create(&log_path).map_err(|_| "Не удалось создать журнал игры")?;
         let mut command = Command::new(java);
-        command.arg(format!("@{}", argument_path.display())).current_dir(game)
+        command.arg(format!("@../../logs/launch-{stamp}.args")).current_dir(game)
             .stdin(Stdio::piped()).stderr(Stdio::piped()).stdout(Stdio::piped());
         // Never inherit launcher credentials or JVM injection options.
         for key in ["JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "CLASSPATH"] { command.env_remove(key); }
         #[cfg(windows)] { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
         if authentication.is_some()&&(*self.account.lock().unwrap()!=expected_account||expected_account.is_none()){return Err("Аккаунт отключён; запуск отменён".into());}
         crate::optional_mods::apply(&root, manifest.mods.iter().map(|a| a.path.as_str()), &settings.disabled_mods)?;
-        let mut child = command.spawn().map_err(|_| "Не удалось запустить Minecraft; проверьте Java и logs")?;
+        if let Some(a)=&attempt { a.stage("JAVA_START"); }
+        let mut child = command.spawn().map_err(|_| "Не удалось запустить Minecraft. Проверьте файлы игры.")?;
+        let running_since=std::time::Instant::now();
         drop(command);
         if let Err(error)=crate::game_lock::retain(&lock,child.id()){let _=child.kill();let _=child.wait();return Err(error);}
         let stdout=child.stdout.take().ok_or("Не удалось открыть вывод игры")?;
@@ -205,9 +252,11 @@ impl GameRuntime {
         let log=Arc::new(Mutex::new(output));let error_log=log.clone();
         thread::spawn(move||{let mut stream=stderr;let mut buffer=[0;4096];while let Ok(n)=stream.read(&mut buffer){if n==0{break;}if let Ok(mut file)=error_log.lock(){let _=file.write_all(&buffer[..n]);}}});
         let auth_status=self.status.clone();
+        let client_attempt=attempt.clone();
         thread::spawn(move||{
             use std::io::{BufRead,BufReader};
             let mut authentication=authentication;
+            let mut signals=crate::telemetry::ClientSignals::default();
             let mut reader=BufReader::new(stdout);let mut line=Vec::new();
             loop {
                 line.clear();
@@ -223,7 +272,10 @@ impl GameRuntime {
                 let text=String::from_utf8_lossy(&line);
                 if crate::game_session::Context::is_protocol_line(&text){
                     if let Some(context)=authentication.as_mut(){if let Err(error)=context.respond(&text,&mut input){auth_status.lock().unwrap().message=error;}}
-                }else if let Ok(mut file)=log.lock(){let _=file.write_all(&line);}
+                }else{
+                    if let Some(a)=&client_attempt { signals.capture(&text,a); }
+                    if let Ok(mut file)=log.lock(){let _=file.write_all(&line);}
+                }
                 if !complete {continue;}
             }
         });
@@ -235,12 +287,12 @@ impl GameRuntime {
             // Ownership of both child and exclusive handle is retained until exit.
             let _lock = lock;
             let exit = child.wait();
-            if let Some(a)=&attempt{a.ended(exit.as_ref().ok().and_then(|code|code.code()));}
+            if let Some(a)=&attempt{a.ended(exit.as_ref().ok().and_then(|code|code.code()),running_since.elapsed());}
             let mut state = status.lock().unwrap();
             state.pid = None;
             match exit {
                 Ok(code) if code.success() => { state.state = Phase::STOPPED; state.message = "Minecraft остановлен".into(); }
-                Ok(code) => { state.state = Phase::FAILED; state.message = format!("Minecraft завершился с ошибкой ({code}). См. game log."); }
+                Ok(_) => { state.state = Phase::FAILED; state.message = "Minecraft завершился с ошибкой. Проверьте файлы игры и повторите запуск.".into(); }
                 Err(_) => { state.state = Phase::FAILED; state.message = "Не удалось получить состояние Minecraft".into(); }
             }
             let _ = fs::remove_file(argument_path);
@@ -257,54 +309,56 @@ pub fn game_logout(runtime: tauri::State<'_, GameRuntime>) { *runtime.account.lo
 pub fn update_status(runtime: tauri::State<'_, GameRuntime>) -> crate::update::Progress { runtime.update.lock().unwrap().clone() }
 #[tauri::command]
 pub async fn game_prepare(runtime: tauri::State<'_, GameRuntime>) -> Result<crate::update::Progress, String> {
-    if runtime.account.lock().unwrap().is_none() { return Err("Сначала войдите в аккаунт Launcher".into()); }
-    {
-        let mut status = runtime.status.lock().unwrap();
-        if matches!(status.state, Phase::STARTING | Phase::RUNNING) { return Err("Игра или обновление уже запущены".into()); }
-        *status = GameStatus { state: Phase::STARTING, message: "Проверка обновлений".into(), ..GameStatus::default() };
-    }
-    let shared = runtime.status.clone(); let progress = runtime.update.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let result = (|| {
-            let root = root()?;
-            fs::create_dir_all(&root).map_err(|_| "Не удалось создать Recreated")?;
-            let _lock = instance_lock(&root).map_err(|_| "Minecraft запущен; обновление запрещено")?;
-            crate::update::reconcile(&root, &crate::update::production_settings()?, &progress)
-        })();
-        let mut state = shared.lock().unwrap();
-        match result {
-            Ok(_) => { *state = GameStatus::default(); Ok(progress.lock().unwrap().clone()) },
-            Err(message) => { *state = GameStatus { state: Phase::FAILED, message: message.clone(), ..GameStatus::default() }; Err(message) },
+    if runtime.account.lock().unwrap().is_none() { return Err("Сначала войдите в аккаунт".into()); }
+    runtime.begin_job(true)?;
+    let progress = runtime.update.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let root = root()?;
+        fs::create_dir_all(&root).map_err(|_| "Не удалось создать папку игры")?;
+        let _lock = instance_lock(&root).map_err(|error| if busy(&error) {
+            "Minecraft уже запущен. Закройте игру перед обновлением."
+        } else { "Нет доступа к папке игры" })?;
+        crate::update::reconcile(&root, &crate::update::production_settings()?, &progress)
+    }).await.unwrap_or_else(|_| Err("Не удалось завершить проверку игры".into()));
+    match result {
+        Ok(_) => {
+            let snapshot = runtime.update.lock().unwrap().clone();
+            *runtime.status.lock().unwrap() = GameStatus::default();
+            Ok(snapshot)
         }
-    }).await.map_err(|_| "Updater task failed".to_string())?
+        Err(message) => { runtime.fail_job(message.clone()); Err(message) }
+    }
 }
 #[tauri::command]
 pub fn game_start(app:tauri::AppHandle,runtime:tauri::State<'_,GameRuntime>)->Result<GameStatus,String>{
     use tauri::{Manager,Emitter};
-    let username=runtime.account.lock().unwrap().clone().ok_or("Сначала войдите в аккаунт Launcher")?;
+    let username=runtime.account.lock().unwrap().clone().ok_or("Сначала войдите в аккаунт")?;
     let options=crate::settings::load()?;
-    let prepare_only=!options.auto_start&&runtime.update.lock().unwrap().phase!="READY";
-    {let mut state=runtime.status.lock().unwrap();if matches!(state.state,Phase::STARTING|Phase::RUNNING){return Err("Игра или обновление уже запущены".into());}
-        *state=GameStatus{state:Phase::STARTING,message:"Подготовка Minecraft".into(),..GameStatus::default()};}
+    let ready=runtime.begin_job(false)?;
+    let prepare_only=!options.auto_start&&!ready;
     *runtime.telemetry.lock().unwrap()=crate::telemetry::Attempt::begin(options.diagnostics_enabled);
     let initial=runtime.status.lock().unwrap().clone();
     tauri::async_runtime::spawn_blocking(move||{
         let runtime=app.state::<GameRuntime>();
+        let attempt=runtime.telemetry.lock().unwrap().clone();
         let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||->Result<(),String>{
+            if let Some(a)=&attempt { a.configuration(&options); }
             if prepare_only{
                 let root=root()?;fs::create_dir_all(&root).map_err(|_|"Не удалось создать папку игры")?;
                 let _lock=instance_lock(&root).map_err(|_|"Minecraft уже работает")?;
-                crate::update::prepare(&root,&crate::update::production_settings()?,&runtime.update,false)?;
+                crate::update::prepare_for_launch(&root,&crate::update::production_settings()?,&runtime.update,false,attempt.as_ref())?;
+                if let Some(a)=&attempt { a.event("UPDATE_READY","OK",0); }
                 *runtime.status.lock().unwrap()=GameStatus::default();
             }else{
+                if let Some(a)=&attempt { a.entering("AUTH"); a.stage("AUTH_START"); }
                 let authentication=crate::game_session::Context::authorize(&username)?;
-                if let Some(a)=runtime.telemetry.lock().unwrap().as_ref(){a.event("AUTH_READY","OK",0);}
+                if let Some(a)=&attempt { a.event("AUTH_READY","OK",0); }
                 if runtime.account.lock().unwrap().as_ref()!=Some(&username){return Err("Аккаунт изменился; запуск отменён".into());}
                 if !username_valid(authentication.join_name()){return Err("Некорректное имя игрового профиля".into());}
                 runtime.spawn(authentication.join_name().to_owned(),Some(authentication))?;
             }Ok(())
         })).unwrap_or_else(|_|Err("Не удалось завершить фоновую задачу".into()));
-        if let Err(error)=result{if let Some(a)=runtime.telemetry.lock().unwrap().as_ref(){a.event("LAUNCH_FAILED","FAILED",0);}*runtime.status.lock().unwrap()=GameStatus{state:Phase::FAILED,message:error,..GameStatus::default()};}
+        if let Err(error)=result{if let Some(a)=&attempt{a.failed();}runtime.fail_job(error);}
         let status=runtime.status.lock().unwrap().clone();let _=app.emit("game-job",&status);
         crate::windows::job_notice(&app,&status);
         if options.hide_after_launch&&status.state==Phase::RUNNING{if let Some(w)=app.get_webview_window("main"){let _=w.hide();}}
@@ -315,6 +369,35 @@ pub fn game_start(app:tauri::AppHandle,runtime:tauri::State<'_,GameRuntime>)->Re
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retry_replaces_stale_progress_and_rejects_overlapping_jobs() {
+        let runtime = GameRuntime::default();
+        assert!(!runtime.begin_job(false).unwrap());
+        runtime.update.lock().unwrap().downloaded_bytes = 1024;
+        assert!(runtime.begin_job(true).is_err());
+        assert_eq!(runtime.update.lock().unwrap().downloaded_bytes, 1024);
+        runtime.fail_job("offline".into());
+        assert_eq!(runtime.status.lock().unwrap().state, Phase::FAILED);
+        assert_eq!(runtime.update.lock().unwrap().phase, "FAILED");
+        assert!(!runtime.begin_job(false).unwrap());
+        let progress = runtime.update.lock().unwrap();
+        assert_eq!(progress.phase, "CHECKING");
+        assert_ne!(progress.message, "offline");
+        assert_eq!(progress.downloaded_bytes, 0);
+    }
+
+    #[test]
+    fn ready_build_survives_login_failure_but_a_manual_check_starts_fresh() {
+        let runtime = GameRuntime::default();
+        runtime.update.lock().unwrap().phase = "READY".into();
+        assert!(runtime.begin_job(false).unwrap());
+        runtime.fail_job("sign-in failed".into());
+        assert!(runtime.begin_job(false).unwrap());
+        runtime.fail_job("sign-in failed".into());
+        assert!(!runtime.begin_job(true).unwrap());
+        assert_eq!(runtime.update.lock().unwrap().phase, "CHECKING");
+    }
+
     #[test]
     fn offline_id_is_java_name_uuid_not_platform_id() {
         assert_eq!(offline_uuid("Notch"), "b50ad385-829d-3141-a216-7e7d7539ba7f");

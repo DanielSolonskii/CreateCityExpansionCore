@@ -99,8 +99,11 @@ public final class ProfileService {
         if (cache.projectsUntil <= now) {
             cache.projects = EconomyManager.get(server.overworld()).projects().all(); cache.projectsUntil = now + 5000;
         }
-        var projects = ProfileHistory.completed(cache.projects, request.player());
-        var values = new ArrayList<>(snapshot.values()); values.set(PlayerProfile.Metric.PROJECTS.ordinal(), (long) projects.size());
+        var projects = com.example.examplemod.projectboard.BoardMapIndex.forProfile(server,request.player());
+        int active=(int)projects.stream().filter(PlayerProfile.ProjectEntry::active).count();
+        projects.addAll(ProfileHistory.completed(cache.projects, request.player()));
+        int completed=projects.size()-active;
+        var values = new ArrayList<>(snapshot.values()); values.set(PlayerProfile.Metric.PROJECTS.ordinal(), (long) completed);
         String result = request.save() ? data.update(viewer.getUUID(), request.player(), request.settings()) : "ok";
         if (online != null) data.rememberSkin(online.getGameProfile());
         var skin = data.skin(request.player());
@@ -108,12 +111,11 @@ public final class ProfileService {
         int page = Math.min(request.page(), Math.max(0, (projects.size() - 1) / PlayerProfile.PAGE_SIZE));
         int first = page * PlayerProfile.PAGE_SIZE;
         String name = PlayerNames.name(server, request.player());
-        if (!PlayerNames.usable(name)) name = "Player " + request.player().toString().substring(0, 8);
         CityMember member = city == null ? null : city.getMember(request.player());
         PlayerProfile profile = new PlayerProfile(request.player(), name, online != null, city == null ? "" : city.getName(),
                 member == null ? "" : member.getRole().name(), settings, PlayerNames.usable(skin.name()) ? skin.name() : name, skin.texture(), skin.signature(),
-                PlayerProfile.publicValues(values, settings, viewer.getUUID().equals(request.player())), projects.size(), page,
-                projects.subList(first, Math.min(projects.size(), first + PlayerProfile.PAGE_SIZE)));
+                PlayerProfile.publicValues(values, settings, viewer.getUUID().equals(request.player())), completed, page,
+                projects.subList(first, Math.min(projects.size(), first + PlayerProfile.PAGE_SIZE)),active);
         reply(viewer, request, result, profile);
     }
     private static long custom(StatsCounter stats, ResourceLocation type) { return Math.max(0, stats.getValue(Stats.CUSTOM.get(type))); }

@@ -36,12 +36,18 @@ public final class OnboardingHelpScreen extends Screen {
  public static int cardAction(int id,long elapsed,double x,double y){var r=bounds(id,true);y-=entranceShift(elapsed);for(int i=0;i<3;i++)if(OnboardingLayout.action(r,i).contains(x,y))return i;return -1;}
  public static void renderCard(GuiGraphics g,int id,long elapsed,boolean screen){
   var mc=Minecraft.getInstance();var r=bounds(id,screen);int shift=entranceShift(elapsed);
+  var front=com.example.examplemod.client.WarHud.current();
+  if (!screen && front!=null && front.target()!=null) {
+   var map=com.example.examplemod.client.map.MinimapClient.settings();
+   int x=map.enabled && map.corner!=0 ? g.guiWidth()-r.width()-12 : r.x();
+   r=new OnboardingLayout.Rect(x,108,r.width(),r.height());
+  }
   g.pose().pushPose();g.pose().translate(0,shift,400);WorldMapChrome.panel(g,r.x(),r.y(),r.width(),r.height());
   g.fill(r.x()+1,r.y()+9,r.x()+3,r.y()+r.height()-9,WorldMapChrome.ACCENT);
   Item icon=icon(id);g.renderItem(new ItemStack(icon),r.x()+11,r.y()+8);
   g.drawString(mc.font,WorldMapChrome.fit(mc.font,OnboardingClient.title(id),r.width()-45),r.x()+34,r.y()+11,WorldMapChrome.ACCENT,false);
   int y=r.y()+31;for(var line:mc.font.split(OnboardingClient.body(id),r.width()-24)){if(y>r.y()+r.height()-31)break;g.drawString(mc.font,line,r.x()+12,y,WorldMapChrome.TEXT,false);y+=10;}
-  g.fill(r.x()+10,r.y()+r.height()-29,r.x()+r.width()-10,r.y()+r.height()-28,0xFF3D484B);
+  g.fill(r.x()+10,r.y()+r.height()-29,r.x()+r.width()-10,r.y()+r.height()-28,CommunityPalette.EDGE);
   if(screen){
    var window=mc.getWindow();
    double mx=mc.mouseHandler.xpos()*window.getGuiScaledWidth()/window.getScreenWidth();

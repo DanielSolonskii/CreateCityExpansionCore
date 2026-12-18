@@ -33,7 +33,7 @@ public final class SocialSavedData extends SavedData {
             var history=new ArrayList<SocialBook.Message>();
             for(Tag item:t.getList("Messages",Tag.TAG_COMPOUND)) { var m=(CompoundTag)item;String text=m.getString("Text");UUID sender=m.getUUID("Sender");long id=m.getLong("Id");
                 if(!pair.includes(sender)||text.isBlank()||text.length()>500||id<=0)continue;
-                history.add(new SocialBook.Message(id,m.hasUUID("Nonce")?m.getUUID("Nonce"):UUID.nameUUIDFromBytes((pair.toString()+id).getBytes(java.nio.charset.StandardCharsets.UTF_8)),sender,m.getLong("Time"),text));b.sequence=Math.max(b.sequence,id);
+                history.add(new SocialBook.Message(id,m.hasUUID("Nonce")?m.getUUID("Nonce"):UUID.nameUUIDFromBytes((pair.toString()+id).getBytes(java.nio.charset.StandardCharsets.UTF_8)),sender,m.getLong("Time"),text,ChatReactions.load(m,pair::includes)));b.sequence=Math.max(b.sequence,id);
             }
             history.sort(Comparator.comparingLong(SocialBook.Message::id));
             if(history.size()>SocialBook.HISTORY_LIMIT)history=new ArrayList<>(history.subList(history.size()-SocialBook.HISTORY_LIMIT,history.size()));
@@ -55,7 +55,7 @@ public final class SocialSavedData extends SavedData {
         book.read.forEach((e,v)->{var t=edge(e.from(),e.to(),"read");t.putLong("Value",v);edges.add(t);});root.put("Edges",edges);
         var revisions=new ListTag();book.revisions.forEach((id,v)->{var t=new CompoundTag();t.putUUID("Id",id);t.putLong("Value",v);revisions.add(t);});root.put("Revisions",revisions);
         var dialogs=new ListTag();book.dialogs.forEach((p,messages)->{var t=edge(p.first(),p.second(),"dialog");var list=new ListTag();
-            for(var m:messages){var tag=new CompoundTag();tag.putLong("Id",m.id());tag.putUUID("Nonce",m.nonce());tag.putUUID("Sender",m.sender());tag.putLong("Time",m.time());tag.putString("Text",m.text());list.add(tag);}t.put("Messages",list);dialogs.add(t);});
+            for(var m:messages){var tag=new CompoundTag();tag.putLong("Id",m.id());tag.putUUID("Nonce",m.nonce());tag.putUUID("Sender",m.sender());tag.putLong("Time",m.time());tag.putString("Text",m.text());m.reactions().save(tag);list.add(tag);}t.put("Messages",list);dialogs.add(t);});
         root.put("Dialogs",dialogs);var sharing=new ListTag();nearbySharing.forEach(id->sharing.add(net.minecraft.nbt.NbtUtils.createUUID(id)));root.put("NearbySharing",sharing);var hiddenTags=new ListTag();hidden.forEach(id->hiddenTags.add(NbtUtils.createUUID(id)));root.put("NearbyHidden",hiddenTags);var configured=new ListTag();preferences.forEach(id->configured.add(NbtUtils.createUUID(id)));root.put("NearbyPreferences",configured);return root;
     }
 }

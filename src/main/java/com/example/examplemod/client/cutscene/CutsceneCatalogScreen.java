@@ -1,5 +1,7 @@
 package com.example.examplemod.client.cutscene;
 
+import com.example.examplemod.client.screen.CommunityPalette;
+
 import com.example.examplemod.cutscene.CutsceneNetwork;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -52,21 +54,21 @@ final class CutsceneCatalogScreen extends Screen implements CutsceneCatalogClien
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        graphics.fill(0, 0, width, height, 0xFF171D25);
-        graphics.drawString(font, title, left, 14, 0xFFEEDFBF, false);
+        graphics.fill(0, 0, width, height, CommunityPalette.INSET);
+        graphics.drawString(font, title, left, 14, CommunityPalette.TEXT, false);
         graphics.drawString(font, font.plainSubstrByWidth(text("visibility").getString(), right - left),
-                left, 32, 0xFFE9BC69, false);
+                left, 32, CommunityPalette.ACCENT, false);
         int index = 0;
         for (var entry : catalog.entries().stream().limit(rows).toList()) {
             int y = ROW_TOP + index++ * ROW_HEIGHT;
-            graphics.fill(left, y, right, y + ROW_HEIGHT - 2, 0xFF242E3C);
+            graphics.fill(left, y, right, y + ROW_HEIGHT - 2, CommunityPalette.SURFACE);
             graphics.drawString(font, font.plainSubstrByWidth(entry.id(), right - left - 42),
-                    left + 8, y + 7, 0xFFE8EDF1, false);
+                    left + 8, y + 7, CommunityPalette.TEXT, false);
         }
         graphics.drawString(font, font.plainSubstrByWidth(catalog.status().getString(), right - left),
-                left, height - 37, 0xFFABB9C6, false);
+                left, height - 37, CommunityPalette.MUTED, false);
         if (catalog.pages() > 0) graphics.drawCenteredString(font,
-                (catalog.page() + 1) + " / " + catalog.pages(), left + 51, height - 17, 0xFFABB9C6);
+                (catalog.page() + 1) + " / " + catalog.pages(), left + 51, height - 17, CommunityPalette.MUTED);
     }
 
     @Override

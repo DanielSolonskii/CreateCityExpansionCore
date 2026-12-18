@@ -26,7 +26,6 @@ abstract class AccountDatabaseContract {
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate transactions;
-    @Autowired AlphaKeyService alphaKeys;
     @Autowired PhoneVerificationService phone;
     @Autowired DeviceService devices;
     @Autowired AccountSettings settings;
@@ -72,16 +71,16 @@ abstract class AccountDatabaseContract {
     void duplicateUsernameIsCaseInsensitiveAndRollsBack() {
         String username = username();
         register(username);
-        fails(409, () -> service.register(username.toUpperCase(Locale.ROOT), PASSWORD, key()));
+        fails(409, () -> service.register(username.toUpperCase(Locale.ROOT), PASSWORD));
     }
 
     @Test
     void rejectsInvalidUsernameAndPasswordLimits() {
-        fails(400, () -> service.register("bad name", PASSWORD, key()));
-        fails(400, () -> service.register("ab", PASSWORD, key()));
-        fails(400, () -> service.register(username(), "short", key()));
-        fails(400, () -> service.register(username(), "я".repeat(37), key()));
-        fails(400, () -> service.register(username(), "x".repeat(73), key()));
+        fails(400, () -> service.register("bad name", PASSWORD));
+        fails(400, () -> service.register("ab", PASSWORD));
+        fails(400, () -> service.register(username(), "short"));
+        fails(400, () -> service.register(username(), "я".repeat(37)));
+        fails(400, () -> service.register(username(), "x".repeat(73)));
     }
 
     @Test
@@ -200,7 +199,7 @@ abstract class AccountDatabaseContract {
     void httpRegistrationStatusConfirmationLoginAndServiceAuthentication() throws Exception {
         String username = username();
         var response = http("POST", "/api/registrations",
-                "{\"username\":\"" + username + "\",\"password\":\"" + PASSWORD + "\",\"alphaKey\":\"" + key() + "\"}", null, null);
+                "{\"username\":\"" + username + "\",\"password\":\"" + PASSWORD + "\"}", null, null);
         assertThat(response.statusCode()).isEqualTo(201);
         UUID user = credentials.findByUsername(username).orElseThrow().getPlatformUserId();
         fixtures.add(user);
@@ -237,22 +236,6 @@ abstract class AccountDatabaseContract {
     }
 
     @Test
-    void alphaGenerationStoresOnlyUniqueHashesAndValidatesCountAndExpiry() {
-        var generated = alphaKeys.generate(3, java.time.Instant.now().plusSeconds(3600));
-        generated.forEach(k -> keyFixtures.add(k.id()));
-        assertThat(generated.stream().map(AlphaKeyService.Generated::plaintext).distinct().count()).isEqualTo(3);
-        for (var item : generated) {
-            assertThat(Secrets.isToken(item.plaintext())).isTrue();
-            assertThat(item.toString()).doesNotContain(item.plaintext());
-            assertThat(jdbc.queryForObject("SELECT key_hash FROM alpha_access_key WHERE id = ?", String.class, item.id()))
-                    .isEqualTo(Secrets.hash(item.plaintext())).isNotEqualTo(item.plaintext());
-        }
-        assertThatThrownBy(() -> alphaKeys.generate(0, null)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> alphaKeys.generate(10001, null)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> alphaKeys.generate(1, java.time.Instant.now().minusSeconds(1))).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
     void legacyActiveAccountWithNoAlphaKeyStillLogsIn() {
         String name = username();
         UUID user = transactions.execute(tx -> {
@@ -268,81 +251,14 @@ abstract class AccountDatabaseContract {
     }
 
     @Test
-    void usedAlphaKeyIsNotReturnedWhenVerificationExpires() {
-        String key = key();
-        String username = username();
-        var started = service.register(username, PASSWORD, key);
-        UUID user = credentials.findByUsername(username).orElseThrow().getPlatformUserId();
-        fixtures.add(user);
-        assertThat(jdbc.queryForObject("SELECT platform_user_id FROM alpha_access_key WHERE key_hash = ?", UUID.class, Secrets.hash(key)))
-                .isEqualTo(user);
-        assertThat(jdbc.queryForObject("SELECT state FROM alpha_access_key WHERE key_hash = ?", String.class, Secrets.hash(key)))
-                .isEqualTo("USED");
-        jdbc.update("UPDATE registration_session SET created_at = CURRENT_TIMESTAMP - INTERVAL '2' HOUR, " +
-                "expires_at = CURRENT_TIMESTAMP - INTERVAL '1' HOUR WHERE id = ?", started.registrationId());
-        assertThat(service.status(started.registrationId(), started.pollingToken()).state()).isEqualTo(RegistrationSession.State.EXPIRED);
-        fails(400, () -> service.register(username(), PASSWORD, key));
-    }
-
-    @Test
-    void invalidRevokedExpiredKeysAllHaveTheSameFailureAndCreateNothing() {
-        String revoked = key();
-        String expired = key();
-        jdbc.update("UPDATE alpha_access_key SET state = 'REVOKED' WHERE key_hash = ?", Secrets.hash(revoked));
-        jdbc.update("UPDATE alpha_access_key SET created_at = CURRENT_TIMESTAMP - INTERVAL '2' HOUR, " +
-                "expires_at = CURRENT_TIMESTAMP - INTERVAL '1' HOUR WHERE key_hash = ?", Secrets.hash(expired));
-        for (String value : Arrays.asList(null, "", "wrong", Secrets.token(), revoked, expired)) {
-            String name = username();
-            assertThatThrownBy(() -> service.register(name, PASSWORD, value)).isInstanceOfSatisfying(AccountFailure.class, e -> {
-                assertThat(e.status()).isEqualTo(400);
-                assertThat(e.getMessage()).isEqualTo("INVALID_ALPHA_KEY");
-            });
-            assertThat(credentials.findByUsername(name)).isEmpty();
-        }
-    }
-
-    @Test
-    void registrationAndConsumedKeyRollbackTogether() {
-        String key = key();
+    void publicRegistrationRollsBackOnFailure() {
         String name = username();
         assertThatThrownBy(() -> transactions.executeWithoutResult(tx -> {
-            service.register(name, PASSWORD, key);
+            service.register(name, PASSWORD);
             throw new IllegalStateException("test rollback");
         })).isInstanceOf(IllegalStateException.class);
         assertThat(credentials.findByUsername(name)).isEmpty();
-        assertThat(jdbc.queryForObject("SELECT state FROM alpha_access_key WHERE key_hash = ?", String.class, Secrets.hash(key)))
-                .isEqualTo("UNUSED");
-        service.register(name, PASSWORD, key);
-        fixtures.add(credentials.findByUsername(name).orElseThrow().getPlatformUserId());
-    }
-
-    @Test
-    void simultaneousUseOfOneAlphaKeyHasExactlyOneAccount() throws Exception {
-        String key = key();
-        List<String> names = List.of(username(), username());
-        CountDownLatch ready = new CountDownLatch(2);
-        CountDownLatch go = new CountDownLatch(1);
-        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
-            List<Future<Boolean>> results = new ArrayList<>();
-            for (String name : names) results.add(pool.submit(() -> {
-                ready.countDown();
-                if (!go.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("test start timeout");
-                try { service.register(name, PASSWORD, key); return true; }
-                catch (AccountFailure e) { assertThat(e.getMessage()).isEqualTo("INVALID_ALPHA_KEY"); return false; }
-            }));
-            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
-            go.countDown();
-            int winners = 0;
-            try {
-                for (var result : results) if (result.get(30, TimeUnit.SECONDS)) winners++;
-            } finally {
-                for (String name : names) credentials.findByUsername(name).ifPresent(c -> fixtures.add(c.getPlatformUserId()));
-            }
-            assertThat(winners).isEqualTo(1);
-            assertThat(fixtures).hasSize(1);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM registration_session WHERE platform_user_id = ?",
-                    Integer.class, fixtures.getFirst())).isEqualTo(1);
-        }
+        register(name);
     }
 
     @Test
@@ -355,28 +271,32 @@ abstract class AccountDatabaseContract {
         reject(() -> jdbc.update("UPDATE alpha_access_key SET expires_at = created_at WHERE key_hash = ?", Secrets.hash(first)));
         reject(() -> jdbc.update("UPDATE alpha_access_key SET key_hash = 'plaintext' WHERE key_hash = ?", Secrets.hash(first)));
         String name = username();
-        service.register(name, PASSWORD, first);
+        service.register(name, PASSWORD);
         UUID user = credentials.findByUsername(name).orElseThrow().getPlatformUserId();
         fixtures.add(user);
+        jdbc.update("UPDATE alpha_access_key SET state = 'USED', used_at = CURRENT_TIMESTAMP, platform_user_id = ? WHERE key_hash = ?",
+                user, Secrets.hash(first));
         reject(() -> jdbc.update("UPDATE alpha_access_key SET state = 'USED', used_at = CURRENT_TIMESTAMP, platform_user_id = ? WHERE key_hash = ?",
                 user, Secrets.hash(second)));
         reject(() -> jdbc.update("UPDATE alpha_access_key SET state = 'UNUSED' WHERE key_hash = ?", Secrets.hash(first)));
     }
 
     @Test
-    void httpRequiresAlphaKeyAndReturnsNoDetailsForDuplicateUse() throws Exception {
-        String key = key();
-        String name = username();
-        service.register(name, PASSWORD, key);
-        fixtures.add(credentials.findByUsername(name).orElseThrow().getPlatformUserId());
-        for (String suffix : List.of("", ",\"alphaKey\":\"wrong\"", ",\"alphaKey\":\"" + key + "\"")) {
-            String body = "{\"username\":\"" + username() + "\",\"password\":\"" + PASSWORD + "\"" + suffix + "}";
+    void publicRegistrationIgnoresLegacyKeysAndNeverConsumesThem() throws Exception {
+        String oldKey = key();
+        for (String suffix : List.of("", ",\"alphaKey\":\"wrong\"", ",\"alphaKey\":\"" + oldKey + "\"")) {
+            String name = username();
+            String body = "{\"username\":\"" + name + "\",\"password\":\"" + PASSWORD + "\"" + suffix + "}";
             var response = http("POST", "/api/registrations", body, null, null);
-            assertThat(response.statusCode()).isEqualTo(400);
-            assertThat(response.body()).isEqualTo("{\"code\":\"INVALID_ALPHA_KEY\"}");
+            assertThat(response.statusCode()).isEqualTo(201);
+            UUID user = credentials.findByUsername(name).orElseThrow().getPlatformUserId();
+            fixtures.add(user);
+            assertThat(response.body()).doesNotContain(oldKey, "alphaKey", PASSWORD);
             assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
-            assertThat(response.body()).doesNotContain(key, "USED", "hash", name);
+            fails(401, () -> service.login(name, PASSWORD));
         }
+        assertThat(jdbc.queryForObject("SELECT state FROM alpha_access_key WHERE key_hash = ?",
+                String.class, Secrets.hash(oldKey))).isEqualTo("UNUSED");
     }
 
     @Test
@@ -446,7 +366,6 @@ abstract class AccountDatabaseContract {
         var third = phone.restart(next.registrationId(), next.pollingToken());
         var fourth = phone.restart(third.registrationId(), third.pollingToken());
         fails(409, () -> phone.restart(fourth.registrationId(), fourth.pollingToken()));
-        assertThat(jdbc.queryForObject("SELECT state FROM alpha_access_key WHERE platform_user_id = ?", String.class, fixtures.getLast())).isEqualTo("USED");
         phone.confirm(phone.prepare(null, fourth.verificationCode(), id).confirmationToken(), id, null);
         fails(409, () -> phone.restart(fourth.registrationId(), fourth.pollingToken()));
     }
@@ -765,14 +684,18 @@ abstract class AccountDatabaseContract {
     }
 
     private AccountService.Started register(String username) {
-        var result = service.register(username, PASSWORD, key());
+        var result = service.register(username, PASSWORD);
         fixtures.add(credentials.findByUsername(username.toLowerCase(Locale.ROOT)).orElseThrow().getPlatformUserId());
         return result;
     }
+    // Historical V4 data must remain intact for existing users.
     private String key() {
-        var generated = alphaKeys.generate(1, null).getFirst();
-        keyFixtures.add(generated.id());
-        return generated.plaintext();
+        UUID id = UUID.randomUUID();
+        String value = Secrets.token();
+        jdbc.update("INSERT INTO alpha_access_key (id, key_hash, state, created_at) VALUES (?, ?, 'UNUSED', CURRENT_TIMESTAMP)",
+                id, Secrets.hash(value));
+        keyFixtures.add(id);
+        return value;
     }
     private String username() { return "u" + UUID.randomUUID().toString().replace("-", "").substring(0, 30); }
     private long telegramId() { return 1 + (UUID.randomUUID().getLeastSignificantBits() & 0x0000FFFFFFFFFFFFL); }

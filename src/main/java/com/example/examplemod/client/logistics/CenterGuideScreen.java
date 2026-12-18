@@ -1,51 +1,80 @@
 package com.example.examplemod.client.logistics;
 
 import com.example.examplemod.client.CommunityFx;
-import com.example.examplemod.client.screen.GuideButton;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.HashMap;
+import java.util.Map;
+
 import static com.example.examplemod.client.logistics.LogisticsSkin.*;
 
-/** Replayable first-visit guide. Its diagrams are illustrations, never live delivery commands. */
+/** Field guide. The six chapters are directly addressable from the workbench and the selected object. */
 public final class CenterGuideScreen extends Screen implements CenterResponseScreen {
+    private static final int[] SYMBOL = {6, 7, 4, 5, 2, 23};
+    private static final String[][] PARTS = {
+            {"minecraft:gold_ingot","minecraft:map","createcityexpansioncore:cargo_pickup"},
+            {"create:packager","createcityexpansioncore:cargo_router","createcityexpansioncore:cargo_pickup"},
+            {"createcityexpansioncore:cargo_router","create:brown_postbox","create:track_station"},
+            {"minecraft:barrel","create:packager","createcityexpansioncore:cargo_router"},
+            {"create:track_station","create:controls","create:brown_postbox"},
+            {"createcityexpansioncore:cargo_ticker","create:track","minecraft:emerald"}
+    };
+    private final Map<String, ItemStack> items = new HashMap<>();
     private final LogisticsCenterScreen parent;
+    private final Screen origin;
     private final boolean replay;
     private int step, left, top, panelWidth, panelHeight, textScroll, textHeight, textViewport;
     private long changed = net.minecraft.Util.getMillis();
-    private GuideButton back, next;
 
     public CenterGuideScreen(LogisticsCenterScreen parent) {
         this(parent, !LogisticsTutorial.shouldOpen());
     }
 
-    /** Explicit replay starts at the beginning without clearing the saved first-visit result. */
     public CenterGuideScreen(LogisticsCenterScreen parent, boolean replay) {
+        this(parent, parent, replay ? 0 : LogisticsTutorial.step(), replay);
+    }
+
+    private CenterGuideScreen(LogisticsCenterScreen parent, Screen origin, int chapter, boolean replay) {
         super(tr("guide.title"));
         this.parent = parent;
+        this.origin = origin;
+        this.step = chapter;
         this.replay = replay;
-        step = replay ? 0 : LogisticsTutorial.step();
+    }
+
+    static CenterGuideScreen forSection(LogisticsCenterScreen parent, int section, String intent) {
+        return new CenterGuideScreen(parent, parent, CargoJourney.section(section, intent), true);
+    }
+
+    static CenterGuideScreen forDetails(LogisticsCenterScreen parent, Screen origin, String kind) {
+        return new CenterGuideScreen(parent, origin, CargoJourney.details(kind), true);
+    }
+
+    private static Component chapter(int i, String key) {
+        return tr("guide.page." + i + "." + key);
     }
 
     @Override protected void init() {
-        panelWidth = Math.min(760, width - 20);
-        panelHeight = Math.min(440, height - 16);
+        panelWidth = Math.min(670, width - 18);
+        panelHeight = Math.min(375, height - 14);
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
-        int footer = top + panelHeight - 34;
-        int gap = 6, skipWidth = panelWidth < 380 ? 56 : 82;
-        int backWidth = panelWidth < 380 ? 62 : 96;
-        int nextWidth = Math.min(176, panelWidth - skipWidth - backWidth - gap * 2 - 24);
-        addRenderableWidget(new GuideButton(left + 12, footer, skipWidth, 23, tr("guide.skip"), GuideButton.Symbol.LATER, this::onClose));
-        back = addRenderableWidget(new GuideButton(left + panelWidth - nextWidth - backWidth - gap - 12,
-                footer, backWidth, 23, tr("guide.back"), GuideButton.Symbol.BACK, () -> move(-1)));
-        next = addRenderableWidget(new GuideButton(left + panelWidth - nextWidth - 12, footer,
-                nextWidth, 23, tr(step == LogisticsTutorial.STEPS - 1 ? "guide.done" : "guide.next"), GuideButton.Symbol.NEXT, this::advance));
-        setInitialFocus(next);
-        back.active = step > 0;
-        var motion = addRenderableWidget(new ActionButton(left + panelWidth - 38, top + 9, 26, 18,
+        int footer = top + panelHeight - 33;
+        int tab = (panelWidth - 16) / LogisticsTutorial.STEPS;
+        for (int i = 0; i < LogisticsTutorial.STEPS; i++) {
+            int chapter = i;
+            var caption = tr("journey.tab." + i);
+            addRenderableWidget(new ActionButton(left + 10 + i * tab, top + 32, tab - 4, 23,
+                    tab < 93 ? Component.empty() : caption, () -> move(chapter - step), SYMBOL[i])
+                    .selected(i == step).hint(chapter(i, "title")).narration(caption));
+        }
+        var motion = addRenderableWidget(new ActionButton(left + panelWidth - 36, top + 7, 26, 18,
                 Component.literal(reducedMotion() ? "=" : "≈"), () -> {
                     boolean reduced = !reducedMotion();
                     CommunityFx.reduced = reduced;
@@ -53,14 +82,21 @@ public final class CenterGuideScreen extends Screen implements CenterResponseScr
                     LogisticsTutorial.setReducedMotion(reduced);
                     rebuildWidgets();
                 }));
-        motion.setTooltip(Tooltip.create(tr(reducedMotion() ? "guide.motion_reduced" : "guide.motion_full")));
-        motion.narration(tr("guide.motion"));
+        motion.hint(tr(reducedMotion() ? "guide.motion_reduced" : "guide.motion_full")).narration(tr("guide.motion"));
+        int close = Math.min(108, (panelWidth - 32) / 3);
+        addRenderableWidget(new ActionButton(left + 10, footer, close, 23, tr(replay ? "back" : "guide.skip"), this::onClose, 18));
+        int next = Math.min(127, (panelWidth - 32) / 3);
+        if (step == 2 || step == 3)
+            addRenderableWidget(CargoPonder.button(left + close + 16, footer, Math.min(145,panelWidth - close - next - 32), 23, step == 3));
+        var proceed = addRenderableWidget(new ActionButton(left + panelWidth - next - 10, footer, next, 23,
+                tr(step == LogisticsTutorial.STEPS - 1 ? "guide.done" : "guide.next"), this::advance, 19).primary());
+        setInitialFocus(proceed);
     }
 
     private void advance() {
         if (step == LogisticsTutorial.STEPS - 1) {
-            LogisticsTutorial.complete();
-            minecraft.setScreen(parent);
+            if (!replay) LogisticsTutorial.complete();
+            minecraft.setScreen(origin);
         } else move(1);
     }
 
@@ -78,148 +114,97 @@ public final class CenterGuideScreen extends Screen implements CenterResponseScr
     @Override public void accept(CompoundTag data) { parent.accept(data); }
 
     @Override public Component getNarrationMessage() {
-        return title.copy().append(". ").append(tr("guide.page." + step + ".title")).append(". ")
-                .append(tr("guide.page." + step + ".body")).append(". ").append(tr("guide.page." + step + ".tip"));
+        return title.copy().append(". ").append(chapter(step,"title")).append(". ")
+                .append(chapter(step,"body")).append(". ").append(chapter(step,"tip"));
     }
 
     @Override public void render(GuiGraphics g, int mx, int my, float partialTick) {
         boolean reduced = reducedMotion();
         long now = net.minecraft.Util.getMillis();
-        float reveal = reduced ? 1 : CenterPresentation.ease(now - changed, 280);
         background(g, width, height);
-        GuideButton.panel(g, left, top, panelWidth, panelHeight);
-        g.fill(left + 2, top, left + panelWidth - 2, top + 2, BRASS);
-        icon(g, left + 14, top + 9, 15, ACCENT);
-        g.drawString(font, fit(text("guide.title"), panelWidth - 140), left + 35, top + 13, BRASS, false);
-        Component count = Component.translatable("ccec.center.guide.step", step + 1, LogisticsTutorial.STEPS);
-        g.drawString(font, count, left + panelWidth - 48 - font.width(count), top + 14, MUTED, false);
-        int segment = Math.max(1, (panelWidth - 28 - (LogisticsTutorial.STEPS - 1) * 5) / LogisticsTutorial.STEPS);
-        for (int i = 0; i < LogisticsTutorial.STEPS; i++) {
-            int x = left + 14 + i * (segment + 5);
-            g.fill(x, top + 34, x + segment, top + 36, i == step ? ACCENT : i < step ? TEAL : EDGE);
+        surface(g, left, top, panelWidth, panelHeight, 0xff25231f);
+        icon(g, left + 12, top + 9, 15, ACCENT);
+        g.drawString(font, fit(title.getString(), panelWidth - 141), left + 34, top + 12, BRASS, false);
+        var count = Component.translatable("ccec.center.guide.step", step + 1, LogisticsTutorial.STEPS);
+        g.drawString(font, count, left + panelWidth - 45 - font.width(count), top + 12, MUTED, false);
+        int start = top + 64, bottom = top + panelHeight - 41;
+        boolean wide = panelWidth >= 525 && panelHeight >= 280;
+        int diagramWidth = wide ? 164 : panelWidth - 24;
+        int diagramHeight = wide ? bottom - start : panelHeight >= 295 ? 48 : 0;
+        int x = left + 14, w = panelWidth - 32 - (wide ? diagramWidth + 12 : 0);
+        if (diagramHeight > 0) diagram(g, wide ? left + panelWidth - diagramWidth - 12 : left + 12,
+                start, diagramWidth, diagramHeight, now, reduced);
+        if (!wide && diagramHeight > 0) start += diagramHeight + 8;
+        textViewport = bottom - start;
+        int y = start - textScroll;
+        g.enableScissor(x, start, x + w, bottom);
+        Component heading = chapter(step, "title");
+        g.drawWordWrap(font, heading, x, y, w, TEXT);
+        y += font.wordWrapHeight(heading,w) + 10;
+        String[] parts = chapter(step, "body").getString().split("\\n");
+        for (int i = 0; i < parts.length; i++) {
+            var line = Component.literal(parts[i]);
+            if (parts.length > 1) {
+                g.drawString(font, Integer.toString(i + 1), x + 3, y, BRASS, false);
+                g.drawWordWrap(font, line, x + 19, y, w - 19, MUTED);
+                y += font.wordWrapHeight(line, w - 19) + 8;
+            } else {
+                g.drawWordWrap(font, line, x, y, w, MUTED);
+                y += font.wordWrapHeight(line,w) + 8;
+            }
         }
-        boolean wide = panelWidth >= 580;
-        boolean compact = panelHeight < 230;
-        int contentTop = top + 48;
-        int footerTop = top + panelHeight - 42;
-        int contentWidth = panelWidth - 28;
-        int textX = left + 14, textWidth = wide ? contentWidth * 51 / 100 : contentWidth;
-        int diagramX = wide ? left + panelWidth * 56 / 100 : left + 14;
-        int diagramY = wide ? contentTop + 4 : footerTop - (compact ? 26 : Math.min(108, panelHeight / 3));
-        int diagramWidth = wide ? panelWidth * 44 / 100 - 18 : contentWidth;
-        int diagramHeight = wide ? footerTop - contentTop - 10 : footerTop - diagramY - 4;
-        int textBottom = wide ? footerTop : diagramY - 8;
-        textViewport = Math.max(20, textBottom - contentTop);
-        int offset = reduced ? 0 : Math.round((1 - reveal) * 8);
-        g.enableScissor(textX, contentTop, textX + textWidth, textBottom);
-        int y = contentTop - textScroll + offset;
-        Component heading = tr("guide.page." + step + ".title");
-        g.drawWordWrap(font, heading, textX, y, textWidth, TEXT);
-        y += font.wordWrapHeight(heading, textWidth) + (compact ? 7 : 14);
-        Component body = tr("guide.page." + step + ".body");
-        g.drawWordWrap(font, body, textX, y, textWidth, MUTED);
-        y += font.wordWrapHeight(body, textWidth) + (compact ? 8 : 18);
-        Component tip = tr("guide.page." + step + ".tip");
-        g.fill(textX, y, textX + 2, y + font.wordWrapHeight(tip, textWidth - 12), BRASS);
-        g.drawWordWrap(font, tip, textX + 9, y, textWidth - 12, BRASS);
-        y += font.wordWrapHeight(tip, textWidth - 12) + 8;
-        textHeight = y + textScroll - contentTop;
-        textScroll = Math.min(textScroll, CenterPresentation.scrollLimit(textHeight, textViewport));
+        var tip = chapter(step, "tip");
+        int h = font.wordWrapHeight(tip,w - 14);
+        g.fill(x, y, x + 2, y + h, TEAL);
+        g.drawWordWrap(font, tip, x + 9, y, w - 14, TEAL);
+        textHeight = y + h + 4 + textScroll - start;
         g.disableScissor();
+        textScroll = Math.min(textScroll, CenterPresentation.scrollLimit(textHeight, textViewport));
         if (textHeight > textViewport) {
             int thumb = Math.max(8, textViewport * textViewport / textHeight);
-            int thumbY = contentTop + (textViewport - thumb) * textScroll / Math.max(1, textHeight - textViewport);
-            g.fill(textX + textWidth - 2, thumbY, textX + textWidth, thumbY + thumb, TEAL);
+            int thumbY = start + (textViewport - thumb) * textScroll / (textHeight - textViewport);
+            g.fill(x + w + 4, thumbY, x + w + 6, thumbY + thumb, TEAL);
         }
-        g.enableScissor(diagramX, diagramY, diagramX + diagramWidth, diagramY + diagramHeight);
-        diagram(g, diagramX, diagramY, diagramWidth, diagramHeight, now, reduced);
-        g.disableScissor();
-        g.hLine(left + 12, left + panelWidth - 13, footerTop, EDGE);
         super.render(g, mx, my, partialTick);
     }
 
     private void diagram(GuiGraphics g, int x, int y, int w, int h, long now, boolean reduced) {
-        if (w < 30 || h < 16) return;
-        surface(g, x, y, w, h, SIDEBAR);
-        if (h < 44) {
-            int cy = y + h / 2;
-            g.hLine(x + 14, x + w - 14, cy, EDGE);
-            for (int i = 0; i < 3; i++) icon(g, x + 10 + i * (w - 32) / 2, cy - 6, i == 1 ? 2 : 5, TEAL);
-            return;
+        surface(g,x,y,w,h,0xff1d1b18);
+        boolean vertical = h >= 110;
+        int offset = vertical ? h / 6 : w / 6;
+        int length = (vertical ? h : w) / 3;
+        float phase = reduced ? 0 : (now - changed) % 3200 / 1600f;
+        for (int i = 0; i < 2; i++) {
+            int from = offset + length * i;
+            if (vertical) g.vLine(x + 24, y + from + 15, y + from + length - 15, EDGE);
+            else g.hLine(x + from + 16, x + from + length - 16, y + h / 2, EDGE);
+            if (!reduced && phase >= i && phase < i + 1) {
+                int pos = from + 16 + Math.round((length - 32) * (phase - i));
+                int px = x + (vertical ? 24 : pos), py = y + (vertical ? pos : h / 2);
+                g.fill(px-2,py-2,px+2,py+2,BRASS);
+            }
         }
-        switch (step) {
-            case 1 -> {
-                card(g, x + 12, y + 12, w - 24, Math.max(24, (h - 36) / 2), 0, "guide.diagram.player", TEAL);
-                card(g, x + 12, y + (h + 12) / 2, w - 24, Math.max(24, (h - 36) / 2), 3, "guide.diagram.network", BRASS);
-            }
-            case 2 -> {
-                surface(g, x + 12, y + 12, w - 24, 20, RAISED);
-                g.drawString(font, fit(text("search"), w - 44), x + 20, y + 18, MUTED, false);
-                for (int i = 0; i < Math.min(3, (h - 40) / 24); i++) {
-                    int yy = y + 42 + i * 24;
-                    g.fill(x + 14, yy, x + w - 14, yy + 18, i == 1 ? blend(RAISED, ACCENT, .18f) : PANEL);
-                    icon(g, x + 20, yy + 3, i + 2, i == 1 ? BRASS : TEAL);
-                    g.hLine(x + 44, x + w - 48, yy + 7, MUTED);
-                    g.fill(x + w - 34, yy + 6, x + w - 22, yy + 11, i == 1 ? BRASS : TEAL);
-                }
-            }
-            case 3 -> {
-                route(g, x, y + 3, w, h - 28, now, reduced);
-                int yy = y + h - 18;
-                g.fill(x + 14, yy, x + w - 14, yy + 4, EDGE);
-                g.fill(x + 14, yy, x + 14 + (w - 28) * 2 / 3, yy + 4, TEAL);
-            }
-            case 4 -> {
-                int rows = h > 105 ? 3 : 2;
-                for (int i = 0; i < rows; i++) {
-                    int yy = y + 15 + i * Math.max(20, (h - 38) / rows);
-                    icon(g, x + 16, yy, i == rows - 1 ? 8 : i == 0 ? 5 : 2, i == rows - 1 ? BRASS : TEAL);
-                    g.drawString(font, fit(text("guide.diagram." + (i == rows - 1 ? "total" : i == 0 ? "goods" : "transport")), w - 52), x + 39, yy + 3, i == rows - 1 ? BRASS : TEXT, false);
-                }
-                g.fill(x + 14, y + h - 12, x + w - 14, y + h - 10, BRASS);
-            }
-            case 5 -> {
-                int grid = blend(SIDEBAR, EDGE, .42f);
-                for (int xx = x + 12; xx < x + w - 8; xx += 22) g.vLine(xx, y + 8, y + h - 8, grid);
-                for (int yy = y + 12; yy < y + h - 8; yy += 22) g.hLine(x + 8, x + w - 8, yy, grid);
-                int x1 = x + 28, x2 = x + w / 2, x3 = x + w - 30, y1 = y + h * 2 / 3, y2 = y + h / 3;
-                g.hLine(x1, x2, y1, TEAL); g.vLine(x2, y2, y1, TEAL); g.hLine(x2, x3, y2, TEAL);
-                icon(g, x1 - 6, y1 - 6, 5, BRASS); icon(g, x2 - 6, y2 - 6, 4, TEAL); icon(g, x3 - 6, y2 - 6, 5, BRASS);
-                if (!reduced) {
-                    int a = x2 - x1, b = y1 - y2, c = x3 - x2;
-                    int distance = (int)((now % 2200) * (a + b + c) / 2200);
-                    int px = distance < a ? x1 + distance : distance < a + b ? x2 : x2 + distance - a - b;
-                    int py = distance < a ? y1 : distance < a + b ? y1 - distance + a : y2;
-                    g.fill(px - 1, py - 1, px + 2, py + 2, TEXT);
-                }
-            }
-            default -> route(g, x, y, w, h, now, reduced);
-        }
-    }
-
-    private void card(GuiGraphics g, int x, int y, int w, int h, int glyph, String key, int color) {
-        surface(g, x, y, w, h, RAISED);
-        icon(g, x + 10, y + (h - 13) / 2, glyph, color);
-        g.drawString(font, fit(text(key), w - 44), x + 32, y + (h - 8) / 2, TEXT, false);
-    }
-
-    private void route(GuiGraphics g, int x, int y, int w, int h, long now, boolean reduced) {
-        int cy = y + h / 2;
-        int first = x + 24, last = x + w - 25;
-        g.hLine(first, last, cy, EDGE);
-        int phase = reduced ? 0 : (int)((now % 2200) * Math.max(1, last - first) / 2200);
-        if (!reduced) g.fill(first + phase, cy - 1, first + phase + 9, cy + 1, TEAL);
-        String[] labels = {"source", "train", "destination"};
         for (int i = 0; i < 3; i++) {
-            int cx = first + i * (last - first) / 2;
-            surface(g, cx - 14, cy - 15, 28, 29, i == 1 ? blend(RAISED, ACCENT, .22f) : RAISED);
-            icon(g, cx - 6, cy - 7, i == 1 ? 2 : 5, i == 1 ? BRASS : TEAL);
-            if (h > 86) g.drawCenteredString(font, fit(text("guide.diagram." + labels[i]), Math.max(16, w / 3 - 6)), cx, cy + 25, MUTED);
+            int cx = x + (vertical ? 24 : offset + i*length), cy = y + (vertical ? offset + i*length : h/2);
+            var stack = items.computeIfAbsent(PARTS[step][i], key -> new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(key))));
+            if (stack.isEmpty()) icon(g, cx - 7, cy - 7, SYMBOL[step], BRASS);
+            else {
+                g.pose().pushPose();
+                g.pose().translate(cx - 12, cy - 12, 0);
+                g.pose().scale(1.5f,1.5f,1);
+                g.renderItem(stack,0,0);
+                g.pose().popPose();
+            }
+            if (vertical) {
+                var label = tr("journey.node." + step + "." + i);
+                int labelWidth = w - 54;
+                g.drawWordWrap(font,label,cx + 21,cy - font.wordWrapHeight(label,labelWidth)/2,labelWidth,TEXT);
+            }
         }
     }
 
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
-        textScroll = Math.max(0, Math.min(CenterPresentation.scrollLimit(textHeight, textViewport), textScroll - (int)(vertical * 20)));
+        textScroll = Math.clamp(textScroll - (int)(vertical * 20), 0, CenterPresentation.scrollLimit(textHeight, textViewport));
         return true;
     }
 
@@ -230,15 +215,14 @@ public final class CenterGuideScreen extends Screen implements CenterResponseScr
                     : Math.clamp(textScroll + (key == 267 ? 1 : -1) * Math.max(20, textViewport - 12), 0, limit);
             return true;
         }
-        if (key == 262) { advance(); return true; }
+        if (key == 262) { move(1); return true; }
         if (key == 263) { move(-1); return true; }
-        if (key == 257 && !(getFocused() instanceof ActionButton) && !(getFocused() instanceof GuideButton)) { if (claimActivationKey(key)) advance(); return true; }
         return super.keyPressed(key, scan, modifiers);
     }
 
     @Override public void onClose() {
         if (!replay) LogisticsTutorial.dismiss();
-        minecraft.setScreen(parent);
+        minecraft.setScreen(origin);
     }
     @Override public boolean isPauseScreen() { return false; }
 }

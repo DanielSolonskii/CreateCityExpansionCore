@@ -1,0 +1,295 @@
+/* The guide and registration share a rail ticket header and controls. */
+#recreated-opening :is(#start, #signup) {
+  --paper: #fff1d5;
+  --muted: #d3cfc5;
+  --rim: #545149;
+  --pad: clamp(20px, 4vw, 34px);
+  width: min(94%, 520px);
+  max-height: 92vh;
+  max-height: 92dvh;
+  padding: var(--pad);
+  margin: auto;
+  border: 1px solid var(--rim);
+  border-top: 5px solid var(--stub);
+  border-radius: 12px;
+  background: #1d1e1b;
+  color: var(--paper);
+  box-shadow: 0 22px 80px #0009;
+  font: 400 16px/1.45 Arial, sans-serif;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  overscroll-behavior: contain;
+  scrollbar-color: #786e5d #1d1e1b;
+}
+#recreated-opening #start { width: min(94%, 570px); }
+#recreated-opening dialog::backdrop {
+  background: #080a0aca;
+  backdrop-filter: blur(7px);
+}
+#recreated-opening dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font: 700 15px/1.35 Arial, sans-serif;
+  color: var(--amber);
+}
+#recreated-opening dialog :is(.start-close, .signup-close) {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 44px;
+  border-radius: 50%;
+  font-size: 30px;
+}
+#recreated-opening dialog :is(.start-close, .signup-close):hover { background: #fff1d511; }
+#recreated-opening dialog :is(button, a, summary):focus-visible {
+  outline: 3px solid #fff4d8;
+  outline-offset: 3px;
+}
+#recreated-opening dialog :disabled { opacity: .6; cursor: wait; }
+#recreated-opening dialog [hidden] { display: none !important; }
+#recreated-opening dialog .boarding-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-right: 38px;
+  color: var(--amber);
+  font: 700 13px/1 var(--mono);
+  letter-spacing: .12em;
+}
+#recreated-opening dialog .boarding-line::after {
+  content: "";
+  flex: 1;
+  background: repeating-linear-gradient(90deg, #ffba62a6 0 6px, transparent 6px 12px);
+  height: 1px;
+}
+#recreated-opening dialog h2 {
+  margin: 14px 0 18px;
+  padding: 0;
+  font: 800 clamp(24px, 5vw, 32px)/1.08 Arial, sans-serif;
+  letter-spacing: -.04em;
+  color: inherit;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+#recreated-opening dialog p {
+  margin: .35em 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  text-wrap: pretty;
+}
+#recreated-opening dialog :is(.primary-action, .signup-link) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 13px 20px;
+  min-height: 48px;
+  border: 0;
+  background: var(--amber);
+  color: #201a13;
+  font: 700 16px/1.35 Arial, sans-serif;
+  text-decoration: none;
+  border-radius: 6px;
+}
+#recreated-opening dialog :is(.primary-action, .signup-link):hover { background: #ffce90; }
+#recreated-opening dialog .primary-action { width: 100%; margin-top: 16px; }
+#recreated-opening dialog .signup-link { margin-top: 12px; }
+#start .signup-link:not([hidden]) + .signup-unavailable { display: none; }
+#start .handoff,
+#start .handoff-feedback,
+#recreated-opening #start .copy-launcher { display: none; }
+#start .handoff b {
+  color: var(--paper);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* Station markers connect the three actual steps in the guide. */
+#recreated-opening #start ol {
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: stop;
+}
+#recreated-opening #start li {
+  --mark: 28px;
+  position: relative;
+  padding: 2px 0 24px calc(var(--mark) + 14px);
+  margin: 0;
+  counter-increment: stop;
+}
+#recreated-opening #start li:last-child { padding-bottom: 0; }
+#recreated-opening #start li::before {
+  content: counter(stop);
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--mark);
+  height: var(--mark);
+  display: grid;
+  place-items: center;
+  font: 700 15px/1 var(--mono);
+  background: #382d20;
+  color: var(--amber);
+  border: 1px solid var(--amber);
+  border-radius: 50%;
+}
+#recreated-opening #start li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--mark) / 2);
+  top: calc(var(--mark) + 6px);
+  bottom: 4px;
+  width: 2px;
+  background: #766047;
+}
+#start li strong { font: 700 18px/1.3 Arial, sans-serif; }
+#start li .account-ready { color: #b5eea6; }
+#recreated-opening #start .launch-links {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  margin: 12px 0 0;
+}
+#recreated-opening #start .launch-links a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: auto;
+  gap: 5px;
+  min-height: 46px;
+  text-decoration: none;
+  background: #282924;
+  border: 1px solid #857457;
+  border-radius: 6px;
+  color: var(--paper);
+  padding: 10px 12px;
+  font: 700 15px/1.25 Arial, sans-serif;
+}
+#recreated-opening #start .launch-links a:hover { border-color: var(--amber); }
+#start .launch-links small { font-size: 13px; font-weight: 400; }
+
+#signup label {
+  display: block;
+  margin-top: 18px;
+  font-weight: 700;
+}
+#signup .password-field { position: relative; }
+#signup input {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+  padding: 12px;
+  border-radius: 5px;
+  border: 1px solid #827767;
+  color: #fff9ee;
+  background: #141513;
+  font: 16px/1.35 Arial, sans-serif;
+}
+#signup input:focus { outline: 2px solid var(--amber); }
+#signup input:user-invalid { border-color: #ffab92; }
+#signup .password-field input { padding-right: 96px; }
+#recreated-opening #signup .toggle-password {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 88px;
+  font-size: 14px;
+}
+#signup small {
+  display: block;
+  color: #cec6bb;
+  font-size: 14px;
+}
+#signup p:empty, #signup small:empty { display: none; }
+#recreated-opening #signup [role=alert] { color: #ffab92; margin-top: 14px; }
+#recreated-opening #signup [role=status] { color: var(--paper); margin-top: 14px; }
+#signup .verification { text-align: center; }
+#signup canvas {
+  display: block;
+  margin: 16px auto 0;
+  width: min(175px, 100%);
+  border-radius: 5px;
+  image-rendering: pixelated;
+}
+#signup .code-lifetime { color: var(--paper); margin-top: 10px; }
+#signup details { margin: 6px 0 8px; }
+#signup details[open] { background: #1112; border-radius: 6px; padding-bottom: 4px; }
+#signup summary {
+  cursor: pointer;
+  padding: 11px 0;
+  color: var(--amber);
+  font-size: 15px;
+  font-weight: 700;
+}
+#signup strong { overflow-wrap: anywhere; }
+#signup code {
+  display: block;
+  margin-top: 8px;
+  font: 700 16px/1.2 var(--mono);
+  color: var(--paper);
+  user-select: all;
+}
+#signup .verification + [role=status] { text-align: center; }
+@media (max-width: 560px), (pointer: coarse) and (hover: none) and (max-width: 1024px) {
+  #start .handoff { display: block; }
+  #start .platform-note { display: none; }
+  #recreated-opening #start .copy-launcher {
+    display: block;
+    text-align: left;
+    font-size: 14px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  #start .handoff-feedback:not(:empty) {
+    display: block;
+    font-size: 14px;
+    color: var(--paper);
+  }
+  #recreated-opening #start .handoff-feedback:empty + .launch-links { margin-top: 2px; }
+}
+@media (max-width: 560px) {
+  #recreated-opening :is(#start, #signup) { --pad: 18px; }
+  #recreated-opening #start li { padding-left: 35px; padding-bottom: 18px; --mark: 24px; }
+  #recreated-opening #start ol { margin-top: 18px; }
+  #start li strong { font-size: 17px; }
+  #recreated-opening dialog .signup-link { width: 100%; padding-inline: 8px; }
+  #recreated-opening dialog p { font-size: 14px; }
+  #signup canvas { width: min(134px, 100%); }
+  #signup .verification { display: flex; flex-direction: column; align-items: center; }
+  #signup .verification .primary-action { order: -1; margin: 0 0 10px; }
+}
+@media (min-width: 310px) and (max-width: 560px) {
+  #recreated-opening #start .launch-links a {
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 1px 5px;
+    padding: 8px 4px;
+    font-size: 14px;
+  }
+  #start .launch-links svg { width: 16px; height: 16px; }
+  #start .launch-links small { width: 100%; text-align: center; font-size: 12px; }
+}
+@media (max-width: 370px) {
+  #recreated-opening dialog .boarding-line { margin-top: 4px; }
+  #recreated-opening dialog :is(.primary-action, .signup-link) { font-size: 15px; padding-inline: 8px; }
+  #recreated-opening dialog h2 { margin: 12px 0 14px; }
+  #recreated-opening #start ol { margin-top: 14px; }
+  #recreated-opening #start li { padding-bottom: 14px; }
+  #recreated-opening #start .launch-links a { flex-wrap: wrap; }
+  #signup code { font-size: 14px; }
+}
+@media (max-height: 560px) {
+  #recreated-opening :is(#start, #signup) { max-height: 96dvh; }
+  #signup .verification canvas { width: min(126px, 100%); }
+}
+@media (forced-colors: active) {
+  #recreated-opening dialog :is(.primary-action, .signup-link) { border: 2px solid ButtonText; }
+  #signup summary, #signup .copy-command { text-decoration: underline; }
+}

@@ -34,10 +34,13 @@ public final class CityRelationsScreen extends CityPylonPageScreen {
     }
 
     @Override protected void init() {
-        search = AtlasFormStyle.field(font, width / 2 - 150, 42, 220, 20,
+        search = AtlasFormStyle.field(font, width / 2 - 150, 42, 122, 20,
                 Component.translatable("gui.createcityexpansioncore.relations.search"));
         search.setHint(Component.translatable("gui.createcityexpansioncore.relations.search"));
         search.setResponder(ignored -> scroll = 0); addRenderableWidget(search);
+        addRenderableWidget(Button.builder(DiplomacyScreen.tr("title"),
+                ignored -> com.example.examplemod.diplomacy.DiplomacyClient.open(null))
+                .bounds(width / 2 - 22, 42, 96, 20).build(CommunityButton::new));
         addRenderableWidget(Button.builder(Component.translatable("gui.createcityexpansioncore.common.back"),
                 ignored -> onClose()).bounds(width / 2 + 80, 42, 70, 20).build(CommunityButton::new));
         request(CityRelationsCommandPayload.Action.REQUEST_STATE, null);
@@ -58,19 +61,21 @@ public final class CityRelationsScreen extends CityPylonPageScreen {
         faces.beginFrame();
         renderBackground(graphics, mouseX, mouseY, partialTick);
         int left = width / 2 - 170, top = 20, right = width / 2 + 170;
-        graphics.fill(left, top, right, height - 20, 0xE8182028);
-        graphics.drawCenteredString(font, title, width / 2, 26, 0xFFE8D9AF);
+        CommunityStyle.panel(graphics, left, top, right - left, height - top - 20);
+        graphics.drawCenteredString(font, title, width / 2, 26, CommunityStyle.ACCENT);
         var state = menu.getRelationsState();
         if (state == null) {
             graphics.drawCenteredString(font, Component.translatable("gui.createcityexpansioncore.relations.loading"),
-                    width / 2, 90, 0xFF9AA6AF);
+                    width / 2, 90, CommunityStyle.MUTED);
         } else {
             List<CityRelationSnapshot> cities = visible();
             if (cities.isEmpty()) graphics.drawCenteredString(font,
-                    Component.translatable("gui.createcityexpansioncore.relations.empty"), width / 2, 90, 0xFF9AA6AF);
+                    Component.translatable("gui.createcityexpansioncore.relations.empty"), width / 2, 90, CommunityStyle.MUTED);
             int y = ROW_TOP; for (int i = scroll; i < cities.size() && y + ROW_HEIGHT < height - 22; i++, y += ROW_HEIGHT) {
-                CityRelationSnapshot city = cities.get(i); graphics.fill(left + 12, y, right - 12, y + ROW_HEIGHT - 4, 0xFF25313A);
-                graphics.drawString(font, font.plainSubstrByWidth(city.cityName(),190), left + 20, y + 7, 0xFFF3EBD3, false);
+                CityRelationSnapshot city = cities.get(i);
+                WorldMapChrome.rounded(graphics, left + 12, y, right - left - 24, ROW_HEIGHT - 4, 4,
+                        CommunityStyle.INSET);
+                graphics.drawString(font, font.plainSubstrByWidth(city.cityName(),190), left + 20, y + 7, CommunityStyle.TEXT, false);
                 graphics.drawString(font, Component.translatable("gui.createcityexpansioncore.relations.status."
                         + city.status().name().toLowerCase(Locale.ROOT)), left + 20, y + 21, statusColor(city.status()), false);
                 Component action = Component.translatable(city.status() == CityRelationSnapshot.Status.TRUSTED
@@ -80,13 +85,33 @@ public final class CityRelationsScreen extends CityPylonPageScreen {
                 drawRowAction(graphics,trustBounds,action,mouseX,mouseY,false,state.canManage());
                 drawRowAction(graphics,actionBounds(y,true),Component.translatable("gui.createcityexpansioncore.relations.access."+
                         (city.territoryAccess()?"on":"off")),mouseX,mouseY,city.territoryAccess(),state.canManage());
-                if(city.incomingTerritoryAccess())graphics.drawString(font,font.plainSubstrByWidth(Component.translatable("gui.createcityexpansioncore.relations.access.incoming").getString(),190),left+20,y+43,0xFF72D6B2,false);
+                boolean shared = city.stateAccess() || city.incomingStateAccess();
+                if (shared) {
+                    String direction = city.stateAccess() ? city.incomingStateAccess() ? "both" : "out" : "in";
+                    var viaState = Component.translatable("gui.createcityexpansioncore.relations.access.state_" + direction);
+                    graphics.drawString(font, WorldMapChrome.fit(font, viaState, 185), left+20, y+33, CommunityStyle.ACCENT, false);
+                }
+                if(city.incomingTerritoryAccess())graphics.drawString(font,font.plainSubstrByWidth(Component.translatable("gui.createcityexpansioncore.relations.access.incoming").getString(),185),left+20,y+46,0xFFAFCA91,false);
 
             }
         }
-        graphics.drawCenteredString(font,Component.translatable("gui.createcityexpansioncore.relations.access.note"),width/2,69,0xFF9AA6AF);
-        super.render(graphics, mouseX, mouseY, partialTick);
-        if(state!=null){int y=ROW_TOP;List<CityRelationSnapshot> rows=visible();for(int i=scroll;i<rows.size()&&y+ROW_HEIGHT<height-22;i++,y+=ROW_HEIGHT)if(actionBounds(y,true).contains(mouseX,mouseY))graphics.renderTooltip(font,font.split(Component.translatable("gui.createcityexpansioncore.relations.access.hint"),240),mouseX,mouseY);}
+        graphics.drawCenteredString(font,Component.translatable("gui.createcityexpansioncore.relations.access.note"),width/2,69,CommunityStyle.MUTED);
+        for (var widget : this.renderables) widget.render(graphics, mouseX, mouseY, partialTick);
+        if (state != null) {
+            int y = ROW_TOP;
+            var rows = visible();
+            for (int i = scroll; i < rows.size() && y + ROW_HEIGHT < height - 22; i++, y += ROW_HEIGHT) {
+                var row = rows.get(i);
+                if (actionBounds(y,true).contains(mouseX,mouseY)) {
+                    var hint = Component.translatable("gui.createcityexpansioncore.relations.access.hint");
+                    if (row.stateAccess()) hint.append("\n").append(Component.translatable("gui.createcityexpansioncore.relations.access.state_hint"));
+                    graphics.renderTooltip(font,font.split(hint,240),mouseX,mouseY);
+                } else if ((row.stateAccess() || row.incomingStateAccess()) && mouseX >= left + 20
+                        && mouseX < left + 205 && mouseY >= y + 31 && mouseY < y + 45) {
+                    graphics.renderTooltip(font,font.split(Component.translatable("gui.createcityexpansioncore.relations.access.state_hint"),240),mouseX,mouseY);
+                }
+            }
+        }
 
     }
 
@@ -97,8 +122,8 @@ public final class CityRelationsScreen extends CityPylonPageScreen {
     }
 
     private static int statusColor(CityRelationSnapshot.Status status) {
-        return switch (status) { case PARTNER -> 0xFF72D6B2; case TRUSTED -> 0xFF8BC7E8;
-            case TRUSTS_US -> 0xFFC5A8E5; case NONE -> 0xFF8A969E; };
+        return switch (status) { case PARTNER -> 0xFFAFCA91; case TRUSTED -> CommunityStyle.ACCENT;
+            case TRUSTS_US -> CommunityStyle.TEXT; case NONE -> CommunityStyle.MUTED; };
     }
 
     @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {

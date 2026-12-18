@@ -11,17 +11,24 @@ const server = (await fs.readFile(new URL('./server-release.py', import.meta.url
 const manifestBytes = await fs.readFile(args.manifest);
 const manifest = manifestBytes.toString('base64');
 const objects = {};
+const sshOptions = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=10', '-o', 'ServerAliveCountMax=3'];
+const cacheRoot = '/opt/create-server/distribution/releases/objects';
 for (const entry of JSON.parse(manifestBytes).files) {
   if (!/^mods\/createcityexpansioncore(?:[-_.][^/]*)?\.jar$/i.test(entry.path)) continue;
   if (!/^[a-f0-9]{64}$/.test(entry.sha256)) throw new Error('Invalid CCEC candidate hash');
   const candidate = await fs.readFile(path.join(path.dirname(args.manifest), 'objects', entry.sha256));
   if (candidate.length !== entry.size || createHash('sha256').update(candidate).digest('hex') !== entry.sha256) throw new Error('CCEC candidate hash/size mismatch');
-  objects[entry.sha256] = candidate.toString('base64');
+  // Client-first releases already published this exact object. Avoid a second large
+  // upload for each inspection. Server-first releases still send the local bytes.
+  const cached = spawnSync('ssh', [...sshOptions, args.ssh, 'sha256sum ' + cacheRoot + '/' + entry.sha256],
+    { encoding: 'utf8', windowsHide: true, timeout: 20000 });
+  objects[entry.sha256] = cached.status === 0 && cached.stdout.startsWith(entry.sha256 + ' ')
+    ? null : candidate.toString('base64');
 }
 const objectPayload = Buffer.from(JSON.stringify(objects)).toString('base64');
 const readyCode = args['require-ready'] === 'true' ? 'ready=s.Systemd().verify_ready(1)' : 'ready=None';
-const program = `import base64,types,sys,json,pathlib,hashlib\nc=types.ModuleType('release_common')\nc.__name__='release_common'\nexec(base64.b64decode('${common}'),c.__dict__)\nsys.modules['release_common']=c\ns=types.ModuleType('server_inspect')\nexec(base64.b64decode('${server}'),s.__dict__)\nm=json.loads(base64.b64decode('${manifest}'))\nobjects={k:base64.b64decode(v) for k,v in json.loads(base64.b64decode('${objectPayload}')).items()}\np=s.plan_release(pathlib.Path('/opt/create-server/minecraft'),m,objects)\n${readyCode}\nprint(json.dumps({'status':'DRY_RUN','plan':p,'planSha256':hashlib.sha256(c.canonical(p)).hexdigest(),'readyInvocation':ready,'channelChanged':False}))\n`;
-const result = spawnSync('ssh', ['-o', 'BatchMode=yes', args.ssh, 'python3 -'], { input: program, encoding: 'utf8', windowsHide: true, timeout: 300000, maxBuffer: 16 * 1024 * 1024 });
+const program = `import base64,types,sys,json,pathlib,hashlib\nc=types.ModuleType('release_common')\nc.__name__='release_common'\nexec(base64.b64decode('${common}'),c.__dict__)\nsys.modules['release_common']=c\ns=types.ModuleType('server_inspect')\nexec(base64.b64decode('${server}'),s.__dict__)\nm=json.loads(base64.b64decode('${manifest}'))\nobjects={}\nfor k,v in json.loads(base64.b64decode('${objectPayload}')).items():\n    data=base64.b64decode(v) if v is not None else (pathlib.Path('${cacheRoot}') / k).read_bytes()\n    if hashlib.sha256(data).hexdigest()!=k: raise ValueError('CCEC object changed during inspection')\n    objects[k]=data\np=s.plan_release(pathlib.Path('/opt/create-server/minecraft'),m,objects)\n${readyCode}\nprint(json.dumps({'status':'DRY_RUN','plan':p,'planSha256':hashlib.sha256(c.canonical(p)).hexdigest(),'readyInvocation':ready,'channelChanged':False}))\n`;
+const result = spawnSync('ssh', [...sshOptions, args.ssh, 'python3 -'], { input: program, encoding: 'utf8', windowsHide: true, timeout: 300000, maxBuffer: 16 * 1024 * 1024 });
 if (result.status !== 0) throw new Error('Read-only server inspection failed: ' + result.stderr);
 const report = JSON.parse(result.stdout);
 await fs.writeFile(args.output, JSON.stringify(report, null, 2));

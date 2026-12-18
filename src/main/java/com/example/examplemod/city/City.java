@@ -19,7 +19,7 @@ import java.util.UUID;
 public class City {
 
     private final UUID id;
-    private final String name;
+    private String name;
     private UUID owner;
     private BlockPos pylonPos;
     private ResourceLocation pylonDimension;
@@ -253,6 +253,10 @@ public class City {
 
     public String getName() {
         return name;
+    }
+
+    void rename(String name) {
+        this.name = name;
     }
 
     public UUID getOwner() {
@@ -599,8 +603,12 @@ public class City {
      */
 
     private java.util.function.Supplier<Map<UUID,String>> operatorMembers = Map::of;
+    private java.util.function.Consumer<UUID> memberRemoved = ignored -> {};
+    private Runnable authorityChanged = () -> {};
 
     void operatorMembers(java.util.function.Supplier<Map<UUID,String>> source) { operatorMembers=source; }
+    void onMemberRemoved(java.util.function.Consumer<UUID> listener) { memberRemoved = listener; }
+    void onAuthorityChanged(Runnable listener) { authorityChanged = listener; }
 
     /** Persisted membership, independent of temporary server operator privileges. */
     public List<CityMember> getPrimaryMembers() { return List.copyOf(members); }
@@ -713,7 +721,10 @@ public class City {
                 member ->
                         member.getPlayerId().equals(player)
         );
-        if (removed) com.example.examplemod.auth.ServerTelemetryBridge.emit("CITY_LEAVE", player, id, "");
+        if (removed) {
+            memberRemoved.accept(player);
+            com.example.examplemod.auth.ServerTelemetryBridge.emit("CITY_LEAVE", player, id, "");
+        }
     }
 
     /** Same SavedData owner field and roles; no second ownership or economy system. */
@@ -721,7 +732,11 @@ public class City {
         if(actor==null||target==null||!owner.equals(actor)||actor.equals(target))return false;
         if(!hasPrimaryMember(target))return false;
         CityMember next=getMember(target),previous=getMember(owner);if(next==null||previous==null)return false;
-        previous.setRole(CityMember.Role.ADMIN);next.setRole(CityMember.Role.OWNER);owner=target;return true;
+        previous.setRole(CityMember.Role.ADMIN);
+        next.setRole(CityMember.Role.OWNER);
+        owner = target;
+        authorityChanged.run();
+        return true;
     }
 
     /*
@@ -756,6 +771,7 @@ public class City {
 
         if (member != null) {
             member.setRole(role);
+            authorityChanged.run();
         }
     }
 

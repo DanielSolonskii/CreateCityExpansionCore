@@ -22,7 +22,7 @@ import net.neoforged.neoforge.event.AddPackFindersEvent;
  * Регистрируется через AddPackFindersEvent как
  * always-active SERVER_DATA pack с Pack.Position.TOP,
  * поэтому он имеет приоритет над обычными
- * mod datapack'ами Create и Electro Energetics.
+ * mod datapack'ами Create, Electro Energetics и TFMG CE.
  *
  * Внутри pack'а лежат рецепты с ТОЧНО ТЕМИ ЖЕ
  * ResourceLocation, что и оригиналы, поэтому
@@ -75,7 +75,13 @@ public final class DependencyRecipeOverride {
             "create:crafting/kinetics/controller_rail",
             "electroenergetics:crafting/connector",
             "electroenergetics:crafting/insulator",
-            "electroenergetics:crafting/catenary_holder"
+            "electroenergetics:crafting/catenary_holder",
+            // TFMG CE 1.2.3a recipes still use the removed fuel_tags component.
+            "tfmg:engine_cylinder",
+            "tfmg:engine_cylinder_cheap",
+            "tfmg:engine_cylinder_gas",
+            "tfmg:engine_cylinder_spark_plug",
+            "tfmg:turbine_blade"
     };
 
     private DependencyRecipeOverride() {

@@ -18,6 +18,7 @@ public final class BotHandler {
    private final String botUsername;
    private final String launcherUrl;
    private final String macLauncherUrl;
+   private final String appUrl;
    private final BackendClient backend;
    private final TelegramClient telegram;
    private final ReportAdminPanel reports;
@@ -71,9 +72,15 @@ public final class BotHandler {
    }
 
    public BotHandler(String username, String launcherUrl, String macLauncherUrl, BackendClient backend, TelegramClient telegram, Set<Long> admins) {
+      this(username, launcherUrl, macLauncherUrl, backend, telegram, admins, null);
+   }
+
+   BotHandler(String username, String launcherUrl, String macLauncherUrl, BackendClient backend, TelegramClient telegram,
+              Set<Long> admins, String appUrl) {
       this.botUsername = username;
       this.launcherUrl = launcherUrl;
       this.macLauncherUrl = macLauncherUrl;
+      this.appUrl = appUrl;
       this.backend = backend;
       this.telegram = telegram;
       this.reports = new ReportAdminPanel(admins, backend, telegram);
@@ -552,7 +559,7 @@ public final class BotHandler {
 
          if (PlayerPanel.handles(action) && account != null && account.active()) {
             try {
-               page = PlayerPanel.page(this.backend, chatId, action);
+               page = PlayerPanel.page(this.backend, chatId, action, appUrl);
             } catch (IOException var19) {
                page = new BotPage(
                   action.startsWith("pref:")
@@ -610,11 +617,11 @@ public final class BotHandler {
          }
 
          if (notice != null) {
-            page = new BotPage(notice + "\n\n" + page.text(), page.keyboard());
+            page = new BotPage(notice + "\n\n" + page.text(), page.keyboard(), page.app());
          }
 
          if (home) {
-            this.showPage(chatId, page, BotControls.keyboard(account != null && account.active(), this.reports.admin(chatId)));
+            this.showPage(chatId, page, BotControls.keyboard(account != null && account.active(), this.reports.admin(chatId), appUrl != null));
          } else {
             this.showPage(chatId, page);
          }
@@ -631,8 +638,7 @@ public final class BotHandler {
 
    private void showPage(long chatId, BotPage page, List<List<String>> controls) throws IOException, InterruptedException {
       Long id = this.menus.get(chatId);
-      ArrayList<List<Map<String, String>>> keyboard = new ArrayList<>(controls == null ? page.keyboard() : List.of());
-      page = new BotPage(page.text(), keyboard);
+      if (controls != null) page = new BotPage(page.text(), List.of());
       boolean controlsChanged = controls != null && !controls.equals(this.shownControls.get(chatId));
       if (id == null || this.freshMenus.containsKey(chatId) || controlsChanged || !this.telegram.editPage(chatId, id, page)) {
          long next = controls == null ? this.telegram.sendPage(chatId, page) : this.telegram.sendPageWithKeyboard(chatId, page, controls);

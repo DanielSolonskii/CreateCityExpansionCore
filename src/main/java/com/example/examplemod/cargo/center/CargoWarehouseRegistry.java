@@ -48,12 +48,17 @@ public final class CargoWarehouseRegistry extends net.minecraft.world.level.save
         if(w==null||!manages(actor,w))return false;
         var server=actor.getServer();
         CargoShipmentRegistry.get(server).requireUnused("warehouse",id);
-        var binding=MasterCityTradeService.book(server).binding();
-        if(binding!=null&&binding.warehouse().equals(id))throw new IllegalArgumentException("setup_warehouse_master");
+        requireUnbound(server, id);
         requireNoOffers(server,id);
         requireNoWaiting(server,w);
         entries.remove(id);pickupCounters.remove(id);pickupLocations.remove(id);setDirty();return true;
     }
+    static void requireUnbound(MinecraftServer server, UUID warehouse) {
+        var binding = MasterCityTradeService.book(server).binding();
+        if (binding != null && binding.warehouse().equals(warehouse))
+            throw new IllegalArgumentException("setup_warehouse_master");
+    }
+
     static void requireNoOffers(MinecraftServer server,UUID warehouse){
         if(EconomyManager.get(server.overworld()).cargo().offers().stream().anyMatch(offer->
                 offer.warehouse().equals(warehouse)&&offer.active()&&offer.remaining()>0))
@@ -69,16 +74,17 @@ public final class CargoWarehouseRegistry extends net.minecraft.world.level.save
         requireNoWaiting(actor.getServer(),w);
         var proposed=withReceiver(w,location);
         if(!nearReceiverRouter(actor.getServer(),proposed))return false;
-        if(receivingInventory(actor.getServer(),proposed)==null)return false;
-        entries.put(id,proposed);
         var inventory = receivingInventory(actor.getServer(),proposed);
+        if (inventory == null) return false;
         if (isPickup(actor.getServer(),inventory)) {
+            requireUnbound(actor.getServer(), id);
             pickupCounters.add(id);
             pickupLocations.put(id,inventory);
         } else {
             pickupCounters.remove(id);
             pickupLocations.remove(id);
         }
+        entries.put(id, proposed);
         setDirty();return true;
     }
     static Warehouse withReceiver(Warehouse warehouse, CargoInfrastructure.Location receiver) {
@@ -111,7 +117,10 @@ public final class CargoWarehouseRegistry extends net.minecraft.world.level.save
         var inventory = open ? receivingInventory(actor.getServer(), warehouse) : null;
         if (open && !isPickup(actor.getServer(), inventory))
             throw new IllegalArgumentException("setup_receiver_invalid");
-        if (open) rememberPickupLocation(id, inventory);
+        if (open) {
+            requireUnbound(actor.getServer(), id);
+            rememberPickupLocation(id, inventory);
+        }
         if (open ? pickupCounters.add(id) : pickupCounters.remove(id)) setDirty();
     }
     public boolean publishedPickup(UUID warehouse) {
@@ -141,6 +150,7 @@ public final class CargoWarehouseRegistry extends net.minecraft.world.level.save
     /** Remove metadata only. Never extracts, deletes or moves the physical Packager or its contents. */
     public boolean detachReceiver(ServerPlayer actor,UUID id) {
         var warehouse=entries.get(id);if(warehouse==null||!manages(actor,warehouse)||warehouse.receiver()==null)return false;
+        if (MasterCityTradeService.book(actor.getServer()).enabled()) requireUnbound(actor.getServer(), id);
         CargoShipmentRegistry.get(actor.getServer()).requireUnused("warehouse",id);
         requireNoWaiting(actor.getServer(),warehouse);
         entries.put(id,withoutReceiver(warehouse));pickupCounters.remove(id);pickupLocations.remove(id);setDirty();return true;

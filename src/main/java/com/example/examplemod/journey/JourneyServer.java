@@ -67,10 +67,104 @@ public final class JourneyServer {
     public static void advance(JourneyData d,Progress p){
         var c=d.chains.get(p.chain);if(p.paused||c==null||!c.enabled)return;
         String next=JourneyModel.next(c,p);
-        if(next.isEmpty()){if(c.automatic)p.graduated=true;p.chain="";return;}
+        if (next.isEmpty()) {
+            if (c.automatic || guidedRoute(d, c)) p.graduated = true;
+            p.chain = "";
+            return;
+        }
         if(!p.activeQuest.isEmpty()||!p.activeMarker.isEmpty())return;
         var q=d.quests.get(next);if(available(q,p,d.chains.values())&&(p.accepted.contains(next)||p.accepted.size()<3))p.accept(next);
     }
+    /** Discover places from the server position. Keep a chosen destination stable until arrival. */
+    static boolean explore(JourneyData data, Progress progress, String dimension, Vec3 position,
+                           Set<String> cityStops) {
+        if (progress.paused) return false;
+        String previous = progress.activeMarker;
+        boolean changed = false;
+        Marker nearest = null;
+        double nearestDistance = Double.POSITIVE_INFINITY;
+        if (!visible(data, data.markers.get(previous), progress)) progress.activeMarker = "";
+        for (Marker marker : data.markers.values()) {
+            if (!visible(data, marker, progress) || !dimension.equals(marker.point.dimension())) continue;
+            double distance = marker.point.distance(dimension, position.x, position.y, position.z);
+            if (distance <= marker.radius) {
+                changed |= progress.visited.add(marker.id);
+                if (marker.id.equals(progress.activeMarker)) progress.activeMarker = "";
+            } else if (cityStops.contains(marker.id) && !progress.visited.contains(marker.id)
+                    && distance < nearestDistance) {
+                nearest = marker;
+                nearestDistance = distance;
+            }
+        }
+        if (nearest != null && !progress.graduated && progress.chain.isEmpty()
+                && progress.activeQuest.isEmpty() && progress.activeMarker.isEmpty()) {
+            progress.activeMarker = nearest.id;
+            progress.autoStarted = true;
+        }
+        return changed || !previous.equals(progress.activeMarker);
+    }
+
+    static Chain walkingRoute(JourneyData data) {
+        return data.chains.values().stream()
+                .filter(chain -> canAutoStart(data, chain))
+                .min(Comparator.comparingInt(chain -> guidedRoute(data, chain) ? 0 : chain.automatic ? 1 : 2))
+                .orElse(null);
+    }
+
+    private static boolean guidedRoute(JourneyData data, Chain chain) {
+        return JourneyRouteAuthoring.CHAIN_ID.equals(chain.id) && Boolean.TRUE.equals(data.publishedAutoStart);
+    }
+
+    private static boolean canAutoStart(JourneyData data, Chain chain) {
+        if (!chain.enabled || chain.steps.isEmpty()) return false;
+        if (JourneyRouteAuthoring.CHAIN_ID.equals(chain.id)) {
+            if (Boolean.FALSE.equals(data.publishedAutoStart)) return false;
+        } else if (!chain.automatic) return false;
+
+        // Only a published, explicitly enabled tour may ask a newcomer to interact or gather items.
+        boolean guided = guidedRoute(data, chain);
+        for (String id : chain.steps) {
+            Quest quest = data.quests.get(id);
+            if (quest == null || !quest.enabled || quest.objectives.isEmpty()) return false;
+            for (Objective objective : quest.objectives) {
+                if (!guided && objective.kind() != ObjectiveKind.VISIT) return false;
+                boolean item = objective.kind() == ObjectiveKind.ITEM;
+                if (!item && !JourneyRouteAuthoring.spatial(objective.kind())) return false;
+                Marker stop = data.markers.get(item ? quest.marker : objective.target());
+                if (stop == null || !stop.enabled) return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean startNewcomer(JourneyData data, Progress progress, Chain route) {
+        if (route == null || progress.autoStarted || progress.paused || progress.graduated
+                || !progress.chain.isEmpty() || !progress.activeQuest.isEmpty() || !progress.activeMarker.isEmpty()) return false;
+        String next = JourneyModel.next(route, progress);
+        if (next.isEmpty() || (progress.accepted.size() >= 3 && !progress.accepted.contains(next))) return false;
+        progress.chain = route.id;
+        progress.autoStarted = true;
+        advance(data, progress);
+        return true;
+    }
+
+    private static Set<String> cityStops(JourneyData data, net.minecraft.server.MinecraftServer server) {
+        var master = EconomyManager.get(server.overworld()).masterCityId();
+        var cities = CityManager.get(server.overworld());
+        Set<String> stops = new HashSet<>();
+        for (var marker : data.markers.values()) {
+            if (!marker.enabled) continue;
+            if (marker.newcomers) {
+                stops.add(marker.id);
+            } else if (master != null) {
+                var point = marker.point;
+                var city = cities.getCityAt(ResourceLocation.parse(point.dimension()), point.x(), point.z());
+                if (city != null && master.equals(city.getId())) stops.add(marker.id);
+            }
+        }
+        return stops;
+    }
+
     @SubscribeEvent public static void tick(ServerTickEvent.Post event){
         var server=event.getServer();if(server.getTickCount()%20!=0)return;var d=JourneyData.get(server);
         if(d.markers.isEmpty()&&d.quests.isEmpty())return;
@@ -79,27 +173,23 @@ public final class JourneyServer {
         boolean cargo=d.quests.values().stream().anyMatch(q->q.enabled&&q.objectives.stream().anyMatch(o->o.kind()==ObjectiveKind.SHIPMENT_DELIVERED));
         boolean construction=d.quests.values().stream().anyMatch(q->q.enabled&&q.objectives.stream().anyMatch(o->o.kind()==ObjectiveKind.PROJECT_COMPLETED));
         if(cargo)shipments=CargoShipmentRegistry.get(server).all();if(construction)projects=EconomyManager.get(server.overworld()).projects().all();
+        var stops = cityStops(d, server);
+        var walkingRoute = walkingRoute(d);
         for(var player:server.getPlayerList().getPlayers()){
             if (player instanceof FakePlayer || JourneyPlaytestNetwork.active(player)) continue;
-            var p=d.player(player.getUUID());boolean changed=false;
-            if (!p.autoStarted && !p.paused) {
-                var automatic = d.chains.values().stream()
-                        .filter(chain -> chain.enabled && chain.automatic && !chain.steps.isEmpty())
-                        .findFirst().orElse(null);
-                if (automatic != null) {
-                    p.chain = automatic.id;
-                    p.autoStarted = true;
-                    changed = true;
-                    advance(d, p);
-                }
-            }
+            var p=d.player(player.getUUID());
+            boolean changed = startNewcomer(d, p, walkingRoute);
+            changed |= explore(d, p, player.level().dimension().location().toString(), player.position(), stops);
             String completed="";
             if(!p.paused)for(String id:List.copyOf(p.accepted)){
                 var q=d.quests.get(id);if(!JourneyRouteAuthoring.accessible(d,p,id)||!available(q,p,d.chains.values()))continue;
                 for(var o:q.objectives){String key=q.id+"/"+o.id();if(!p.met.contains(key)&&satisfied(d,player,o,shipments,projects)){p.met.add(key);changed=true;}}
                 if(p.finish(q)){completed=q.title;changed=true;}
             }
-            String old=p.activeQuest;boolean graduated=p.graduated;advance(d,p);changed|=!old.equals(p.activeQuest)||graduated!=p.graduated;
+            String oldQuest = p.activeQuest, oldChain = p.chain;
+            boolean graduated = p.graduated;
+            advance(d, p);
+            changed |= !oldQuest.equals(p.activeQuest) || !oldChain.equals(p.chain) || graduated != p.graduated;
             if(changed){d.setDirty();send(player,false,completed);}
         }
     }
@@ -187,6 +277,7 @@ public final class JourneyServer {
     }
     public static CompoundTag snapshot(JourneyData d,Progress p,boolean open,String completed){
         var t=new CompoundTag();t.putInt("NavigationLookupVersion",1);var markers=new ListTag();String target=target(d,p);d.markers.values().stream().filter(m->visible(d,m,p)).forEach(m->{var v=JourneyCodec.marker(m);if(!m.id.equals(target))v.remove("Route");markers.add(v);});t.put("Markers",markers);
+        t.put("Visited", JourneyCodec.strings(d.markers.keySet().stream().filter(id -> p.visited.contains(id) && visible(d,d.markers.get(id),p)).toList()));
         var quests=new ListTag();for(var q:d.quests.values()){if(!q.enabled||!JourneyRouteAuthoring.accessible(d,p,q.id))continue;var v=JourneyCodec.quest(q);for(var raw:v.getList("Objectives",10)){var o=(CompoundTag)raw;o.putBoolean("Met",p.met.contains(q.id+"/"+o.getString("Id")));o.remove("Id");}v.putBoolean("Available",available(q,p,d.chains.values()));v.putBoolean("Done",p.completed.contains(q.id));v.putBoolean("Pinned",p.accepted.contains(q.id));int done=(int)q.objectives.stream().filter(o->p.met.contains(q.id+"/"+o.id())).count();v.putInt("DoneCount",done);quests.add(v);}t.put("Quests",quests);
         var chains=new ListTag();for(var c:d.chains.values())if(c.enabled&&JourneyRouteAuthoring.accessible(d,p,c.id)){var v=new CompoundTag();v.putString("Id",c.id);v.putString("Title",c.title);v.put("Steps",JourneyCodec.strings(c.steps));v.putInt("Total",c.steps.size());v.putInt("Done",(int)c.steps.stream().filter(p.completed::contains).count());chains.add(v);}t.put("Chains",chains);
         t.putString("Target",target);t.putString("ActiveQuest",p.activeQuest);t.putString("Chain",p.chain);t.putBoolean("Paused",p.paused);

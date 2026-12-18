@@ -290,7 +290,7 @@ public final class CityInviteDirectory {
 
     /**
  * Display name from verified account identity and its server-owned local history. Never performs a
- * network lookup, and falls back to a short id rather than guessing a nickname.
+ * network lookup. Missing names use the common neutral player label.
  */
 public static String displayName(MinecraftServer server, UUID id) {
         ServerPlayer online = server.getPlayerList().getPlayer(id);

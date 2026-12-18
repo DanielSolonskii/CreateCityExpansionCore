@@ -2,6 +2,7 @@ package com.example.examplemod.client.screen;
 
 import com.example.examplemod.network.CityMapPeersPayload;
 import com.example.examplemod.network.ClaimCityPlotPayload;
+import com.example.examplemod.network.LandActionPayload;
 import com.example.examplemod.CreateCityExpansionCore;
 import com.example.examplemod.city.CityMember;
 import com.example.examplemod.client.CityBoundaryRenderer;
@@ -175,10 +176,7 @@ private int helpContentHeight;
      * Территория: подпись на bodyTop, чекбокс границы ниже. Обе величины
      * отсчитываются от общего bodyTop, поэтому рендер и клик совпадают.
      */
-    private static final int TERRITORY_CHECKBOX_TOP = 110;
-
-    /** Смещение кнопки «Изменить» относительно образца цвета. */
-    private static final int COLOR_BUTTON_OFFSET = 74;
+    private static final int TERRITORY_CHECKBOX_TOP = 58;
 
     /*
      * Развитие: шапка и требования — от bodyTop, полоса прогресса и
@@ -480,11 +478,12 @@ public CityPylonScreen(
         prepareWorkspaceContent();
         workspaceSyncMapData();
         int left=this.contentLeft(),top=this.contentTop();
-        CityPylonTheme.panel(graphics,left-6,top-5,440,260);
         if (workspaceProjects()) {
+            CityPylonTheme.panel(graphics,left-6,top-5,440,260);
             graphics.drawString(this.font,managementTabName(this.activeTab),left,top,CityPylonTheme.TEXT,false);
             graphics.fill(left,top+16,left+CONTENT_WIDTH,top+17,CityPylonTheme.LINE);
         } else {
+            CommunityStyle.panel(graphics,left-6,top-5,440,260);
             drawWorkspaceTabs(graphics,left,top,mouseX,mouseY);
         }
         switch(this.activeTab) {
@@ -517,7 +516,7 @@ public CityPylonScreen(
             var bounds = new WorldMapUiLayout.Rect(tab.x(),tab.y(),tab.width(),tab.height());
             SocialHubIcons.paintButton(graphics,font,bounds,Component.literal(managementTabName(i==2?5:i+1)),
                     i==0?SocialHubIcons.Icon.CITY:i==2?SocialHubIcons.Icon.CHECK:SocialHubIcons.Icon.FRIENDS,workspaceMotion,
-                    tab.contains(mx,my),true,this.activeTab==(i==2?5:i+1),false);
+                    tab.contains(mx,my),true,this.activeTab==(i==2?5:i+1),false,true);
         }
     }
 
@@ -1122,6 +1121,14 @@ return super.mouseScrolled(
                 }
                 return true;
             }
+            if (this.menu.canManageTerritory()) {
+                boolean move = landControl(true).contains(mouseX, mouseY);
+                if (landControl(false).contains(mouseX, mouseY)
+                        || move && minecraft.player != null && minecraft.player.getUUID().equals(menu.getOwner())) {
+                    PacketDistributor.sendToServer(LandActionPayload.open(move));
+                    return true;
+                }
+            }
         }
 
         /*
@@ -1484,21 +1491,11 @@ if (this.activeTab == 3 && button == 0) {
      */
 
     private String getMemberName(CityMember member) {
-        if (!member.getDisplayName().isBlank()
-                && !member.getDisplayName().matches("cs[a-z0-9]{14}")) return member.getDisplayName();
-        if (this.minecraft != null && this.minecraft.getConnection() != null) {
-            PlayerInfo info = this.minecraft.getConnection().getPlayerInfo(member.getPlayerId());
-            if (info != null) {
-                String name = displayedPlayerName(info);
-                if (!name.matches("cs[a-z0-9]{14}")) return name;
-            }
-        }
-        return "Player " + member.getPlayerId().toString().substring(0, 8);
+        return ClientPlayerNames.display(member.getPlayerId(),member.getDisplayName());
     }
 
     private static String displayedPlayerName(PlayerInfo info) {
-        Component display = info.getTabListDisplayName();
-        return display != null ? display.getString() : info.getProfile().getName();
+        return ClientPlayerNames.online(info);
     }
 
     /*
@@ -1521,42 +1518,7 @@ if (this.activeTab == 3 && button == 0) {
         int top =
                 this.topPos;
 
-        /*
-         * Основная панель
-         */
-
-        guiGraphics.fill(
-                left,
-                top,
-                left + this.imageWidth,
-                top + this.imageHeight,
-                0xFF202020
-        );
-
-        /*
-         * Верхняя панель
-         */
-
-        guiGraphics.fill(
-                left,
-                top,
-                left + this.imageWidth,
-                top + 50,
-                0xFF353535
-        );
-
-        /*
-         * Золотая линия
-
-         */
-
-        guiGraphics.fill(
-                left,
-                top + 48,
-                left + this.imageWidth,
-                top + 51,
-                0xFFB78A43
-        );
+        CityPylonTheme.dialog(guiGraphics, left, top, this.imageWidth, this.imageHeight, 50);
 
         if (!this.menu.hasCity()) {
             return;
@@ -1571,7 +1533,7 @@ if (this.activeTab == 3 && button == 0) {
                 top + 51,
                 left + 160,
                 top + this.imageHeight,
-                0xFF181818
+                CommunityStyle.INSET
         );
 
         /*
@@ -1583,7 +1545,7 @@ if (this.activeTab == 3 && button == 0) {
                 top + 51,
                 left + 161,
                 top + this.imageHeight,
-                0xFF444444
+                CommunityStyle.EDGE
         );
     }
 
@@ -1603,13 +1565,7 @@ if (this.activeTab == 3 && button == 0) {
 
         workspaceSyncMapData();
 
-        this.renderBackground(
-                guiGraphics,
-                mouseX,
-                mouseY,
-                partialTick
-        );
-
+        // AbstractContainerScreen.render paints the panel in the scaled coordinate space.
         final int screenMouseX = mouseX;
         final int screenMouseY = mouseY;
 
@@ -1647,7 +1603,7 @@ if (this.activeTab == 3 && button == 0) {
                 ),
                 left + 15,
                 top + 10,
-                0xFFFFFF
+                CommunityStyle.TEXT
         );
 
         /*
@@ -1663,7 +1619,7 @@ if (this.activeTab == 3 && button == 0) {
                     Component.translatable("gui.createcityexpansioncore.city.not_created"),
                     left + 20,
                     top + 55,
-                    0xFFFFFF
+                    CommunityStyle.TEXT
             );
 
             guiGraphics.drawString(
@@ -1671,7 +1627,7 @@ if (this.activeTab == 3 && button == 0) {
                     Component.translatable("gui.createcityexpansioncore.city.pylon_hint"),
                     left + 20,
                     top + 80,
-                    0xAAAAAA
+                    CommunityStyle.MUTED
             );
 
             guiGraphics.pose().popPose();
@@ -1689,7 +1645,7 @@ if (this.activeTab == 3 && button == 0) {
                 Component.translatable("gui.createcityexpansioncore.city.management"),
                 left + 15,
                 top + 28,
-                0xAAAAAA
+                CommunityStyle.MUTED
         );
 
         /*
@@ -1752,7 +1708,7 @@ default ->
                 title,
                 contentLeft,
                 contentTop,
-                0xFFFFFF
+                CommunityStyle.TEXT
         );
 
         guiGraphics.fill(
@@ -1760,7 +1716,7 @@ default ->
                 CityPylonUiLayout.divider(contentLeft, contentTop, this.imageWidth - 20).y(),
                 left + this.imageWidth - 20,
                 CityPylonUiLayout.divider(contentLeft, contentTop, this.imageWidth - 20).bottom(),
-                0xFFB78A43
+                CommunityStyle.ACCENT
         );
 
         if (isManagementTab(this.activeTab)) {
@@ -1820,12 +1776,12 @@ default ->
                     guiGraphics.drawCenteredString(this.font, "Климат", atlasX - 41, atlasY + 6, 0xFFD3E8D8);
                     boolean atlasHover = inside(mouseX, mouseY, atlasX, atlasY, 104, 20);
                     guiGraphics.fill(atlasX, atlasY, atlasX + 104, atlasY + 20,
-                            atlasHover ? 0xFF4A3A20 : 0xFF303638);
+                            atlasHover ? 0xff674720 : CommunityStyle.RAISED);
                     guiGraphics.renderOutline(atlasX, atlasY, 104, 20,
-                            atlasHover ? 0xFFB78A43 : 0xFF596064);
+                            atlasHover ? CommunityStyle.ACCENT : CommunityStyle.EDGE);
                     guiGraphics.drawCenteredString(this.font,
                             Component.translatable("gui.createcityexpansioncore.world_map.open"),
-                            atlasX + 52, atlasY + 6, atlasHover ? 0xFFFFFFFF : 0xFFD3D8DA);
+                            atlasX + 52, atlasY + 6, atlasHover ? CommunityStyle.TEXT : CommunityStyle.TEXT);
             }
 
             case 5 ->
@@ -1863,7 +1819,7 @@ default ->
                 Component.translatable("gui.createcityexpansioncore.city.invite_player"),
                 left,
                 top,
-                0xFFFFFF
+                CommunityStyle.TEXT
         );
 
         guiGraphics.fill(
@@ -1873,7 +1829,7 @@ default ->
                         + this.imageWidth
                         - 20,
                 top + 18,
-                0xFFB78A43
+                CommunityStyle.ACCENT
         );
 
         guiGraphics.drawString(
@@ -1881,7 +1837,7 @@ default ->
                 Component.translatable("gui.createcityexpansioncore.common.online"),
                 left,
                 top + 32,
-                0xAAAAAA
+                CommunityStyle.MUTED
         );
 
         /*
@@ -1915,8 +1871,8 @@ default ->
                 backX + backWidth,
                 backY + backHeight,
                 backHovered
-                        ? 0xFF3A3A3A
-                        : 0xFF292929
+                        ? CommunityStyle.RAISED
+                        : CommunityStyle.INSET
         );
 
         guiGraphics.renderOutline(
@@ -1925,8 +1881,8 @@ default ->
                 backWidth,
                 backHeight,
                 backHovered
-                        ? 0xFFB78A43
-                        : 0xFF555555
+                        ? CommunityStyle.ACCENT
+                        : CommunityStyle.EDGE
         );
 
         guiGraphics.drawCenteredString(
@@ -1935,8 +1891,8 @@ default ->
                 backX + backWidth / 2,
                 backY + 8,
                 backHovered
-                        ? 0xFFFFFF
-                        : 0xCCCCCC
+                        ? CommunityStyle.TEXT
+                        : CommunityStyle.MUTED
         );
 
         /*
@@ -1982,7 +1938,7 @@ default ->
                     Component.translatable("gui.createcityexpansioncore.city.no_players"),
                     listX,
                     listY,
-                    0xAAAAAA
+                    CommunityStyle.MUTED
             );
 
             return;
@@ -2022,8 +1978,8 @@ default ->
                     listX + CONTENT_WIDTH,
                     currentY + 32,
                     hovered
-                            ? 0xFF303030
-                            : 0xFF181818
+                            ? CommunityStyle.RAISED
+                            : CommunityStyle.INSET
             );
 
             guiGraphics.renderOutline(
@@ -2032,8 +1988,8 @@ default ->
                     290,
                     32,
                     hovered
-                            ? 0xFFB78A43
-                            : 0xFF3A3A3A
+                            ? CommunityStyle.ACCENT
+                            : CommunityStyle.EDGE
             );
 
             /*
@@ -2060,7 +2016,7 @@ default ->
                     ),
                     listX + 40,
                     currentY + 7,
-                    0xFFFFFF
+                    CommunityStyle.TEXT
             );
 
             guiGraphics.drawString(
@@ -2069,8 +2025,8 @@ default ->
                     listX + 190,
                     currentY + 7,
                     hovered
-                            ? 0xFFB78A43
-                            : 0xAAAAAA
+                            ? CommunityStyle.ACCENT
+                            : CommunityStyle.MUTED
             );
         }
 
@@ -2101,7 +2057,7 @@ default ->
                 left + 9, statusY + 7, problems > 0 ? 0xFFFFB0A9 : 0xFF9FE1C0, false);
         Component next=Component.translatable(nextStepKey());
         List<net.minecraft.util.FormattedCharSequence> nextLines=this.font.split(next,188);
-        for(int i=0;i<Math.min(2,nextLines.size());i++)guiGraphics.drawString(this.font,nextLines.get(i),left+9,statusY+21+i*10,0xFFD0D5D6,false);
+        for(int i=0;i<Math.min(2,nextLines.size());i++)guiGraphics.drawString(this.font,nextLines.get(i),left+9,statusY+21+i*10,CommunityStyle.TEXT,false);
 
         hubKpi(guiGraphics, left, top + 76, 98, Component.translatable("gui.createcityexpansioncore.city.hub.plots"),
                 Integer.toString(this.menu.getPlotCount()));
@@ -2120,30 +2076,30 @@ default ->
         int openMapX = left + 216, openMapY = top + 202;
         boolean openMapHover = inside(mouseX, mouseY, openMapX, openMapY, 224, 18);
         guiGraphics.fill(openMapX, openMapY, openMapX + 224, openMapY + 18,
-                openMapHover ? 0xFF4A3A20 : 0xFF292E30);
-        guiGraphics.renderOutline(openMapX, openMapY, 224, 18, 0xFF596064);
+                openMapHover ? 0xff674720 : CommunityStyle.INSET);
+        guiGraphics.renderOutline(openMapX, openMapY, 224, 18, CommunityStyle.EDGE);
         guiGraphics.drawCenteredString(this.font,
                 Component.translatable("gui.createcityexpansioncore.city.hub.open_map"),
-                openMapX + 112, openMapY + 5, openMapHover ? 0xFFFFD59A : 0xFFB9C1C3);
+                openMapX + 112, openMapY + 5, openMapHover ? CommunityStyle.ACCENT : CommunityStyle.MUTED);
 
-        guiGraphics.fill(left + 406, top + 32, left + 435, top + 55, 0xDD20282A);
-        guiGraphics.renderOutline(left + 406, top + 32, 29, 23, 0xFFB78A43);
-        guiGraphics.drawCenteredString(this.font, "?", left + 420, top + 39, 0xFFFFFFFF);
+        guiGraphics.fill(left + 406, top + 32, left + 435, top + 55, CommunityStyle.INSET);
+        guiGraphics.renderOutline(left + 406, top + 32, 29, 23, CommunityStyle.ACCENT);
+        guiGraphics.drawCenteredString(this.font, "?", left + 420, top + 39, CommunityStyle.TEXT);
 
         guiGraphics.drawString(this.font, Component.translatable("gui.createcityexpansioncore.city.hub.members_list"),
-                left, top + 211, 0xFFB78A43, false);
+                left, top + 211, CommunityStyle.ACCENT, false);
         String names = this.menu.getMembers().stream().limit(5).map(this::getMemberName)
                 .reduce((a, b) -> a + "  •  " + b).orElse("—");
         if (this.menu.getMemberCount() > 5) names += "  +" + (this.menu.getMemberCount() - 5);
         guiGraphics.drawString(this.font, Component.literal(this.font.plainSubstrByWidth(names, CONTENT_WIDTH)),
-                left, top + 226, 0xFFB9C1C3, false);
+                left, top + 226, CommunityStyle.MUTED, false);
     }
 
     private void hubKpi(GuiGraphics graphics, int x, int y, int width, Component label, String value) {
-        graphics.fill(x, y, x + width, y + 34, 0xFF282E30);
-        graphics.fill(x, y, x + 2, y + 34, 0xFFB78A43);
-        graphics.drawString(this.font, label, x + 7, y + 6, 0xFF929DA0, false);
-        graphics.drawString(this.font, value, x + 7, y + 19, 0xFFF0F2F2, false);
+        graphics.fill(x, y, x + width, y + 34, CommunityStyle.RAISED);
+        graphics.fill(x, y, x + 2, y + 34, CommunityStyle.ACCENT);
+        graphics.drawString(this.font, label, x + 7, y + 6, CommunityStyle.MUTED, false);
+        graphics.drawString(this.font, value, x + 7, y + 19, CommunityStyle.TEXT, false);
     }
 
     /** Ids of the secondary management tabs; {@code -1} is the relations entry with its own screen. */
@@ -2241,7 +2197,7 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
                     cell.y(),
                     cell.right(),
                     cell.bottom(),
-                    active ? 0xFF322A1B : hover ? 0xFF2F3436 : 0xFF262A2C
+                    active ? 0xff473b2b : hover ? CommunityStyle.RAISED : CommunityStyle.INSET
             );
 
             if (active) {
@@ -2251,14 +2207,14 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
                         cell.y(),
                         cell.width() - 1,
                         cell.height() - 1,
-                        0xFFB78A43
+                        CommunityStyle.ACCENT
                 );
                 graphics.fill(
                         cell.x() + 1,
                         cell.y() + 1,
                         cell.x() + 3,
                         cell.bottom() - 1,
-                        0xFFB78A43
+                        CommunityStyle.ACCENT
                 );
             }
 
@@ -2284,7 +2240,7 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
                     fitted,
                     cell.x() + cell.width() / 2,
                     cell.y() + (cell.height() - this.font.lineHeight) / 2 + 1,
-                    active ? 0xFFF3D9A6 : hover ? 0xFFD5DBDD : 0xFF9BA5A8
+                    active ? CommunityStyle.ACCENT : hover ? CommunityStyle.TEXT : CommunityStyle.MUTED
             );
         }
     }
@@ -2294,29 +2250,29 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
         hubIconButton(graphics, left + 352, top - 3, problems > 0 ? "!" + problems : "?", problems > 0, mouseX, mouseY);
         hubIconButton(graphics, left + 382, top - 3, "?", false, mouseX, mouseY);
         if (this.problemCenterVisible) {
-            graphics.fill(left + 55, top + 28, left + 430, top + 245, 0xF3182023);
-            graphics.renderOutline(left + 55, top + 28, 375, 217, 0xFFB78A43);
-            graphics.drawString(this.font, Component.translatable("gui.createcityexpansioncore.city.hub.problems"), left + 68, top + 42, 0xFFFFD59A, false);
-            graphics.drawWordWrap(this.font, Component.translatable(nextStepKey()), left + 68, top + 67, 345, 0xFFD7DDDE);
+            graphics.fill(left + 55, top + 28, left + 430, top + 245, CommunityStyle.SURFACE);
+            graphics.renderOutline(left + 55, top + 28, 375, 217, CommunityStyle.ACCENT);
+            graphics.drawString(this.font, Component.translatable("gui.createcityexpansioncore.city.hub.problems"), left + 68, top + 42, CommunityStyle.ACCENT, false);
+            graphics.drawWordWrap(this.font, Component.translatable(nextStepKey()), left + 68, top + 67, 345, CommunityStyle.TEXT);
             graphics.drawString(this.font, Component.translatable("gui.createcityexpansioncore.city.hub.problem_count", problems), left + 68, top + 104, problems > 0 ? 0xFFFFA7A0 : 0xFF9FE1C0, false);
-            graphics.drawWordWrap(this.font, Component.translatable("gui.createcityexpansioncore.city.hub.problem_hint"), left + 68, top + 126, 345, 0xFF9DA8AB);
-            graphics.fill(left + 315, top + 218, left + 427, top + 238, 0xFF4A3A20);
-            graphics.drawCenteredString(this.font, Component.translatable("gui.createcityexpansioncore.workspace.overview.manage"), left + 371, top + 224, 0xFFFFFFFF);
+            graphics.drawWordWrap(this.font, Component.translatable("gui.createcityexpansioncore.city.hub.problem_hint"), left + 68, top + 126, 345, CommunityStyle.MUTED);
+            graphics.fill(left + 315, top + 218, left + 427, top + 238, 0xff674720);
+            graphics.drawCenteredString(this.font, Component.translatable("gui.createcityexpansioncore.workspace.overview.manage"), left + 371, top + 224, CommunityStyle.TEXT);
         } else if (this.cityHubGuideVisible) {
-            graphics.fill(left - 4, top + 20, left + CONTENT_WIDTH + 4, top + 246, 0xD5101517);
-            graphics.fill(left + 48, top + 52, left + 392, top + 184, 0xFF222B2E);
-            graphics.renderOutline(left + 48, top + 52, 344, 132, 0xFFB78A43);
-            graphics.drawString(this.font, Component.translatable("gui.createcityexpansioncore.city.hub.guide.title"), left + 64, top + 68, 0xFFFFD59A, false);
-            graphics.drawWordWrap(this.font, Component.translatable("gui.createcityexpansioncore.city.hub.guide.text"), left + 64, top + 91, 312, 0xFFD7DDDE);
-            graphics.drawCenteredString(this.font, Component.translatable("gui.createcityexpansioncore.city.hub.guide.dismiss"), left + 220, top + 162, 0xFFB9C1C3);
+            graphics.fill(left - 4, top + 20, left + CONTENT_WIDTH + 4, top + 246, 0xD5000000);
+            graphics.fill(left + 48, top + 52, left + 392, top + 184, CommunityStyle.RAISED);
+            graphics.renderOutline(left + 48, top + 52, 344, 132, CommunityStyle.ACCENT);
+            graphics.drawString(this.font, Component.translatable("gui.createcityexpansioncore.city.hub.guide.title"), left + 64, top + 68, CommunityStyle.ACCENT, false);
+            graphics.drawWordWrap(this.font, Component.translatable("gui.createcityexpansioncore.city.hub.guide.text"), left + 64, top + 91, 312, CommunityStyle.TEXT);
+            graphics.drawCenteredString(this.font, Component.translatable("gui.createcityexpansioncore.city.hub.guide.dismiss"), left + 220, top + 162, CommunityStyle.MUTED);
         }
     }
 
     private void hubIconButton(GuiGraphics graphics, int x, int y, String text, boolean warning, int mouseX, int mouseY) {
         boolean hover = inside(mouseX, mouseY, x, y, 24, 20);
-        graphics.fill(x, y, x + 24, y + 20, hover ? 0xFF4A3A20 : 0xFF303638);
-        graphics.renderOutline(x, y, 24, 20, warning ? 0xFFD07872 : 0xFF596064);
-        graphics.drawCenteredString(this.font, text, x + 12, y + 6, warning ? 0xFFFFAAA3 : 0xFFD3D8DA);
+        graphics.fill(x, y, x + 24, y + 20, hover ? 0xff674720 : CommunityStyle.RAISED);
+        graphics.renderOutline(x, y, 24, 20, warning ? 0xFFD07872 : CommunityStyle.EDGE);
+        graphics.drawCenteredString(this.font, text, x + 12, y + 6, warning ? 0xFFFFAAA3 : CommunityStyle.TEXT);
     }
 
     private int hubProblemCount(){return 0;}
@@ -2329,182 +2285,130 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
      * =========================================
      */
 
-    private void renderTerritory(
-            GuiGraphics guiGraphics,
-            int left,
-            int top,
-            int mouseX,
-            int mouseY
-    ) {
+    private void renderTerritory(GuiGraphics g, int left, int top, int mouseX, int mouseY) {
+        int row = managementBodyTop(top);
+        int height = territoryHeight();
+        int x = left + 8;
+        boolean manage = menu.canManageTerritory();
+        boolean mayor = minecraft.player != null && minecraft.player.getUUID().equals(menu.getOwner());
+        CommunityStyle.panel(g, left, row, CONTENT_WIDTH, height);
 
-        int row =
-                managementBodyTop(top);
+        int used = menu.getPlotCount(), capacity = menu.getProjectCapacity();
+        territoryMetric(g, x, row + 8, 145, SocialHubIcons.Icon.CITY, "plots_label",
+                Component.translatable("gui.createcityexpansioncore.city.plots_value", used, capacity), CommunityStyle.TEXT);
+        territoryMetric(g, x + 151, row + 8, 149, SocialHubIcons.Icon.STATISTICS, "territory_blocks",
+                Component.literal(formatCount(used * (long) CityPlot.PLOT_SIZE * CityPlot.PLOT_SIZE) + " м²"), CommunityStyle.TEXT);
+        territoryMetric(g, x + 306, row + 8, 98, SocialHubIcons.Icon.MEDAL, "level_short",
+                Component.literal(String.valueOf(menu.getCityLevel())), CommunityStyle.ACCENT);
+        int filled = capacity > 0 ? Math.clamp(used * 129 / capacity, 0, 129) : 0;
+        WorldMapChrome.rounded(g, x + 8, row + 44, 129, 3, 1, CommunityStyle.EDGE);
+        if (filled > 0) WorldMapChrome.rounded(g, x + 8, row + 44, filled, 3, 1, CommunityStyle.ACCENT);
 
-        guiGraphics.drawString(
-                this.font,
-                Component.translatable("gui.createcityexpansioncore.city.plots_label"),
-                left,
-                row,
-                0xAAAAAA
-        );
-
-        guiGraphics.drawString(
-                this.font,
-                Component.translatable("gui.createcityexpansioncore.city.plots_value",
-                        this.menu.getPlotCount(),this.menu.getProjectCapacity()),
-                left + 220,
-                row,
-                0xFFFFFF
-        );
-
-        /*
-         * Площадь в блоках — производная от числа участков. Старое
-         * «N × N» исчезло намеренно: квадрат вокруг пилона больше не
-         * является территорией, и показывать его размер значило бы
-         * показывать то, чего у города нет.
-         */
-        guiGraphics.drawString(
-                this.font,
-                Component.translatable("gui.createcityexpansioncore.city.territory_blocks"),
-                left,
-                row + 17,
-                0xAAAAAA
-        );
-
-        guiGraphics.drawString(
-                this.font,
-                Component.literal(formatCount(this.menu.getPlotCount() * 2500L)),
-                left + 220,
-                row + 17,
-                0xFFFFFF
-        );
-
-        guiGraphics.drawString(
-                this.font,
-                Component.translatable("gui.createcityexpansioncore.city.level_short"),
-                left,
-                row + 35,
-                0xAAAAAA
-        );
-
-        guiGraphics.drawString(
-                this.font,
-                Component.literal(
-                        String.valueOf(
-                                this.menu.getCityLevel()
-                        )
-                ),
-                left + 220,
-                row + 35,
-                0xFFFFFF
-        );
-
-        /*
-         * Собственный цвет города: тот же, что рисует карта и граница
-         * в мире. Кнопка палитры есть только у OWNER/ADMIN, поэтому
-         * интерфейс не предлагает действие, которое сервер отклонит.
-         */
-        guiGraphics.drawString(
-                this.font,
-                Component.translatable("gui.createcityexpansioncore.city.color_label"),
-                left,
-                row + 70,
-                0xAAAAAA
-        );
-
-        colorPaletteButtonX = left + 220;
-        colorPaletteButtonY = row + 64;
-        int swatchColor = this.menu.getColorRgb();
-        guiGraphics.fill(colorPaletteButtonX, colorPaletteButtonY,
-                colorPaletteButtonX + 18, colorPaletteButtonY + 14,
-                CityColors.argb(swatchColor, 0xFF));
-        guiGraphics.renderOutline(colorPaletteButtonX - 1, colorPaletteButtonY - 1, 20, 16, 0xFFB78A43);
-        guiGraphics.drawString(
-                this.font,
-                Component.literal(String.format(java.util.Locale.ROOT, "#%06X", swatchColor)),
-                colorPaletteButtonX + 24,
-                colorPaletteButtonY + 3,
-                0xFFFFFF
-        );
-
-        if (this.menu.canManageTerritory()) {
+        int controls = row + TERRITORY_CHECKBOX_TOP;
+        WorldMapChrome.rounded(g, x, controls, 199, 36, 5, CommunityStyle.INSET);
+        WorldMapChrome.rounded(g, x + 8, controls + 7, 22, 22, 4, CommunityStyle.EDGE);
+        WorldMapChrome.rounded(g, x + 9, controls + 8, 20, 20, 3, CityColors.argb(menu.getColorRgb(), 0xFF));
+        g.drawString(font, CityPylonTheme.fit(font, territoryLabel("color_label"), 73),
+                x + 36, controls + 7, CommunityStyle.MUTED, false);
+        g.drawString(font, String.format(java.util.Locale.ROOT, "#%06X", menu.getColorRgb() & 0xFFFFFF),
+                x + 36, controls + 20, CommunityStyle.TEXT, false);
+        if (manage) {
             var palette = paletteControl();
-            boolean hovered = palette.contains(mouseX, mouseY);
-            guiGraphics.fill(palette.x(), palette.y(), palette.right(), palette.bottom(),
-                    hovered ? 0xFF4A3A20 : 0xFF303638);
-            guiGraphics.renderOutline(palette.x(), palette.y(), palette.width(), palette.height(),
-                    hovered ? 0xFFB78A43 : 0xFF596064);
-            guiGraphics.drawCenteredString(this.font,
-                    Component.translatable("gui.createcityexpansioncore.city.color.change"),
-                    palette.x() + palette.width()/2, palette.y() + (palette.height()-8)/2,
-                    hovered ? 0xFFFFFFFF : 0xFFD3D8DA);
+            boolean over = palette.contains(mouseX, mouseY);
+            float motion = paletteMotion.draw(g, palette.x(), palette.y(), palette.width(), palette.height(),
+                    true, false, false, false, over, false, false, com.example.examplemod.client.CommunityFx.reduced);
+            SocialHubIcons.Icon.EDIT.draw(g, palette.x() + 5, palette.y() + (palette.height() - 16) / 2, over, motion);
+            g.drawString(font, CityPylonTheme.fit(font, territoryLabel("color.change"), palette.width() - 28),
+                    palette.x() + 24, palette.y() + (palette.height() - font.lineHeight) / 2, CommunityStyle.TEXT, false);
         }
 
-        var checkbox = territoryControl(left, row + TERRITORY_CHECKBOX_TOP);
-        int checkboxX = checkbox.x();
-        int checkboxY = checkbox.y() + 3;
-        int boxSize = Math.max(4, Math.min(checkbox.width(), checkbox.height() - 7));
+        var checkbox = territoryControl(left, controls);
+        boolean over = checkbox.contains(mouseX, mouseY);
+        float motion = borderMotion.draw(g, checkbox.x(), checkbox.y(), checkbox.width(), checkbox.height(),
+                true, false, false, showTerritory, over, false, false, com.example.examplemod.client.CommunityFx.reduced);
+        int boxX = checkbox.x() + 9, boxY = checkbox.y() + (checkbox.height() - 16) / 2;
+        WorldMapChrome.rounded(g, boxX, boxY, 16, 16, 3, showTerritory ? CommunityStyle.ACCENT : CommunityStyle.EDGE);
+        WorldMapChrome.rounded(g, boxX + 1, boxY + 1, 14, 14, 2, CommunityStyle.INSET);
+        if (showTerritory) SocialHubIcons.Icon.CHECK.draw(g, boxX, boxY, true, motion);
+        g.drawString(font, CityPylonTheme.fit(font, territoryLabel("show_boundaries"), checkbox.width() - 40),
+                boxX + 23, boxY - 3, CommunityStyle.TEXT, false);
+        g.drawString(font, showTerritory ? "Видны в мире" : "Скрыты в мире", boxX + 23, boxY + 10,
+                showTerritory ? CommunityStyle.ACCENT : CommunityStyle.MUTED, false);
 
-        guiGraphics.fill(
-                checkboxX,
-                checkboxY,
-                checkboxX + boxSize,
-                checkboxY + boxSize,
-                0xFF1A1A1A
-        );
-
-        guiGraphics.renderOutline(
-                checkboxX,
-                checkboxY,
-                boxSize,
-                boxSize,
-                0xFF6A6A6A
-        );
-
-        if (showTerritory) {
-
-            guiGraphics.fill(
-                    checkboxX + 3,
-                    checkboxY + 3,
-                    checkboxX + boxSize - 3,
-                    checkboxY + boxSize - 3,
-                    0xFFB78A43
-            );
+        territoryButton(g, false, manage, mouseX, mouseY);
+        territoryButton(g, true, manage && mayor, mouseX, mouseY);
+        int hintY = row + (height < 184 ? 136 : 150);
+        int hintHeight = height - (hintY - row) - 8;
+        if (hintHeight >= 23) {
+            WorldMapChrome.rounded(g, x, hintY, CONTENT_WIDTH - 16, hintHeight, 4, CommunityStyle.INSET);
+            SocialHubIcons.Icon.PROJECTS.draw(g, x + 10, hintY + (hintHeight - 16) / 2, false, 0);
+            Component note = manage ? Component.translatable("gui.createcityexpansioncore.city.claim_hint")
+                    : Component.literal("Управлять участками могут мэр и администраторы города.");
+            var lines = font.split(note, CONTENT_WIDTH - 62);
+            int rows = Math.min(2, lines.size());
+            for (int i = 0; i < rows; i++) {
+                g.drawString(font, lines.get(i), x + 34, hintY + (hintHeight - 10 * rows) / 2 + i * 10,
+                        CommunityStyle.MUTED, false);
+            }
         }
+    }
 
-        guiGraphics.drawString(
-                this.font,
-                Component.translatable("gui.createcityexpansioncore.city.show_boundaries"),
-                checkboxX + 22,
-                checkboxY + 3,
-                showTerritory
-                        ? 0xFFFFFF
-                        : 0xAAAAAA
-        );
+    private Component territoryLabel(String key) {
+        String text = tr("gui.createcityexpansioncore.city." + key);
+        return Component.literal(text.isEmpty() ? text : text.substring(0, 1) + text.substring(1).toLowerCase(java.util.Locale.ROOT));
+    }
 
-        if (this.menu.canManageTerritory()) {
-            guiGraphics.drawString(
-                    this.font,
-                    Component.translatable("gui.createcityexpansioncore.city.claim_hint"),
-                    checkboxX,
-                    checkboxY + 22,
-                    0xAAAAAA
-            );
-        }
+    private void territoryMetric(GuiGraphics g, int x, int y, int width, SocialHubIcons.Icon icon,
+                                 String key, Component value, int color) {
+        WorldMapChrome.rounded(g, x, y, width, 44, 5, CommunityStyle.RAISED);
+        icon.draw(g, x + 8, y + 10, true, 0);
+        g.drawString(font, CityPylonTheme.fit(font, territoryLabel(key), width - 34),
+                x + 29, y + 7, CommunityStyle.MUTED, false);
+        g.drawString(font, CityPylonTheme.fit(font, value, width - 34), x + 29, y + 21, color, false);
+    }
+
+    private void territoryButton(GuiGraphics g, boolean move, boolean enabled, int mouseX, int mouseY) {
+        var box = landControl(move);
+        boolean hover = enabled && box.contains(mouseX, mouseY);
+        float motion = (move ? relocationMotion : estateMotion).draw(g, box.x(), box.y(), box.width(), box.height(),
+                enabled, !move, false, false, hover, false, false, com.example.examplemod.client.CommunityFx.reduced);
+        var icon = !enabled ? SocialHubIcons.Icon.ACCESS : move ? SocialHubIcons.Icon.TRANSFER : SocialHubIcons.Icon.HOME;
+        icon.draw(g, box.x() + 9, box.y() + (box.height() - 16) / 2, enabled, motion);
+        String label = move ? "Перенос города" : "Владения";
+        String detail = enabled ? move ? "Выбрать новое место" : "Основание и расширение"
+                : move ? "Только мэр" : "Мэр и администраторы";
+        int textY = box.y() + (box.height() - 21) / 2;
+        g.drawString(font, CityPylonTheme.fit(font, Component.literal(label), box.width() - 52), box.x() + 32, textY,
+                enabled ? CommunityStyle.TEXT : CommunityStyle.MUTED, false);
+        g.drawString(font, CityPylonTheme.fit(font, Component.literal(detail), box.width() - 52),
+                box.x() + 32, textY + 13, enabled && !move ? CommunityStyle.ACCENT : CommunityStyle.MUTED, false);
+        if (enabled) SocialHubIcons.Icon.CHEVRON.draw(g, box.right() - 19, box.y() + (box.height() - 16) / 2, hover, motion);
+    }
+
+    private int territoryHeight() {
+        return Math.min(203, contentTop() + CONTENT_BODY_BOTTOM - managementBodyTop(contentTop()) - 3);
+    }
+
+    private CityPylonUiLayout.Rect landControl(boolean move) {
+        boolean compact = territoryHeight() < 184;
+        return workspaceControl(move ? "territory.relocate" : "territory.estates",
+                contentLeft() + (move ? 213 : 8), managementBodyTop(contentTop()) + (compact ? 99 : 102),
+                199, compact ? 31 : 40);
     }
 
     private CityPylonUiLayout.Rect paletteControl() {
-        return workspaceControl("territory.palette", colorPaletteButtonX + COLOR_BUTTON_OFFSET,
-                colorPaletteButtonY - 1, 96, 16);
+        return workspaceControl("territory.palette", contentLeft() + 120,
+                managementBodyTop(contentTop()) + TERRITORY_CHECKBOX_TOP + 6, 81, 24);
     }
 
     private CityPylonUiLayout.Rect territoryControl(int left, int top) {
-        return workspaceControl("territory.boundaries", left, top - 3, CONTENT_WIDTH - 39, 21);
+        return workspaceControl("territory.boundaries", left + 213, top, 199, 36);
     }
 
-    /** Границы кнопки палитры считаются при отрисовке и переиспользуются обработкой клика. */
-    private int colorPaletteButtonX;
-    private int colorPaletteButtonY;
+    private final LogisticsCommunityChrome.Control paletteMotion = new LogisticsCommunityChrome.Control();
+    private final LogisticsCommunityChrome.Control borderMotion = new LogisticsCommunityChrome.Control();
+    private final LogisticsCommunityChrome.Control estateMotion = new LogisticsCommunityChrome.Control();
+    private final LogisticsCommunityChrome.Control relocationMotion = new LogisticsCommunityChrome.Control();
 
     /*
      * =========================================
@@ -2544,7 +2448,7 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
                 ),
                 toolbar.x(),
                 layout.toolbarLabelY(),
-                0xAAAAAA
+                CommunityStyle.MUTED
         );
 
         int countX =
@@ -2563,7 +2467,7 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
                 ),
                 countX,
                 layout.toolbarLabelY(),
-                0xFFFFFF
+                CommunityStyle.TEXT
         );
 
         /*
@@ -2643,7 +2547,7 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
                     track.y(),
                     track.right() + 2,
                     track.bottom(),
-                    0xFF292929
+                    CommunityStyle.INSET
             );
 
             guiGraphics.fill(
@@ -2651,7 +2555,7 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
                     thumb.y(),
                     thumb.right(),
                     thumb.bottom(),
-                    0xFFB78A43
+                    CommunityStyle.ACCENT
             );
         }
     }
@@ -2683,13 +2587,8 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
         int offsetX = card.x() - original.x();
         int offsetY = card.y() - original.y();
 
-        guiGraphics.fill(
-                card.x(),
-                card.y(),
-                card.right(),
-                card.bottom(),
-                card.contains(mouseX, mouseY) ? 0xFF263137 : 0xFF181818
-        );
+        WorldMapChrome.rounded(guiGraphics, card.x(), card.y(), card.width(), card.height(), 4,
+                card.contains(mouseX, mouseY) ? CommunityStyle.RAISED : CommunityStyle.INSET);
 
         CityMember.Role role =
                 member.getRole();
@@ -2698,7 +2597,7 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
                 switch (role) {
 
                     case OWNER ->
-                            0xFFB78A43;
+                            CommunityStyle.ACCENT;
 
                     case ADMIN ->
                             0xFFCC5555;
@@ -2775,7 +2674,7 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
                     avatar.y(),
                     avatar.right(),
                     avatar.bottom(),
-                    0xFF252525
+                    CommunityStyle.RAISED
             );
         }
 
@@ -2797,7 +2696,7 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
                 ),
                 textX,
                 layout.nicknameY(visibleIndex) + offsetY,
-                0xFFFFFF
+                CommunityStyle.TEXT
         );
 
         /*
@@ -2885,8 +2784,8 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
                     gear.width(),
                     gear.height(),
                     gear.contains(mouseX, mouseY)
-                            ? 0xFFFFC978
-                            : 0xFFB78A43
+                            ? CommunityStyle.ACCENT
+                            : CommunityStyle.ACCENT
             );
         }
     }
@@ -2979,56 +2878,61 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
 
         guiGraphics.drawString(this.font, Component.translatable(
                         "gui.createcityexpansioncore.city.level", romanLevel(this.menu.getCityLevel())),
-                left, body + 0, 0xFFFFFFFF);
+                left, body + 0, CommunityStyle.TEXT);
         guiGraphics.drawString(this.font, Component.translatable(
                         "gui.createcityexpansioncore.city.project_capacity",
                         this.menu.getPlotCount(), this.menu.getProjectCapacity()),
-                left + 125, body + 0, 0xFFB78A43);
+                left + 125, body + 0, CommunityStyle.ACCENT);
 
         List<CityProjectSnapshot> projects = this.menu.getProjects();
         projectScroll=Math.clamp(projectScroll,0,Math.max(0,projects.size()-2));
         if(projects.size()>2)guiGraphics.drawString(font,"↕ "+(projectScroll+1)+"–"+(projectScroll+2)+" / "+projects.size(),
-                left+CONTENT_WIDTH-86,body,0xffefc480,false);
+                left+CONTENT_WIDTH-86,body,CommunityStyle.ACCENT,false);
         projects=projects.subList(projectScroll,projects.size());
         for (int index = 0; index < Math.min(2, projects.size()); index++) {
             CityProjectSnapshot project = projects.get(index);
             int cardY = body + PROJECT_CARD_TOP + index * PROJECT_CARD_PITCH;
-            guiGraphics.fill(left, cardY, left + CONTENT_WIDTH, cardY + 34, 0xFF192125);
-            guiGraphics.renderOutline(left, cardY, CONTENT_WIDTH, 34, 0xFF455159);
+            WorldMapChrome.rounded(guiGraphics, left, cardY, CONTENT_WIDTH, 34, 4, CommunityStyle.EDGE);
+            WorldMapChrome.rounded(guiGraphics, left + 1, cardY + 1, CONTENT_WIDTH - 2, 32, 3,
+                    CommunityStyle.INSET);
             Component resource = resourceName(project.resourceId());
             guiGraphics.drawString(this.font, Component.translatable(
                             "gui.createcityexpansioncore.project.mine_summary",
                             resource, Math.round(project.richness() * 100.0)),
-                    left + 6, cardY + 3, 0xFFFFFFFF);
+                    left + 6, cardY + 3, CommunityStyle.TEXT);
             guiGraphics.drawString(this.font,
-                    projectStatus(project.status()), left + 6, cardY + 13, 0xFF9EADB3);
+                    projectStatus(project.status()), left + 6, cardY + 13, CommunityStyle.MUTED);
 
-            String creator = project.creatorId().toString().substring(0, 6);
-            guiGraphics.drawString(this.font, Component.translatable(
+            String creator = this.menu.getMembers().stream()
+                    .filter(member -> member.getPlayerId().equals(project.creatorId()))
+                    .findFirst().map(this::getMemberName)
+                    .orElseGet(() -> ClientPlayerNames.display(project.creatorId(),""));
+            Component location = Component.translatable(
                             "gui.createcityexpansioncore.project.location",
                             project.controllerPos().getX(), project.controllerPos().getZ(),
-                            project.dimensionId().getPath(), creator),
-                    left + 6, cardY + 23, 0xFF7E8D93);
+                            project.dimensionId().getPath(), creator);
             boolean confirm = project.projectId().equals(this.decommissionConfirmation);
             var action = projectAction(left, cardY, index);
+            guiGraphics.drawString(this.font,WorldMapChrome.fit(this.font,location,action.x()-left-12),
+                    left + 6, cardY + 23, CommunityStyle.MUTED);
             guiGraphics.fill(action.x(), action.y(), action.right(), action.bottom(),
                     confirm ? 0xFF6B2828 : 0xFF33262A);
             guiGraphics.drawCenteredString(this.font, Component.translatable(confirm
                             ? "gui.createcityexpansioncore.common.confirm"
                             : "gui.createcityexpansioncore.project.decommission"),
-                    action.x() + action.width()/2, action.y() + (action.height()-8)/2, confirm ? 0xFFFFFFFF : 0xFFFF8C8C);
+                    action.x() + action.width()/2, action.y() + (action.height()-8)/2, confirm ? CommunityStyle.TEXT : 0xFFFF8C8C);
         }
         if (projects.isEmpty()) {
             guiGraphics.drawString(this.font, Component.translatable(
                             "gui.createcityexpansioncore.project.none"),
-                    left, body + PROJECT_CARD_TOP + 13, 0xFF888888);
+                    left, body + PROJECT_CARD_TOP + 13, CommunityStyle.MUTED);
         }
     }
 
     private void renderDevelopment(GuiGraphics g,int left,int top,int mx,int my) {
         var body=managementBody(top);
         if(developmentAnimationTicks>=0){
-            g.drawCenteredString(font,"Город достиг уровня "+menu.getCityLevel(),left+CONTENT_WIDTH/2,body.top()+60,0xffefc480);
+            g.drawCenteredString(font,"Город достиг уровня "+menu.getCityLevel(),left+CONTENT_WIDTH/2,body.top()+60,CommunityStyle.ACCENT);
             g.drawCenteredString(font,"Доступно участков: "+menu.getProjectCapacity(),left+CONTENT_WIDTH/2,body.top()+82,0xff87d5ad);
             return;
         }

@@ -22,13 +22,13 @@ $env:GRADLE_USER_HOME = Join-Path $env:USERPROFILE '.gradle'
 
 [gradle/dev-mods.gradle](gradle/dev-mods.gradle) разделяет compile API и полные моды:
 
-- Для компиляции используются Create `6.0.10-280:slim`, Ponder `1.0.82+mc1.21.1`, EE, TFMG 1.2.0 и опциональные API из `libs/`.
-- Для запуска Gradle помещает полный Create, внешний Ponder, EE и TFMG в `run/mods/`.
+- Для компиляции используются Create `6.0.10-280:slim`, Ponder `1.0.82+mc1.21.1`, EE, TFMG CE 1.2.3a и опциональные API из `libs/`.
+- Для запуска Gradle помещает полный Create, внешний Ponder, EE, TFMG CE, Bits 'n' Bobs 2.3.5, Azimuth 1.4.10 и Struts 1.3.1 в `run/mods/`.
 - полный Create содержит JarJar-зависимости Flywheel 1.0.6, Registrate MC1.21-1.3.0+67 и Ponder 1.0.82.
 
-`prepareDevMods` скачивает закреплённые зависимости и копирует EE из репозитория. Для TFMG можно задать `-PtfmgJar=<путь к JAR>` или положить файл в `../tfmg-1.2.0.jar`. В остальных случаях Gradle получает закреплённый артефакт из CurseMaven. При конфликтующих версиях подготовка останавливается и перечисляет файлы.
+`prepareDevMods` скачивает закреплённые зависимости и копирует EE, TFMG CE и Bits 'n' Bobs с зависимостями из `libs/`. Для локальной копии той же версии TFMG CE можно задать `-PtfmgJar=<путь к JAR>`. Перед первым запуском перенесите старый `tfmg-1.2.0.jar` из `run/mods/` в резервную папку. При конфликтующих версиях подготовка останавливается и перечисляет файлы.
 
-Чтобы проверить обязательность TFMG, запустите `./gradlew -I tools/powerbridge-gametest.init.gradle -PpowerBridgeWithoutTfmg runGameTestServer`. Задача проверяет сообщение NeoForge об отсутствующем TFMG при запуске отдельного сервера. Без этого параметра запускаются игровые тесты DC-моста с TFMG 1.2.0.
+Чтобы проверить обязательность TFMG, запустите `./gradlew -I tools/powerbridge-gametest.init.gradle -PpowerBridgeWithoutTfmg runGameTestServer`. Задача проверяет сообщение NeoForge об отсутствующем TFMG при запуске отдельного сервера. Без этого параметра запускаются игровые тесты DC-моста с TFMG CE 1.2.3a.
 
 ```powershell
 .\gradlew.bat verifyDevMods

@@ -7,7 +7,8 @@
     if (manifest?.approved !== true || !/^\d+\.\d+\.\d+$/.test(manifest.version)) return;
     const installer = 'https://api.recreated.ru/launcher/macos-aarch64/versions/' +
       manifest.version + '/RE-CREATED-Launcher-aarch64.app.zip';
-    if (manifest.installerUrl === installer) document.getElementById('mac-download').href = installer;
+    if (manifest.installerUrl !== installer) return;
+    for (const link of document.querySelectorAll('[data-mac-download]')) link.href = installer;
   } catch {
     // Keep the known published installer when the release metadata is unavailable.
   }

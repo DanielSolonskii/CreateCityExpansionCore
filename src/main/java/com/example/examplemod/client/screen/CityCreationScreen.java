@@ -96,7 +96,7 @@ public class CityCreationScreen extends Screen {
         line(g,text("territory",CityPlot.PLOT_SIZE,CityPlot.PLOT_SIZE),x,y+30,w);
         line(g,text("center",pylonPos.getX(),pylonPos.getZ()),x,y+44,w);
         if(m.height()>110) {
-            line(g,text("founder",minecraft.player==null?"":minecraft.player.getName().getString()),x,y+60,w);
+            line(g,text("founder",minecraft.player==null?"":ClientPlayerNames.display(minecraft.player.getUUID(),"")),x,y+60,w);
             g.drawWordWrap(font,text("colour_later"),x,y+80,w,CityPylonTheme.MUTED);
         }
         g.fill(p.x()+14,p.bottom()-51,p.right()-14,p.bottom()-50,CityPylonTheme.LINE);
@@ -104,7 +104,8 @@ public class CityCreationScreen extends Screen {
                 created?CityPylonTheme.GREEN:status.equals("ready")||waiting?CityPylonTheme.MUTED:0xFFDB9A87,false);
         submit.active=!waiting&&!created&&!draft.trim().isEmpty();
         submit.setMessage(text(waiting?"sending":"create"));
-        super.render(g,mx,my,pt);
+        // Screen.render also draws the background, which is already behind the form.
+        for (var widget : this.renderables) widget.render(g,mx,my,pt);
     }
     private void line(GuiGraphics g,Component text,int x,int y,int w){g.drawString(font,CityPylonTheme.fit(font,text,w),x,y,CityPylonTheme.TEXT,false);}
     @Override public boolean mouseClicked(double x,double y,int button){
@@ -122,7 +123,7 @@ public class CityCreationScreen extends Screen {
         FoundingButton(WorldMapUiLayout.Rect r,Component label,boolean primary,OnPress press){super(r.x(),r.y(),r.width(),r.height(),label,press,DEFAULT_NARRATION);this.primary=primary;}
         @Override protected void renderWidget(GuiGraphics g,int mx,int my,float pt){
             CityPylonTheme.button(g,Minecraft.getInstance().font,getX(),getY(),getWidth(),getHeight(),getMessage(),primary&&active,isHoveredOrFocused());
-            if(!active)g.fill(getX(),getY(),getX()+getWidth(),getY()+getHeight(),0x55222C30);
+            if(!active)g.fill(getX(),getY(),getX()+getWidth(),getY()+getHeight(),0x55000000);
         }
     }
 }

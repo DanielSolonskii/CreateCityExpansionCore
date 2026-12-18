@@ -2,6 +2,7 @@ package com.example.examplemod.client.screen;
 
 import com.example.examplemod.client.logistics.AtlasTradeDirectory;
 import com.example.examplemod.city.CityPublicProfile;
+import com.example.examplemod.city.CityPlot;
 import com.example.examplemod.citymap.CityMapFeature;
 
 import com.example.examplemod.client.CityWorldMapSession;
@@ -54,9 +55,74 @@ import java.util.Locale;
 public final class PolishedWorldMapScreen extends Screen {
     final BoardMapOverlay boardPins=new BoardMapOverlay();
     private net.minecraft.core.BlockPos boardFocus;
+    private net.minecraft.core.BlockPos requestedPlan;
+    private boolean requestedWarFront;
+    private UUID requestedWarId;
+    private CityPlot requestedWarTarget;
+
+    ResourceLocation warDimension() { return map.dimensionId(); }
+
+    static void showWarFront(Screen parent) {
+        if (parent instanceof WarScreen desk) showWarFront(parent,desk.focusedWar(),desk.focusedTarget());
+        else {
+            var battle=WarPresentation.focus(com.example.examplemod.client.WarClient.view(),null);
+            showWarFront(parent,battle==null?null:battle.id(),battle==null?null:battle.target());
+        }
+    }
+
+    /** Open the dimension where the server places the fight, even when the player is elsewhere. */
+    public static void showWarFront(Screen parent,UUID war,CityPlot target) {
+        var client=net.minecraft.client.Minecraft.getInstance();
+        if (client.level==null || client.getConnection()==null) return;
+        var view=com.example.examplemod.client.WarClient.view();
+        var dimension=WarPresentation.destination(client.level.dimension().location(),view,target);
+        CityPublicDirectory.open(dimension);
+        var atlas=new PolishedWorldMapScreen(CityWorldMapSession.INSTANCE);
+        atlas.requestedDimension=dimension;
+        atlas.requestedWarFront=true;
+        atlas.requestedWarId=war;
+        atlas.requestedWarTarget=target;
+        atlas.returnToCommunity(parent);
+        client.setScreen(atlas);
+    }
+
+    void returnToWarFront(UUID war,CityPlot target) {
+        boolean remote=target!=null && !map.dimensionId().equals(target.dimension());
+        if (remote && !readOnly) {
+            // A pylon editor must stay bound to the menu's dimension.
+            if (minecraft.player!=null) minecraft.player.sendSystemMessage(WarScreen.tr("pylon_route",
+                    WarScreen.world(target.dimension()),target.centerX(),target.centerZ()));
+            return;
+        }
+        closeAtlasTool();
+        requestedWarId=war;
+        requestedWarTarget=target;
+        requestedWarFront=true;
+        if (remote) {
+            searchJump=null;
+            requestedDimension=target.dimension();
+            savePreferences();
+            discardOwnedPanel();
+            library=null;
+            viewLibraries.clear();
+            preferenceWorld=null;
+            preferences=null;
+            CityPublicDirectory.open(requestedDimension);
+            directoryView=CityPublicDirectory.viewId();
+        }
+    }
+    void openBoardPlan(com.example.examplemod.projectboard.BoardMapIndex.Pin pin){
+        if(pin.plan()==null || !planningAvailable())return;
+        boardPins.focus(pin.pos());
+        map.setOverlay(CityMapPanel.Overlay.PROJECTS,true);
+        openAtlasTool(new BoardPlanScreen(this,map,pin));
+    }
     private ResourceLocation boardDimension;
 
     static void showCommunityBoard(ResourceLocation dimension,net.minecraft.core.BlockPos pos){
+        showCommunityBoard(dimension,pos,false);
+    }
+    static void showCommunityBoard(ResourceLocation dimension,net.minecraft.core.BlockPos pos,boolean editPlan){
         var client=net.minecraft.client.Minecraft.getInstance();
         var parent=client.screen;
         com.example.examplemod.client.CityPublicDirectory.open(dimension);
@@ -64,15 +130,31 @@ public final class PolishedWorldMapScreen extends Screen {
         atlas.requestedDimension=dimension;
         atlas.boardDimension=dimension;
         atlas.boardFocus=pos;
-        atlas.returnToCommunity(parent);
+        if(editPlan)atlas.requestedPlan=pos;
+        if (parent instanceof SocialHubScreen) SocialHubScreen.retainMap(atlas);
+        else atlas.returnToCommunity(parent);
         client.setScreen(atlas);
     }
     /* Dispatcher surfaces share one palette. City ownership and alerts keep their map semantics. */
-    private static final int PANEL_ALT = WorldMapChrome.RAISED;
-    private static final int FRAME = WorldMapChrome.EDGE;
-    private static final int ACCENT = WorldMapChrome.ACCENT;
-    private static final int TEXT = WorldMapChrome.TEXT;
-    private static final int MUTED = WorldMapChrome.MUTED;
+    private final DispatchMotion.Transition inspectorMotion = new DispatchMotion.Transition(1);
+    private final DispatchMotion.Transition intro = new DispatchMotion.Transition(0);
+    private final DispatchMotion.Transition legendReveal = new DispatchMotion.Transition(0);
+    private final DispatchMotion.Transition toolsReveal = new DispatchMotion.Transition(0);
+    private WorldMapUiLayout.Rect panelButton;
+    private WorldMapUiLayout.Rect findButton, layersButton;
+    private final DispatchMotion.Transition overviewReveal = new DispatchMotion.Transition(0);
+    private boolean panelHidden;
+    private CityMapPanel.Selection hiddenSelection;
+    private double panelFraction = 1;
+    private double opening;
+
+    private static final int PANEL_ALT = CommunityStyle.RAISED;
+    private static final int FRAME = CommunityStyle.EDGE;
+    private static final int ACCENT = CommunityStyle.ACCENT;
+    private static final int TEXT = CommunityStyle.TEXT;
+    private static final int MUTED = CommunityStyle.MUTED;
+    // The same width feeds the textbox, clipping, search results and hit testing.
+    private static final int SEARCH_WIDTH = 344;
     private static final long TOOLTIP_DELAY_MILLIS = 350L;
     private static boolean tutorialSeen;
 
@@ -183,14 +265,25 @@ public final class PolishedWorldMapScreen extends Screen {
     private ViewEdit viewEdit = ViewEdit.NONE;
     private UUID selectedView;
     private AtlasWorkspace library;
-    private AtlasPlanEditor planEditor;
-    private static final int PLAN_TOOL = 13;
+    private static final int PROJECTS_TOOL = 13;
     private static final int PLACE_TOOL=14, RECALCULATE_TOOL=15, PASSENGER_TOOL=16, CARTOGRAPHY_TOOL=17;
     private UUID drawingCity;
     private record DrawingCity(AtlasWorkspace.Area area, UUID id) {}
     private static DrawingCity lastDrawingCity;
     private boolean recalculateToolVisible;
     private Screen atlasTool;
+    private final EstateAtlas estateAtlas = new EstateAtlas();
+    private final PoliticalAtlas politics = new PoliticalAtlas(estateAtlas.borders());
+
+    boolean acceptEstateEditor(com.example.examplemod.network.LandViewPayload result) {
+        return mode == Mode.CITIES && mainControls() && planningAvailable() && estateAtlas.accept(result);
+    }
+
+    void closeEstateEditor(com.example.examplemod.network.LandViewPayload result) {
+        closeAtlasTool();
+        estateAtlas.editorClosed(result);
+        CityPublicDirectory.refreshAfterLandEdit();
+    }
     private boolean openClimateWhenReady;
 
     public static PolishedWorldMapScreen climateMap(CityPylonScreen parent) {
@@ -218,17 +311,6 @@ public final class PolishedWorldMapScreen extends Screen {
     private boolean planningAvailable() {
         return library != null && data != null && library.area.dimension().equals(data.getDimensionId().toString())
                 && library.area.world().equals(com.example.examplemod.client.CityPublicDirectory.worldId(data.getDimensionId()));
-    }
-    private void exitPlanEditor() {
-        planEditor=null;
-        if(map!=null)map.setPrecisionInput(false);
-    }
-    private void openPlanEditor() {
-        if(!planningAvailable() || map==null)return;
-        map.cancelPersonalTools();map.interruptCamera();map.setPrecisionInput(true);
-        LogisticsMapOverlay.cancelAutomaticFocus();
-        planEditor=new AtlasPlanEditor(map,library.engineeringDrafts(),this::exitPlanEditor);
-        planEditor.init(minecraft,width,height);
     }
     private final java.util.Map<AtlasWorkspace.Area, AtlasWorkspace> viewLibraries = new java.util.LinkedHashMap<>();
     private static java.lang.ref.WeakReference<Object> lastLibraryConnection = new java.lang.ref.WeakReference<>(null);
@@ -370,17 +452,26 @@ private AtlasPreferences preferences;
 
     private net.minecraft.resources.ResourceLocation requestedDimension;
     public boolean acceptsDirectory(com.example.examplemod.network.CityDirectoryPayload payload) {
+        var anchor = data.getPylonPos();
         if (requestedDimension != null) {
             if (!requestedDimension.equals(payload.dimension())) return false;
-            if (payload.offset() == 0 && this.readOnly) CityWorldMapSession.INSTANCE.begin(payload.anchor(), payload.dimension());
-            return true;
+        } else if (anchor != null && !payload.dimension().equals(data.getDimensionId())) {
+            return false;
         }
-        boolean accepted = this.data.getPylonPos() == null || payload.dimension().equals(this.data.getDimensionId());
-        if (accepted && this.readOnly && payload.offset() == 0 && this.data.getPylonPos() != null && !payload.anchor().equals(this.data.getPylonPos())) {
-            savePreferences(); discardOwnedPanel(); preferences = null; sessionForcedTracks = false;
+        if (!readOnly || payload.offset() != 0) return true;
+
+        // A board or route can open on a remembered anchor before the server replies.
+        // The panel keeps its original anchor, so it must follow a changed binding.
+        boolean moved = anchor != null && (!payload.anchor().equals(anchor) || !payload.dimension().equals(data.getDimensionId()));
+        if (moved) {
+            savePreferences();
+            discardOwnedPanel();
+            preferences = null;
+            sessionForcedTracks = false;
+        }
+        if (moved || anchor == null && requestedDimension != null)
             CityWorldMapSession.INSTANCE.begin(payload.anchor(), payload.dimension());
-        }
-        return accepted;
+        return true;
     }
     public void directoryReady(com.example.examplemod.network.CityDirectoryPayload payload) {
         requestedDimension = null;
@@ -421,11 +512,12 @@ private AtlasPreferences preferences;
         measureLabels();
         // The search field is positioned from the same popover the renderer uses, so the box and the
         // plate around it cannot drift apart at any width.
-        WorldMapUiLayout.Rect search = WorldMapUiLayout.searchPopover(this.width, this.modeLabelWidths, this.globalLabelWidths, 0, 228);
-        this.searchBox = new EditBox(this.font, search.x() + 11, search.y() + 6, Math.max(8, search.width() - 22), 14,
+        WorldMapUiLayout.Rect search = WorldMapUiLayout.searchPopover(this.width, this.modeLabelWidths, this.globalLabelWidths, 0, SEARCH_WIDTH);
+        this.searchBox = new EditBox(this.font, search.x() + 31, search.y() + 11, Math.max(8, search.width() - 44), 12,
                 Component.translatable("gui.createcityexpansioncore.world_map.search"));
         this.searchBox.setBordered(false);
         this.searchBox.setMaxLength(64);
+        this.searchBox.setTextColor(TEXT);
         this.searchBox.setHint(Component.translatable("gui.createcityexpansioncore.world_map.search.hint"));
         this.searchBox.setVisible(this.searchOpen);
         /*
@@ -438,7 +530,6 @@ private AtlasPreferences preferences;
         this.searchOffset = retainedOffset;
         addWidget(this.searchBox); // Painted with its popover so opacity and content stay together.
         if(this.searchOpen)setFocused(this.searchBox);
-        if(planEditor!=null)planEditor.init(minecraft,width,height);
         if(atlasTool!=null)atlasTool.init(minecraft,width,height);
     }
 
@@ -471,7 +562,6 @@ private AtlasPreferences preferences;
     @Override
     public void onClose() {
         if(atlasTool!=null){atlasTool.onClose();return;}
-        if(planEditor!=null){planEditor.onClose();return;}
         if (this.minecraft != null) closeTo(this.minecraft::setScreen);
     }
     void closeTo(java.util.function.Consumer<Screen> navigation) {
@@ -496,10 +586,6 @@ private AtlasPreferences preferences;
     public void tick() {
 
         if (!validReturn()) { minecraft.setScreen(null); return; }
-        if(planEditor!=null){
-            if(planEditor.map!=map || !planningAvailable()) {planEditor.detach();exitPlanEditor();}
-            else planEditor.tick();
-        }
         com.example.examplemod.client.AllianceClient.ensure();
         if(this.map!=null&&com.example.examplemod.client.AllianceClient.focusedAlliance!=null&&!com.example.examplemod.client.AllianceClient.focusedAlliance.equals(framedAlliance)&&this.map.focusAlliance(com.example.examplemod.client.AllianceClient.focusedCities))framedAlliance=com.example.examplemod.client.AllianceClient.focusedAlliance;
         if (!this.readOnly && this.parent != null) this.parent.refreshMapClaimAccess();
@@ -648,11 +734,16 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
      */
     private void renderLoading(GuiGraphics graphics) {
         boolean denied = isDenied();
-        graphics.fill(0, 0, this.width, this.height, 0xFF101719);
-        int w = 320;
+        graphics.fill(0, 0, this.width, this.height, CommunityStyle.INSET);
+        int w = Math.min(320, this.width-12);
         int h = denied ? 92 : 74;
         int x = (this.width - w) / 2;
         int y = (this.height - h) / 2;
+        if (requestedWarFront && requestedWarTarget!=null) {
+            var p=requestedWarTarget;
+            var route=WarScreen.tr("route",WarScreen.world(p.dimension()),p.centerX(),p.centerZ());
+            graphics.drawCenteredString(font,WorldMapChrome.fit(font,route,width-12),width/2,y-14,ACCENT);
+        }
         plate(graphics,x,y,w,h);
         graphics.drawCenteredString(this.font,
                 Component.translatable("gui.createcityexpansioncore.world_map.title"),
@@ -682,6 +773,14 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
             graphics.drawCenteredString(this.font,
                     Component.translatable("gui.createcityexpansioncore.world_map.read_only"),
                     this.width / 2, y + 52, MUTED);
+            boolean reduced = com.example.examplemod.client.map.MinimapClient.settings().reducedMotion;
+            int track = w-32;
+            int runner = track / 4;
+            int start = x+16;
+            double phase = reduced ? .5 : .5 - .5*Math.cos(controlFrame / 270_000_000.0);
+            int segment = start + (int)Math.round(phase*(track-runner));
+            graphics.fill(start,y+h-7,start+track,y+h-5,FRAME);
+            graphics.fill(segment,y+h-7,segment+runner,y+h-5,ACCENT);
         }
     }
 
@@ -728,7 +827,7 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
 
     private WorldMapUiLayout.Rect searchResultControl(int index) {
         return editControl("searchResult[" + index + "]",
-                WorldMapUiLayout.searchRow(this.width, this.modeLabelWidths, this.globalLabelWidths, index, 228));
+                WorldMapUiLayout.searchRow(this.width, this.modeLabelWidths, this.globalLabelWidths, index, SEARCH_WIDTH));
     }
 
     @Override
@@ -741,10 +840,6 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
                 == GLFW.GLFW_PRESS;
         syncMapData();
         if(atlasTool!=null){atlasTool.render(graphics,mouseX,mouseY,partialTick);return;}
-        if(planEditor!=null) {
-            if(planEditor.map==map && planningAvailable()){planEditor.render(graphics,mouseX,mouseY,partialTick);return;}
-            planEditor.detach();exitPlanEditor();
-        }
         if (this.map == null) {
             renderLoading(graphics);
             super.render(graphics, mouseX, mouseY, partialTick);
@@ -752,12 +847,31 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
         }
         tooltipOffered=null;
         keyboard.begin();
+        findButton = layersButton = null;
         if (!focusSurface.equals(focusSurface())) { keyboard.reset(); focusSurface=focusSurface(); }
         boolean modalOpen = this.guideOpen || this.problemCenterOpen || this.pendingMutation != null || this.tutorialTicks > 0;
         long now=System.nanoTime();
         boolean[] surfaces={this.layersOpen&&!modalOpen,this.searchOpen&&!modalOpen,this.problemCenterOpen,this.guideOpen,this.pendingMutation!=null};
         for(int i=0;i<surfaces.length;i++)surfaceAlpha[i]=surfaceMotion[i].value(surfaces[i]?1:0,now,this.map.reducedMotion(),140);
         boolean modal = modalOpen || closingModal();
+        opening = intro.value(1,now,map.reducedMotion(),480);
+        var selected = map.getSelection();
+        if (panelHidden && selected != null && !sameTarget(selected,hiddenSelection)) panelHidden = false;
+        if (selected == null) hiddenSelection = null;
+        if (requestedWarFront && CityPublicDirectory.worldId(map.dimensionId())!=null) {
+            applyMode(Mode.POLITICS);
+            politics.requestFocus(requestedWarId);
+            requestedWarFront=false;
+            requestedWarId=null;
+            requestedWarTarget=null;
+            panelHidden=false;
+            searchOpen=layersOpen=false;
+            searchBox.setVisible(false);
+            dismissTutorial();
+        }
+        boolean projectsVisible = mode==Mode.CITIES && projectWorkspace.open();
+        panelFraction = inspectorMotion.value(panelHidden ? 0 : 1, now,
+                map.reducedMotion() || projectsVisible || map.hasPendingClaim(), 210);
         int toolsBottom = layoutViewButtons();
         int hintHeight = 0;
         Component toolHint = null;
@@ -766,12 +880,26 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
             int hintWidth = Math.max(1,WorldMapUiLayout.contextPanelLeft(width) - 2 * NORMAL - 2 * MICRO);
             hintHeight = font.wordWrapHeight(toolHint,hintWidth) + 2 * MICRO;
         }
-        workspace = WorldMapUiLayout.workspace(width,height,toolsBottom,hintHeight,map.getSelection()!=null);
+        double legendProgress=legendReveal.value(legendExpanded ? 1 : 0,now,map.reducedMotion(),190);
+        workspace = WorldMapUiLayout.workspace(width,height,toolsBottom,hintHeight,map.getSelection()!=null,legendProgress>0);
+        if (legendProgress<1 && workspace.legend()!=null) {
+            var legend=workspace.legend();
+            var card=workspace.inspector();
+            int freed=(int)Math.round((legend.height()-WorldMapUiLayout.COMPACT_LEGEND_HEADER)*(1-legendProgress));
+            workspace=new WorldMapUiLayout.Workspace(workspace.map(),
+                    new WorldMapUiLayout.Rect(card.x(),card.y(),card.width(),card.height()+freed),
+                    new WorldMapUiLayout.Rect(legend.x(),legend.y()+freed,legend.width(),legend.height()-freed));
+        }
+        if (!projectsVisible) workspace = WorldMapUiLayout.withInspector(workspace,width,panelFraction);
         var viewport = workspace.map();
         this.map.setChromeAvoidRight(workspace.inspector().x());
-        graphics.fill(0, 0, this.width, this.height, MapPalette.PAPER);
+        graphics.fill(0, 0, this.width, this.height, CommunityStyle.INSET);
         boolean pointerOnMap = !modal && !overActivePopover(mouseX,mouseY) && !closingPopover(mouseX,mouseY);
         int mapMouseX = pointerOnMap ? mouseX : -1, mapMouseY = pointerOnMap ? mouseY : -1;
+        workspace = estateAtlas.prepare(this, map, workspace,
+                mode == Mode.CITIES && !projectsVisible && !planningSession && !LogisticsMapOverlay.isSession(),
+                mainControls() && !modal && !panelHidden, mapMouseX, mapMouseY, keyboard);
+        if (mode==Mode.POLITICS) workspace=politics.prepare(map,workspace);
         projectWorkspace.prepareMap(this.map,this.data.getDimensionId(),viewport,mapMouseX,mapMouseY);
         this.map.setProjectFocus(projectWorkspace.open() && this.mode==Mode.CITIES,projectWorkspace.territoryPicking() && this.mode==Mode.CITIES);
         this.map.setPrecisionInput(false);
@@ -788,22 +916,35 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
             if(mode!=Mode.CITIES)applyMode(Mode.CITIES);
             map.setOverlay(CityMapPanel.Overlay.PROJECTS,true);
             map.centerOn(boardFocus);
+            boardPins.focus(boardFocus);
             boardFocus=null;
         }
+        if(requestedPlan!=null && boardFocus==null && boardPins.ready() && planningAvailable() && boardDimension.equals(map.dimensionId())){
+            var pos=requestedPlan;
+            requestedPlan=null;
+            var site=boardPins.projects().stream().filter(p->p.pos().equals(pos)).findFirst().orElse(null);
+            if(site!=null && site.plan()!=null)openBoardPlan(site);
+            else minecraft.player.displayClientMessage(Component.translatable("board.ccec.plan.stale"),true);
+        }
         map.setBoardPinCount(boardCount);
-        this.map.render(graphics,viewport.x(),viewport.y(),viewport.width(),viewport.height(),mapMouseX,mapMouseY);
+        if (mode==Mode.POLITICS)
+            map.renderPolitical(graphics,viewport.x(),viewport.y(),viewport.width(),viewport.height(),mapMouseX,mapMouseY,
+                    g->politics.paint(g,map,mapMouseX,mapMouseY));
+        else this.map.render(graphics,viewport.x(),viewport.y(),viewport.width(),viewport.height(),mapMouseX,mapMouseY);
         boolean overlaysInteractive = mode==Mode.CITIES && !modal && !layersOpen && !searchOpen && !projectWorkspace.open();
         if(boardCount>0 && !modal)boardPins.render(graphics,map,viewport,overlaysInteractive?mapMouseX:-1,overlaysInteractive?mapMouseY:-1);
-        ProjectWorkspaceClient.render(graphics,map,data.getDimensionId(),viewport,mapMouseX,mapMouseY,overlaysInteractive);
-        com.example.examplemod.client.logistics.LogisticsMapOverlay.render(graphics,map,data.getDimensionId(),viewport.x(),viewport.y(),viewport.width(),viewport.height(),mapMouseX,mapMouseY,overlaysInteractive);
+        if (mode!=Mode.POLITICS) {
+            ProjectWorkspaceClient.render(graphics,map,data.getDimensionId(),viewport,mapMouseX,mapMouseY,overlaysInteractive);
+            com.example.examplemod.client.logistics.LogisticsMapOverlay.render(graphics,map,data.getDimensionId(),viewport.x(),viewport.y(),viewport.width(),viewport.height(),mapMouseX,mapMouseY,overlaysInteractive);
+        }
         if (mode == Mode.GEOLOGY && !modal && !layersOpen && !searchOpen) {
             GeologyWideScanOverlay.render(graphics, map, data.getDimensionId(), viewport.x(), viewport.y(),
                     viewport.width(), viewport.height(), mapMouseX, mapMouseY, hiddenResources);
         }
         if (surfaceAlpha[0]>0) reserveCaptionSpace(layersPopoverBounds());
-        if (surfaceAlpha[1]>0) reserveCaptionSpace(WorldMapUiLayout.searchPopover(
-                width,modeLabelWidths,globalLabelWidths,visibleSearchResults().size(),228));
+        if (surfaceAlpha[1]>0) reserveCaptionSpace(searchPanelBounds());
         this.map.drawLabels(graphics);
+        if (mode==Mode.POLITICS) politics.markers(graphics,map,viewport);
         // 3-4: markers are inside the panel render above; 5-6: chrome and the context column.
         renderTitle(graphics);
         renderModeToolbar(graphics, mouseX, mouseY);
@@ -811,18 +952,29 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
         renderViewButtons(graphics, mouseX, mouseY);
         int hintTop = workspace.inspector().y();
         if (toolHint!=null && viewport.y()>hintTop) {
-            WorldMapChrome.rounded(graphics,viewport.x(),hintTop,viewport.width(),viewport.y()-hintTop,4,WorldMapChrome.INSET);
+            WorldMapChrome.rounded(graphics,viewport.x(),hintTop,viewport.width(),viewport.y()-hintTop,4,CommunityStyle.INSET);
             graphics.enableScissor(viewport.x(),hintTop,viewport.right(),viewport.y());
             try {
                 graphics.drawWordWrap(font,toolHint,viewport.x()+MICRO,hintTop+MICRO,
                         Math.max(1,viewport.width()-2*MICRO),MUTED);
             } finally { graphics.disableScissor(); }
         }
-        if (!projectWorkspace.open() || this.mode != Mode.CITIES) {
-            renderContextCard(graphics);
+        if (mode==Mode.POLITICS) {
+            cardWidth=cardHeight=cardActionCount=0;
+            cardActionY=-1;
+            politics.sidebar(graphics,this,map,workspace.inspector(),mainControls()&&!modal&&!panelHidden ? keyboard : null,
+                    mapMouseX,mapMouseY);
+        } else if (!projectsVisible && workspace.inspector().x() < width) {
+            if (estateAtlas.active()) {
+                cardWidth = cardHeight = cardActionCount = 0;
+                cardActionY = -1;
+                findButton = layersButton = null;
+            } else renderContextCard(graphics);
+            estateAtlas.render(graphics, font);
             if (workspace.legend()!=null) renderModeLegend(graphics);
         } else {
             cardWidth=cardHeight=cardActionCount=0;
+            cardActionY = -1;
         }
         renderStatus(graphics, mouseX, mouseY);
         if(surfaceAlpha[0]>0)MapPresentationDraw.foreground(graphics,200,surfaceAlpha[0],()->renderLayers(graphics,mouseX,mouseY));
@@ -837,32 +989,50 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
         if (focus!=null) {
             var r=visibleFocusBounds(focus);
             if (r.width()>0 && r.height()>0) MapPresentationDraw.foreground(graphics,340,1,
-                    ()->graphics.renderOutline(r.x(),r.y(),r.width(),r.height(),WorldMapChrome.TEXT));
+                    ()->graphics.renderOutline(r.x(),r.y(),r.width(),r.height(),CommunityStyle.TEXT));
         }
         Component tooltip=hoverDelay.samplePointer(map.isMapDragging() || closingModal() ? null : tooltipOffered,
                 net.minecraft.Util.getMillis(),mouseX,mouseY);
         if (tooltip!=null) MapPresentationDraw.foreground(graphics,350,1,()->renderTooltip(graphics,tooltip,mouseX,mouseY));
     }
 
+    private static boolean sameTarget(CityMapPanel.Selection a, CityMapPanel.Selection b) {
+        return b != null && a.kind()==b.kind() && java.util.Objects.equals(a.id(),b.id())
+                && (a.id()!=null || java.util.Objects.equals(a.pos(),b.pos()));
+    }
+
+    private void toggleInspector() {
+        panelHidden = !panelHidden;
+        hiddenSelection = panelHidden ? map.getSelection() : null;
+        CommunityFx.sound("click");
+    }
+
+    private Component dimensionName(ResourceLocation id) {
+        return switch (id.toString()) {
+            case "minecraft:overworld" -> dispatchText("overworld");
+            case "minecraft:the_nether" -> dispatchText("nether");
+            case "minecraft:the_end" -> dispatchText("end");
+            default -> Component.literal(id.getPath().replace('_',' '));
+        };
+    }
+
     private void renderTitle(GuiGraphics graphics) {
-        WorldMapUiLayout.Rect plate = WorldMapUiLayout.title(this.width);
-        plate(graphics, plate.x(), plate.y(), plate.width(), plate.height());
-        MapMarkerRenderer.drawGlyph(graphics, AtlasGlyph.CITY, plate.x() + MICRO, plate.y() + MICRO, ACCENT);
-        Component dimension=Component.literal(this.data.getDimensionId().toString());
-        offerTooltip(dispatchText("dimension",dimension),plate.contains(this.mouseXNow,this.mouseYNow));
-        if (plate.width() <= 32) {
-            if(this.readOnly&&com.example.examplemod.client.CityPublicDirectory.dimensions.size()>1)
-                graphics.drawCenteredString(this.font,"↔",plate.x()+plate.width()/2,plate.bottom()-10,ACCENT);
-            return;
-        }
-        graphics.drawString(this.font,
-                WorldMapChrome.fit(this.font,dispatchText("title"),plate.width()-34),
-                plate.x() + 28, plate.y() + 4, ACCENT, false);
-        WorldMapChrome.rounded(graphics,plate.x()+25,plate.y()+14,plate.width()-29,14,3,PANEL_ALT);
-        graphics.drawString(this.font,WorldMapChrome.fit(this.font,Component.literal(this.data.getDimensionId().getPath()),plate.width()-45),
-                plate.x() + 29, plate.y() + 17, TEXT, false);
-        if (this.readOnly && com.example.examplemod.client.CityPublicDirectory.dimensions.size() > 1)
-            graphics.drawString(this.font, "↔", plate.right() - 12, plate.y() + 17, ACCENT, false);
+        var title = WorldMapUiLayout.title(width);
+        int bottom = WorldMapUiLayout.headerBottom(width,modeLabelWidths,globalLabelWidths);
+        plate(graphics,MICRO,MICRO,width-2*MICRO,bottom);
+        var name = dimensionName(data.getDimensionId());
+        boolean switchable = readOnly && CityPublicDirectory.dimensions.size()>1;
+        boolean over = title.contains(mouseXNow,mouseYNow);
+        offerTooltip(dispatchText(switchable ? "switch_dimension" : "dimension",name),over && mainControls());
+        AtlasChrome.compass(graphics,title.x()+4,title.y()+5,opening);
+        if (title.width() > 32) {
+            int left = title.x()+30;
+            graphics.drawString(font,WorldMapChrome.fit(font,dispatchText("atlas"),title.width()-31),left,title.y()+5,ACCENT,false);
+            graphics.drawString(font,WorldMapChrome.fit(font,name,title.width()-(switchable?43:32)),left,title.y()+18,
+                    switchable && over ? ACCENT : MUTED,false);
+            if (switchable) graphics.drawString(font,"↔",title.right()-10,title.y()+18,ACCENT,false);
+        } else if (switchable) graphics.drawString(font,"↔",title.right()-8,title.bottom()-8,ACCENT,false);
+        graphics.vLine(title.right()+3,title.y()+3,title.bottom()-3,FRAME);
     }
 
     /**
@@ -892,12 +1062,12 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
             motion.update(controlFrame,map == null || map.reducedMotion(),enabled && hover,
                     enabled && hover && down,selected);
         }
-        WorldMapChrome.atlasControl(g,bounds,enabled,primary,danger,quiet,motion,hover,selected);
+        AtlasChrome.control(g,bounds,enabled,primary,danger,quiet,motion,hover,selected);
     }
     private void renderModeToolbar(GuiGraphics graphics, int mouseX, int mouseY) {
         var activeTab=modeControl(this.mode.ordinal());
         WorldMapUiLayout.Rect tabs = WorldMapUiLayout.modeTabs(this.width, this.modeLabelWidths);
-        plate(graphics, tabs.x() - MICRO, tabs.y() - MICRO, tabs.width() + MICRO * 2, tabs.height() + MICRO * 2);
+
         Mode[] modes = Mode.values();
         for (int index = 0; index < modes.length; index++) {
             Mode value = modes[index];
@@ -905,10 +1075,13 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
             boolean selected = value == this.mode;
             boolean enabled = value.available();
             boolean hover = enabled && bounds.contains(mouseX, mouseY);
-            paintControl(graphics,bounds,ControlGroup.MODE,index,hover && mainControls(),enabled,selected,false,false,false);
+            paintControl(graphics,bounds,ControlGroup.MODE,index,hover && mainControls(),enabled,selected,false,false,true);
 
-            MapMarkerRenderer.drawGlyph(graphics, switch (value) { case CITIES -> AtlasGlyph.CITY; case ENERGY -> AtlasGlyph.ENERGY; case GEOLOGY -> AtlasGlyph.MINE; }, bounds.x() + MICRO, bounds.y() + (bounds.height()-AtlasGlyph.SIZE)/2, !enabled ? MUTED : selected ? ACCENT : TEXT);
-            if (WorldMapUiLayout.modeTabsLabelled(this.width)) {
+            if (value==Mode.POLITICS)
+                SocialHubIcons.Icon.ALLIANCE.draw(graphics,bounds.x()+MICRO,bounds.y()+(bounds.height()-16)/2,hover,0);
+            else MapMarkerRenderer.drawGlyph(graphics, value==Mode.CITIES ? AtlasGlyph.CITY : value==Mode.ENERGY ? AtlasGlyph.ENERGY : AtlasGlyph.MINE,
+                    bounds.x()+MICRO,bounds.y()+(bounds.height()-AtlasGlyph.SIZE)/2,!enabled ? MUTED : selected ? ACCENT : TEXT);
+            if (WorldMapUiLayout.modeTabLabelled(this.width,index)) {
                 int labelColour = !enabled ? MUTED : selected ? ACCENT : TEXT;
                 graphics.drawString(this.font, value.label(), bounds.x() + MICRO + 16 + MICRO, bounds.y() + (bounds.height()-8)/2,
                         labelColour, false);
@@ -916,7 +1089,7 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
             Component hint = !enabled
                     ? Component.translatable("gui.createcityexpansioncore.world_map.mode.energy.soon")
                     : value.label();
-            if (enabled) hint=atlasText("mode");
+            if (enabled) hint=value==Mode.POLITICS ? PoliticalAtlas.tr("hint") : atlasText("mode");
             if (mainControls()) {
                 keyboard.add("mode."+index,value.label(),hint,bounds,()->{if(value.available())applyMode(value);});
                 offerTooltip(hint,bounds.contains(mouseX,mouseY));
@@ -931,8 +1104,7 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
      * panel of the selected object, so nothing here changes meaning when the mode changes.
      */
     private void renderActionToolbar(GuiGraphics graphics, int mouseX, int mouseY) {
-        WorldMapUiLayout.Rect bar = WorldMapUiLayout.globalToolbar(this.width, this.modeLabelWidths, this.globalLabelWidths);
-        plate(graphics, bar.x() - MICRO, bar.y() - MICRO, bar.width() + MICRO * 2, bar.height() + MICRO * 2);
+
         int problems = problemCount();
         boolean toolbarHover = !guideOpen && !problemCenterOpen && pendingMutation==null && !closingModal()
                 && !map.hasPendingClaim() && tutorialTicks==0;
@@ -945,10 +1117,10 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
             boolean hover = toolbarHover && bounds.contains(mouseX, mouseY);
             boolean enabled = (index != WorldMapUiLayout.GLOBAL_BACK || canGoBack())
                     && (index != WorldMapUiLayout.GLOBAL_FORWARD || canGoForward());
-            paintControl(graphics,bounds,ControlGroup.GLOBAL,index,hover,enabled,active,false,false,false);
+            paintControl(graphics,bounds,ControlGroup.GLOBAL,index,hover,enabled,active,false,
+                    index==WorldMapUiLayout.GLOBAL_CLOSE && hover,index!=WorldMapUiLayout.GLOBAL_SEARCH && index!=WorldMapUiLayout.GLOBAL_LAYERS);
             if(index==2||index==5||index==7)graphics.vLine(bounds.x()-MICRO-1,bounds.y()+6,bounds.bottom()-6,FRAME);
-            boolean labelled = WorldMapUiLayout.globalToolbarLabelled(this.width,
-                    this.modeLabelWidths, this.globalLabelWidths);
+            boolean labelled = bounds.width()>WorldMapUiLayout.compactWidth();
             int glyphX = labelled ? bounds.x() + MICRO : bounds.x() + (bounds.width() - 16) / 2;
             int glyphY = bounds.y() + (bounds.height() - 16) / 2;
             int color = !enabled ? MUTED : active || hover ? ACCENT : TEXT;
@@ -960,7 +1132,7 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
                 default -> null;
             };
             if (sharedIcon != null && enabled) {
-                sharedIcon.draw(graphics,glyphX,glyphY,active || hover,0);
+                sharedIcon.draw(graphics,glyphX,glyphY,active || hover,(float)controls[ControlGroup.GLOBAL.ordinal()][index].hovered);
             } else {
                 var glyph = GLOBAL_GLYPHS[index];
                 for (int y = 0; y < SocialHubIcons.SIZE; y++) for (int x = 0; x < SocialHubIcons.SIZE; x++)
@@ -999,12 +1171,23 @@ if (this.readOnly && privateAccessEpoch != com.example.examplemod.client.CityPub
             case CITIES -> List.of(CityMapPanel.Overlay.CITIES, CityMapPanel.Overlay.TERRITORIES,
                     CityMapPanel.Overlay.TRACKS, CityMapPanel.Overlay.RELATIONS, CityMapPanel.Overlay.PROJECTS);
 
-case ENERGY, GEOLOGY -> List.of();
+            case ENERGY, GEOLOGY, POLITICS -> List.of();
         };
     }
 
-private int layersRowCount() {
-        return activeOverlays().size() + 2 + (VIEW_KEYS.length - 5);
+    private boolean stateBorderTool() {
+        return mode==Mode.CITIES && !projectWorkspace.open() && !planningSession && !LogisticsMapOverlay.isSession()
+                && map!=null && !map.hasPendingClaim() && planningAvailable();
+    }
+
+    private void openStateBorders() {
+        if (!stateBorderTool()) return;
+        layersOpen=false;
+        estateAtlas.openBorders();
+    }
+
+    private int layersRowCount() {
+        return activeOverlays().size() + 2 + (VIEW_KEYS.length - 5) + (stateBorderTool() ? 1 : 0);
     }
 
     private void reserveCaptionSpace(WorldMapUiLayout.Rect rect) {
@@ -1013,7 +1196,7 @@ private int layersRowCount() {
 
     private void renderLayers(GuiGraphics graphics, int mouseX, int mouseY) {
         WorldMapUiLayout.Rect panel = layersPopoverBounds();
-        WorldMapChrome.popover(graphics,panel.x(),panel.y(),panel.width(),panel.height());
+        AtlasChrome.panel(graphics,panel.x(),panel.y(),panel.width(),panel.height());
         boolean overBody = layersOpen && "layers".equals(focusSurface())
                 && panel.contains(mouseX,mouseY) && mouseY >= panel.y()+WorldMapUiLayout.POPOVER_HEADER;
         graphics.drawString(this.font, Component.translatable("gui.createcityexpansioncore.world_map.layers"),
@@ -1021,16 +1204,31 @@ private int layersRowCount() {
         graphics.enableScissor(panel.x(), panel.y() + WorldMapUiLayout.POPOVER_HEADER, panel.right(), panel.bottom());
         try {
         int row = 0;
+        if (stateBorderTool()) {
+            var bounds=layerRow(row++);
+            boolean hover=overBody && bounds.contains(mouseX,mouseY);
+            paintControl(graphics,bounds,ControlGroup.LAYER,row-1,hover,true,false,false,false,true);
+            SocialHubIcons.Icon.ALLIANCE.draw(graphics,bounds.x()+5,bounds.y()+2,hover,0);
+            var label=StateLandScreen.tr("title");
+            graphics.drawString(font,WorldMapChrome.fit(font,label,bounds.width()-50),bounds.x()+28,bounds.y()+5,ACCENT,false);
+            SocialHubIcons.Icon.NEXT.draw(graphics,bounds.right()-20,bounds.y()+2,hover,0);
+            if (layersOpen && "layers".equals(focusSurface())) {
+                var hint=StateLandScreen.tr("public");
+                keyboard.add("layer."+row,label,hint,bounds,this::openStateBorders);
+                offerTooltip(hint,hover);
+            }
+        }
         for (CityMapPanel.Overlay overlay : activeOverlays()) {
             WorldMapUiLayout.Rect bounds = layerRow(row++);
             boolean enabled = this.map.isOverlayEnabled(overlay);
             boolean hover = overBody && bounds.contains(mouseX,mouseY);
             paintControl(graphics,bounds,ControlGroup.LAYER,row-1,hover,true,enabled,false,false,true);
             int toggleAccent = overlay==CityMapPanel.Overlay.TRACKS ? DispatchPalette.ACCENT : ACCENT;
-            WorldMapChrome.toggleMark(graphics,bounds.x()+MICRO,bounds.y()+5,enabled,toggleAccent);
+            AtlasChrome.toggle(graphics,bounds.x()+MICRO,bounds.y()+3,
+                    controls[ControlGroup.LAYER.ordinal()][row-1].selected,toggleAccent);
             String count = Integer.toString(this.map.overlayCount(overlay));
             Component label = Component.translatable("gui.createcityexpansioncore.world_map.overlay." + overlay.name().toLowerCase(Locale.ROOT));
-            graphics.drawString(this.font, this.font.plainSubstrByWidth(label.getString(), bounds.width() - this.font.width(count) - 24), bounds.x() + 14, bounds.y() + 5, enabled ? TEXT : MUTED, false);
+            graphics.drawString(this.font, WorldMapChrome.fit(font,label,bounds.width()-font.width(count)-40), bounds.x() + 28, bounds.y() + 5, enabled ? TEXT : MUTED, false);
             if (layersOpen && "layers".equals(focusSurface())) {
                 var help=atlasText("toggle_layer",label);
                 keyboard.add("layer."+row,label,help,bounds,()->toggleLayer(overlay));
@@ -1040,9 +1238,22 @@ private int layersRowCount() {
         }
         for(int option=0;option<2;option++) {
             var bounds=layerRow(row++);boolean hover=overBody && bounds.contains(mouseX,mouseY);
+            if (mode==Mode.POLITICS) {
+                boolean enabled=politics.layer(option);
+                var label=PoliticalAtlas.tr(option==0?"labels":"front");
+                paintControl(graphics,bounds,ControlGroup.LAYER,row-1,hover,true,enabled,false,false,true);
+                AtlasChrome.toggle(graphics,bounds.x()+MICRO,bounds.y()+3,controls[ControlGroup.LAYER.ordinal()][row-1].selected,ACCENT);
+                graphics.drawString(font,WorldMapChrome.fit(font,label,bounds.width()-34),bounds.x()+28,bounds.y()+5,enabled?TEXT:MUTED,false);
+                final int choice=option;
+                if ("layers".equals(focusSurface())) keyboard.add("layer."+row,label,label,bounds,()->politics.toggle(choice));
+                continue;
+            }
             paintControl(graphics,bounds,ControlGroup.LAYER,row-1,hover,true,option==1 && map.plotGrid(),false,false,true);
             Component label=Component.translatable("gui.createcityexpansioncore.world_map."+(option==0?"territory_mode."+this.map.territoryMode():"plot_grid."+this.map.plotGrid()));
-            graphics.drawString(this.font,WorldMapChrome.fit(this.font,label,bounds.width()-12),bounds.x()+6,bounds.y()+5,TEXT,false);
+            if (option==1) AtlasChrome.toggle(graphics,bounds.x()+MICRO,bounds.y()+3,
+                    controls[ControlGroup.LAYER.ordinal()][row-1].selected,ACCENT);
+            else SocialHubIcons.Icon.NEXT.draw(graphics,bounds.x()+5,bounds.y(),hover,0);
+            graphics.drawString(font,WorldMapChrome.fit(font,label,bounds.width()-34),bounds.x()+28,bounds.y()+5,TEXT,false);
             final int presentation=option;
             if ("layers".equals(focusSurface())) {
                 var hint=atlasText("presentation."+option);
@@ -1057,8 +1268,12 @@ private int layersRowCount() {
             paintControl(graphics,bounds,ControlGroup.LAYER,row-1,hover,true,enabled,false,false,true);
             String option = index == 11 ? "terrain_filter." + (com.example.examplemod.client.map.MinimapClient.settings().smoothTerrain ? "smooth" : "sharp") : VIEW_KEYS[index];
             Component label = Component.translatable("gui.createcityexpansioncore.world_map.view." + option);
-            graphics.drawString(this.font, index == 8 ? "▣" : index == 7 ? "↻" : enabled ? "◆" : "◇", bounds.x() + MICRO, bounds.y() + 5, ACCENT, false);
-            graphics.drawString(this.font, this.font.plainSubstrByWidth(label.getString(), bounds.width() - 20), bounds.x() + 14, bounds.y() + 5, TEXT, false);
+            if (index==8 || index==7 || index==11) {
+                var icon=index==8 ? SocialHubIcons.Icon.PROFILE : index==7 ? SocialHubIcons.Icon.REFRESH : SocialHubIcons.Icon.NEXT;
+                icon.draw(graphics,bounds.x()+5,bounds.y(),hover,0);
+            } else AtlasChrome.toggle(graphics,bounds.x()+MICRO,bounds.y()+3,
+                    controls[ControlGroup.LAYER.ordinal()][row-1].selected,ACCENT);
+            graphics.drawString(font,WorldMapChrome.fit(font,label,bounds.width()-34),bounds.x()+28,bounds.y()+5,TEXT,false);
             final int setting=index;
             if ("layers".equals(focusSurface())) {
                 var hint=atlasText("view."+index);
@@ -1068,13 +1283,21 @@ private int layersRowCount() {
         }
 
         } finally { graphics.disableScissor(); }
+        int full=layersRowCount()*WorldMapUiLayout.POPOVER_ROW;
+        var body=WorldMapUiLayout.layerBody(panel);
+        if (full>body.height()) {
+            int thumb=Math.min(body.height(),Math.max(9,body.height()*body.height()/full));
+            int top=body.y()+(body.height()-thumb)*layerScroll/(full-body.height());
+            graphics.fill(panel.right()-4,top,panel.right()-2,top+thumb,ACCENT);
+        }
     }
 
     private void renderSearchPanel(GuiGraphics g,int mx,int my) {
         var rows=visibleSearchResults(); var p=searchPanelBounds();
-        WorldMapChrome.popover(g,p.x(),p.y(),p.width(),p.height());
-        WorldMapChrome.field(g,p.x()+7,p.y()+5,p.width()-14,20,searchOpen && searchFocus==-1,
+        AtlasChrome.panel(g,p.x(),p.y(),p.width(),p.height());
+        AtlasChrome.field(g,p.x()+7,p.y()+5,p.width()-14,20,searchOpen && searchFocus==-1,
                 searchOpen && searchBox.isMouseOver(mx,my));
+        SocialHubIcons.Icon.SEARCH.draw(g,p.x()+10,p.y()+7,searchFocus==-1,0);
         for(int i=0;i<3;i++) {
             var label=i==0?searchTypeLabel():i==1?Component.translatable("gui.createcityexpansioncore.world_map.filter.owner."+searchOwner)
                     :Component.translatable("gui.createcityexpansioncore.world_map.filter."+(searchProblems?"problems":"any_status"));
@@ -1138,7 +1361,8 @@ private int layersRowCount() {
         boolean danger = confirm && viewEdit==ViewEdit.DELETE;
         paintControl(g,r,ControlGroup.SEARCH,index,searchOpen && r.contains(mx,my),true,active,confirm && !danger,danger,!confirm);
         if(index==searchFocus)g.renderOutline(r.x(),r.y(),r.width(),r.height(),ACCENT);
-        g.drawString(font,WorldMapChrome.fit(font,label,Math.max(1,r.width()-5)),r.x()+3,r.y()+Math.max(0,(r.height()-8)/2),
+        String caption=WorldMapChrome.fit(font,label,Math.max(1,r.width()-5));
+        g.drawString(font,caption,r.x()+(r.width()-font.width(caption))/2,r.y()+Math.max(0,(r.height()-8)/2),
                 confirm&&!danger?WorldMapChrome.PRIMARY_TEXT:active?ACCENT:TEXT,false);
         offerTooltip(help,r.contains(mx,my));
     }
@@ -1165,10 +1389,11 @@ private int layersRowCount() {
         }
         String key=value.kind()+":"+(value.id()!=null?value.id():value.pos());
         if(!key.equals(motionCardKey)) { motionCardKey=key; motionCardSince=System.nanoTime(); }
+        overviewReveal.value(0,controlFrame,true,0);
         renderSelectionPanel(graphics, value, pinned);
         double reveal=this.map.reducedMotion()?1:com.example.examplemod.client.map.MapMotion.ease((System.nanoTime()-motionCardSince)/140_000_000.0);
         if(reveal<1) graphics.fill(this.cardX+1,this.cardY+1,this.cardX+this.cardWidth-1,this.cardY+this.cardHeight-1,
-            ((int)(120*(1-reveal))<<24)|(MapPalette.PAPER&0xFFFFFF));
+            ((int)(100*(1-reveal))<<24)|(CommunityStyle.SURFACE&0xFFFFFF));
     }
 
     private static Component dispatchText(String key,Object... args){return Component.translatable("gui.createcityexpansioncore.world_map.dispatch."+key,args);}
@@ -1196,42 +1421,104 @@ private int layersRowCount() {
         this.cardX=panel.x();this.cardY=panel.y();this.cardWidth=panel.width();this.cardHeight=panel.height();
         if (panel.height()<=WorldMapUiLayout.OVERVIEW_HEADER+1) return;
         String key="overview:"+this.mode;
-        if(!key.equals(this.cardKey)){this.cardKey=key;this.cardScroll=0;this.dispatchChanges.clear();}
+        if (!key.equals(this.cardKey)) {
+            this.cardKey=key;
+            this.cardScroll=0;
+            this.dispatchChanges.clear();
+            overviewReveal.value(0,controlFrame,true,0);
+        }
         int pad=WorldMapUiLayout.CARD_PADDING,x=panel.x()+pad,w=panel.width()-2*pad;
         plate(g,panel.x(),panel.y(),panel.width(),panel.height());
         g.enableScissor(panel.x()+1,panel.y()+1,panel.right()-1,panel.bottom()-1);
         try {
-            g.drawString(this.font,WorldMapChrome.fit(this.font,this.mode.label(),w),x,panel.y()+5,ACCENT,false);
-            g.drawString(this.font,WorldMapChrome.fit(this.font,Component.translatable("gui.createcityexpansioncore.world_map.polish.summary"),w),x,panel.y()+16,TEXT,false);
+            double reveal=overviewReveal.value(1,controlFrame,map.reducedMotion(),360);
+            int headerWidth=w;
+            if (w>=160) {
+                AtlasChrome.skyline(g,x+w,panel.y()+22,reveal,mode==Mode.GEOLOGY);
+                headerWidth-=54;
+            }
+            g.drawString(font,WorldMapChrome.fit(font,mode.label(),headerWidth),x,panel.y()+4,ACCENT,false);
+            g.drawString(font,WorldMapChrome.fit(font,Component.translatable("gui.createcityexpansioncore.world_map.polish.summary"),
+                    headerWidth),x,panel.y()+15,TEXT,false);
             int bodyTop=panel.y()+WorldMapUiLayout.OVERVIEW_HEADER;
             int cursor=bodyTop-this.cardScroll;
-            List<CityMapPanel.Overlay> metrics=switch(this.mode) {
-                case CITIES->List.of(CityMapPanel.Overlay.CITIES,CityMapPanel.Overlay.TERRITORIES,CityMapPanel.Overlay.PROJECTS);
-
-case ENERGY, GEOLOGY -> List.of();
-            };
             g.enableScissor(panel.x()+1,bodyTop,panel.right()-1,panel.bottom()-1);
-            for(var metric:metrics) {
-                var r=new WorldMapUiLayout.Rect(x,cursor,w,WorldMapUiLayout.SUMMARY_ROW_HEIGHT);
-                WorldMapChrome.rounded(g,r.x(),r.y(),r.width(),r.height(),4,WorldMapChrome.INSET);
-                Component label=Component.translatable("gui.createcityexpansioncore.world_map.polish.metric."+metric.name().toLowerCase(Locale.ROOT));
-                g.drawString(this.font,WorldMapChrome.fit(this.font,label,w-48),x+8,cursor+8,MUTED,false);
-                String count=Integer.toString(this.map.overlayCount(metric));
-                double flash=changed("metric:"+this.mode+":"+metric,count,180);
-                g.drawString(this.font,count,x+w-8-this.font.width(count),cursor+8,DispatchMotion.tint(TEXT,ACCENT,flash),false);
-                cursor+=WorldMapUiLayout.SUMMARY_ROW_PITCH;
+            if (mode == Mode.CITIES) {
+                for (var metric : List.of(CityMapPanel.Overlay.CITIES, CityMapPanel.Overlay.TERRITORIES,
+                        CityMapPanel.Overlay.PROJECTS, CityMapPanel.Overlay.TRACKS)) {
+                    String suffix=metric.name().toLowerCase(Locale.ROOT);
+                    var label=Component.translatable("gui.createcityexpansioncore.world_map.polish.metric."+suffix);
+                    String count=Integer.toString(map.overlayCount(metric));
+                    int countWidth=Math.max(19,font.width(count)+10);
+                    double flash=changed("metric:"+metric,count,210);
+                    var icon=switch (metric) {
+                        case CITIES -> SocialHubIcons.Icon.CITY;
+                        case TERRITORIES -> SocialHubIcons.Icon.HOME;
+                        case PROJECTS -> SocialHubIcons.Icon.PROJECTS;
+                        default -> SocialHubIcons.Icon.JUMP;
+                    };
+                    var r=new WorldMapUiLayout.Rect(x,cursor,w,WorldMapUiLayout.SUMMARY_ROW_HEIGHT);
+                    WorldMapChrome.rounded(g,r.x(),r.y(),r.width(),r.height(),4,CommunityStyle.INSET);
+                    int left=x+6;
+                    if (w>=142) {
+                        int lift=(int)Math.round((1-reveal)*5);
+                        icon.draw(g,x+5,cursor+4+lift,map.isOverlayEnabled(metric),0);
+                        left+=21;
+                    }
+                    int badge=x+w-5-countWidth;
+                    g.drawString(font,WorldMapChrome.fit(font,label,badge-left-4),left,cursor+8,
+                            map.isOverlayEnabled(metric)?TEXT:MUTED,false);
+                    WorldMapChrome.rounded(g,badge,cursor+4,countWidth,16,5,DispatchMotion.tint(PANEL_ALT,0xff73512a,flash));
+                    g.drawString(font,count,badge+(countWidth-font.width(count))/2,cursor+8,ACCENT,false);
+                    cursor+=WorldMapUiLayout.SUMMARY_ROW_PITCH;
+                }
+                int issues=problemCount();
+                var status=Component.translatable(issues>0?"gui.createcityexpansioncore.world_map.overview.problems"
+                        :"gui.createcityexpansioncore.world_map.overview.calm",issues);
+                g.drawWordWrap(font,status,x,cursor+3,w,issues>0?WorldMapChrome.WARNING:WorldMapChrome.POSITIVE);
+                cursor+=font.wordWrapHeight(status,w)+SECTION+3;
             }
-            Component status=Component.translatable(problemCount()>0?"gui.createcityexpansioncore.world_map.overview.problems":"gui.createcityexpansioncore.world_map.overview.calm",problemCount());
-            g.drawWordWrap(this.font,status,x,cursor,w,problemCount()>0?WorldMapChrome.WARNING:WorldMapChrome.POSITIVE);
-            cursor+=this.font.wordWrapHeight(status,w)+SECTION;
-            Component hint=Component.translatable("gui.createcityexpansioncore.world_map.polish.empty."+this.mode.name().toLowerCase(Locale.ROOT));
-            g.drawWordWrap(this.font,hint,x,cursor,w,MUTED);
-            cursor+=this.font.wordWrapHeight(hint,w)+SECTION;
+            var hint=Component.translatable("gui.createcityexpansioncore.world_map.polish.empty."+mode.name().toLowerCase(Locale.ROOT));
+            g.drawWordWrap(font,hint,x,cursor,w,MUTED);
+            cursor+=font.wordWrapHeight(hint,w)+SECTION;
+            if (mode==Mode.CITIES) {
+                g.drawString(font,WorldMapChrome.fit(font,dispatchText("quick"),w),x,cursor,ACCENT,false);
+                cursor+=15;
+                if (cursor+24>bodyTop && cursor<panel.bottom()) {
+                    findButton=overviewAction(g,x,cursor,w,true);
+                }
+                cursor+=28;
+                if (cursor+24>bodyTop && cursor<panel.bottom()) {
+                    layersButton=overviewAction(g,x,cursor,w,false);
+                }
+                cursor+=32;
+            }
+            var gestures=dispatchText("gestures");
+            g.drawWordWrap(font,gestures,x,cursor,w,MUTED);
+            cursor+=font.wordWrapHeight(gestures,w)+SECTION;
             this.cardMaxScroll=Math.max(0,cursor+this.cardScroll-panel.bottom());
             this.cardScroll=Math.min(this.cardScroll,this.cardMaxScroll);
         }finally{g.disableScissor();g.disableScissor();}
         renderCardScroll(g,WorldMapUiLayout.inspectorScrollTrack(panel,WorldMapUiLayout.OVERVIEW_HEADER,MICRO));
     }
+    private WorldMapUiLayout.Rect overviewAction(GuiGraphics g, int x, int y, int width, boolean search) {
+        var r=new WorldMapUiLayout.Rect(x,y,width,24);
+        int action=search?WorldMapUiLayout.GLOBAL_SEARCH:WorldMapUiLayout.GLOBAL_LAYERS;
+        boolean complete = y>=cardY+WorldMapUiLayout.OVERVIEW_HEADER && y+24<cardY+cardHeight;
+        boolean over=complete && mainControls() && r.contains(mouseXNow,mouseYNow);
+        paintControl(g,r,ControlGroup.CARD,search?28:29,over,true,false,false,false,false);
+        var label=dispatchText(search?"find":"layers");
+        (search ? SocialHubIcons.Icon.SEARCH : SocialHubIcons.Icon.SETTINGS).draw(g,x+6,y+4,over,0);
+        g.drawString(font,WorldMapChrome.fit(font,label,width-37),x+27,y+8,over?ACCENT:TEXT,false);
+        g.drawString(font,"›",x+width-10,y+8,ACCENT,false);
+        if (complete && mainControls()) {
+            var help=atlasText("global."+action);
+            keyboard.add("overview."+action,label,help,r,()->handleGlobalAction(action));
+            offerTooltip(help,over);
+        }
+        return complete ? r : null;
+    }
+
     private void renderCardScroll(GuiGraphics g,WorldMapUiLayout.Rect track) {
         if(this.cardMaxScroll<=0 || track.height()==0)return;
         var thumb=WorldMapUiLayout.scrollThumb(track,this.cardScroll,this.cardMaxScroll);
@@ -1259,6 +1546,7 @@ case ENERGY, GEOLOGY -> List.of();
         plate(g,panel.x(),panel.y(),panel.width(),panel.height());
         g.enableScissor(panel.x()+1,panel.y()+1,panel.right()-1,panel.bottom()-1);
         var placeIcon=AtlasPlaceIcon.forSelection(value,map.dimensionId());
+        WorldMapChrome.rounded(g,panel.x()+4,panel.y()+3,panel.width()-8,34,4,PANEL_ALT);
         int titleY=panel.y()+NORMAL;
         if(placeIcon!=null)placeIcon.badge(g,x+13,titleY+13,13,pinned,false);
         else if(profile!=null)com.example.examplemod.client.map.CityEmblemRenderer.draw(g,profile.identity(),profile.colour(),x,titleY,1);
@@ -1273,6 +1561,18 @@ case ENERGY, GEOLOGY -> List.of();
         g.enableScissor(body.x(),body.y(),body.right(),body.bottom());
         int cursor=panel.y()+WorldMapUiLayout.CARD_HEADER-this.cardScroll;
         boolean showDetailsFirst=value.kind()==CityMapPanel.SelectionKind.CARTOGRAPHY || PassengerMapLayer.isPassenger(value.kind());
+        if (!pinned) {
+            cardActionCount=0;
+            cardMaxScroll=cardScroll=0;
+            try {
+                if (!value.details().isEmpty()) {
+                    g.drawString(font,WorldMapChrome.fit(font,value.details().getFirst(),w),x,cursor,TEXT,false);
+                    cursor+=font.lineHeight+MICRO;
+                }
+                g.drawWordWrap(font,Component.translatable("gui.createcityexpansioncore.world_map.hover.details"),x,cursor,w,ACCENT);
+            } finally { g.disableScissor(); g.disableScissor(); }
+            return;
+        }
         try {
             this.cardActionY=cursor;
             this.cardActionCount=cardActions.size();
@@ -1320,7 +1620,7 @@ case ENERGY, GEOLOGY -> List.of();
                         var place=AtlasPlaces.get(value.id(),map.dimensionId());
                         yield AtlasPlaces.text(place!=null && place.published()?"public":"personal");
                     }
-                    case CITY, CARTOGRAPHY, PASSENGER_LINE, PASSENGER_TRAIN -> atlasText("listed");
+                    case CITY, ESTATE, CARTOGRAPHY, PASSENGER_LINE, PASSENGER_TRAIN -> atlasText("listed");
                 };
                 g.drawWordWrap(this.font,atlasText("state",state),x,cursor,w,value.warning()?MapPalette.ALERT:TEXT);
                 cursor+=this.font.wordWrapHeight(atlasText("state",state),w)+MICRO;
@@ -1348,13 +1648,21 @@ case ENERGY, GEOLOGY -> List.of();
             }
             if(profile!=null) {
                 var alliance=com.example.examplemod.client.AllianceClient.forCity(profile.id());
-                if(alliance!=null){g.drawString(this.font,WorldMapChrome.fit(this.font,AllianceScreen.tr("badge",alliance.getString("Name")),w),x,cursor,0xFF000000|alliance.getInt("Color"),false);cursor+=SECTION+4;}
+                if (alliance != null) {
+                    String name = alliance.getString("Name");
+                    boolean founded = alliance.getBoolean("Founded");
+                    boolean capital = founded && alliance.hasUUID("Capital") && profile.id().equals(alliance.getUUID("Capital"));
+                    Component badge = !founded ? SocialHubScreen.tr("state_draft", name)
+                            : capital ? SocialHubScreen.tr("state_capital", name) : AllianceScreen.tr("badge", name);
+                    g.drawString(font, WorldMapChrome.fit(font, badge, w), x, cursor, founded ? ACCENT : MUTED, false);
+                    cursor += SECTION + 4;
+                }
                 Component residents=Component.translatable("gui.createcityexpansioncore.city.identity.residents",profile.residents());
                 g.drawString(this.font,WorldMapChrome.fit(this.font,residents,w),x,cursor,MUTED,false);cursor+=SECTION+4;
                 Component description=profile.identity().description().isBlank()?Component.translatable("gui.createcityexpansioncore.city.identity.no_description"):Component.literal(profile.identity().description());
                 g.drawWordWrap(this.font,description,x,cursor,w,TEXT);cursor+=this.font.wordWrapHeight(description,w)+SECTION;
             }
-            int count=showDetailsFirst?0:pinned?value.details().size():Math.min(2,value.details().size());
+            int count=showDetailsFirst?0:value.details().size();
             for(int i=0;i<count;i++) {
                 Component fact=value.details().get(i);
                 g.drawWordWrap(this.font,fact,x,cursor,w,TEXT);
@@ -1363,10 +1671,6 @@ case ENERGY, GEOLOGY -> List.of();
             if(pinned) {
                 Component coords=Component.translatable("gui.createcityexpansioncore.world_map.context.coordinates",value.pos().getX(),value.pos().getZ());
                 g.drawString(this.font,WorldMapChrome.fit(this.font,coords,w),x,cursor,MUTED,false);cursor+=SECTION+4;
-            }
-            if(!pinned) {
-                var more=Component.translatable("gui.createcityexpansioncore.world_map.hover.details");
-                g.drawWordWrap(font,more,x,cursor,w,ACCENT);cursor+=font.wordWrapHeight(more,w)+MICRO;
             }
             this.cardMaxScroll=Math.max(0,cursor+this.cardScroll+pad-panel.bottom());
             this.cardScroll=Math.min(this.cardScroll,this.cardMaxScroll);
@@ -1523,7 +1827,7 @@ case ENERGY, GEOLOGY -> List.of();
     private void renderProblemCenter(GuiGraphics graphics) {
         graphics.fill(0,0,width,height,WorldMapChrome.MODAL_SCRIM);
         var panel = WorldMapUiLayout.problemModal(this.width, this.height);
-        WorldMapChrome.modal(graphics,panel.x(),panel.y(),panel.width(),panel.height());
+        AtlasChrome.panel(graphics,panel.x(),panel.y(),panel.width(),panel.height());
         graphics.drawString(this.font, Component.translatable("gui.createcityexpansioncore.city.hub.problems"), panel.x() + SECTION, panel.y() + NORMAL, ACCENT, false);
         graphics.drawString(this.font, Component.translatable("gui.createcityexpansioncore.city.hub.problem_count", problemCount()), panel.x() + SECTION, panel.y() + 26, TEXT, false);
         List<CityMapPanel.Selection> objects = problemObjects();
@@ -1558,7 +1862,7 @@ case ENERGY, GEOLOGY -> List.of();
     private void renderGuide(GuiGraphics graphics) {
         graphics.fill(0,0,width,height,WorldMapChrome.MODAL_SCRIM);
         WorldMapUiLayout.Rect panel = WorldMapUiLayout.guideModal(this.width, this.height);
-        WorldMapChrome.modal(graphics,panel.x(),panel.y(),panel.width(),panel.height());
+        AtlasChrome.panel(graphics,panel.x(),panel.y(),panel.width(),panel.height());
         graphics.drawString(this.font, Component.translatable("gui.createcityexpansioncore.world_map.guide.title"),
                 panel.x() + WorldMapUiLayout.LARGE, panel.y() + WorldMapUiLayout.SECTION, ACCENT, false);
         Component text = Component.translatable("gui.createcityexpansioncore.world_map.guide.text");
@@ -1580,12 +1884,13 @@ case ENERGY, GEOLOGY -> List.of();
         var strip = WorldMapUiLayout.statusStrip(this.width, this.height);
         plate(graphics, strip.x(), strip.y(), strip.width(), strip.height());
         Component coordinates = this.map.coordinateStatus(mouseX, mouseY);
+        if (mode==Mode.POLITICS && insideMapViewport(mouseX,mouseY)) coordinates=PoliticalAtlas.tr("cursor",coordinates);
         int right = (this.mode==Mode.CITIES ? ProjectLayout.toggle(this.width,this.height).x() : strip.right()) - 6;
         int available = Math.max(0,right-strip.x());
         var navigation=JourneyClient.navigationSummary();
         var stop=stopNavigationBounds();
         boolean notice=noticeTicks>0;
-        int hint=com.example.examplemod.client.OnboardingClient.inlineAtlasHint();
+        int hint=mode==Mode.POLITICS?-1:com.example.examplemod.client.OnboardingClient.inlineAtlasHint();
         if (stop!=null || notice || hint>=0) {
             Component message=notice ? atlasText(cardNotice) : stop!=null ? navigation : hint==1 ?
                     atlasText(map.getSelection()==null?"first.1":"first.2") : com.example.examplemod.client.OnboardingClient.body(hint);
@@ -1608,18 +1913,34 @@ case ENERGY, GEOLOGY -> List.of();
         }
         int coordinateWidth = Math.min(available / 2, this.font.width(coordinates));
         graphics.drawString(this.font, this.font.plainSubstrByWidth(coordinates.getString(), coordinateWidth), right - coordinateWidth, strip.y() + 5, MUTED, false);
+        if (mode==Mode.POLITICS) {
+            var hintText=politics.status();
+            graphics.drawString(font,WorldMapChrome.fit(font,hintText,available-coordinateWidth-15),strip.x()+6,strip.y()+5,TEXT,false);
+            offerTooltip(hintText,strip.contains(mouseX,mouseY));
+            return;
+        }
         String access = projectWorkspace.open() && this.mode==Mode.CITIES ? Component.translatable("gui.createcityexpansioncore.projects.title").getString() : Component.translatable("gui.createcityexpansioncore.world_map." + (this.readOnly ? "read_only_short" : "management_short")).getString();
-        String identity = this.data.getCityName() + " · " + this.data.getMemberCount() + " · " + access;
-        int leftWidth = Math.min(180, Math.max(0, available - coordinateWidth - 22));
-        graphics.drawString(this.font, this.font.plainSubstrByWidth(identity, leftWidth), strip.x() + 6, strip.y() + 5, TEXT, false);
-        int statusX = strip.x() + leftWidth + 14;
+        String city = data.getCityName();
+        String identity = city.isBlank() || data.getMemberCount() <= 0 ? access : city + " · " + access;
+        int leftWidth = Math.min(Math.min(180,font.width(identity)),Math.max(0,available-coordinateWidth-32));
+        if (leftWidth>12) graphics.drawString(font,WorldMapChrome.fit(font,Component.literal(identity),leftWidth),
+                strip.x()+7,strip.y()+5,TEXT,false);
+        int statusX = strip.x() + leftWidth + 32;
         int statusWidth = right - coordinateWidth - statusX - 8;
-        if (statusWidth > 40) graphics.drawString(this.font, this.font.plainSubstrByWidth(this.map.terrainStatus().getString(), statusWidth), statusX, strip.y() + 5, MUTED, false);
-        Component statusTooltip=this.map.terrainStatus();
-        offerTooltip(statusTooltip, strip.contains(mouseX, mouseY));
-        if(statusWidth>40 && this.map.terrainLoading()) for(int i=0;i<3;i++) {
-            int alpha = 160;
-            graphics.fill(statusX-15+i*4,strip.y()+8,statusX-13+i*4,strip.y()+10,(alpha<<24)|(ACCENT&0xFFFFFF));
+        boolean over = strip.contains(mouseX, mouseY);
+        if (statusWidth>40 || over) {
+            Component status = map.terrainStatus();
+            offerTooltip(status,over);
+            if (statusWidth>40) {
+                graphics.drawString(font,WorldMapChrome.fit(font,status,statusWidth),statusX,strip.y()+5,MUTED,false);
+                if (map.terrainLoading()) {
+                    for (int i=0;i<3;i++) {
+                        int lift=map.reducedMotion()?0:(int)Math.round(Math.sin(controlFrame/140_000_000.0-i)*1.5);
+                        int x=statusX-15+i*4;
+                        graphics.fill(x,strip.y()+8+lift,x+2,strip.y()+10+lift,ACCENT);
+                    }
+                } else WorldMapChrome.rounded(graphics,statusX-11,strip.y()+7,5,5,2,MUTED);
+            }
         }
     }
 
@@ -1693,7 +2014,7 @@ case ENERGY, GEOLOGY -> List.of();
     }
     private boolean mainControls() {
         return !searchOpen && !layersOpen && !guideOpen && !problemCenterOpen && pendingMutation==null
-                && map!=null && !map.hasPendingClaim() && !projectWorkspace.open();
+                && map!=null && !map.hasPendingClaim() && (mode==Mode.POLITICS || !projectWorkspace.open());
     }
     private void offerTooltip(Component tooltip, boolean hovered) {
         if (!hovered || map==null || map.isMapDragging() || guideOpen || problemCenterOpen || pendingMutation!=null) return;
@@ -1711,7 +2032,7 @@ case ENERGY, GEOLOGY -> List.of();
     }
 
     private static void plate(GuiGraphics graphics, int x, int y, int width, int height) {
-        WorldMapChrome.dispatchPanel(graphics,x,y,width,height);
+        AtlasChrome.panel(graphics,x,y,width,height);
     }
 
     @Override
@@ -1721,7 +2042,6 @@ case ENERGY, GEOLOGY -> List.of();
     }
     private boolean mouseClicked(double mouseX, double mouseY, int button, boolean shiftDown) {
         if(atlasTool!=null){atlasTool.mouseClicked(mouseX,mouseY,button);return true;}
-        if(planEditor!=null){planEditor.mouseClicked(mouseX,mouseY,button);return true;}
         if(map!=null && map.hasPendingClaim()){
             if(readOnly) map.cancelPendingClaim();
             else map.mouseClicked(mouseX,mouseY,button);
@@ -1738,7 +2058,10 @@ case ENERGY, GEOLOGY -> List.of();
         if (map!=null && overActivePopover(mouseX,mouseY)) {
             if (button!=0) return true;
             if (searchOpen && searchPanelBounds().contains(mouseX,mouseY)) {
-                if (viewEdit!=ViewEdit.DELETE && searchBox.mouseClicked(mouseX,mouseY,button)) {
+                var search=searchPanelBounds();
+                if (viewEdit!=ViewEdit.DELETE && mouseY>=search.y()+5 && mouseY<search.y()+25
+                        && mouseX>=search.x()+7 && mouseX<search.right()-7) {
+                    searchBox.mouseClicked(mouseX,mouseY,button);
                     searchMessage="";
                     searchFocus=-1;
                     setFocused(searchBox);
@@ -1747,6 +2070,15 @@ case ENERGY, GEOLOGY -> List.of();
                 return handleSearchClick(mouseX,mouseY);
             }
             return handleLayerClick(mouseX,mouseY);
+        }
+        // The visible estate inspector owns its area before any map overlay can handle the click.
+        if (mode==Mode.POLITICS && map!=null) {
+            if (button==0 && mainControls() && !panelHidden && politics.click(mouseX,mouseY)) return true;
+            if (button==1) { politics.unpin(); return true; }
+        }
+        if (button == 0 && mainControls() && estateAtlas.click(mouseX, mouseY)) {
+            dismissTutorial();
+            return true;
         }
         if (button==0 && mainControls() && stopNavigationBounds()!=null && stopNavigationBounds().contains(mouseX,mouseY)) { JourneyClient.cancelNavigation(); return true; }
         if (insideMapViewport(mouseX,mouseY)) {
@@ -1762,7 +2094,7 @@ case ENERGY, GEOLOGY -> List.of();
         if(!this.guideOpen&&!this.problemCenterOpen&&this.pendingMutation==null&&!this.layersOpen&&!this.searchOpen&&this.mode==Mode.CITIES&&this.map!=null&&!this.map.cameraPrecisionActive()&&!projectWorkspace.open()&&this.tutorialTicks==0&&com.example.examplemod.client.logistics.LogisticsMapOverlay.click(mouseX,mouseY,button))return true;
         if(!this.guideOpen&&!this.problemCenterOpen&&this.pendingMutation==null&&!this.layersOpen&&!this.searchOpen&&this.mode==Mode.CITIES&&this.map!=null&&!this.map.cameraPrecisionActive()&&!projectWorkspace.open()&&this.tutorialTicks==0&&com.example.examplemod.client.screen.ProjectWorkspaceClient.click(mouseX,mouseY,button))return true;
         var titleBounds = WorldMapUiLayout.title(this.width);
-        if (button == 0 && this.readOnly && titleBounds.contains(mouseX, mouseY) && mouseY >= titleBounds.y() + 14 && this.pendingMutation == null) {
+        if (button == 0 && this.readOnly && titleBounds.contains(mouseX, mouseY) && mainControls()) {
             var dimensions = com.example.examplemod.client.CityPublicDirectory.dimensions;
             if (dimensions.size() > 1) {
                 requestedDimension = dimensions.get((dimensions.indexOf(this.data.getDimensionId()) + 1) % dimensions.size());
@@ -1808,6 +2140,20 @@ case ENERGY, GEOLOGY -> List.of();
             return this.map.mouseClicked(mouseX, mouseY, button)
                     || super.mouseClicked(mouseX, mouseY, button);
         }
+        if (mainControls() && !estateAtlas.active() && map.getSelection()==null) {
+            if (findButton!=null && findButton.contains(mouseX,mouseY)) {
+                handleGlobalAction(WorldMapUiLayout.GLOBAL_SEARCH);
+                return true;
+            }
+            if (layersButton!=null && layersButton.contains(mouseX,mouseY)) {
+                handleGlobalAction(WorldMapUiLayout.GLOBAL_LAYERS);
+                return true;
+            }
+        }
+        if (mainControls() && panelButton!=null && panelButton.contains(mouseX,mouseY)) {
+            toggleInspector();
+            return true;
+        }
         for (int index = 0; index < this.viewButtons.size(); index++) {
             if (!this.problemCenterOpen && !this.guideOpen && editControl("view[" + index + "]", this.viewButtons.get(index)).contains(mouseX, mouseY)) {
                 handleViewAction(viewActionAt(index)); dismissTutorial(); return true;
@@ -1828,6 +2174,7 @@ case ENERGY, GEOLOGY -> List.of();
         }
         var legend=visibleLegend();
         if (legend!=null && legend.contains(mouseX,mouseY)) {
+            if(mouseY<legend.y()+WorldMapUiLayout.legendHeader(legend)){legendExpanded=!legendExpanded;legendScroll=0;return true;}
             var rows=legendRows();
             for (int i=0;i<rows.size();i++) {
                 if (!legendRowHit(legend,i).contains(mouseX,mouseY)) continue;
@@ -1856,6 +2203,18 @@ case ENERGY, GEOLOGY -> List.of();
         if (this.cardWidth > 0
                 && inside(mouseX, mouseY, this.cardX, this.cardY, this.cardWidth, this.cardHeight)) return true;
         if (!insideMapViewport(mouseX,mouseY) && !map.hasPendingClaim()) return super.mouseClicked(mouseX,mouseY,button);
+        if (mode==Mode.POLITICS && !map.pinToolActive() && !map.measureToolActive()) {
+            dismissTutorial();
+            politics.press(mouseX,mouseY);
+            map.beginPan();
+            return true;
+        }
+        if(mode==Mode.CITIES && mainControls() && !planningSession && !map.hasPendingClaim() && planningAvailable()
+                && !map.cameraPrecisionActive() && !shiftDown && insideMapViewport(mouseX,mouseY)){
+            var pin=boardPins.hit(map,mouseX,mouseY);
+            if(pin!=null && pin.plan()!=null){openBoardPlan(pin);return true;}
+            boardPins.focus(null);
+        }
 
         pendingSelection=null;
         CityMapPanel panel = this.map;
@@ -1866,6 +2225,9 @@ case ENERGY, GEOLOGY -> List.of();
         // Opening a project from a marker can replace this screen during the click.
         if (this.map != panel || this.minecraft.screen != this) return true;
         CityMapPanel.Selection after = panel.getSelection();
+        if (handled && after == null && panel.isMapDragging() && !panel.cameraPrecisionActive()
+                && mode == Mode.CITIES && mainControls() && !shiftDown && !planningSession)
+            estateAtlas.pick(mouseX, mouseY);
         if (handled && after != null && !after.equals(before)) {
             pushTarget(backHistory,before);
             this.forwardHistory.clear();
@@ -1955,8 +2317,11 @@ private boolean handleModalClick(double mouseX, double mouseY) {
         var panel = layersPopoverBounds();
         if (!panel.contains(mouseX, mouseY)) return false;
         if (mouseY < panel.y() + WorldMapUiLayout.POPOVER_HEADER) return true;
-        int contentWidth = 228;
         int row = 0;
+        if (stateBorderTool() && layerRow(row++).contains(mouseX,mouseY)) {
+            openStateBorders();
+            return true;
+        }
         for (CityMapPanel.Overlay overlay : activeOverlays()) {
             if (layerRow(row++).contains(mouseX, mouseY)) {
                 toggleLayer(overlay);
@@ -1964,6 +2329,7 @@ private boolean handleModalClick(double mouseX, double mouseY) {
             }
         }
         for(int option=0;option<2;option++)if(layerRow(row++).contains(mouseX,mouseY)) {
+            if (mode==Mode.POLITICS) { politics.toggle(option); return true; }
             toggleTerritoryPresentation(option==0);
             return true;
         }
@@ -2134,8 +2500,8 @@ private boolean handleModalClick(double mouseX, double mouseY) {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        estateAtlas.move(mouseX, mouseY);
         if(atlasTool!=null){atlasTool.mouseDragged(mouseX,mouseY,button,dragX,dragY);return true;}
-        if(planEditor!=null){planEditor.mouseDragged(mouseX,mouseY,button,dragX,dragY);return true;}
         if (map != null && map.hasPendingClaim()) {
             if (!readOnly) map.mouseDragged(mouseX, mouseY, button, dragX, dragY);
             return true;
@@ -2153,18 +2519,28 @@ private boolean handleModalClick(double mouseX, double mouseY) {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if(atlasTool!=null){atlasTool.mouseReleased(mouseX,mouseY,button);return true;}
-        if(planEditor!=null){planEditor.mouseReleased(mouseX,mouseY,button);return true;}
         // Клик мог начаться до панели и закончиться после: отпускание обязано
         // быть безопасным независимо от того, что нажатие было проигнорировано.
         if (this.map == null) return super.mouseReleased(mouseX, mouseY, button);
-        return this.map.mouseReleased(mouseX, mouseY, button)
-                || super.mouseReleased(mouseX, mouseY, button);
+        boolean handled = this.map.mouseReleased(mouseX, mouseY, button);
+        if (button==0 && mode==Mode.POLITICS && mainControls() && handled
+                && politics.release(map,mouseX,mouseY)) {
+            panelHidden=false;
+            return true;
+        }
+        if (button == 0 && mainControls() && mode == Mode.CITIES && estateAtlas.release(mouseX, mouseY)) {
+            panelHidden = false;
+            keyboard.reset();
+            CommunityFx.sound("map_select");
+            return true;
+        }
+        return handled || super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if(atlasTool!=null){atlasTool.mouseScrolled(mouseX,mouseY,scrollX,scrollY);return true;}
-        if(planEditor!=null){planEditor.mouseScrolled(mouseX,mouseY,scrollX,scrollY);return true;}
+        if (mainControls() && estateAtlas.scroll(mouseX, mouseY, scrollY)) return true;
         if (map != null && map.hasPendingClaim()) {
             if (!readOnly) map.mouseScrolled(mouseX, mouseY, scrollY);
             return true;
@@ -2218,9 +2594,12 @@ private boolean handleModalClick(double mouseX, double mouseY) {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         hoverDelay.keyboardInput(mouseXNow,mouseYNow);
         if(atlasTool!=null){atlasTool.keyPressed(keyCode,scanCode,modifiers);return true;}
-        if(planEditor!=null){planEditor.keyPressed(keyCode,scanCode,modifiers);return true;}
         if (map != null) map.interruptCamera();
         if(closingModal())return true;
+        if (keyCode==GLFW.GLFW_KEY_H && (modifiers & GLFW.GLFW_MOD_CONTROL)!=0 && mainControls()) {
+            toggleInspector();
+            return true;
+        }
         if(this.map!=null&&!this.guideOpen&&!this.problemCenterOpen&&this.pendingMutation==null&&!this.map.hasPendingClaim()
                 &&keyCode==GLFW.GLFW_KEY_F&&(modifiers&GLFW.GLFW_MOD_CONTROL)!=0) {
             if(!this.searchOpen)handleGlobalAction(WorldMapUiLayout.GLOBAL_SEARCH);
@@ -2238,6 +2617,14 @@ private boolean handleModalClick(double mouseX, double mouseY) {
             return true;
         }
         if (this.map != null && mainControls() && keyCode == GLFW.GLFW_KEY_ESCAPE && this.map.cancelPersonalTools()) return true;
+        if (keyCode==GLFW.GLFW_KEY_ESCAPE && mode==Mode.POLITICS && mainControls() && politics.dismissGuide()) {
+            keyboard.reset();
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && mainControls() && estateAtlas.back()) {
+            keyboard.reset();
+            return true;
+        }
         if (this.searchOpen && searchKey(keyCode, modifiers)) return true;
         /*
          * Открытое подтверждение claim — самое верхнее состояние атласа:
@@ -2272,7 +2659,6 @@ private boolean handleModalClick(double mouseX, double mouseY) {
     @Override public boolean charTyped(char character,int modifiers) {
         hoverDelay.keyboardInput(mouseXNow,mouseYNow);
         if(atlasTool!=null){atlasTool.charTyped(character,modifiers);return true;}
-        if(planEditor!=null){planEditor.charTyped(character,modifiers);return true;}
         if (guideOpen || problemCenterOpen || pendingMutation!=null || map!=null && map.hasPendingClaim()) return true;
         if (this.mode==Mode.CITIES && !this.guideOpen && !this.problemCenterOpen && this.pendingMutation==null && !this.layersOpen && !this.searchOpen && projectWorkspace.character(character,modifiers)) return true;
         return super.charTyped(character,modifiers);
@@ -2289,6 +2675,12 @@ private boolean handleModalClick(double mouseX, double mouseY) {
      */
     private void applyMode(Mode mode) {
         if (this.map != null && this.preferences != null) rememberOverlays();
+        if (this.mode!=mode && (this.mode==Mode.POLITICS || mode==Mode.POLITICS)) {
+            politics.clear();
+            panelHidden=false;
+            pendingSelection=null;
+            if (map!=null) map.clearSelection();
+        }
         if (this.mode != mode) this.legendScroll = 0;
         this.mode = mode;
         /*
@@ -2305,6 +2697,8 @@ private boolean handleModalClick(double mouseX, double mouseY) {
          */
         if (this.map == null) return;
         this.map.setFocus(mode.focus);
+        // The political pass is scoped to a single render and owns no saved overlay mask.
+        if (mode==Mode.POLITICS) return;
         this.map.setOverlay(CityMapPanel.Overlay.CITIES, true);
         switch (mode) {
             case CITIES -> setOverlays(true,true);
@@ -2331,6 +2725,7 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
     private void setOverlays(boolean territories,boolean projects){this.map.setOverlay(CityMapPanel.Overlay.TERRITORIES,territories);this.map.setOverlay(CityMapPanel.Overlay.PROJECTS,projects);}
 
     private Component selectionType(CityMapPanel.Selection value) {
+        if (value.kind()==CityMapPanel.SelectionKind.ESTATE) return Component.literal("Владение");
         if(value.kind()==CityMapPanel.SelectionKind.CARTOGRAPHY){
             var feature=CityMapFeatures.get(value.id());
             if(feature!=null)return Component.translatable("gui.createcityexpansioncore.city_editor.kind."+feature.kind().name().toLowerCase(Locale.ROOT));
@@ -2364,6 +2759,7 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
         this.preferenceWorld = "world-v4:" + worldId + ":" + server + ":" + this.minecraft.player.getUUID() + ":" + this.data.getDimensionId();
         attachLibrary(server, worldId);
         AtlasPreferences loaded = AtlasPreferences.load(preferencePath(), this.preferenceWorld);
+        boolean keepPolitics=mode==Mode.POLITICS;
         this.preferences = null;
         applyMode(Mode.CITIES);
         this.preferences = loaded;
@@ -2386,6 +2782,7 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
             this.preferences.tracksPreference = true;
         }
         restoreView(VIEWS.get(minecraft.getConnection(),viewKey()));
+        if (keepPolitics) applyMode(Mode.POLITICS);
     }
     private String viewKey() {
         return preferenceWorld == null ? null : preferenceWorld + (readOnly ? planningSession ? ":planning" : ":atlas" : ":pylon");
@@ -2445,7 +2842,7 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
         }
     }
     private void rememberOverlays() {
-        if (this.mode == Mode.GEOLOGY) return;
+        if (this.mode == Mode.GEOLOGY || this.mode==Mode.POLITICS) return;
         int mask = 0; for (var layer : CityMapPanel.Overlay.values()) if (this.map.isOverlayEnabled(layer)) mask |= 1 << layer.preferenceBit();
         if (this.sessionForcedTracks) mask &= ~(1 << CityMapPanel.Overlay.TRACKS.preferenceBit());
         this.preferences.overlays[this.mode==Mode.CITIES?0:3] = mask;
@@ -2462,9 +2859,9 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
         catch (java.io.IOException error) { org.slf4j.LoggerFactory.getLogger(PolishedWorldMapScreen.class).warn("Cannot save local atlas view", error); }
     }
     @Override public void removed() {
+        if (map != null) map.setEstateLayer(null);
         closeAtlasTool();AtlasPlaces.clear();
         searchCatalog=List.of();searchResults=List.of();listedPlaces=List.of();
-        if(planEditor!=null){planEditor.detach();exitPlanEditor();}
         if (journeyWorkspaceOpen || finished) { super.removed(); return; }
         finished=true;
         if(map!=null)returnDimension=map.dimensionId();
@@ -2496,7 +2893,9 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
         com.example.examplemod.client.map.MapDiagnostics.released();
     }
     private WorldMapUiLayout.Workspace workspace;
-    private boolean compactTools;
+    private boolean compactTools, extraTools, legendExpanded;
+    private static final int MORE_TOOLS = -1;
+    private int moreToolsIndex;
 
     private int layoutViewButtons() {
         this.viewButtons.clear();
@@ -2504,31 +2903,43 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
         trainActionVisible = this.mode==Mode.CITIES && com.example.examplemod.client.logistics.LogisticsMapOverlay.selectedTrain(map.dimensionId())!=null;
         recalculateToolVisible=AtlasTripScreen.needsRecalculation();
         drawingCity=cityForDrawing();
-        int[] labels=new int[ordinaryViewCount()+(parent!=null ? 1 : 0)];
-        for(int i=0;i<labels.length;i++)labels[i]=this.font.width(viewLabel(viewActionAt(i)));
-        compactTools=WorldMapUiLayout.compactWorkspaceTools(width,height,labels);
-        this.viewButtons.addAll(WorldMapUiLayout.workspaceTools(width,height,header,labels));
-        return this.viewButtons.getLast().bottom();
+        int actionCount=ordinaryViewCount()+(parent!=null ? 1 : 0);
+        moreToolsIndex=extraTools ? actionCount : (trainActionVisible ? 5 : 4);
+        int[] labels=new int[moreToolsIndex+1];
+        for (int i=0;i<labels.length;i++) labels[i]=this.font.width(viewLabel(viewActionAt(i)))+21;
+        int available=width-WorldMapUiLayout.BUTTON_HEIGHT-MICRO;
+        compactTools=WorldMapUiLayout.compactWorkspaceTools(available,height,labels);
+        viewButtons.addAll(WorldMapUiLayout.workspaceTools(available,height,header,labels));
+        var last=viewButtons.getLast();
+        int remaining=width-WorldMapUiLayout.EDGE-last.right()-MICRO;
+        int panelWidth=WorldMapUiLayout.BUTTON_HEIGHT;
+        int labelledWidth=Math.max(font.width(dispatchText("panel_show")),font.width(dispatchText("panel_hide")))+36;
+        if (remaining>=labelledWidth) panelWidth=labelledWidth;
+        panelButton=new WorldMapUiLayout.Rect(width-WorldMapUiLayout.EDGE-panelWidth,last.y(),
+                panelWidth,WorldMapUiLayout.BUTTON_HEIGHT);
+        return last.bottom();
     }
     private static final int CLIMATE_TOOL=18;
     private int ordinaryViewCount() {
         return (trainActionVisible ? 7 : 6)+(recalculateToolVisible?1:0)+(PassengerLinesScreen.supported()?1:0)+(drawingCity!=null?1:0);
     }
     private int viewActionAt(int index) {
+        if(index==moreToolsIndex)return MORE_TOOLS;
         if(parent!=null && index==ordinaryViewCount())return CLIMATE_TOOL;
         int action=index < 2 || trainActionVisible ? index : index + 1;
         if(action<5)return action;
-        if(action==5)return PLAN_TOOL;
+        if(action==5)return PROJECTS_TOOL;
         if(action==6)return PLACE_TOOL;
         if(recalculateToolVisible){if(action==7)return RECALCULATE_TOOL;action--;}
         return action==7 && PassengerLinesScreen.supported()?PASSENGER_TOOL:CARTOGRAPHY_TOOL;
     }
     private Component viewLabel(int action) {
         if(action==CLIMATE_TOOL)return atlasText("climate");
+        if(action==MORE_TOOLS)return Component.translatable("gui.createcityexpansioncore.world_map.polish."+(extraTools?"less_tools":"more_tools"));
         if(action==CARTOGRAPHY_TOOL)return atlasText("drawing_tool");
         if(action==PASSENGER_TOOL)return PassengerLinesScreen.text("title");
         if(action==PLACE_TOOL || action==RECALCULATE_TOOL)return AtlasPlaces.text(action==PLACE_TOOL?"add":"recalculate");
-        return action==PLAN_TOOL ? AtlasPlanEditor.text("tool") : Component.translatable("gui.createcityexpansioncore.world_map.view."+VIEW_KEYS[action]);
+        return action==PROJECTS_TOOL ? Component.translatable("board.ccec.directory") : Component.translatable("gui.createcityexpansioncore.world_map.view."+VIEW_KEYS[action]);
     }
     private boolean insideMapViewport(double x, double y) {
         return map != null && x >= map.viewportLeft() && x < map.viewportRight()
@@ -2569,7 +2980,9 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
         openAtlasTool(new CityCartographyScreen(this,map,target,feature));
         if(feature==null) {
             map.clearSelection();
-            if (com.example.examplemod.citymap.CityMapNetwork.OUTSIDE.equals(target)) return;
+            // Opening the local editor must keep the area the player is surveying in view.
+            if (com.example.examplemod.citymap.CityMapNetwork.OUTSIDE.equals(target)
+                    || CityPublicDirectory.profile(target).own()) return;
             var anchor=CityPublicDirectory.profile(target).pos();
             map.restoreView(anchor.getX()+.5,anchor.getZ()+.5,map.zoom());
         }
@@ -2578,48 +2991,64 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
         int top=viewButtons.getFirst().y();
         plate(g,WorldMapUiLayout.EDGE-MICRO,top-MICRO,width-2*(WorldMapUiLayout.EDGE-MICRO),
                 viewButtons.getLast().bottom()-top+2*MICRO);
+        double reveal=toolsReveal.value(extraTools?1:0,controlFrame,map.reducedMotion(),210);
         for(int viewIndex=0;viewIndex<this.viewButtons.size();viewIndex++) {
             int i=viewActionAt(viewIndex);
             var r=editControl("view[" + viewIndex + "]", this.viewButtons.get(viewIndex));
             boolean active=i==2&&this.map.followedTrain()!=null||i==3&&this.map.pinToolActive()||i==4&&this.map.measureToolActive();
-            boolean enabled=switch(i){case PLAN_TOOL,PASSENGER_TOOL,CLIMATE_TOOL->planningAvailable();case PLACE_TOOL->canAddPlace();default->true;};
+            boolean enabled=switch(i){case PROJECTS_TOOL,PASSENGER_TOOL,CLIMATE_TOOL->planningAvailable();case PLACE_TOOL->canAddPlace();default->true;};
             boolean hovered=r.contains(mx,my) && !guideOpen && !problemCenterOpen && pendingMutation==null
                     && !map.hasPendingClaim() && !closingModal() && !overActivePopover(mx,my) && !closingPopover(mx,my);
             paintControl(g,r,ControlGroup.VIEW,viewIndex,hovered,enabled,active,false,false,false);
             Component label=viewLabel(i);
-            if(compactTools){
-                int size=SocialHubIcons.SIZE;
-                int iconX=r.x()+(r.width()-size)/2,iconY=r.y()+(r.height()-size)/2;
-                int color=!enabled?MUTED:active||hovered?ACCENT:TEXT;
-                if(i==CLIMATE_TOOL){
-                    g.renderOutline(iconX+5,iconY+1,4,10,color);
-                    g.fill(iconX+4,iconY+10,iconX+10,iconY+14,color);
-                    g.hLine(iconX+10,iconX+13,iconY+4,color);
-                }else if(i==CARTOGRAPHY_TOOL) SocialHubIcons.Icon.EDIT.draw(g,iconX,iconY,hovered,0);
-                else if(i==PASSENGER_TOOL) MapMarkerRenderer.drawGlyph(g,AtlasGlyph.TRAIN,iconX,iconY,
-                        enabled && hovered?DispatchPalette.ACCENT:color);
-                else WorldMapChrome.viewIcon(g,i,iconX,iconY,color);
-            }
-            else g.drawString(this.font,WorldMapChrome.fit(this.font,label,r.width()-SECTION),r.x()+6,r.y()+(r.height()-8)/2,enabled?TEXT:MapPalette.TEXT_FAINT,false);
+            int iconX=compactTools ? r.x()+(r.width()-16)/2 : r.x()+6;
+            int iconY=r.y()+(r.height()-16)/2;
+            if (extraTools && i>=PROJECTS_TOOL) iconY+=Math.round((float)((1-reveal)*4));
+            var motion = controls[ControlGroup.VIEW.ordinal()][viewIndex];
+            int color=!enabled?MUTED:active?ACCENT:DispatchMotion.tint(i==3 ? 0xff95cabb : i==4 ? 0xff9fbedb : TEXT,ACCENT,motion.hovered);
+            if(i==CLIMATE_TOOL){
+                g.renderOutline(iconX+5,iconY+1,4,10,color);
+                g.fill(iconX+4,iconY+10,iconX+10,iconY+14,color);
+                g.hLine(iconX+10,iconX+13,iconY+4,color);
+            } else if (i==MORE_TOOLS) {
+                (extraTools ? SocialHubIcons.Icon.COLLAPSE : SocialHubIcons.Icon.EXPAND)
+                        .draw(g,iconX,iconY,hovered,(float)motion.hovered);
+            } else if (i==CARTOGRAPHY_TOOL) SocialHubIcons.Icon.EDIT.draw(g,iconX,iconY,hovered,(float)motion.hovered);
+            else if (i==PROJECTS_TOOL) SocialHubIcons.Icon.PROJECTS.draw(g,iconX,iconY,hovered,(float)motion.hovered);
+            else if (i==PASSENGER_TOOL) MapMarkerRenderer.drawGlyph(g,AtlasGlyph.TRAIN,iconX,iconY,
+                    enabled && hovered?DispatchPalette.ACCENT:color);
+            else WorldMapChrome.viewIcon(g,i,iconX,iconY,color);
+            if (!compactTools) g.drawString(font,WorldMapChrome.fit(font,label,r.width()-32),
+                    r.x()+26,r.y()+(r.height()-8)/2,enabled?active?ACCENT:TEXT:MUTED,false);
             if(mainControls()) {
                 var hint=switch(i){
                     case CLIMATE_TOOL -> atlasText("climate_hint");
+                    case MORE_TOOLS -> label;
                     case CARTOGRAPHY_TOOL -> minecraft.player!=null && minecraft.player.hasPermissions(2)
                             ? atlasText("drawing_admin_hint") : atlasText("drawing_hint",CityPublicDirectory.profile(drawingCity).name());
                     case PLACE_TOOL -> AtlasPlaces.text(readOnly && !planningSession && mode==Mode.CITIES
                             && minecraft.player!=null && minecraft.player.hasPermissions(2)?"add_map_hint":"add_hint");
                     case RECALCULATE_TOOL -> AtlasPlaces.text("recalculate");
                     case PASSENGER_TOOL -> PassengerLinesScreen.text("hint");
-                    case PLAN_TOOL -> AtlasPlanEditor.text(enabled?"tool_hint":"await_scope");
+                    case PROJECTS_TOOL -> Component.translatable("board.ccec.directory_hint");
                     default -> atlasText("view."+i);
                 };
                 keyboard.add("view."+i,label,hint,r,()->{if(enabled)handleViewAction(i);});
                 offerTooltip(hint,r.contains(mx,my));
             }
         }
-        if(this.map.pinToolActive()||this.map.measureToolActive()) {
-            int width=Math.max(1,WorldMapUiLayout.contextPanelLeft(this.width)-WorldMapUiLayout.EDGE-NORMAL);
-            g.drawWordWrap(this.font,Component.translatable("gui.createcityexpansioncore.world_map.tool."+(this.map.pinToolActive()?"pin":"measure")),WorldMapUiLayout.EDGE,this.viewButtons.getLast().bottom()+NORMAL,width,TEXT);
+        var r = panelButton;
+        var label = dispatchText(panelHidden ? "panel_show" : "panel_hide");
+        var help = dispatchText("panel_hint",label);
+        boolean over = mainControls() && r.contains(mx,my);
+        paintControl(g,r,ControlGroup.VIEW,31,over,!projectWorkspace.open(),false,false,false,false);
+        AtlasChrome.panelIcon(g,r.x()+5,r.y()+5,panelFraction);
+        if (r.width()>WorldMapUiLayout.BUTTON_HEIGHT) {
+            g.drawString(font,label,r.x()+26,r.y()+9,over ? ACCENT : projectWorkspace.open() ? MUTED : TEXT,false);
+        }
+        if (mainControls()) {
+            keyboard.add("inspector.toggle",label,help,r,this::toggleInspector);
+            offerTooltip(help,over);
         }
     }
 
@@ -2628,6 +3057,7 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
             openAtlasTool(new com.example.examplemod.climate.ClimatePlanner(this, map, parent.getInvitePylonPos()));
             return;
         }
+        if(index==MORE_TOOLS){extraTools=!extraTools;layoutViewButtons();return;}
         if(index==CARTOGRAPHY_TOOL){
             var cities=drawingCities();
             if(cities.isEmpty()) { openDrawingCity(com.example.examplemod.citymap.CityMapNetwork.OUTSIDE,null); return; }
@@ -2644,7 +3074,12 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
             return;
         }
         if(index==RECALCULATE_TOOL){AtlasTripScreen.recalculate(this,map);return;}
-        if(index==PLAN_TOOL){openPlanEditor();return;}
+        if(index==PROJECTS_TOOL){
+            openAtlasTool(new BoardDirectoryScreen(this,map.dimensionId(),pos->{
+                boardDimension=map.dimensionId();boardFocus=pos;closeAtlasTool();
+            }));
+            return;
+        }
         if (index < 5 && index != 2) map.interruptCamera();
         switch (index) {
             case 0 -> {  this.map.centerOnPlayer(); }
@@ -2693,7 +3128,7 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
         return all.subList(searchOffset,Math.min(all.size(),searchOffset+searchRows()));
     }
     private WorldMapUiLayout.Rect searchPanelBounds() {
-        return WorldMapUiLayout.searchPopover(width,modeLabelWidths,globalLabelWidths,visibleSearchResults().size(),228);
+        return WorldMapUiLayout.searchPopover(width,modeLabelWidths,globalLabelWidths,visibleSearchResults().size(),SEARCH_WIDTH);
     }
     private WorldMapUiLayout.Rect searchTabBounds(int i) {
         var p=searchPanelBounds();int w=(p.width()-10)/4;
@@ -2822,7 +3257,7 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
         return false;
     }
     private WorldMapUiLayout.Rect searchFilterBounds(int index) {
-        var panel = WorldMapUiLayout.searchPopover(this.width, this.modeLabelWidths, this.globalLabelWidths, 1, 228);
+        var panel = WorldMapUiLayout.searchPopover(this.width, this.modeLabelWidths, this.globalLabelWidths, 1, SEARCH_WIDTH);
         int width = (panel.width() - 16) / 3;
         return editControl("searchFilter[" + index + "]", new WorldMapUiLayout.Rect(panel.x() + 6 + index * width, panel.y() + 28, width - 3, 19));
     }
@@ -2849,7 +3284,7 @@ case ENERGY, GEOLOGY -> setOverlays(false,false);
     private void renderMutation(GuiGraphics graphics) {
         graphics.fill(0,0,width,height,WorldMapChrome.MODAL_SCRIM);
         var rect = WorldMapUiLayout.guideModal(this.width, this.height);
-        WorldMapChrome.modal(graphics,rect.x(),rect.y(),rect.width(),rect.height());
+        AtlasChrome.panel(graphics,rect.x(),rect.y(),rect.width(),rect.height());
         graphics.drawWordWrap(this.font, this.mutationTitle, rect.x() + LARGE, rect.y() + LARGE, rect.width() - LARGE * 2, TEXT);
         var confirm = mutationControl(rect, true);
         var cancel = mutationControl(rect, false);
@@ -2919,12 +3354,20 @@ if(this.mode==Mode.ENERGY)return List.of(new Legend("energy_soon",MapPalette.TEX
         };return this.mode.available()&&this.map.isOverlayEnabled(layer);
     }
     private void renderModeLegend(GuiGraphics g) {
-        var panel = workspace.legend(); var rows = legendRows();
-        int full=WorldMapUiLayout.legendHeader(panel)+rows.size()*WorldMapUiLayout.LEGEND_ROW;
-        this.legendScroll=Math.min(this.legendScroll,Math.max(0,full-panel.height()));
+        var panel = workspace.legend();
+        var title=Component.translatable("gui.createcityexpansioncore.world_map.polish.legend");
+        var header=new WorldMapUiLayout.Rect(panel.x(),panel.y(),panel.width(),WorldMapUiLayout.legendHeader(panel));
+        if(mainControls())keyboard.add("legend.toggle",title,title,header,()->{legendExpanded=!legendExpanded;legendScroll=0;});
         plate(g,panel.x(),panel.y(),panel.width(),panel.height());
-        g.drawString(this.font,WorldMapChrome.fit(this.font,Component.translatable("gui.createcityexpansioncore.world_map.polish.legend"),panel.width()-40),panel.x()+12,panel.y()+10,ACCENT,false);
-        if(full>panel.height())g.drawString(this.font,"↕",panel.right()-21,panel.y()+10,MUTED,false);
+        boolean over=mainControls() && header.contains(mouseXNow,mouseYNow);
+        int middle=header.y()+header.height()/2;
+        (legendExpanded ? SocialHubIcons.Icon.COLLAPSE : SocialHubIcons.Icon.EXPAND)
+                .draw(g,panel.right()-24,middle-8,over,0);
+        g.drawString(font,WorldMapChrome.fit(font,title,panel.width()-34),panel.x()+10,middle-4,over?TEXT:ACCENT,false);
+        if(!legendExpanded)return;
+        var rows=legendRows();
+        int full=WorldMapUiLayout.legendHeader(panel)+rows.size()*WorldMapUiLayout.LEGEND_ROW;
+        legendScroll=Math.min(legendScroll,Math.max(0,full-panel.height()));
         var body=legendBody(panel);
         g.enableScissor(body.x(),body.y(),body.right(),body.bottom());
         try{for(int i=0;i<rows.size();i++) {
@@ -2937,14 +3380,14 @@ if(this.mode==Mode.ENERGY)return List.of(new Legend("energy_soon",MapPalette.TEX
                 default -> com.example.examplemod.network.CityRelationSnapshot.Status.NONE;
             };
             if (entry.resource() != null) {
-                g.fill(r.x()+1,r.y()+3,r.x()+16,r.y()+15,enabled ? entry.color() : WorldMapChrome.INSET);
+                g.fill(r.x()+1,r.y()+3,r.x()+16,r.y()+15,enabled ? entry.color() : CommunityStyle.INSET);
                 g.renderOutline(r.x()+1,r.y()+3,15,12,enabled ? MUTED : MapPalette.TEXT_FAINT);
             } else if (relation != com.example.examplemod.network.CityRelationSnapshot.Status.NONE) {
                 com.example.examplemod.client.map.CityRelationBadge.draw(g,r.x()+8,r.y()+8,relation,enabled);
             } else if(entry.glyph()!=null) {
                 MapMarkerRenderer.drawGlyph(g,entry.glyph(),r.x(),r.y(),enabled?TEXT:MapPalette.TEXT_FAINT);
                 int badge=entry.key().equals("attention")?MapPalette.ALERT:entry.key().equals("other_city")?MapPalette.NEUTRAL:MapPalette.OWN;
-                g.fill(r.x()+12,r.y()+11,r.x()+17,r.y()+16,WorldMapChrome.INSET);
+                g.fill(r.x()+12,r.y()+11,r.x()+17,r.y()+16,CommunityStyle.INSET);
                 g.fill(r.x()+13,r.y()+12,r.x()+16,r.y()+15,enabled?badge:MapPalette.TEXT_FAINT);
             }
             else if(entry.key().equals("alliance")){g.renderOutline(r.x()+1,r.y()+3,13,13,enabled?entry.color():MapPalette.TEXT_FAINT);g.renderOutline(r.x()+10,r.y()+1,5,5,enabled?entry.color():MapPalette.TEXT_FAINT);}
@@ -2977,7 +3420,8 @@ else g.fill(r.x(),r.y()+8,r.x()+17,r.y()+9,entry.color());
         // The shipment seal, not an emerald: emerald reads as the vanilla villager currency, and a
 
         ENERGY("minecraft:redstone", "gui.createcityexpansioncore.world_map.mode.energy", CityMapPanel.Focus.ENERGY, false),
-        GEOLOGY("minecraft:raw_iron", "gui.createcityexpansioncore.world_map.mode.geology", CityMapPanel.Focus.WORLD, true);
+        GEOLOGY("minecraft:raw_iron", "gui.createcityexpansioncore.world_map.mode.geology", CityMapPanel.Focus.WORLD, true),
+        POLITICS("minecraft:orange_banner", "gui.createcityexpansioncore.world_map.mode.politics", CityMapPanel.Focus.WORLD, true);
 
         private final ItemStack icon;
         private final String labelKey;

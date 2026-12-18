@@ -5,6 +5,7 @@ import com.example.examplemod.city.City;
 import com.example.examplemod.city.CityClaims;
 import com.example.examplemod.city.CityColors;
 import com.example.examplemod.city.CityManager;
+import com.example.examplemod.city.CityRelocation;
 import com.example.examplemod.city.CityDevelopmentRequirements;
 import com.example.examplemod.mine.MineControllerBlockEntity;
 import com.example.examplemod.menu.CityPylonMenu;
@@ -157,8 +158,26 @@ public class CityPylonBlock extends BaseEntityBlock {
     public BlockState getStateForPlacement(
             BlockPlaceContext context
     ) {
+        // A rejected destination must leave the carried pylon in the player's hand.
+        if (context.getLevel() instanceof ServerLevel level && CityRelocation.containsTicket(context.getItemInHand())) {
+            if (!(context.getPlayer() instanceof ServerPlayer player) || player.serverLevel() != level) return null;
+            String rejection = CityRelocation.validateItem(player, context.getClickedPos(), context.getItemInHand(), false);
+            if (!rejection.isEmpty()) {
+                player.sendSystemMessage(Component.literal(rejection));
+                return null;
+            }
+        }
         return defaultBlockState()
                 .setValue(FACING, context.getHorizontalDirection().getOpposite());
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState previous, boolean moving) {
+        super.onPlace(state, level, pos, previous, moving);
+        if (level instanceof ServerLevel && !level.restoringBlockSnapshots && !level.captureBlockSnapshots
+                && level.getChunkAt(pos).getBlockEntity(pos) instanceof CityPylonBlockEntity pylon) {
+            pylon.finishPlacement();
+        }
     }
 
     @Override
@@ -458,6 +477,32 @@ public class CityPylonBlock extends BaseEntityBlock {
         }
         CityManager manager = CityManager.get(serverLevel.getServer().overworld());
         var dimension = serverLevel.dimension().location();
+        if (CityRelocation.containsTicket(stack)) {
+            var carried = stack.copyWithCount(1);
+            var position = pos.immutable();
+            Runnable finish = () -> {
+                String rejection = player.serverLevel() == serverLevel
+                        ? CityRelocation.validateItem(player, position, carried, true)
+                        : "Пилон можно перенести только в пределах одного измерения.";
+                if (!rejection.isEmpty()) {
+                    if (serverLevel.removeBlock(position, false) && !player.getAbilities().instabuild) {
+                        player.getInventory().placeItemBackInInventory(carried, false);
+                    }
+                    player.sendSystemMessage(Component.literal(rejection));
+                    return;
+                }
+                refreshActive(serverLevel, position);
+                player.sendSystemMessage(Component.literal("Пилон установлен. Границы города обновлены."));
+            };
+            // NeoForge can still cancel a placement after setPlacedBy. Its committed onPlace
+            // is only called after all event listeners accepted the captured snapshot.
+            if (serverLevel.captureBlockSnapshots && serverLevel.getBlockEntity(pos) instanceof CityPylonBlockEntity pylon) {
+                pylon.afterPlacement(finish);
+            } else {
+                finish.run();
+            }
+            return;
+        }
         UUID linkedCityId = com.example.examplemod.city.CityPylonItemData.read(stack).orElse(null);
         City target = linkedCityId == null
                 ? manager.getCityByOwner(player.getUUID())

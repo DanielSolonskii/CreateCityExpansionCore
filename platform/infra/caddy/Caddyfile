@@ -1,4 +1,21 @@
 api.recreated.ru {
+	# Only the built Mini App and the Telegram-authenticated browser API.
+	# Game exchange and bot claims stay on the private backend interface.
+	redir /companion /companion/ 308
+	handle_path /companion/* {
+		root * /opt/create-server/telegram-mini-app/dist
+		header X-Content-Type-Options nosniff
+		header Referrer-Policy no-referrer
+		header Cache-Control no-cache
+		file_server
+	}
+	@miniAppApi {
+		method GET POST
+		path /api/mini-app/*
+	}
+	handle @miniAppApi {
+		reverse_proxy 127.0.0.1:8080
+	}
 	@launcherFiles {
 		method GET HEAD
 		path /launcher/versions/* /launcher/latest/*

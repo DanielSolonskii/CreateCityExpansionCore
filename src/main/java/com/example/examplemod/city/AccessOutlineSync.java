@@ -31,7 +31,7 @@ public final class AccessOutlineSync {
             for (var grant : manager.interactionGrants(city)) {
                 var pos = grant.pos();
                 if (!grant.dimension().equals(dimension) || pos.distToCenterSqr(player.position()) > 64 * 64
-                        || !level.hasChunkAt(pos) || manager.getCityAt(dimension, pos) != city) continue;
+                        || !level.hasChunkAt(pos) || manager.getProtectionCityAt(dimension, pos) != city) continue;
                 if (!BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).equals(grant.blockId())) continue;
                 entries.add(new AccessOutlinePayload.Entry(pos, grant.blockId()));
             }

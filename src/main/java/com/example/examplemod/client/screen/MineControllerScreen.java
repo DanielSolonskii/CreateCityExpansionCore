@@ -31,15 +31,13 @@ public final class MineControllerScreen extends Screen {
 
     private static final int PANEL_WIDTH = 760;
     private static final int PANEL_HEIGHT = 500;
-    private static final int BACKGROUND = 0xF0081016;
-    private static final int PANEL = 0xE80B141A;
-    private static final int BORDER = 0xFF263A44;
+    private static final int BORDER = CommunityPalette.EDGE;
     private static final int CYAN = 0xFF58D7FF;
-    private static final int GREEN = 0xFF35E875;
-    private static final int ORANGE = 0xFFB45B22;
-    private static final int RED = 0xFFFF4A4A;
-    private static final int TEXT = 0xFFD3DEE2;
-    private static final int TEXT_DIM = 0xFF748A94;
+    private static final int GREEN = 0xffafcb8c;
+    private static final int ORANGE = 0xffeda55c;
+    private static final int RED = 0xffff947e;
+    private static final int TEXT = CommunityPalette.TEXT;
+    private static final int TEXT_DIM = CommunityPalette.MUTED;
 
     private MineControllerSnapshot snapshot;
     private int left;
@@ -291,7 +289,8 @@ public final class MineControllerScreen extends Screen {
             int mouseY,
             float partialTick
     ) {
-        graphics.fill(0, 0, width, height, 0xD0080D10);
+        renderBackground(graphics, mouseX, mouseY, partialTick);
+        graphics.fill(0, 0, width, height, CommunityPalette.SCRIM);
         graphics.pose().pushPose();
         graphics.pose().scale(interfaceScale, interfaceScale, 1.0F);
         int scaledMouseX = Math.round(mouseX / interfaceScale);
@@ -310,22 +309,9 @@ public final class MineControllerScreen extends Screen {
         }
         drawScanlines(graphics);
 
-        /*
-         * Виджеты рисуются ДО вызова super.render().
-         *
-         * Раньше порядок был обратным: super.render() вызывался в конце,
-         * а он внутри вызывает renderBackground() -> renderBlurredBackground().
-         * В итоге blur применялся уже ПОСЛЕ отрисовки панелей, из-за чего
-         * весь интерфейс размывался, а кнопки, нарисованные следом,
-         * оставались резкими поверх него.
-         *
-         * Теперь сначала рисуем виджеты, затем фон/размытие — весь
-         * готовый слой ретушируется единообразно.
-         */
         for (var renderable : this.renderables) {
             renderable.render(graphics, scaledMouseX, scaledMouseY, partialTick);
         }
-        this.renderBackground(graphics, mouseX, mouseY, partialTick);
         graphics.pose().popPose();
     }
 
@@ -340,36 +326,13 @@ public final class MineControllerScreen extends Screen {
     }
 
     private void drawMainPanel(GuiGraphics graphics) {
-        graphics.fill(
-                left + 6,
-                top + 7,
-                left + PANEL_WIDTH + 6,
-                top + PANEL_HEIGHT + 7,
-                0x90000000
-        );
-        graphics.fill(left, top, left + PANEL_WIDTH, top + PANEL_HEIGHT, BACKGROUND);
-        graphics.fill(left, top, left + PANEL_WIDTH, top + 2, ORANGE);
-        graphics.fill(
-                left,
-                top + PANEL_HEIGHT - 2,
-                left + PANEL_WIDTH,
-                top + PANEL_HEIGHT,
-                0xFF6A3518
-        );
-        graphics.fill(left, top, left + 2, top + PANEL_HEIGHT, 0xFF6A3518);
-        graphics.fill(
-                left + PANEL_WIDTH - 2,
-                top,
-                left + PANEL_WIDTH,
-                top + PANEL_HEIGHT,
-                0xFF6A3518
-        );
+        CommunityStyle.panel(graphics, left, top, PANEL_WIDTH, PANEL_HEIGHT);
     }
 
     private void drawHeader(GuiGraphics graphics) {
         graphics.drawString(font, tr("gui.createcityexpansioncore.mine.title"),
-                left + 25, top + 18, 0xFFE8EEF2, false);
-        graphics.drawString(font, "CREATE CITY EXPANSION", left + 25, top + 33, TEXT_DIM, false);
+                left + 25, top + 18, CommunityPalette.ACCENT, false);
+        graphics.drawString(font, "RE:CREATED", left + 25, top + 33, TEXT_DIM, false);
         drawFitted(graphics, snapshot.actionMessage(),
                 left + 190, top + 33, left + 590, TEXT_DIM);
 
@@ -412,13 +375,13 @@ public final class MineControllerScreen extends Screen {
         drawPanel(graphics, x, y + 155, 235, 90, tr("gui.createcityexpansioncore.mine.work_cycle"));
         graphics.drawString(font, tr("gui.createcityexpansioncore.mine.machine_progress",
                         GeologyUiFormat.percent(snapshot.machineProgress())),
-                x + 14, y + 195, TEXT, false);
-        drawReserveBar(graphics, x + 14, y + 210, 207, 9, snapshot.machineProgress());
+                x + 14, y + 189, TEXT, false);
+        drawReserveBar(graphics, x + 14, y + 201, 207, 8, snapshot.machineProgress());
         double miningProgress = displayedMiningProgress();
         graphics.drawString(font, tr("gui.createcityexpansioncore.mine.mining_progress",
                         GeologyUiFormat.percent(miningProgress)),
-                x + 14, y + 226, TEXT, false);
-        drawReserveBar(graphics, x + 14, y + 241, 207, 9, miningProgress);
+                x + 14, y + 215, TEXT, false);
+        drawReserveBar(graphics, x + 14, y + 227, 207, 8, miningProgress);
     }
 
     private void drawDeposit(GuiGraphics graphics) {
@@ -444,7 +407,7 @@ public final class MineControllerScreen extends Screen {
                 GeologyUiFormat.resource(deposit.resourceId()),
                 x + panelWidth / 2,
                 y + 43,
-                CYAN
+                CommunityPalette.ACCENT
         );
         graphics.drawCenteredString(font, tr("gui.createcityexpansioncore.mine.inexhaustible"),
                 x + panelWidth / 2, y + 66, GREEN);
@@ -527,7 +490,7 @@ public final class MineControllerScreen extends Screen {
                         ? "gui.createcityexpansioncore.mine.registered"
                         : "gui.createcityexpansioncore.mine.unregistered"),
                 x + 12,
-                top + 318,
+                top + 326,
                 snapshot.commissioned() ? GREEN : ORANGE,
                 false
         );
@@ -549,7 +512,7 @@ public final class MineControllerScreen extends Screen {
                 .map(deposit -> GeologyUiFormat.resource(deposit.resourceId()))
                 .orElse(tr("gui.createcityexpansioncore.common.unavailable"));
         graphics.drawString(font, resource, x + 112, y + 40,
-                snapshot.selectedDeposit().isPresent() ? CYAN : RED, false);
+                snapshot.selectedDeposit().isPresent() ? CommunityPalette.ACCENT : RED, false);
         graphics.drawString(font, tr("gui.createcityexpansioncore.mine.richness_value",
                         GeologyUiFormat.percent(snapshot.richness())),
                 x + 112, y + 59, TEXT, false);
@@ -637,7 +600,7 @@ public final class MineControllerScreen extends Screen {
     }
 
     private void drawPowerWaveform(GuiGraphics graphics, int x, int y, int width, int height) {
-        graphics.fill(x, y, x + width, y + height, 0xFF061015);
+        graphics.fill(x, y, x + width, y + height, CommunityPalette.CONTROL);
         int color = electricalColor();
         double amplitude = switch (snapshot.electricalState()) {
             case NORMAL -> 5.0;
@@ -667,13 +630,9 @@ public final class MineControllerScreen extends Screen {
             int panelHeight,
             String title
     ) {
-        graphics.fill(x, y, x + panelWidth, y + panelHeight, PANEL);
-        graphics.hLine(x, x + panelWidth - 1, y, BORDER);
-        graphics.hLine(x, x + panelWidth - 1, y + panelHeight - 1, 0xFF17252D);
-        graphics.vLine(x, y, y + panelHeight - 1, BORDER);
-        graphics.vLine(x + panelWidth - 1, y, y + panelHeight - 1, 0xFF17252D);
-        graphics.drawString(font, title, x + 12, y + 14, CYAN, false);
-        graphics.fill(x + 12, y + 27, x + 122, y + 28, 0xFF164C5E);
+        LogisticsCommunityChrome.panel(graphics, x, y, panelWidth, panelHeight, CommunityPalette.INSET);
+        graphics.drawString(font, title, x + 12, y + 14, CommunityPalette.ACCENT, false);
+        graphics.fill(x + 12, y + 27, x + panelWidth - 12, y + 28, BORDER);
     }
 
     private void valueLine(
@@ -697,7 +656,7 @@ public final class MineControllerScreen extends Screen {
             double ratio
     ) {
         double clamped = Math.max(0.0, Math.min(1.0, ratio));
-        graphics.fill(x, y, x + barWidth, y + barHeight, 0xFF071015);
+        graphics.fill(x, y, x + barWidth, y + barHeight, CommunityPalette.CONTROL);
         int fill = (int) Math.round((barWidth - 4) * clamped);
         if (fill > 0) {
             graphics.fill(

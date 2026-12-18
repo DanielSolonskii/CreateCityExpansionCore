@@ -17,7 +17,7 @@ import net.minecraft.util.FormattedCharSequence;
 
 /** Native dispatch surfaces and controls. All visual motion honors the local presentation preference. */
 public final class LogisticsSkin {
-    public static final int BG = 0xff101719;
+    public static final int BG = 0xff141310;
     public static final int SIDEBAR = LogisticsCommunityChrome.SIDEBAR;
     public static final int PANEL = LogisticsCommunityChrome.PANEL;
     public static final int RAISED = LogisticsCommunityChrome.RAISED;
@@ -25,7 +25,7 @@ public final class LogisticsSkin {
     public static final int TEXT = LogisticsCommunityChrome.TEXT;
     public static final int MUTED = LogisticsCommunityChrome.MUTED;
     public static final int ACCENT = LogisticsCommunityChrome.ACCENT;
-    public static final int TEAL = 0xff85c9a6, BRASS = ACCENT;
+    public static final int TEAL = 0xffb7d58d, BRASS = ACCENT;
     private LogisticsSkin() {}
     public static Component tr(String key){return Component.translatable("ccec.center."+key);}
     public static String text(String key){return tr(key).getString();}

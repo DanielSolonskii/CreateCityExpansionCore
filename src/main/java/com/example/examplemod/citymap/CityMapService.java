@@ -26,33 +26,44 @@ public final class CityMapService {
 
     static BiPredicate<UUID, CityPlot> ownership(CityManager cities) {
         return (city, plot) -> {
-            var owner = cities.getClaimOwner(plot);
-            if (CityMapNetwork.OUTSIDE.equals(city)) return owner == null;
-            return owner != null && owner.getId().equals(city);
+            var land = cities.territoryAt(plot);
+            if (CityMapNetwork.OUTSIDE.equals(city)) return land.isWilderness();
+            return land.city() != null && land.city().getId().equals(city);
+        };
+    }
+
+    /** A drawing belongs to the city even where its geometry extends into wilderness.
+     * Physical station and platform checks continue to use ownership(). */
+    public static BiPredicate<UUID, CityPlot> drawingLand(CityManager cities) {
+        return (scope,plot)->{
+            if(CityMapNetwork.OUTSIDE.equals(scope))return cities.isPublicPlot(plot);
+            var city=cities.getCity(scope);
+            return city!=null && city.getPylonDimension().equals(plot.dimension())
+                    && (cities.isPublicPlot(plot) || cities.getProtectionCityAt(plot)==city);
         };
     }
 
     public static CityMapFeature resolve(ServerPlayer actor, UUID id) {
         var server = actor.serverLevel().getServer();
         return CityMapBook.get(server).resolve(id, actor.serverLevel().dimension().location(),
-                ownership(CityManager.get(server.overworld())));
+                drawingLand(CityManager.get(server.overworld())));
     }
 
     public static List<CityMapFeature> publicFeatures(ServerPlayer actor) {
         var server = actor.serverLevel().getServer();
         return CityMapBook.get(server).visible(actor.serverLevel().dimension().location(), null,
-                ownership(CityManager.get(server.overworld())));
+                drawingLand(CityManager.get(server.overworld())));
     }
 
     public static CityMapFeature stationForBinding(ServerPlayer actor, UUID id, long revision, BlockPos stationBlock, BlockPos boarding) {
         if (!actor.hasPermissions(2) || actor instanceof FakePlayer) throw new IllegalArgumentException("op_required");
-        var station = resolve(actor, id);
-        if (station == null || station.revision() != revision) throw new IllegalArgumentException("stale");
-        if (station.kind() != CityMapFeature.Kind.STATION) throw new IllegalArgumentException("invalid");
         var level = actor.serverLevel();
         var server = level.getServer();
-        if (!CityMapBook.get(server).canRevise()) throw new IllegalArgumentException("limit");
         var owns = ownership(CityManager.get(server.overworld()));
+        var station = CityMapBook.get(server).resolve(id,level.dimension().location(),owns);
+        if (station == null || station.revision() != revision) throw new IllegalArgumentException("stale");
+        if (station.kind() != CityMapFeature.Kind.STATION) throw new IllegalArgumentException("invalid");
+        if (!CityMapBook.get(server).canRevise()) throw new IllegalArgumentException("limit");
         for (var pos : List.of(stationBlock, boarding)) {
             if (level.isOutsideBuildHeight(pos) || !level.getWorldBorder().isWithinBounds(pos) ||
                     !owns.test(station.city(), CityPlot.at(station.dimension(), pos))) throw new IllegalArgumentException("territory");
@@ -103,14 +114,16 @@ public final class CityMapService {
         boolean edit = mayEditScope(request.city(), request.dimension(), city, actor.getUUID(), actor.hasPermissions(2), actor.serverLevel().dimension().location());
         if (write && !edit) return empty(request, "permission");
         var owns = ownership(cities);
+        var drawable = drawingLand(cities);
         if (write && !modern && book.hasLinks(request.id())) return empty(request, "unavailable");
         if (!supportsIcons && request.action() == CityMapNetwork.Action.SAVE) {
-            var previous = book.resolve(request.id(), request.dimension(), owns);
+            var previous = book.resolve(request.id(), request.dimension(), drawable);
             if (previous != null && previous.icon() != CityMapFeature.Icon.HOME) return empty(request, "unavailable");
         }
-        String status = write ? mutateOnce(actor, request, book, owns) : "ok";
+        String status = write ? mutateOnce(actor, request, book,
+                request.action()==CityMapNetwork.Action.SAVE || request.action()==CityMapNetwork.Action.DELETE ? drawable : owns) : "ok";
         var rows = "ok".equals(status) || "stale".equals(status)
-                ? book.visible(request.dimension(), all ? null : request.city(), owns) : List.<CityMapFeature>of();
+                ? book.visible(request.dimension(), all ? null : request.city(), drawable) : List.<CityMapFeature>of();
         var platforms = modern && ("ok".equals(status) || "stale".equals(status)) ? PassengerService.stops(actor).stream()
                 .filter(stop -> stop.dimension().equals(request.dimension()))
                 .filter(stop -> all || owns.test(request.city(), CityPlot.at(request.dimension(), stop.stationPos()))

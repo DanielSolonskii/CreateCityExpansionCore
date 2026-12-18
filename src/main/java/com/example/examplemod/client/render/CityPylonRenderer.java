@@ -187,7 +187,6 @@ public class CityPylonRenderer implements BlockEntityRenderer<CityPylonBlockEnti
         be.advanceGearPhase(GEAR_SPEED * partialTicks);
 
         final VertexConsumer solid = buffers.getBuffer(RenderType.solid());
-        final VertexConsumer cutout = buffers.getBuffer(RenderType.cutout());
         final int fullBright = LightTexture.FULL_BRIGHT;
 
         pose.pushPose();
@@ -257,46 +256,22 @@ public class CityPylonRenderer implements BlockEntityRenderer<CityPylonBlockEnti
          *          ради ламп не вводятся.
          */
 
-        renderLamp(be, state, pos, pose, solid, cutout, light, fullBright,
-                CityPylonModels.lampGreen(),
-                CityPylonModels.lampGreenEmissive(),
-                active);
-
-        renderLamp(be, state, pos, pose, solid, cutout, light, fullBright,
-                CityPylonModels.lampAmber(),
-                CityPylonModels.lampAmberEmissive(),
-                active && (amberBlink(time, pos) || blend > 0.5F));
-
-        renderLamp(be, state, pos, pose, solid, cutout, light, fullBright,
-                CityPylonModels.lampRed(),
-                CityPylonModels.lampRedEmissive(),
-                false);
-
-        /*
-         * =========================================
-         * ЭКРАН
-         * =========================================
-         *
-         * Базовая тёмная поверхность рисуется обычным материалом,
-         * поверх — emissive с full-bright. Яркость слегка «дышит»
-         * и усиливается при открытом GUI.
-         */
-
+        // MultiBufferSource may close the shared solid builder when cutout is requested.
+        // Finish the entire opaque pass before switching layers.
+        render(be, state, pos, pose, solid, light, CityPylonModels.lampGreen());
+        render(be, state, pos, pose, solid, light, CityPylonModels.lampAmber());
+        render(be, state, pos, pose, solid, light, CityPylonModels.lampRed());
         render(be, state, pos, pose, solid, light, CityPylonModels.screenSurface());
+        render(be, state, pos, pose, solid, light, CityPylonModels.topIndicator());
         if (active) {
-            float breathe = 0.92F
-                    + 0.08F * (float) Math.sin(time * 1.4D);
-            render(be, state, pos, pose, cutout, fullBright,
-                    CityPylonModels.screenSurfaceEmissive());
+            final VertexConsumer cutout = buffers.getBuffer(RenderType.cutout());
+            render(be, state, pos, pose, cutout, fullBright, CityPylonModels.lampGreenEmissive());
+            if (amberBlink(time, pos) || blend > 0.5F) {
+                render(be, state, pos, pose, cutout, fullBright, CityPylonModels.lampAmberEmissive());
+            }
+            render(be, state, pos, pose, cutout, fullBright, CityPylonModels.screenSurfaceEmissive());
+            render(be, state, pos, pose, cutout, fullBright, CityPylonModels.topIndicatorEmissive());
         }
-
-        /*
-         * Верхний индикатор повторяет состояние зелёной лампы.
-         */
-        renderLamp(be, state, pos, pose, solid, cutout, light, fullBright,
-                CityPylonModels.topIndicator(),
-                CityPylonModels.topIndicatorEmissive(),
-                active);
 
         pose.popPose();
     }
@@ -402,25 +377,6 @@ public class CityPylonRenderer implements BlockEntityRenderer<CityPylonBlockEnti
         pose.translate(pivotX, pivotY, pivotZ);
         pose.mulPose(axis.rotationDegrees((float) degrees));
         pose.translate(-pivotX, -pivotY, -pivotZ);
-    }
-
-    private void renderLamp(
-            CityPylonBlockEntity be,
-            BlockState state,
-            BlockPos pos,
-            PoseStack pose,
-            VertexConsumer solid,
-            VertexConsumer cutout,
-            int light,
-            int fullBright,
-            BakedModel base,
-            BakedModel emissive,
-            boolean lit
-    ) {
-        render(be, state, pos, pose, solid, light, base);
-        if (lit) {
-            render(be, state, pos, pose, cutout, fullBright, emissive);
-        }
     }
 
     private void render(

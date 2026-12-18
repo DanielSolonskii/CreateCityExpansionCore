@@ -37,7 +37,11 @@ public final class CityRelationsNetworkHandlers {
     static CityRelationsStatePayload state(ServerPlayer player, CityManager manager, City city) {
         var snapshots = manager.getCities().stream().filter(other -> !other.getId().equals(city.getId()))
                 .sorted(Comparator.comparing(City::getName, String.CASE_INSENSITIVE_ORDER))
-                .map(other -> new CityRelationSnapshot(other.getId(), other.getName(), status(manager, city, other), manager.grantsTerritoryAccess(city.getId(),other.getId()),manager.grantsTerritoryAccess(other.getId(),city.getId())))
+                .map(other -> new CityRelationSnapshot(other.getId(), other.getName(), status(manager, city, other),
+                        manager.grantsTerritoryAccess(city.getId(), other.getId()),
+                        manager.grantsTerritoryAccess(other.getId(), city.getId()),
+                        manager.grantsStateAccess(city.getId(), other.getId()),
+                        manager.grantsStateAccess(other.getId(), city.getId())))
                 .toList();
         return new CityRelationsStatePayload(city.getPylonPos(), city.getId(),
                 city.isAdmin(player.getUUID()), snapshots);

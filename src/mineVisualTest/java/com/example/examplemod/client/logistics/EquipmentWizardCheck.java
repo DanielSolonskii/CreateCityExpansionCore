@@ -29,6 +29,17 @@ final class EquipmentWizardCheck {
         }
     }
     private static void transitions(){
+        var local = new EquipmentWizardFlow();
+        UUID read = UUID.randomUUID(), localSession = UUID.randomUUID();
+        local.request(EquipmentWizardFlow.Operation.START, read, 1000);
+        local.response(started(read, localSession));
+        var localPair = pair(localSession);
+        localPair.put("EquipmentRouter", localPair.getCompound("EquipmentPostbox").copy());
+        require(local.selection(localPair) == EquipmentWizardFlow.Event.IGNORE, "ambiguous local and rail target cannot be confirmed");
+        localPair.remove("EquipmentPostbox");
+        localPair.putBoolean("EquipmentCounter",true);
+        require(local.selection(localPair) == EquipmentWizardFlow.Event.REVIEW && local.canSave()
+                && local.equipment().getBoolean("EquipmentCounter"), "a local counter needs no train or postbox");
         var f=new EquipmentWizardFlow();UUID request=UUID.randomUUID(),session=UUID.randomUUID();
         require(f.stage()==EquipmentWizardFlow.Stage.PREPARE&&!f.canSave(),"initial page cannot save a guessed pair");
         f.request(EquipmentWizardFlow.Operation.START,request,1000);

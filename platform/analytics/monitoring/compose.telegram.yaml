@@ -1,0 +1,23 @@
+# Подключается только третьим файлом Compose при явном включении оповещений.
+services:
+  prometheus:
+    volumes:
+      - ./monitoring/alertmanagers.telegram.yaml:/etc/prometheus/alertmanagers.yaml:ro
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: ["--config.file=/etc/alertmanager/telegram.yaml", "--storage.path=/alertmanager", "--cluster.listen-address="]
+    secrets: [telegram_bot_token, telegram_chat_id]
+    volumes:
+      - ./monitoring/telegram.yaml:/etc/alertmanager/telegram.yaml:ro
+      - alertmanager-data:/alertmanager
+
+secrets:
+  telegram_bot_token:
+    environment: ${TELEGRAM_BOT_TOKEN:+TELEGRAM_BOT_TOKEN}
+  telegram_chat_id:
+    environment: ${TELEGRAM_CHAT_ID:+TELEGRAM_CHAT_ID}
+volumes:
+  alertmanager-data:

@@ -14,6 +14,8 @@ final class TerrainTileTexture {
     private final String name;
     private TerrainAtlas.Slot slot;
     private boolean uploaded;
+    private long firstUploadAt;
+    long firstUploadAt() { return firstUploadAt; }
     // Immutable raw array already owned by the tile cache. Released together with its slot.
     private int[] displayed;
     private int builtStride = -1;
@@ -102,6 +104,7 @@ final class TerrainTileTexture {
             known |= (color >>> 24) != 0;
             complete &= (color >>> 24) == 255;
         }
+        if (!uploaded) firstUploadAt=System.nanoTime();
         uploaded=true;this.builtStride=pendingStride;
     }
 

@@ -31,17 +31,17 @@ import java.util.Locale;
 public final class MagneticAnalyzerScreen extends Screen {
 
     /* Палитра прибора. */
-    private static final int SHELL = 0xFF101314;
-    private static final int SECTION = 0xFF171C1D;
-    private static final int SECTION_DEEP = 0xFF0B0E0F;
-    private static final int BORDER = 0xFF2E3536;
-    private static final int ACCENT = 0xFFD6A84F;
+    private static final int SHELL = CommunityPalette.INSET;
+    private static final int SECTION = CommunityPalette.SURFACE;
+    private static final int SECTION_DEEP = CommunityPalette.CONTROL;
+    private static final int BORDER = CommunityPalette.EDGE;
+    private static final int ACCENT = CommunityPalette.ACCENT;
     private static final int SIGNAL = 0xFF9BE564;
     private static final int SIGNAL_WEAK = 0xFF4C6B3A;
     private static final int ALERT = 0xFFE45C5C;
-    private static final int TEXT = 0xFFE0E5E2;
-    private static final int TEXT_MUTED = 0xFF8B958F;
-    private static final int TEXT_FAINT = 0xFF5C6663;
+    private static final int TEXT = CommunityPalette.TEXT;
+    private static final int TEXT_MUTED = CommunityPalette.MUTED;
+    private static final int TEXT_FAINT = CommunityPalette.DISABLED_TEXT;
     private static final int RADAR_VOID = 0xFF06090A;
     private static final int RADAR_GRID = 0xFF1F2A24;
 
@@ -555,7 +555,7 @@ public final class MagneticAnalyzerScreen extends Screen {
             double strength
     ) {
         int inner = width - 16;
-        graphics.fill(left + 8, top, left + 8 + inner, top + 3, 0xFF11171A);
+        graphics.fill(left + 8, top, left + 8 + inner, top + 3, CommunityPalette.INSET);
 
         int filled = (int) Math.round(inner * Math.max(0.0, Math.min(1.0, strength)));
         if (filled > 0) {
@@ -721,7 +721,7 @@ public final class MagneticAnalyzerScreen extends Screen {
             double ratio,
             int color
     ) {
-        graphics.fill(x, y, x + width, y + 4, 0xFF10171A);
+        graphics.fill(x, y, x + width, y + 4, CommunityPalette.INSET);
         int filled = (int) Math.round(width * Math.max(0.0, Math.min(1.0, ratio)));
         if (filled > 0) {
             graphics.fill(x, y, x + filled, y + 4, color);

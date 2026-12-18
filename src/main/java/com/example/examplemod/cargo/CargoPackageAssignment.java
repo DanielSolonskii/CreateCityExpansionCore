@@ -56,7 +56,8 @@ public final class CargoPackageAssignment {
     }
 
     static boolean assignService(MinecraftServer server, ItemStack stack, CargoNavigation.Dispatch dispatch) {
-        if (!CargoNavigation.serviceAllowed(server, dispatch.line(), dispatch.customer(), dispatch.carrier(), dispatch.train())
+        var address = CargoAddress.parse(PackageItem.getAddress(stack)).orElse(null);
+        if (!CargoNavigation.serviceAllowed(server, dispatch.line(), dispatch.customer(), dispatch.carrier(), dispatch.train(), address)
                 || !assignBufferedPackage(server, dispatch.carrier(), stack, dispatch.train())) return false;
         var custom=customData(stack);custom.getCompound(KEY).putUUID("Line",dispatch.line());
         custom.getCompound(KEY).put("Customer",dispatch.customer().save());
@@ -117,6 +118,16 @@ public final class CargoPackageAssignment {
         var assignment=customData(stack).getCompound(KEY);return assignment.hasUUID("Train")?assignment.getUUID("Train"):null;
     }
 
+    static boolean permitsBoarding(CompoundTag custom, int count, UUID train, CargoTrainRegistry.Registration registration,
+                                   boolean exists, boolean passengerAssigned, boolean charterOrder) {
+        if (passengerAssigned || !permits(custom, count, train, registration, exists)) return false;
+        // A manual reassignment drops the service marker. The router must bind a
+        // charter parcel to its actual order before the native postbox may send it.
+        if (!charterOrder) return true;
+        var assignment = custom.getCompound(KEY);
+        return assignment.hasUUID("Line") && assignment.getUUID("Line").equals(train);
+    }
+
     /** Called only at the outbound slot read in GlobalStation.runMailTransfer. Does not mutate inventory. */
     public static ItemStack outgoingStack(ItemStack stack, Train presentTrain, MinecraftServer server) {
         CompoundTag custom = customData(stack);
@@ -125,14 +136,17 @@ public final class CargoPackageAssignment {
         var registered = CargoTrainRegistry.find(server, presentTrain.id).orElse(null);
         boolean exists = RailwaySavedData.load(server).getTrains().get(presentTrain.id) == presentTrain
                 && registered != null && registered.ownerId().equals(presentTrain.owner);
-        if (!permits(custom, stack.getCount(), presentTrain.id, registered, exists)) return ItemStack.EMPTY;
+        var address = CargoAddress.parse(PackageItem.getAddress(stack)).orElse(null);
+        if (!permitsBoarding(custom, stack.getCount(), presentTrain.id, registered, exists,
+                com.example.examplemod.passenger.PassengerService.assigned(server, presentTrain.id),
+                CargoNavigation.charterOrder(server, address))) return ItemStack.EMPTY;
         try {
             CompoundTag assignment = custom.getCompound(KEY);
             OwnerRef requester = assignment.contains("Requester") ? OwnerRef.load(assignment.getCompound("Requester"))
                     : OwnerRef.player(assignment.getUUID("Owner"));
             if (assignment.contains("Line") && (!assignment.hasUUID("Line")
                     || !CargoNavigation.serviceAllowed(server, assignment.getUUID("Line"),
-                    OwnerRef.load(assignment.getCompound("Customer")), requester, presentTrain.id))) return ItemStack.EMPTY;
+                    OwnerRef.load(assignment.getCompound("Customer")), requester, presentTrain.id, address))) return ItemStack.EMPTY;
             return CargoOwners.train(server, requester, registered) ? stack : ItemStack.EMPTY;
         } catch (IllegalArgumentException invalid) { return ItemStack.EMPTY; }
     }

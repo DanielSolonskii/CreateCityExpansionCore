@@ -1,6 +1,6 @@
 [package]
 name = "create-server-launcher"
-version = "0.1.26"
+version = "0.1.33"
 description = "Desktop launcher for RE:CREATED"
 authors = ["RE:CREATED Team"]
 edition = "2021"
@@ -31,6 +31,7 @@ discord-rich-presence = "=1.1.0"
 tokio = { version = "1", features = ["sync"] }
 
 [target.'cfg(windows)'.dependencies]
+winreg = "0.55"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes"] }
 
 [features]

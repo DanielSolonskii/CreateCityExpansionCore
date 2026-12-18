@@ -27,7 +27,7 @@ public final class BoardMenu extends AbstractContainerMenu {
         this(id,inv,buffer.readBlockPos(),null,buffer.readNbt());
     }
     BoardMenu(int id, Inventory inv, BoardEntity board) {
-        this(id,inv,board.getBlockPos(),board,board.snapshot(inv.player.getUUID()));
+        this(id,inv,board.getBlockPos(),board,board.snapshot((ServerPlayer)inv.player));
     }
     private BoardMenu(int id, Inventory inv, BlockPos pos, BoardEntity board, CompoundTag state) {
         super(ProjectBoards.MENU.get(),id);
@@ -52,18 +52,48 @@ public final class BoardMenu extends AbstractContainerMenu {
     }
     @Override public void broadcastChanges() {
         super.broadcastChanges();
-        if(board!=null && seenRevision!=board.revision && stillValid(viewer)) refresh();
+        if(board!=null && stillValid(viewer)){
+            var depot=ProjectDepot.below(board);
+            if(seenRevision!=board.revision || state.getBoolean("Depot")!=(depot!=null)
+                    || state.getBoolean("Output")!=(depot!=null && depot.exports(board)))refresh();
+        }
     }
     void handle(BoardNetwork.Request request, ServerPlayer player) {
         if(!stillValid(player)) return;
-        boolean owner=player.getUUID().equals(board.owner);
+        boolean owner=board.manages(player);
+
+        if(board.completed){refresh();return;}
+        if(board.draft() && request.action()!=BoardNetwork.Action.SAVE
+                && request.action()!=BoardNetwork.Action.SAVE_CITY && request.action()!=BoardNetwork.Action.SAVE_SERVER){
+            refresh();return;
+        }
         switch(request.action()) {
-            case SAVE -> { if(owner && !request.text().isBlank()) board.saveText(request.text(),request.description()); }
+            case DESIGN -> {
+                if(!board.chooseFacility(player,request.text(),request.page()))
+                    player.displayClientMessage(net.minecraft.network.chat.Component.translatable("board.ccec.denied"),true);
+            }
+            case SAVE, SAVE_CITY, SAVE_SERVER -> {
+                var scope=switch(request.action()){
+                    case SAVE_CITY -> BoardScope.CITY;
+                    case SAVE_SERVER -> BoardScope.SERVER;
+                    default -> BoardScope.PRIVATE;
+                };
+                if(!board.publish(player,scope,request.text(),request.description(),request.page()))
+                    player.displayClientMessage(net.minecraft.network.chat.Component.translatable("board.ccec.denied"),true);
+            }
+            case COMPLETE -> {
+                if(!board.complete(player,request.page()))
+                    player.displayClientMessage(net.minecraft.network.chat.Component.translatable("board.ccec.complete_blocked"),true);
+            }
             case START_STAGE, FINISH_STAGE -> {
                 if(owner && request.page()==board.revision){
                     boolean changed=request.action()==BoardNetwork.Action.START_STAGE
                             ? board.orders.startStage(request.text(),request.description()) : board.orders.finishStage();
                     if(changed){board.revision++; board.setChanged();}
+                    else if(request.action()==BoardNetwork.Action.FINISH_STAGE)
+                        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                                board.orders.facility.large() && !board.orders.built() && board.orders.supplied()<board.orders.facility.step(board.orders.milestones).amount()
+                                        ?"board.ccec.shortage":"board.ccec.jobs_pending"),true);
                 }
             }
             case SEARCH, ROSTER -> {
@@ -88,14 +118,15 @@ public final class BoardMenu extends AbstractContainerMenu {
             board.revision++;
             board.setChanged();
         }else{
-            player.displayClientMessage(net.minecraft.network.chat.Component.translatable("board.ccec.trade_failed"),true);
+            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                    request.action()==BoardTrade.Action.MIXED?"board.ccec.split_failed":"board.ccec.trade_failed"),true);
         }
         refresh();
     }
 
     private void refresh() {
         seenRevision=board.revision;
-        state=board.snapshot(viewer.getUUID());
+        state=board.snapshot((ServerPlayer)viewer);
         if (state.getBoolean("Owner") && directory!=null) {
             var matched=directory.stream().filter(p->!p.id().equals(board.owner))
                     .filter(p->!roster || board.members.containsKey(p.id()) || board.invitations.containsKey(p.id()))

@@ -13,6 +13,7 @@ gradle.projectsEvaluated {
     p.neoForge.mods.named(p.mod_id).configure { modSourceSets.set([fixture]) }
     p.neoForge.runs.named('client').configure {
         gameDirectory = runDirectory
+        programArguments.addAll('--width','1920','--height','1080','--fullscreen')
         systemProperty 'ccec.telemetry.disabled', 'true'
         systemProperty 'ccec.qa.dir', runDirectory.canonicalPath
     }
@@ -23,7 +24,7 @@ gradle.projectsEvaluated {
         from(p.file('libs/electroenergetics-1.21.1-1.1.2.jar'))
         into(new File(runDirectory,'mods'))
         doLast {
-            new File(runDirectory,'options.txt').setText('onboardAccessibility:false\npauseOnLostFocus:false\n','UTF-8')
+            new File(runDirectory,'options.txt').setText('onboardAccessibility:false\npauseOnLostFocus:false\nguiScale:2\nfullscreen:true\n','UTF-8')
             logger.lifecycle("Running the GPU probes in ${runDirectory}")
         }
     }

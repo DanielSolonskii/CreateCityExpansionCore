@@ -112,6 +112,27 @@ pub async fn social_view(runtime: tauri::State<'_, crate::game::GameRuntime>) ->
 }
 
 #[tauri::command]
+pub async fn chat_request(
+    runtime: tauri::State<'_, crate::game::GameRuntime>, command: Value,
+) -> Result<Value, &'static str> {
+    let user = runtime.account.lock().unwrap().clone().ok_or("INVALID_DEVICE")?;
+    let base = crate::account::base_url(option_env!("VITE_ACCOUNT_API_BASE_URL").unwrap_or(""))?;
+    let key = crate::credential_store::target(base.as_str());
+    let entry = crate::credential_store::read(&key)?.ok_or("INVALID_DEVICE")?;
+    if entry.endpoint != base.as_str() || entry.revoke_pending { return Err("INVALID_DEVICE"); }
+    let device = uuid::Uuid::parse_str(&entry.device_id).map_err(|_| "INVALID_DEVICE")?;
+    let path = format!("/api/auth/devices/{device}/chat");
+    let response = crate::device::wire(&base, &path, "POST", Some(&entry.secret), Some(command)).await?;
+    if runtime.account.lock().unwrap().as_ref() != Some(&user) { return Err("INVALID_DEVICE"); }
+    match response.status {
+        200 => Ok(response.body),
+        404 => Err("NOT_FOUND"),
+        429 => Err("BUSY"),
+        _ => Err("CHAT_FAILED"),
+    }
+}
+
+#[tauri::command]
 pub async fn social_action(
     runtime: tauri::State<'_, crate::game::GameRuntime>,
     owner: String, kind: String, target: String, revision: u64,

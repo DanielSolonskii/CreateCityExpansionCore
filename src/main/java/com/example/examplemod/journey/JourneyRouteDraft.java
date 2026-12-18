@@ -11,7 +11,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 
 /** Shared authoring format. Drafts can be incomplete until explicitly checked or published. */
-public record JourneyRouteDraft(String title, Point start, List<Step> steps) {
+public record JourneyRouteDraft(String title, Point start, List<Step> steps, boolean autoStart) {
     public static final int MAX_STEPS = 12;
     public static final int MAX_WAYPOINTS = 48;
     public static final int MAX_TITLE = 96;
@@ -19,6 +19,11 @@ public record JourneyRouteDraft(String title, Point start, List<Step> steps) {
 
     public JourneyRouteDraft {
         steps = List.copyOf(steps);
+    }
+
+    /** Older drafts enrolled newcomers only when every objective was a visit. */
+    public JourneyRouteDraft(String title, Point start, List<Step> steps) {
+        this(title, start, steps, !steps.isEmpty() && steps.stream().allMatch(step -> step.type() == ObjectiveKind.VISIT));
     }
 
     public record Step(String title, String description, ObjectiveKind type, Point point, int radius,
@@ -82,12 +87,15 @@ public record JourneyRouteDraft(String title, Point start, List<Step> steps) {
             }
             steps.add(new Step(stepTitle, description, type, point, radius, item, count, route, icon));
         }
-        return new JourneyRouteDraft(title, start, steps);
+        return tag.contains("AutoStart")
+                ? new JourneyRouteDraft(title, start, steps, tag.getBoolean("AutoStart"))
+                : new JourneyRouteDraft(title, start, steps);
     }
 
     public CompoundTag write() {
         var tag = new CompoundTag();
         tag.putString("Title", title);
+        tag.putBoolean("AutoStart", autoStart);
         if (start != null) tag.put("Start", JourneyCodec.point(start));
         var entries = new ListTag();
         for (Step step : steps) {

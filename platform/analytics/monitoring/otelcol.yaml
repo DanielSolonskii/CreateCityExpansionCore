@@ -1,0 +1,30 @@
+receivers:
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: recreated
+          scrape_interval: 1m
+          scrape_timeout: 45s
+          metrics_path: /metrics
+          follow_redirects: false
+          authorization:
+            type: Bearer
+            credentials: '${env:METRICS_KEY}'
+          static_configs:
+            - targets: ["dashboard:8787"]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: recreated_.+
+              action: keep
+
+exporters:
+  prometheus:
+    endpoint: "0.0.0.0:9464"
+    metric_expiration: 2m
+    translation_strategy: UnderscoreEscapingWithoutSuffixes
+
+service:
+  pipelines:
+    metrics:
+      receivers: [prometheus]
+      exporters: [prometheus]

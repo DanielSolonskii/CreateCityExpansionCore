@@ -284,7 +284,7 @@ public final class TelegramClient {
       body.put("chat_id", chatId);
       body.put("text", page.html());
       body.put("parse_mode", "HTML");
-      body.put("reply_markup", Map.of("inline_keyboard", page.keyboard()));
+      body.put("reply_markup", Map.of("inline_keyboard", page.inlineKeyboard(chatId)));
       body.put("link_preview_options", Map.of("is_disabled", true));
       return body;
    }

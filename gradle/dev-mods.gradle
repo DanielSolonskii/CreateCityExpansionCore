@@ -25,9 +25,14 @@ dependencies {
     compileOnly files(flywheelApi.map { it.outputs.files.asFileTree.matching { include '**/*.jar' } }).builtBy(flywheelApi)
 }
 
-def tfmgJar = file(providers.gradleProperty('tfmgJar').getOrElse('../tfmg-1.2.0.jar'))
+def tfmgName = 'tfmg-1.21.1-1.2.3a-community.jar'
+def tfmgJar = file(providers.gradleProperty('tfmgJar').getOrElse("libs/${tfmgName}"))
+def bitsMods = ['bits_n_bobs-2.3.5.jar', 'azimuth-1.4.10.jar', 'struts-1.3.1.jar']
+def sliceMods = ['sliceanddice-4.3.4-neoforge.jar', 'kotlinforforge-5.13.0-all.jar']
 dependencies {
-    tfmgDevMod(tfmgJar.isFile() ? files(tfmgJar) : 'curse.maven:create-industry-693815:7430073')
+    tfmgDevMod files(tfmgJar)
+    devRuntimeMods files(bitsMods.collect { "libs/$it" })
+    devRuntimeMods files(sliceMods.collect { "libs/$it" })
     // KineticBlockEntity exposes Ponder's VirtualBlockEntity in its hierarchy.
     // Maven replaces the old compileOnly files('run/mods/...') prerequisite.
     compileOnly('net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1') {
@@ -44,18 +49,18 @@ def expectedDevMods = [
     'create-1.21.1-6.0.10.jar',
     'ponder-neoforge-1.0.82+mc1.21.1.jar',
     'electroenergetics-1.21.1-1.1.2.jar',
-    'tfmg-1.2.0.jar',
+    tfmgName,
     'createbigcannons-5.11.7+mc.1.21.1.jar',
     'ritchiesprojectilelib-2.1.2+mc.1.21.1-neoforge.jar',
     'FarmersDelight-1.21.1-1.3.4.jar'
-]
+] + bitsMods + sliceMods
 
 def prepareDevMods = tasks.register('prepareDevMods', Copy) {
     group = 'mod development'
     description = 'Download pinned Create/Ponder and copy required runtime mods to run/mods without deleting other files.'
     from(layout.projectDirectory.file('libs/FarmersDelight-1.21.1-1.3.4.jar'))
     from(configurations.devRuntimeMods)
-    from(configurations.tfmgDevMod) { rename { 'tfmg-1.2.0.jar' } }
+    from(configurations.tfmgDevMod) { rename { tfmgName } }
     // Existing dependency is already tracked in Git; never copy a user's instance.
     from(layout.projectDirectory.file('libs/electroenergetics-1.21.1-1.1.2.jar'))
     into(devModsDirectory)
@@ -69,7 +74,8 @@ def prepareDevMods = tasks.register('prepareDevMods', Copy) {
     doFirst {
         def conflicts = (devModsDirectory.listFiles() ?: []).findAll { candidate ->
             candidate.name.endsWith('.jar') &&
-                ['create-', 'ponder-', 'electroenergetics-', 'tfmg-', 'FarmersDelight-', 'createbigcannons-', 'ritchiesprojectilelib-'].any { candidate.name.startsWith(it) } &&
+                ['create-', 'ponder-', 'electroenergetics-', 'tfmg-', 'bits_n_bobs-', 'azimuth-', 'struts-',
+                 'sliceanddice-', 'kotlinforforge-', 'FarmersDelight-', 'createbigcannons-', 'ritchiesprojectilelib-'].any { candidate.name.startsWith(it) } &&
                 !expectedDevMods.contains(candidate.name)
         }
         if (!conflicts.empty) {
@@ -100,6 +106,6 @@ tasks.register('verifyDevMods') {
                 if (zip.getEntry(name) == null) throw new GradleException("Full Create jar missing embedded companion: ${name}")
             }
         }
-        logger.lifecycle('Verified Create 6.0.10, Ponder 1.0.82, Electro Energetics 1.1.2, TFMG 1.2.0 and embedded Flywheel 1.0.6 / Registrate.')
+        logger.lifecycle("Verified development mods: ${expectedDevMods.join(', ')} and embedded Flywheel / Registrate.")
     }
 }

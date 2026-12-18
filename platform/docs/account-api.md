@@ -2,7 +2,7 @@
 
 | Метод / путь | Credentials | Ответ |
 | --- | --- | --- |
-| POST /api/registrations | JSON username/password/alphaKey | 201 registrationId, pollingToken, telegramDeepLink, expiresAt, verificationCode |
+| POST /api/registrations | JSON username/password | 201 registrationId, pollingToken, telegramDeepLink, expiresAt, verificationCode |
 | GET /api/registrations/{UUID} | Authorization: Bearer pollingToken | 200 state, expiresAt, platformUserId (только COMPLETED) |
 | POST /api/auth/login | JSON username/password | 200 AUTHENTICATED, platformUserId, username; без session token |
 | POST /api/registrations/{UUID}/restart | Authorization: Bearer pollingToken | 200 новая пара QR/code + pollingToken для того же session/account |
@@ -34,18 +34,16 @@ session. Не отправлять secrets в логи/аналитику. Backe
 410 истёкшее completed polling; 429 rate limit; 503 verification/internal API не сконфигурирован.
 Секреты polling и verification невзаимозаменяемы.
 
-Closed alpha: alphaKey обязателен для новой регистрации. Неизвестный,
-использованный, отозванный, истёкший или отсутствующий ключ даёт одинаковый
-400 INVALID_ALPHA_KEY без деталей. Consume и создание pending account/session
-атомарны; Telegram expiry не возвращает ключ. Login/существующие аккаунты
-не требуют ключа. [V4 и генерация](alpha-access-keys.md).
+Регистрация открыта для всех. Передайте логин и пароль. Старое поле alphaKey игнорируется.
+До подтверждения через Telegram аккаунт остаётся в состоянии PENDING_VERIFICATION.
+
 Phone flow / V5 развёрнуты в production:
 [deployment / E2E](phone-verification-deployment.md).
 Ограниченный restart (до 3 раз за первые 24 часа) требует старый polling secret,
 вращает QR/code и инвалидирует все старые кнопки. Polling secret остаётся прежним:
 потеря ответа restart не лишает Launcher возможности повторить запрос.
 Он не создаёт аккаунт,
-не возвращает alpha key и недоступен после COMPLETED. После закрытия окна secret
+и недоступен после COMPLETED. После закрытия окна secret
 утрачивается: полного account recovery/password reset нет.
 Подробности security/deployment: [Phone verification](phone-verification.md),
 [ADR-0006](adr/0006-phone-telegram-verification.md).

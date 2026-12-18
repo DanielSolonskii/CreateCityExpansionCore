@@ -22,7 +22,12 @@ public final class CommunityRelay {
         final MinecraftServer server;final GameBackendClient client;final ScheduledExecutorService worker;final AtomicReference<Batch> snapshot=new AtomicReference<>();final List<Ack> results=new ArrayList<>();int ticks;
         Bridge(MinecraftServer server){this.server=server;client=new GameBackendClient(AuthenticationServerConfig.BACKEND.get(),System.getenv("CCEC_BACKEND_SECRET"));worker=Executors.newSingleThreadScheduledExecutor(r->{var t=new Thread(r,"CCEC community relay");t.setDaemon(true);return t;});}
         void capture(){var d=CommunityData.get(server);long now=System.currentTimeMillis();if(d.outbox.removeIf(n->n.created()<now-6*86400000L))d.setDirty();
-            var notices=d.outbox.stream().limit(16).map(n->new Notice(n.id(),n.owner(),n.peer(),PlayerNames.name(server,n.peer()),n.kind(),n.text(),n.city(),n.token(),n.created(),n.after())).toList();
+            var notices=d.outbox.stream().limit(16).map(n -> {
+                boolean bank = n.kind().startsWith("CR_");
+                String text = bank && !d.preferences(n.owner()).preview() ? "" : n.text();
+                String name = bank && (text.isEmpty() || n.peer().equals(n.owner())) ? "" : PlayerNames.name(server, n.peer());
+                return new Notice(n.id(), n.owner(), n.peer(), name, n.kind(), text, n.city(), n.token(), n.created(), n.after());
+            }).toList();
             snapshot.set(new Batch(AuthenticationServerConfig.SERVER_ID.get(),notices,List.copyOf(results.stream().limit(16).toList()),d.preferences.entrySet().stream().limit(1000).map(e->new Policy(e.getKey(),e.getValue().telegram(),e.getValue().preview(),e.getValue().offlineOnly(),server.getPlayerList().getPlayer(e.getKey())!=null)).toList()));
         }
         void flush(){var b=snapshot.get();if(b==null)return;try{var response=client.post("api/internal/game/community",b);var accepted=new HashSet<UUID>();for(var id:response.getAsJsonArray("accepted"))accepted.add(UUID.fromString(id.getAsString()));

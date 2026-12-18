@@ -1,0 +1,53 @@
+.roster:has(.cc-chat) {padding:0;max-width:1080px}
+.roster:has(.cc-chat) header {margin-bottom:12px}
+.roster:has(.cc-chat) .social-tabs {margin-bottom:12px}
+.cc-chat {
+  --edge:#433931;--gold:#ffc077;
+  display:grid;grid-template-columns:30% minmax(0,1fr);height:clamp(355px,calc(100dvh - 314px),780px);
+  border:1px solid var(--edge);border-radius:16px;overflow:hidden;background:#1a1817;font-size:14px;
+}
+.roster .cc-chat :where(button) {padding:7px;gap:7px;border:0;background:transparent;border-radius:8px;justify-content:center}
+.cc-chat button:disabled {cursor:default}
+.cc-chat button:hover:not(:disabled),.cc-chat button:focus-visible {color:var(--gold);background:#413226}
+.cc-side,.cc-main,.cc-create {display:flex;flex-direction:column;min-width:0;min-height:0}
+.cc-side {border-right:1px solid var(--edge);padding:10px;background:#201e1c;gap:6px}
+.cc-chat .cc-new {color:var(--gold);padding:10px;background:#35291f}
+.cc-rooms,.cc-log {overflow-y:auto;scrollbar-width:thin;scrollbar-color:#564538 transparent;flex:1;min-height:0}
+.cc-rooms button {width:100%;text-align:left;justify-content:flex-start;padding:11px 8px;gap:9px}
+.cc-rooms button[aria-pressed=true] {background:#433123;box-shadow:inset 3px 0 var(--gold)}
+.cc-rooms button>span:nth-child(2),.cc-head>div {flex:1;min-width:0}
+.cc-chat small,.cc-rooms strong,.cc-head strong {display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.roster .cc-chat small,.cc-date,.cc-empty,.cc-chat time {font-size:12px;color:#bfae9e;margin-top:3px}
+.roster .cc-rooms b {background:var(--gold);color:#322417;border-radius:20px;font-size:11px;padding:3px 6px}
+.cc-avatar {width:33px;height:33px;display:grid;place-items:center;flex:none;border-radius:50%;background:#574131;color:#ffd2a3;font-weight:700}
+.cc-avatar.group {background:#294644;color:#98e0d2}
+.cc-avatar.alliance {background:#473958;color:#d4bdff}
+.cc-head,.cc-confirm,.cc-pages,.cc-find,.cc-send {display:flex;align-items:center;gap:9px}
+.cc-find,.cc-send,.cc-create>input {padding:6px 10px;background:#141312;border:1px solid var(--edge);border-radius:10px;min-height:40px;color:#c5b5a4}
+.cc-find:focus-within,.cc-send:focus-within,.cc-create>input:focus {border-color:#b07e50}
+.cc-head,.cc-confirm {padding:11px 16px;justify-content:space-between;border-bottom:1px solid var(--edge);background:#24201d}
+.cc-pages,.cc-confirm {justify-content:center;font-size:12px;color:var(--gold)}
+.cc-main [role=alert] {padding:10px;background:#512d22;color:#ffd0ad}
+.cc-main {background:radial-gradient(ellipse at 85% 30%,#27201b,transparent 70%)}
+.cc-empty {flex:1;display:grid;align-content:center;justify-items:center;text-align:center;padding:20px;gap:10px;line-height:1.55}
+.cc-empty strong,.cc-empty svg {font-size:17px;color:var(--gold)}
+.cc-log {padding:0 16px 10px;overscroll-behavior:contain}
+.cc-date {text-align:center;margin:10px}
+.cc-line {width:fit-content;max-width:85%;margin:5px 0;padding:9px 13px 6px;overflow-wrap:anywhere;line-height:1.45;border-radius:14px 14px 14px 4px;background:#322e2b}
+.cc-line.own {margin-left:auto;background:#56391f;border-radius:14px 14px 4px}
+.cc-line strong {color:#ffd29b;font-size:12px}
+.cc-chips,.cc-pick {display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:4px}
+.cc-chat .cc-chips button,.cc-pick button {font-size:12px;padding:3px 5px;color:#f6dfc3;min-height:20px;background:#170f0b52}
+.cc-chips button[aria-pressed=true] {box-shadow:inset 0 0 0 1px var(--gold);background:#774c26}
+.cc-chat time {margin:0 0 0 auto;font-size:11px}
+.roster .cc-chat input:focus-visible {outline:none}
+.cc-chat .cc-chips button[aria-label] {background:transparent;color:#cab6a0;padding:2px}
+.cc-chat .cc-chips button[aria-label]:hover {color:var(--gold)}
+.cc-chat .cc-chips {min-width:72px;margin-top:1px}
+.cc-send {position:relative;margin:10px;color:var(--gold)}
+.cc-send button:last-child {color:var(--gold)}
+.cc-send>.cc-pick {position:absolute;bottom:calc(100% + 6px);left:0;background:#29231f;border-radius:12px;padding:9px;border:1px solid #5b493b;box-shadow:0 10px 24px #0006}
+.cc-chat .cc-pick button {font-size:18px;background:transparent}
+.cc-create {padding:12px;gap:10px;flex:1}
+@media (max-width:1060px){.cc-chat{grid-template-columns:36% minmax(0,1fr)}.cc-rooms .cc-avatar{display:none}}
+@media (prefers-reduced-motion:no-preference){.cc-chat,.cc-pick,.cc-line {animation:roster-in .18s ease-out both}}

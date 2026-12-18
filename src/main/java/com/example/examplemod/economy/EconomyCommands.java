@@ -49,14 +49,27 @@ public final class EconomyCommands {
     }
 
     private static int pay(CommandSourceStack source, ServerPlayer receiver, long amount) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ServerPlayer sender=source.getPlayerOrException();boolean ok=EconomyManager.get(sender.serverLevel()).pay(sender.getUUID(),receiver.getUUID(),amount);
+        ServerPlayer sender = source.getPlayerOrException();
+        var bank = EconomyManager.get(sender.serverLevel()).bank();
+        var owner = sender.getUUID();
+        var command = new BankBook.Command(java.util.UUID.randomUUID(), bank.revision(owner),
+                BankBook.Action.TRANSFER, null, null, receiver.getUUID(), amount, 0, "", 0);
+        boolean ok = bank.execute(owner, command, System.currentTimeMillis()).equals("ok");
+        if (ok) BankEvents.committed(sender.getServer(), owner, bank, command, null);
         source.sendSuccess(()->Component.translatable(ok?"command.createcityexpansioncore.economy.success":"command.createcityexpansioncore.economy.failed"),false);return ok?1:0;
     }
     private static int cityTransfer(CommandSourceStack source,long amount,boolean deposit) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ServerPlayer player=source.getPlayerOrException();City city=CityManager.get(player.getServer().overworld()).getCityByMember(player.getUUID());
-        if(city==null||(deposit?!city.hasMember(player.getUUID()):!city.isAdmin(player.getUUID())))return fail(source);
-        EconomyManager manager=EconomyManager.get(player.serverLevel());boolean ok=deposit?manager.depositToCity(player.getUUID(),city.getId(),amount):manager.withdrawFromCity(city.getId(),player.getUUID(),amount);
-        return result(source,ok);
+        ServerPlayer player = source.getPlayerOrException();
+        var owner = player.getUUID();
+        City city = CityManager.get(player.getServer().overworld()).getMemberCity(owner);
+        if (city == null) return fail(source);
+        var manager = EconomyManager.get(player.serverLevel());
+        var command = new BankBook.Command(java.util.UUID.randomUUID(), manager.bank().revision(owner),
+                deposit ? BankBook.Action.CITY_DEPOSIT : BankBook.Action.CITY_WITHDRAW,
+                null, city.getId(), null, amount, manager.treasury(city.getId()), "", 0);
+        boolean ok = manager.transferCity(city, owner, command).equals("ok");
+        if (ok) BankEvents.committed(player.getServer(), owner, manager.bank(), command, city);
+        return result(source, ok);
     }
     private static int setMaster(CommandSourceStack source,String name){CityManager cities=CityManager.get(source.getServer().overworld());City city=name==null?null:cities.getCityByName(name);if(name!=null&&city==null)return fail(source);return result(source,EconomyManager.get(source.getServer().overworld()).setMasterCity(city==null?null:city.getId()));}
     /**

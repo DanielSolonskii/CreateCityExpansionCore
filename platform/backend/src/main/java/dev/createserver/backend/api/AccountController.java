@@ -36,7 +36,7 @@ public class AccountController {
     @PostMapping("/registrations")
     public ResponseEntity<AccountService.Started> register(@RequestBody Registration request) {
         return ResponseEntity.status(201).cacheControl(CacheControl.noStore())
-                .body(accounts.register(request.username(), request.password(), request.alphaKey()));
+                .body(accounts.register(request.username(), request.password()));
     }
 
     @GetMapping("/registrations/{registrationId}")
@@ -66,7 +66,9 @@ public class AccountController {
     public record Credentials(String username, String password) {
         @Override public String toString() { return "Credentials[redacted]"; }
     }
-    public record Registration(String username, String password, String alphaKey) {
+    // Older launchers can still send the retired field. Never forward it to the service.
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties("alphaKey")
+    public record Registration(String username, String password) {
         @Override public String toString() { return "Registration[redacted]"; }
     }
     public record TelegramConfirmation(String registrationToken, long telegramUserId, String telegramUsername) {

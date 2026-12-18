@@ -1,6 +1,7 @@
 param(
   [switch]$DryRun,
-  [switch]$ClientFirst,
+  [switch]$ClientFirst = $true,
+  [switch]$PauseAfterClients,
   [switch]$SkipRestartDelay,
   [string]$BuildProject,
   [string]$Resume
@@ -8,6 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $arguments = @((Join-Path $PSScriptRoot 'platform/launcher/scripts/quick-deploy.mjs'))
 if ($ClientFirst) { $arguments += '--client-first' }
+if ($PauseAfterClients) { $arguments += '--pause-after-clients' }
 if ($SkipRestartDelay) { $arguments += '--skip-restart-delay' }
 if ($BuildProject) { $arguments += @('--build-project', $BuildProject) }
 if ($DryRun) { $arguments += '--dry-run' }

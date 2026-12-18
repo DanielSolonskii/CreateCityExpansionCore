@@ -59,6 +59,23 @@ public record CityPylonWorkspaceLayout(int x, int y, int width, int height,
         return UiEditLayout.apply("close", frameX+frameWidth-29, frameY+3, 26, 24,
                 WorldMapUiLayout.Rect::new);
     }
+    /** Keep the shortcut inside the header as the newspaper slides out on the right. */
+    public WorldMapUiLayout.Rect estateEntry() {
+        int w = frameWidth >= 224 ? 92 : 26;
+        return UiEditLayout.apply("estateEntry", frameX + frameWidth - 34 - w, frameY + 3, w, 24,
+                WorldMapUiLayout.Rect::new);
+    }
+
+    int overviewTitleWidth(WorldMapUiLayout.Rect entry) {
+        int room = entry.x() - frameX - frameWidth / 2 - 6;
+        return room < 48 ? 0 : Math.min(frameWidth / 3, room * 2);
+    }
+
+    int overviewCityWidth(WorldMapUiLayout.Rect entry, int titleWidth) {
+        int right = titleWidth == 0 ? entry.x() : frameX + frameWidth / 2 - titleWidth / 2;
+        return Math.max(1, right - frameX - 37);
+    }
+
     public boolean contains(double px,double py) { return px>=x&&px<x+width&&py>=y&&py<y+height; }
     public double localX(double px) { return (px-originX)/scale; }
     public double localY(double py) { return (py-originY)/scale; }

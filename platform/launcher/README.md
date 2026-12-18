@@ -1,4 +1,11 @@
-# RE:CREATED Launcher — CCEC snapshot
+# RE:CREATED Launcher
+
+**13.12.2026 · версия исходников 0.1.30.** Прошли сборка интерфейса и локальная сборка Tauri для Windows.
+Регистрация открыта, подтверждение проходит в Telegram. Главная получает [статус сервера](STATUS.md)
+через нативную команду. [Результаты проверки и план следующих улучшений](docs/review-2026-12-13.md)
+описывают проверенные сценарии и ограничения. Выпуск установщика в эту проверку не входил.
+
+## Архив проверки от 04.11.2026
 
 **Сверка состояния: 2026-11-04.** [Актуальный аудит CCEC/Cargo](../../docs/audit-2026-11-04/README.md) описывает интеграцию 1.0.2.15. Ранее датированные результаты проверок ниже сохраняют свою дату; новый игровой/production прогон ими не подтверждается.
 
@@ -13,7 +20,7 @@ Vite 6, Tauri 2/Rust. `package.json`, `Cargo.toml`, `tauri.conf.json` согла
 несуществующей команды `settings::launcher_memory` в [lib.rs](src-tauri/src/lib.rs).
 Из текущего checkout не подтверждено получение рабочего installer.
 
-## Реализовано в коде
+### Состояние ноябрьской копии
 
 - Registration с alpha key, QR/коротким кодом и Telegram confirmation/polling.
 - Trusted devices и восстановление через Windows Credential Manager.
@@ -49,8 +56,8 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked
 
 `npm test` — Vitest/Testing Library; `test:release` — независимый Node suite,
 который не требует node_modules; `build` — TypeScript + frontend bundle.
-Cargo tests не являются GUI/Minecraft E2E. После исправления blocker и сверки
-production config отдельная packaging-команда — `npm run tauri build`.
+Для упаковки установщика после сверки конфигурации выпуска используется `npm run tauri build`.
+Сценарии с реальным окном и Minecraft проверяются отдельно.
 Проверено 02.11.2026 после `npm ci --no-audit --no-fund`: Vitest — 14 files /
 72 tests PASS; `npm run build` (TypeScript + Vite production bundle) PASS.
 `package.json`/`package-lock.json` не менялись. Node release tests прошли 6/6.

@@ -33,12 +33,22 @@ public class BoardBlock extends Block implements EntityBlock {
     }
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new BoardEntity(pos, state); }
     @Override protected void onRemove(BlockState state,Level level,BlockPos pos,BlockState next,boolean moving){
+        if(!next.is(this) && level instanceof net.minecraft.server.level.ServerLevel serverLevel
+                && level.getBlockEntity(pos) instanceof BoardEntity board && board.linked){
+            var economy=com.example.examplemod.economy.EconomyManager.get(serverLevel.getServer().overworld());
+            if(economy.projects().boards().removeEmpty(board))economy.setDirty();
+        }
         super.onRemove(state,level,pos,next,moving);
         if(!next.is(this) && level instanceof net.minecraft.server.level.ServerLevel serverLevel)
             BoardMapIndex.get(serverLevel).remove(pos);
     }
 
     @Override public boolean onDestroyedByPlayer(BlockState state, Level level, BlockPos pos, Player player, boolean harvest, net.minecraft.world.level.material.FluidState fluid){
+        if(player instanceof ServerPlayer actor && level.getBlockEntity(pos) instanceof BoardEntity project
+                && !project.manages(actor) && !actor.hasPermissions(2)){
+            actor.displayClientMessage(net.minecraft.network.chat.Component.translatable("board.ccec.denied"),true);
+            return false;
+        }
         if(level.getBlockEntity(pos) instanceof BoardEntity board && board.orders.hasAssets()){
             if(!level.isClientSide)player.displayClientMessage(net.minecraft.network.chat.Component.translatable("board.ccec.empty_first"),true);
             return false;
@@ -46,7 +56,7 @@ public class BoardBlock extends Block implements EntityBlock {
         return super.onDestroyedByPlayer(state,level,pos,player,harvest,fluid);
     }
     @Override protected void onExplosionHit(BlockState state,Level level,BlockPos pos,Explosion explosion,java.util.function.BiConsumer<ItemStack,BlockPos> drops){
-        if(level.getBlockEntity(pos) instanceof BoardEntity board && board.orders.hasAssets())return;
+        if(level.getBlockEntity(pos) instanceof BoardEntity board && (board.orders.hasAssets() || !board.draft()))return;
         super.onExplosionHit(state,level,pos,explosion,drops);
     }
 

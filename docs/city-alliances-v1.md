@@ -1,5 +1,7 @@
 # City Alliances v1 — 1.0.2.3
 
+> Historical reference for v1 worlds. See [Государства и доверие](statehood-ru.md) for the current rules and the migration of existing alliances into founding projects.
+
 ## In game
 
 Open **Community → City alliances**, a city card in Community or WorldMap, an alliance badge in a player profile, or `/ccec alliance`. The command only opens the screen; it grants no permissions.

@@ -10,6 +10,23 @@ import org.springframework.web.bind.annotation.*;
 /** Owner-bound notifications and commands only. No public message-history/friends export. */
 @RestController
 public class CommunityRelayController {
+    private static final Set<String> FINANCE = Set.of("CR_IN", "CR_OUT", "CR_DUE", "CR_REQUEST",
+            "CR_PAID", "CR_RECEIVED", "CR_DECLINED", "CR_REFUSED", "CR_CANCELLED", "CR_RECALLED",
+            "CR_EXPIRED", "CR_DEPOSIT", "CR_WITHDRAW");
+
+    // Bank notices carry only the positive integer amount, never a memo, a balance or a bot command.
+    private static boolean validContent(Notice n) {
+        if (n.kind() == null) return false;
+        if (!FINANCE.contains(n.kind())) return n.kind().equals("MESSAGE") || n.kind().equals("INVITE");
+        if (n.token() != null || n.city() != null) return false;
+        if (n.text().isEmpty()) return true;
+        try {
+            long amount = Long.parseLong(n.text());
+            return amount > 0 && Long.toString(amount).equals(n.text());
+        } catch (NumberFormatException invalid) {
+            return false;
+        }
+    }
     public record Notice(UUID id,UUID owner,UUID peer,String name,String kind,String text,UUID city,UUID token,long created,long after){}
     public record Ack(UUID id,String result){}
     public record Policy(UUID owner,boolean enabled,boolean preview,boolean offlineOnly,boolean online){}
@@ -29,7 +46,7 @@ public class CommunityRelayController {
         db.update("DELETE FROM community_event_receipt WHERE created_at<?",ts(now.minusSeconds(7*86400)));
         for(var p:e.policies()){if(p==null||p.owner()==null)throw new AccountFailure(400,"INVALID_COMMUNITY_POLICY");db.update("DELETE FROM community_policy WHERE owner_uuid=?",p.owner());db.update("INSERT INTO community_policy(owner_uuid,enabled,preview,offline_only,online,updated_at) VALUES(?,?,?,?,?,?)",p.owner(),p.enabled(),p.preview(),p.offlineOnly(),p.online(),ts(now));if(!p.enabled())db.update("UPDATE community_notice SET state='SUPPRESSED' WHERE owner_uuid=? AND state='PENDING'",p.owner());}
         var accepted=new ArrayList<UUID>();for(var n:e.notices()){
-            if(n==null||n.id()==null||n.owner()==null||n.peer()==null||n.name()==null||n.name().length()>64||n.text()==null||n.text().length()>500||!Set.of("MESSAGE","INVITE").contains(Objects.toString(n.kind(),""))||n.created()>now.toEpochMilli()+30000||n.created()<now.minusSeconds(7*86400).toEpochMilli()||n.after()<n.created()||n.after()>now.plusSeconds(86400).toEpochMilli())throw new AccountFailure(400,"INVALID_COMMUNITY_NOTICE");
+            if(n==null||n.id()==null||n.owner()==null||n.peer()==null||n.name()==null||n.name().length()>64||n.text()==null||n.text().length()>500||!validContent(n)||n.created()>now.toEpochMilli()+30000||n.created()<now.minusSeconds(7*86400).toEpochMilli()||n.after()<n.created()||n.after()>now.plusSeconds(86400).toEpochMilli())throw new AccountFailure(400,"INVALID_COMMUNITY_NOTICE");
             if(db.queryForObject("SELECT COUNT(*) FROM community_event_receipt WHERE id=?",Integer.class,n.id())>0){accepted.add(n.id());continue;}
             var recipients=db.query("SELECT t.telegram_user_id FROM minecraft_identity m JOIN telegram_identity t ON t.platform_user_id=m.platform_user_id JOIN platform_user u ON u.id=m.platform_user_id WHERE m.minecraft_uuid=? AND u.status='ACTIVE'",(r,i)->r.getLong(1),n.owner());
             if(!recipients.isEmpty()&&db.queryForObject("SELECT COUNT(*) FROM community_notice WHERE id=?",Integer.class,n.id())==0){if(db.queryForObject("SELECT COUNT(*) FROM community_notice WHERE state='PENDING'",Integer.class)>=10000)throw new AccountFailure(429,"COMMUNITY_QUEUE_FULL");
@@ -49,7 +66,15 @@ public class CommunityRelayController {
     }
     @PostMapping("/api/internal/community/claim") @Transactional
     public List<Delivery> claim(){lock();Instant now=clock.instant();db.update("UPDATE community_notice SET state='UNCERTAIN' WHERE state='SENDING' AND started_at<?",ts(now.minusSeconds(120)));
-        var rows=db.query("SELECT n.id,n.telegram_user_id,n.peer_name,n.kind,n.text,n.city_uuid,n.invite_token,p.preview FROM community_notice n JOIN community_policy p ON p.owner_uuid=n.owner_uuid JOIN minecraft_identity m ON m.minecraft_uuid=n.owner_uuid JOIN platform_user u ON u.id=m.platform_user_id JOIN telegram_identity t ON t.platform_user_id=u.id AND t.telegram_user_id=n.telegram_user_id WHERE n.state='PENDING' AND n.available_at<=? AND p.enabled=TRUE AND p.updated_at>? AND (p.offline_only=FALSE OR p.online=FALSE OR n.kind='RESULT') AND u.status='ACTIVE' ORDER BY n.created_at,n.id LIMIT 1",(r,i)->new Delivery(r.getObject(1,UUID.class),r.getLong(2),UUID.randomUUID(),r.getString(3),r.getString(4),r.getBoolean(8)||!r.getString(4).equals("MESSAGE")?r.getString(5):"",r.getObject(6)!=null&&r.getObject(7)!=null),ts(now),ts(now.minusSeconds(90)));
+        var rows=db.query("SELECT n.id,n.telegram_user_id,n.peer_name,n.kind,n.text,n.city_uuid,n.invite_token,p.preview FROM community_notice n JOIN community_policy p ON p.owner_uuid=n.owner_uuid JOIN minecraft_identity m ON m.minecraft_uuid=n.owner_uuid JOIN platform_user u ON u.id=m.platform_user_id JOIN telegram_identity t ON t.platform_user_id=u.id AND t.telegram_user_id=n.telegram_user_id WHERE n.state='PENDING' AND n.available_at<=? AND p.enabled=TRUE AND p.updated_at>? AND (p.offline_only=FALSE OR p.online=FALSE OR n.kind='RESULT') AND u.status='ACTIVE' ORDER BY n.created_at,n.id LIMIT 1",(r,i)->{
+            String kind = r.getString(4);
+            boolean preview = r.getBoolean(8);
+            boolean finance = FINANCE.contains(kind);
+            String body = preview || !finance && !kind.equals("MESSAGE") ? r.getString(5) : "";
+            String peer = finance && body.isEmpty() ? "" : r.getString(3);
+            return new Delivery(r.getObject(1,UUID.class), r.getLong(2), UUID.randomUUID(), peer, kind, body,
+                    r.getObject(6)!=null && r.getObject(7)!=null);
+        },ts(now),ts(now.minusSeconds(90)));
         for(var n:rows)db.update("UPDATE community_notice SET state='SENDING',attempt_token=?,started_at=? WHERE id=?",n.attemptToken(),ts(now),n.id());return rows;
     }
     @PostMapping("/api/internal/community/ack") @Transactional
@@ -59,6 +84,7 @@ public class CommunityRelayController {
     public Map<String,String> action(@RequestBody BotAction a){if(a==null||a.notice()==null||a.request()==null||a.text()==null||a.text().length()>500||!Set.of("REPLY","ACCEPT","DECLINE","MUTE").contains(Objects.toString(a.action(),"")))throw new AccountFailure(400,"INVALID_COMMUNITY_ACTION");lock();
         var rows=db.query("SELECT n.owner_uuid,n.peer_uuid,n.kind,n.city_uuid,n.invite_token FROM community_notice n JOIN minecraft_identity m ON m.minecraft_uuid=n.owner_uuid JOIN platform_user u ON u.id=m.platform_user_id JOIN telegram_identity t ON t.platform_user_id=u.id AND t.telegram_user_id=n.telegram_user_id WHERE n.id=? AND n.telegram_user_id=? AND u.status='ACTIVE' AND n.created_at>?",(r,i)->new Object[]{r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),r.getObject(4,UUID.class),r.getObject(5,UUID.class)},a.notice(),a.telegramUserId(),ts(clock.instant().minusSeconds(7*86400)));
         if(rows.isEmpty())throw new AccountFailure(403,"COMMUNITY_OWNER_REQUIRED");var row=rows.getFirst();UUID actor=(UUID)row[0],target=(UUID)row[1],token=null;String kind=a.action();
+        if (FINANCE.contains(row[2])) throw new AccountFailure(409, "COMMUNITY_ACTION_UNAVAILABLE");
         if(kind.equals("REPLY")&&!row[2].equals("MESSAGE")||Set.of("ACCEPT","DECLINE").contains(kind)&&(!row[2].equals("INVITE")||row[3]==null||row[4]==null))throw new AccountFailure(409,"COMMUNITY_ACTION_UNAVAILABLE");
         if(kind.equals("REPLY")&&(a.text().isBlank()||a.text().chars().anyMatch(c->Character.isISOControl(c)||c==167)))throw new AccountFailure(400,"INVALID_COMMUNITY_TEXT");
         if(kind.equals("ACCEPT")||kind.equals("DECLINE")){target=(UUID)row[3];token=(UUID)row[4];}

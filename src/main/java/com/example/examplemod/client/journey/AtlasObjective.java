@@ -52,7 +52,7 @@ final class AtlasObjective {
         var value = panel.resolveSelection(candidate.kind(), candidate.id(), candidate.pos());
         return value != null && value.id() != null && Math.abs((long)value.pos().getX()) <= 30_000_000
                 && Math.abs((long)value.pos().getZ()) <= 30_000_000 && (value.kind() == CityMapPanel.SelectionKind.WAYPOINT
-                || source(value, dim) != null) ? value : null;
+                || value.kind() == CityMapPanel.SelectionKind.ESTATE || source(value, dim) != null) ? value : null;
     }
 
     static AtlasObjective create(CityMapPanel.Selection value, ResourceLocation dim) {

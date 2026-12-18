@@ -108,6 +108,7 @@ public final class IndustrialCreativeTab {
             com.example.examplemod.cargo.CargoBlocks.PICKUP_ITEM.get(),
             com.example.examplemod.cargo.CargoBlocks.CUSTOMS_BUFFER_ITEM.get(),
             CreateCityExpansionCore.CITY_PYLON_ITEM.get(),
+            CreateCityExpansionCore.ESTATE_OFFICE_ITEM.get(),
             CreateCityExpansionCore.CHUNK_LOADER_ITEM.get(),
             CreateCityExpansionCore.TRANSPORT_REGISTRATION_TERMINAL_ITEM.get()
     );

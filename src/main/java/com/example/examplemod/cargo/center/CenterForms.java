@@ -8,13 +8,21 @@ public final class CenterForms {
         if(selected!=null&&selected.getString("Kind").equals("shipment")){if(selected.getBoolean("CanCancel"))add(list,"SHIPMENT_CANCEL",true);return list;}
         if(section.equals("trains"))add(list,"TRAIN_REGISTER",false,"Train@NativeTrains","Owner@Owners","Access=PRIVATE|PUBLIC|RESTRICTED");
         if(section.equals("points"))add(list,"POINT_CREATE",false,"Name","Owner@Owners","Access=PRIVATE|PUBLIC|RESTRICTED");
-        if(section.equals("warehouses"))add(list,"WAREHOUSE_REGISTER",false,"Name","Point@ManagedPoints","Owner@Owners");
+        boolean fromTerminal = section.equals("points") && selected != null && selected.getBoolean("Manage")
+                && ("LOCAL_READY".equals(selected.getString("Status")) || "CONFIGURED".equals(selected.getString("Status")));
+        if (section.equals("warehouses") || fromTerminal) {
+            add(list, "WAREHOUSE_REGISTER", fromTerminal, "Name", "Point@ManagedPoints", "Owner@Owners");
+            if (fromTerminal) list.getCompound(list.size()-1).getList("Fields",10).getCompound(2)
+                    .putString("Default", selected.getString("OwnerValue"));
+        }
         if(section.equals("map"))add(list,"ROUTE_PREVIEW",false,"SourcePoint@Points","DestinationPoint@Points","Preference=CHEAPEST|NO_TOLLS");
         if(selected!=null&&selected.getString("Kind").equals("offer"))add(list,"BUY",true,"Quantity#1","Destination@Warehouses","Owner@Payers");
         if(selected!=null&&selected.getString("Kind").equals("warehouse"))add(list,"SEND",true,"Stock@Stock","Quantity#1","Destination@Warehouses","Owner@Payers");
         if(selected==null||!selected.getBoolean("Manage")||selected.getString("Kind").equals("line"))return list;
         String kind=selected.getString("Kind");if(!kind.equals("line")&&!kind.equals("offer"))add(list,"RENAME",true,"Name");
-        add(list,"ACCESS",true,"Owner@Owners","Access=PRIVATE|PUBLIC|RESTRICTED");add(list,"ACL_ADD",true,"Subject@Subjects");add(list,"ACL_REMOVE",true,"Subject@Allowed");
+        if (kind.equals("offer")) add(list, "ACCESS", true, "Access=PRIVATE|PUBLIC|RESTRICTED");
+        else add(list, "ACCESS", true, "Owner@Owners", "Access=PRIVATE|PUBLIC|RESTRICTED");
+        add(list,"ACL_ADD",true,"Subject@Subjects");add(list,"ACL_REMOVE",true,"Subject@Allowed");
         if(kind.equals("point")){add(list,"POINT_BIND",true);add(list,"POINT_UNBIND",true,"Router@BoundRouters");add(list,"POINT_STATION",true);add(list,"STATION_REMOVE",true,"Station@BoundStations");add(list,"POINT_POSTBOX",true);}
         if(kind.equals("warehouse")){add(list,"WAREHOUSE_RECEIVER",true);
             if(selected.getBoolean("PickupOpen"))add(list,"PICKUP_CLOSE",true);

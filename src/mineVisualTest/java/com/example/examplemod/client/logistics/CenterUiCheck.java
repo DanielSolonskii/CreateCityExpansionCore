@@ -40,34 +40,46 @@ public final class CenterUiCheck {
     private static void responsiveWorkspace() {
         for (int width : new int[]{320, 426, 500, 580, 640, 854, 1280}) {
             for (int height : new int[]{180, 240, 260, 360, 480, 720}) {
-                var layout = CenterLayout.of(width, height);
-                var viewport = layout.list();
-                require(viewport.width() >= 200 && viewport.height() >= layout.rowStep() - 6, "a complete list row remains visible at Minecraft GUI scales");
-                require(viewport.bottom() <= layout.map().y() - 6, "body never covers bottom controls");
-                require(layout.search().right() <= layout.toolbar(0).x() - 4, "search and filters do not overlap");
-                require(layout.toolbar(2).right() <= width - layout.margin(), "filter controls remain inside viewport");
-                if (layout.detailWidth() > 0) require(!viewport.overlaps(layout.details()), "details do not obscure list rows");
-                int endScroll = CenterPresentation.scrollLimit(layout.listContentHeight(32), viewport.height());
-                var lastRow = layout.row(31, endScroll);
-                require(lastRow.y() >= viewport.y() && lastRow.bottom() <= viewport.bottom(), "the last record can be fully read at the end of scrolling");
-                var nav = layout.navigation();
-                for (int i = 0; i < 9; i++) {
-                    int scroll = Math.clamp((i + 1) * layout.navigationStep() - nav.height(), 0, layout.navigationLimit(9));
-                    var item = layout.navigationRow(i, scroll);
-                    require(item.y() >= nav.y() && item.bottom() <= nav.bottom(), "every section can scroll fully into view");
+                var layout = CenterLayout.of(width,height);
+                var buttons=java.util.List.of(layout.previous(),layout.next(),layout.more(),layout.actions());
+                for(var a:buttons){
+                    require(a.x()>=0&&a.y()>=0&&a.right()<=width&&a.bottom()<=height,"footer fits scaled viewport");
+                    for(var b:buttons)if(a!=b)require(!a.overlaps(b),"pagination and actions never overlap");
                 }
-                for (int i = 0; i < 4; i++) {
-                    var card = layout.dashboardCard(i);
-                    require(card.x() > layout.sidebar() && card.right() <= width - layout.margin(), "quick tasks stay within workspace");
-                    for (int j = 0; j < i; j++) require(!card.overlaps(layout.dashboardCard(j)), "quick tasks remain distinct");
-                }
-                for (int index = 0; index < 32; index++) {
-                    var row = layout.row(index, 17);
-                    require(row.contains(row.x() + 1, row.y() + 1), "rendered row is clickable");
-                    require(!row.contains(row.right(), row.bottom() - 1), "row right edge is exclusive");
-                    require(!row.contains(row.x(), row.bottom()), "row gap cannot select another object");
+                for(boolean home:new boolean[]{true,false}){
+                    var grid=FreightDesk.grid(width,height,home);
+                    int count=home?6:32;
+                    require(grid.height()>=grid.cellHeight(),"a complete card fits");
+                    require(grid.bottom()<=(home?height-29:layout.previous().y()),"footer remains reachable");
+                    var last=grid.box(count-1,grid.limit(count));
+                    require(last.bottom()<=grid.bottom()&&last.y()>=grid.top(),"last card completely readable");
+                    for(int i=0;i<count;i++){
+                        var box=grid.box(i,17);
+                        require(box.x()>=0&&box.right()<=width&&box.width()>=140,"card stays inside window");
+                        require(box.contains(box.x()+1,box.y()+1),"card is clickable");
+                        require(!box.contains(box.right(),box.y()+1)&&!box.contains(box.x()+1,box.bottom()),"card gap excluded");
+                        if(i>0)require(!box.overlaps(grid.box(i-1,17)),"no overlap");
+                    }
                 }
             }
         }
+        var point=new net.minecraft.nbt.CompoundTag();
+        point.putString("Kind","point");
+        require(FreightDesk.next(point,"").equals("POINT_BIND"),"router first");
+        point.putInt("RouterCount",1);
+        point.putString("Status","LOCAL_READY");
+        require(FreightDesk.next(point,"").equals("WAREHOUSE_REGISTER") && FreightDesk.caption(point).equals("local")
+                && !CenterPresentation.problem("LOCAL_READY"), "A local terminal goes straight to warehouse setup");
+        point.putString("Status","SETUP_REQUIRED");
+        require(FreightDesk.next(point,"").equals("POINT_STATION"),"rail setup remains accessible");
+        point.putInt("StationCount",1);
+        require(FreightDesk.next(point,"").equals("POINT_POSTBOX"),"then postbox");
+        point.putString("Status","CONFIGURED");
+        require(FreightDesk.next(point,"").isEmpty(),"finished terminal does not ask to rebind");
+        point.putString("Kind","warehouse");
+        require(FreightDesk.next(point,"COUNTER").equals("WAREHOUSE_RECEIVER"),"bind real receiver");
+        point.putBoolean("PickupReady",true);
+        require(FreightDesk.next(point,"COUNTER").equals("PICKUP_OPEN"),"publish counter explicitly");
+        require(FreightDesk.form(point,"PICKUP_OPEN")==null,"no action without server capability");
     }
 }

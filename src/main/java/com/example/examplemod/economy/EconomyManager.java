@@ -1,5 +1,6 @@
 package com.example.examplemod.economy;
 import com.example.examplemod.Config;
+import com.example.examplemod.city.City;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.ServerLevel;
@@ -28,6 +29,7 @@ public final class EconomyManager extends SavedData {
     public com.example.examplemod.projects.ProjectManager projects(){return projects;}
 
     private boolean loadingBalances;
+    private boolean postingCityTransfer;
     private final BankBook bank = new BankBook(new BankBook.Wallet(){
         public long balance(UUID owner){return wallet(owner);}
         public boolean debit(UUID owner,long amount){return EconomyManager.debit(wallets,owner,amount);}
@@ -38,11 +40,46 @@ public final class EconomyManager extends SavedData {
     });
     public BankBook bank(){return bank;}
     private final Map<UUID, Long> wallets = new LinkedHashMap<>(){
-        @Override public Long put(UUID id,Long amount){long before=getOrDefault(id,0L);Long old=super.put(id,amount);if(!loadingBalances)bank.observeWallet(id,before,amount);return old;}
-        @Override public Long remove(Object key){Long old=super.remove(key);if(!loadingBalances&&key instanceof UUID id&&old!=null)bank.observeWallet(id,old,0);return old;}
+        @Override public Long put(UUID id,Long amount){long before=getOrDefault(id,0L);Long old=super.put(id,amount);if(!loadingBalances&&!postingCityTransfer)bank.observeWallet(id,before,amount);return old;}
+        @Override public Long remove(Object key){Long old=super.remove(key);if(!loadingBalances&&!postingCityTransfer&&key instanceof UUID id&&old!=null)bank.observeWallet(id,old,0);return old;}
     };
 
-    private final Map<UUID, Long> treasuries = new LinkedHashMap<>();
+    private final TreasuryJournal journal = new TreasuryJournal();
+    private final StateTreasuries states = new StateTreasuries(this);
+    private final com.example.examplemod.diplomacy.TreatyBook treaties =
+            new com.example.examplemod.diplomacy.TreatyBook(this::payTreaty, this::setDirty);
+
+    public com.example.examplemod.diplomacy.TreatyBook treaties() { return treaties; }
+
+    // Both accounts and the signed revision live in this same SavedData.
+    private boolean payTreaty(UUID guest, UUID owner, long fee) {
+        if (guest.equals(owner) || fee<=0 || fee>Config.ECONOMY_MAX_TRANSACTION.get()
+                || treasury(guest)<fee || treasury(owner)>Long.MAX_VALUE-fee) return false;
+        putBalance(treasuries,guest,treasury(guest)-fee);
+        putBalance(treasuries,owner,treasury(owner)+fee);
+        return true;
+    }
+
+    public StateTreasuries states() { return states; }
+    void postStateTransfer(UUID city, long next) { putBalance(treasuries, city, next); }
+    private final Map<UUID, Long> treasuries = new LinkedHashMap<>() {
+        @Override public Long put(UUID city, Long amount) {
+            Long before = super.put(city, amount);
+            observe(city, amount - (before == null ? 0 : before));
+            return before;
+        }
+        @Override public Long remove(Object key) {
+            Long before = super.remove(key);
+            if (key instanceof UUID city && before != null) observe(city, -before);
+            return before;
+        }
+        private void observe(UUID city, long delta) {
+            if (!loadingBalances && !postingCityTransfer && delta != 0)
+                journal.record(city, UUID.randomUUID(), System.currentTimeMillis(), delta, null);
+        }
+    };
+
+    List<TreasuryJournal.Entry> treasuryHistory(UUID city) { return journal.history(city); }
     private final Map<UUID,Long> companyAccounts = new LinkedHashMap<>();
     private final com.example.examplemod.cargo.center.CargoCommerceBook.Accounts financialAccounts = new com.example.examplemod.cargo.center.CargoCommerceBook.Accounts(){
         private Map<UUID,Long> balances(com.example.examplemod.cargo.center.OwnerRef o){return switch(o.kind()){case PLAYER->wallets;case CITY->treasuries;case COMPANY->companyAccounts;case FOREIGN_TRADE->throw new IllegalArgumentException("Dedicated foreign trade account");};}
@@ -60,6 +97,13 @@ public final class EconomyManager extends SavedData {
         public com.example.examplemod.cargo.center.OwnerRef saleRecipient(UUID offer,com.example.examplemod.cargo.center.OwnerRef seller){return masterTrade.isImportOffer(offer)?new com.example.examplemod.cargo.center.OwnerRef(com.example.examplemod.cargo.center.OwnerRef.Kind.FOREIGN_TRADE,com.example.examplemod.cargo.center.MasterCityTradeBook.ACCOUNT_ID):seller;}
         public long maximum(){return Config.ECONOMY_MAX_TRANSACTION.get();}
         public void dirty(){setDirty();}
+        public boolean treaty(com.example.examplemod.diplomacy.TreatyBook.Kind kind,
+                              com.example.examplemod.cargo.center.OwnerRef owner,
+                              com.example.examplemod.cargo.center.OwnerRef guest) {
+            return owner.kind()==com.example.examplemod.cargo.center.OwnerRef.Kind.CITY
+                    && guest.kind()==com.example.examplemod.cargo.center.OwnerRef.Kind.CITY
+                    && treaties.valid(kind,owner.id(),guest.id(),System.currentTimeMillis());
+        }
     };
     private final com.example.examplemod.economy.company.CompanyBook companies = new com.example.examplemod.economy.company.CompanyBook(financialAccounts);
     private final com.example.examplemod.cargo.center.RailTollBook roadTolls = new com.example.examplemod.cargo.center.RailTollBook(financialAccounts);
@@ -72,11 +116,56 @@ public final class EconomyManager extends SavedData {
     public com.example.examplemod.cargo.center.MasterCityTradeBook masterTrade(){return masterTrade;}
     public com.example.examplemod.cargo.center.CargoCommerceBook cargo(){return cargo;}
 
+    /** One anonymous snapshot. The deferred calculation holds only detached amounts, never account IDs. */
+    public record Wealth(int count, long median, long mean, int topDecileBps) {}
+    public record TelemetryTotals(int wallets, int treasuries, int companies,
+                                  long walletTotal, long treasuryTotal, long companyTotal,
+                                  java.util.function.Supplier<Optional<Wealth>> distribution) {}
+    public Optional<TelemetryTotals> telemetryTotals() {
+        // Avoid unbounded work on the game thread. Never report a partial scan as a total.
+        if (loadFailure != null || (long) wallets.size() + treasuries.size() + companyAccounts.size() > 100_000)
+            return Optional.empty();
+        long[] amounts = new long[wallets.size()];
+        int positive = 0;
+        long sum = 0;
+        for (long amount : wallets.values()) {
+            if (amount < 0) return Optional.empty();
+            if (amount == 0) continue;
+            amounts[positive++] = amount;
+            sum = Math.addExact(sum, amount);
+        }
+        final int count = positive;
+        final long total = sum;
+        return Optional.of(new TelemetryTotals(wallets.size(), treasuries.size(), companyAccounts.size(),
+            total, accountTotal(treasuries), accountTotal(companyAccounts),
+            () -> walletDistribution(amounts, count, total)));
+    }
+
+    /** Called only by the telemetry worker. Suppress small groups and round fractional coins down. */
+    private static Optional<Wealth> walletDistribution(long[] amounts, int count, long total) {
+        if (count < 20) return Optional.empty();
+        Arrays.sort(amounts, 0, count);
+        long lower = amounts[(count - 1) / 2], upper = amounts[count / 2];
+        long median = lower + (upper - lower) / 2;
+        long top = 0;
+        for (int i = count - (count + 9) / 10; i < count; i++) top += amounts[i];
+        int bps = java.math.BigInteger.valueOf(top).multiply(java.math.BigInteger.valueOf(10_000))
+            .divide(java.math.BigInteger.valueOf(total)).intValueExact();
+        return Optional.of(new Wealth(count, median, total / count, bps));
+    }
+
+    private static long accountTotal(Map<UUID, Long> balances) {
+        long total = 0;
+        for (long amount : balances.values()) total = Math.addExact(total, amount);
+        return total;
+    }
+
     public UUID masterCityId(){return masterCityId;}
     public long treasuryEscrow(UUID cityId){return projects.all().stream()
         .filter(p->cityId.equals(p.city())&&p.funding()==com.example.examplemod.projects.Project.Funding.TREASURY)
         .mapToLong(com.example.examplemod.projects.Project::reserved)
-        .reduce(0L,(a,b)->EconomyMath.saturatingAdd(a,b,Long.MAX_VALUE));}
+        .reduce(projects.boards().reserved(com.example.examplemod.projectboard.BoardScope.CITY,cityId),
+                (a,b)->EconomyMath.saturatingAdd(a,b,Long.MAX_VALUE));}
 public static EconomyManager get(ServerLevel anyLevel) {
         var server = anyLevel.getServer();
         return fromStorage(server.overworld().getDataStorage(),
@@ -136,24 +225,45 @@ public boolean pay(UUID sender, UUID receiver, long amount) {
         return bank.execute(sender,new BankBook.Command(UUID.randomUUID(),bank.revision(sender),BankBook.Action.TRANSFER,null,null,receiver,amount,0,"",0),System.currentTimeMillis()).equals("ok");
     }
 
-public boolean depositToCity(UUID playerId, UUID cityId, long amount) {
-        if (!validMoney(amount) || !debit(wallets, playerId, amount)) return false;
-        try { credit(treasuries, cityId, amount); }
-        catch (ArithmeticException ex) { credit(wallets, playerId, amount); return false; }
-        setDirty(); return true;
+    /** Both the command and bank UI resolve the city from membership on the server thread.
+     * The destination ID and quoted treasury balance only guard against stale confirmations. */
+    String transferCity(City city, UUID player, BankBook.Command c) {
+        if (city == null || player == null || !city.hasPrimaryMember(player)
+                || !city.getId().equals(c.destination())) return "permission";
+        boolean deposit = c.action() == BankBook.Action.CITY_DEPOSIT;
+        if (!deposit && c.action() != BankBook.Action.CITY_WITHDRAW) return "invalid";
+        if (!deposit && !city.isAdmin(player)) return "permission";
+        if (c.nonce() == null || c.source() != null || c.peer() != null || !validMoney(c.amount())
+                || c.kind() != 0 || !"".equals(c.text())) return "invalid";
+        synchronized (bank) {
+            String check = bank.checkRevision(player, c);
+            if (!check.equals("ok")) return check;
+            UUID id = city.getId();
+            long personal = wallet(player), publicFunds = treasury(id);
+            if (publicFunds != c.goal()) return "stale";
+            if ((deposit ? personal : publicFunds) < c.amount()) return "funds";
+            if ((deposit ? publicFunds : personal) > Long.MAX_VALUE - c.amount()) return "overflow";
+            long delta = deposit ? c.amount() : -c.amount();
+            // Write one matched receipt per side, without additional generic wallet events.
+            postingCityTransfer = true;
+            try {
+                putBalance(wallets, player, personal - delta);
+                putBalance(treasuries, id, publicFunds + delta);
+            } finally {
+                postingCityTransfer = false;
+            }
+            long now = System.currentTimeMillis();
+            bank.recordCityTransfer(player, c, city.getName(), now);
+            journal.record(id, c.nonce(), now, delta, player);
+            setDirty();
+            return "ok";
+        }
     }
 
 public boolean spendTreasury(UUID cityId,long amount) {
         if (!debit(treasuries,cityId,amount)) return false;
         if (amount>0) setDirty();
         return true;
-    }
-
-public boolean withdrawFromCity(UUID cityId, UUID playerId, long amount) {
-        if (!validMoney(amount) || !debit(treasuries, cityId, amount)) return false;
-        try { credit(wallets, playerId, amount); }
-        catch (ArithmeticException ex) { credit(treasuries, cityId, amount); return false; }
-        setDirty(); return true;
     }
 
 private boolean validMoney(long amount) { return amount > 0L && amount <= Config.ECONOMY_MAX_TRANSACTION.get(); }
@@ -183,6 +293,9 @@ private static void readUuidLongMap(CompoundTag root,String listKey,String idKey
         manager.masterCityId=root.hasUUID("MasterCity")?root.getUUID("MasterCity"):null;
         readUuidLongMap(root,"Wallets","Player",manager.wallets);
         readUuidLongMap(root,"Treasuries","City",manager.treasuries);
+        manager.states.load(root);
+        manager.treaties.load(root);
+        manager.journal.load(root.getList("TreasuryHistory", Tag.TAG_COMPOUND));
         manager.companies.load(root.getCompound("Companies"));manager.roadTolls.load(root.getCompound("RoadTolls"));manager.masterTrade.load(root.getCompound("MasterCityTrade"));
         readCompanyAccounts(root,manager);
         manager.projects.load(root.getCompound("CityProjects"));manager.bank.load(root.getCompound("PersonalBank"));
@@ -195,6 +308,9 @@ private static void readUuidLongMap(CompoundTag root,String listKey,String idKey
         root.merge(retainedData.copy());root.putInt("FormatVersion",FORMAT_VERSION);
         root.remove("MasterCity");if(masterCityId!=null)root.putUUID("MasterCity",masterCityId);
         root.put("Wallets",writeUuidLongMap(wallets,"Player"));root.put("Treasuries",writeUuidLongMap(treasuries,"City"));
+        root.put("TreasuryHistory", journal.save());
+        states.save(root);
+        treaties.save(root);
         root.put("CompanyAccounts",writeUuidLongMap(companyAccounts,"Company"));root.put("Companies",companies.save());root.put("RoadTolls",roadTolls.save());root.put("MasterCityTrade",masterTrade.save());
         root.put("PersonalBank",bank.save());root.put("CityProjects",projects.save());root.put("CargoCommerce",cargo.save());return root;
     }

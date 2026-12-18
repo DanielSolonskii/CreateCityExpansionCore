@@ -76,7 +76,7 @@ public abstract class ModalOverlayScreen extends Screen {
             float partialTick
     ) {
         if (CityPylonWorkspace.isEmbedded(this)) {
-            guiGraphics.fill(0, 0, width, height, 0xFF192125);
+            guiGraphics.fill(0, 0, width, height, CommunityStyle.INSET);
             renderModalContent(guiGraphics, mouseX, mouseY, partialTick);
             return;
         }
@@ -120,7 +120,7 @@ public abstract class ModalOverlayScreen extends Screen {
                     0,
                     this.width,
                     this.height,
-                    underlying ? 0xB0000000 : 0xF2101719
+                    underlying ? 0xB0000000 : 0xF2191815
             );
 
             this.renderModalContent(guiGraphics, mouseX, mouseY, partialTick);

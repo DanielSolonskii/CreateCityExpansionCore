@@ -1,0 +1,52 @@
+name: recreated-analytics
+x-store: &store
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: analytics
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?configure separate warehouse password}
+x-node: &node
+  build: .
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  depends_on:
+    clickhouse:
+      condition: service_healthy
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: analytics
+      CLICKHOUSE_USER: analytics
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?configure separate warehouse password}
+    volumes:
+      - warehouse:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user \"$$CLICKHOUSE_USER\" --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1' > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  collector:
+    <<: *node
+    command: ["node", "collector.mjs"]
+    environment:
+      <<: *store
+      ANALYTICS_PG_URL: ${ANALYTICS_PG_URL:?use a read-only PostgreSQL role}
+      ANALYTICS_SALT: ${ANALYTICS_SALT:?configure persistent 32+ character pseudonymization key}
+    networks: [default, platform]
+  dashboard:
+    <<: *node
+    environment:
+      <<: *store
+      HOST: 0.0.0.0
+      ANALYTICS_ADMIN_KEY: ${ANALYTICS_ADMIN_KEY:?use a random 32+ character key}
+      METRICS_KEY: ${METRICS_KEY:?use a different random metrics key}
+    ports: ["127.0.0.1:${ANALYTICS_PORT:-8787}:8787"]
+networks:
+  platform:
+    external: true
+    name: ${PLATFORM_NETWORK:-create-server-platform_default}
+volumes:
+  warehouse:

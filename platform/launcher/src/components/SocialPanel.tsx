@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Bell, Check, UserPlus, Users } from "lucide-react";
+import { Bell, Check, MessageCircle, UserPlus, Users } from "lucide-react";
 
 type Contact = { id: string; name: string; online: boolean; relation: "FRIEND" | "INCOMING" | "OUTGOING" };
 type Notice = { id: string; name: string; kind: string; time: number; read: boolean };
@@ -12,69 +12,95 @@ type View = {
   reports: { status: string; time: number }[];
 };
 
+function validView(view: View, owner: string) {
+  if (view?.owner !== owner || !Array.isArray(view.reports) ||
+      !view.reports.every(report => typeof report?.status === "string" && Number.isFinite(report.time))) return false;
+  const snapshot = view.snapshot;
+  return snapshot === null || (Number.isSafeInteger(snapshot?.revision) &&
+    Array.isArray(snapshot.contacts) && snapshot.contacts.every(c =>
+      typeof c?.id === "string" && typeof c.name === "string" &&
+      typeof c.online === "boolean" && ["FRIEND", "INCOMING", "OUTGOING"].includes(c.relation)) &&
+    Array.isArray(snapshot.events) && snapshot.events.every(e =>
+      typeof e?.id === "string" && typeof e.name === "string" && typeof e.kind === "string" &&
+      typeof e.read === "boolean" && Number.isFinite(e.time)));
+}
+
 export function useSocial(owner: string) {
   const [view, setView] = useState<View>();
+  const [unavailable, setUnavailable] = useState(false);
   const [attempt, refresh] = useState(0);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const session = useRef(0);
   const current = view?.owner === owner ? view : undefined;
   useEffect(() => {
     setView(undefined);
+    setUnavailable(false);
     setError("");
     setSending(false);
+    return () => { session.current++; };
   }, [owner]);
   useEffect(() => {
-    if (!owner) return;
+    if (!owner || sending) return;
     let active = true;
     let timer: number;
     async function load() {
       let delay = 12000;
       try {
         const result = await invoke<View>("social_view");
-        if (!active || result.owner !== owner) return;
+        if (!active) return;
+        if (!validView(result, owner)) throw new Error();
+        setUnavailable(false);
         setView(result);
         if (result.pending || (!result.snapshot && result.result !== "timeout")) delay = 2500;
       } catch {
-        if (active) setView(undefined);
+        if (active) { setView(undefined); setUnavailable(true); }
       } finally {
         if (active) timer = window.setTimeout(load, delay);
       }
     }
     void load();
     return () => { active = false; window.clearTimeout(timer); };
-  }, [owner, attempt]);
+  }, [owner, attempt, sending]);
 
   const snapshot = current?.snapshot;
   const busy = sending || !!current?.pending;
   async function act(kind: string, target: string) {
     if (!snapshot || busy) return;
+    const started = session.current;
     setSending(true);
     setError("");
     try {
       await invoke("social_action", { owner, kind, target, revision: snapshot.revision });
+      if (started !== session.current) return;
       setView(prev => prev?.owner === owner ? { ...prev, pending: true, result: null } : prev);
     } catch (e) {
+      if (started !== session.current) return;
       setError(String(e) === "STALE" ? "Список изменился. Повторите действие." :
         String(e) === "BUSY" ? "Подождите пару секунд." : "Не удалось отправить действие.");
     } finally {
-      setSending(false);
-      refresh(n => n + 1);
+      if (started === session.current) {
+        setSending(false);
+        refresh(n => n + 1);
+      }
     }
   }
   const status = error || (busy ? "Синхронизация…" : current?.result === "timeout" ?
     "Сервер не подтвердил действие. Проверьте список." : current?.result === "full" ?
     "Достигнут лимит контактов." : current?.result && current.result !== "ok" ?
-    "Действие недоступно. Список обновлён." : !current ? "Нет связи с сервисом друзей" :
+    "Действие недоступно. Список обновлён." : !owner ? "Профиль игрока пока недоступен." :
+    unavailable ? "Не удалось получить список друзей. Повторим попытку автоматически." :
     !snapshot ? "Получаем данные с сервера…" : "");
-  return { snapshot, reports: current?.reports ?? [], act, busy, status,
+  return { owner, snapshot, reports: current?.reports ?? [], act, busy, status,
     unread: snapshot?.events.filter(e => !e.read).length ?? 0 };
 }
-export type Social = ReturnType<typeof useSocial>;
-export type Tab = "online" | "friends" | "inbox";
+export type Social = Omit<ReturnType<typeof useSocial>, "owner"> & {owner?: string};
+export type Tab = "online" | "friends" | "chats" | "inbox";
 
 export function SocialTabs({ tab, change, social }: { tab: Tab; change: (t: Tab) => void; social: Social }) {
   return <div className="social-tabs">
     <button aria-pressed={tab==="online"} onClick={()=>change("online")}>Онлайн</button>
+    <button aria-pressed={tab==="chats"} onClick={()=>change("chats")}><MessageCircle size={16}/>Чаты</button>
     <button aria-pressed={tab==="friends"} onClick={()=>change("friends")}><Users size={16}/>Друзья
       {social.snapshot?.contacts.some(c=>c.relation==="INCOMING") && <i/>}</button>
     <button aria-pressed={tab==="inbox"} onClick={()=>change("inbox")}><Bell size={16}/>Уведомления
@@ -100,13 +126,13 @@ export function FriendActions({ social, id }: { social: Social; id: string }) {
 
 const labels: Record<string,string> = {
   friend_request: "Заявка в друзья", friend_accepted: "Заявка принята", friend_request_closed: "Заявка закрыта",
-  message: "Новое сообщение", city_invite: "Приглашение в город", city_joined: "Вступление в город",
-  city_declined: "Приглашение отклонено", alliance_message: "Сообщение альянса", project_return: "Проект возвращён",
+  message: "Новое сообщение", group_message: "Сообщение в группе", city_invite: "Приглашение в город", city_joined: "Вступление в город",
+  city_declined: "Приглашение отклонено", alliance_message: "Сообщение в общем чате городов", project_return: "Проект возвращён",
   project_update: "Обновление проекта", IN_PROGRESS: "Обращение в работе", CLOSED: "Обращение закрыто",
   REJECTED: "Обращение отклонено"
 };
 
-export function SocialPanel({ social, tab, open }: { social: Social; tab: Tab; open: (id: string)=>void }) {
+export function SocialPanel({ social, tab, open, write }: { social: Social; tab: Tab; open: (id: string)=>void; write?: (id: string)=>void }) {
   const contacts = social.snapshot?.contacts ?? [];
   const notices = [...(social.snapshot?.events ?? []), ...social.reports.map((r,i) => ({
     ...r, id: "report"+i, kind: r.status, read: true, name: "Администрация"
@@ -122,6 +148,7 @@ export function SocialPanel({ social, tab, open }: { social: Social; tab: Tab; o
           {rows.map(c=><div className="social-row" key={c.id}>
             <div>{c.online ? <button onClick={()=>open(c.id)}>{c.name}</button> : <strong>{c.name}</strong>}
             <small className={c.online?"live":""}>{c.online?"В сети":"Не в сети"}</small></div>
+            {write && <button onClick={()=>write(c.id)}>Написать</button>}
             <FriendActions id={c.id} social={social}/>
           </div>)}
         </section> : null;

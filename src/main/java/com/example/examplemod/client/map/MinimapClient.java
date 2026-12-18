@@ -145,12 +145,10 @@ public final class MinimapClient {
   var mc=Minecraft.getInstance();var g=event.getGuiGraphics();var s=settings();
   var layout=MinimapLayout.view(mc.getWindow().getGuiScaledWidth(),mc.getWindow().getGuiScaledHeight(),s.size,s.corner);
   int size=layout.size(),x=layout.x(),y=layout.y();if(size<64)return;
-  // Header/footer stay inside one frame. Vanilla boss bars occupy the centre, not this corner.
-  g.fill(layout.frameX(),layout.frameY(),layout.frameX()+layout.frameWidth(),layout.frameY()+layout.frameHeight(),0xED1C252A);
-  g.renderOutline(layout.frameX(),layout.frameY(),layout.frameWidth(),layout.frameHeight(),0xFF536064);
-  g.fill(x+8,y-3,x+size-8,y-2,0xFFD1A75F);
+  MinimapInstrument.frame(g,layout);
   panel.renderMinimap(g,x,y,size,s.zoom);
   g.enableScissor(x,y,x+size,y+size);
+  if(s.cityBorders || s.estateBorders) com.example.examplemod.client.CityBoundaryRenderer.drawMinimap(g,panel,s);
   if(s.cities && featureScope!=null && featureScope.equals(MapViewBindings.binding(true,anchor,dimension)))
    CityCartographyLayer.drawMinimap(g,panel,x,y,size);
   if(s.cities)for(var city:cities){int cx=panel.worldToScreenX(city.pos().getX()),cy=panel.worldToScreenY(city.pos().getZ());
@@ -167,13 +165,39 @@ public final class MinimapClient {
     g.renderOutline(px-2,py-2,5,5,marker.scope()==com.example.examplemod.projects.Project.Scope.SERVER?0xFFE1B95D:0xFF77BDD2);
   }
   int alpha=(100-s.opacity)*255/100;if(alpha>0)g.fill(x,y,x+size,y+size,(alpha<<24)|0x00182024);
+  var war=com.example.examplemod.client.WarHud.current();
+  if(war!=null && "quiet".equals(war.directive())) {
+   int px=x+12,py=y+12;
+   g.fill(px-8,py-8,px+9,py+9,0xff292720);
+   for(int i=-5;i<=5;i++) {
+    int r=(int)Math.sqrt(30-i*i);
+    g.fill(px-r,py+i,px+r+1,py+i+1,0xffffda8c);
+    g.fill(px+3-r,py+i-2,px+r+4,py+i-1,0xff292720);
+   }
+   g.fill(px+3,py-4,px+5,py-2,0xffffedb8);
+  }
+  if(war!=null && war.target()!=null && panel.dimensionId().equals(war.target().dimension())) {
+   int tx=panel.worldToScreenX(war.target().centerX()),ty=panel.worldToScreenY(war.target().centerZ());
+   int px=Math.clamp(tx,x+6,x+size-7),py=Math.clamp(ty,y+6,y+size-7);
+   boolean wait=war.phase()==com.example.examplemod.city.WarView.Phase.PAUSED || war.directive().equals("return");
+   int c=wait?0xffded0ac:war.foes()>0 && war.allies()>0?0xffff825d:0xffffc761;
+   int pulse=s.reducedMotion?0:(int)(net.minecraft.Util.getMillis()/270%3);
+   g.fill(px-4,py-4,px+5,py+5,0xec171612);
+   g.renderOutline(px-4-pulse,py-4-pulse,9+2*pulse,9+2*pulse,c);
+   if(wait) {
+    g.fill(px-2,py-2,px,py+3,c);
+    g.fill(px+1,py-2,px+3,py+3,c);
+   } else {
+    g.fill(px-2,py-2,px-1,py+3,c);
+    g.fill(px-1,py-2,px+3,py+1,c);
+   }
+  }
   FriendMinimapLayer.render(g,panel,layout);
-  // Player pointer remains the strongest mark over cities and project markers.
-  MapMarkerRenderer.renderPlayer(g,panel.worldToScreenX(mc.player.getX()),panel.worldToScreenY(mc.player.getZ()),net.minecraft.world.item.ItemStack.EMPTY,false,false,mc.player.getYRot()+180);
+  float partial=event.getPartialTick().getGameTimeDeltaPartialTick(false);
+  float yaw=net.minecraft.util.Mth.rotLerp(partial,mc.player.yRotO,mc.player.getYRot());
+  MinimapInstrument.pointer(g,layout,yaw);
   g.disableScissor();
-  g.drawCenteredString(mc.font,"N",x+size/2,y+3,0xFFF2D49B);
-  g.drawString(mc.font,"X: "+mc.player.getBlockX(),x+3,layout.footerY(),0xFFCCD6D6,false);
-  g.drawString(mc.font,"Z: "+mc.player.getBlockZ(),x+3,layout.footerY()+11,0xFFCCD6D6,false);
+  MinimapInstrument.readout(g,layout,mc.font,mc.player.blockPosition(),panel.zoom());
  }
  @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){
   lifecycle.close();resetScope();MapBorderLayer.clear();MapDiagnostics.report();

@@ -20,6 +20,36 @@ public final class BoardMapOverlay {
     private Long after;
     private List<BoardMapIndex.Pin> pins=List.of();
     private final List<BoardMapIndex.Pin> incoming=new ArrayList<>();
+    private net.minecraft.core.BlockPos focus;
+    void focus(net.minecraft.core.BlockPos pos){focus=pos;}
+    void refresh(){
+        pending=null;after=null;revision=-1;next=0;incoming.clear();
+    }
+    public static void receive(BoardMapNetwork.Result result){
+        if(Minecraft.getInstance().screen instanceof PolishedWorldMapScreen atlas
+                && atlas.activeAtlasTool() instanceof BoardPlanScreen editor)editor.receive(result);
+    }
+    BoardMapIndex.Pin hit(CityMapPanel map,double mx,double my){
+        if(!map.isOverlayEnabled(CityMapPanel.Overlay.PROJECTS))return null;
+        BoardMapIndex.Pin best=null;
+        double closest=50;
+        for(var pin:pins){
+            double dx=map.worldToScreenX(pin.pos().getX()+.5)-mx,dy=map.worldToScreenY(pin.pos().getZ()+.5)-my;
+            if(dx*dx+dy*dy<closest){best=pin;closest=dx*dx+dy*dy;}
+        }
+        return best;
+    }
+
+    List<BoardMapIndex.Pin> projects(){return pins;}
+    boolean ready(){return revision>=0 && after==null;}
+    static int color(BoardMapIndex.Pin pin){
+        if(pin.completed())return 0xff8fbf6a;
+        return switch(pin.scope()){
+            case SERVER -> 0xffefb45e;
+            case CITY -> 0xff70d1ca;
+            case PRIVATE -> 0xffaebccc;
+        };
+    }
 
     int update(ResourceLocation dim){
         var connection=Minecraft.getInstance().getConnection();
@@ -28,7 +58,7 @@ public final class BoardMapOverlay {
         long now=Util.getMillis();
         if(!Objects.equals(currentView,view) || !Objects.equals(currentWorld,world) || !dim.equals(dimension) || epoch!=CityPublicDirectory.accessEpoch()){
             view=currentView;world=currentWorld;dimension=dim;epoch=CityPublicDirectory.accessEpoch();
-            pins=List.of();incoming.clear();pending=null;after=null;revision=-1;next=0;
+            pins=List.of();incoming.clear();pending=null;after=null;revision=-1;next=0;focus=null;
         }
         if(view==null || world==null || connection==null || !connection.hasChannel(BoardMapNetwork.Query.TYPE))return 0;
         if(now>=expires && !pins.isEmpty()){pins=List.of();revision=-1;after=null;incoming.clear();pending=null;}
@@ -65,10 +95,18 @@ public final class BoardMapOverlay {
         g.enableScissor(viewport.x(),viewport.y(),viewport.right(),viewport.bottom());
         try{
             for(var pin:pins){
+                var plan=pin.plan();
+                if(plan==null || plan.points().isEmpty())continue;
+                boolean selected=pin.pos().equals(focus);
+                com.example.examplemod.client.map.CityCartographyLayer.project(g,map,plan.points(),plan.area(),
+                        selected?0xffffda82:color(pin),selected);
+            }
+            for(var pin:pins){
                 int x=map.worldToScreenX(pin.pos().getX()+.5),y=map.worldToScreenY(pin.pos().getZ()+.5);
                 if(!viewport.contains(x,y))continue;
-                int color=pin.accepting()?0xffe6b869:0xffa5afb0;
-                if(pin.accepting()){
+                int color=color(pin);
+                if(pin.pos().equals(focus))g.renderOutline(x-8,y-9,17,17,0xffffda82);
+                if(pin.accepting() || pin.openings()>0){
                     double phase=map.reducedMotion()?.4:Math.floorMod(now+pin.pos().asLong(),1800L)/1800.0;
                     int r=4+(int)(phase*3);
                     int glow=((int)(155*(1-phase))<<24)|(color&0xffffff);
@@ -80,6 +118,10 @@ public final class BoardMapOverlay {
                 g.fill(x-4,y-3,x+4,y+2,0xff293135);
                 g.fill(x-3,y-2,x+3,y+1,color);
                 g.fill(x-2,y+2,x-1,y+4,color);g.fill(x+1,y+2,x+2,y+4,color);
+                if(pin.facility().large()){
+                    g.fill(x-5,y-6,x+5,y-4,0xff293135);
+                    g.fill(x-5,y-6,x-5+pin.progress()/10,y-4,0xffffc16a);
+                }
                 if(viewport.contains(mx,my) && Math.abs(x-mx)<=6 && Math.abs(y-my)<=6){
                     int dist=(x-mx)*(x-mx)+(y-my)*(y-my);
                     if(dist<closest){hovered=pin;closest=dist;}
@@ -87,6 +129,12 @@ public final class BoardMapOverlay {
             }
             if(hovered!=null){
                 String name=hovered.title().isBlank()?Component.translatable("block.createcityexpansioncore.project_board").getString():hovered.title();
+                name=Component.translatable(hovered.scope().label()).getString()+" · "+name;
+                if(hovered.facility()!=BoardFacility.NONE)name+=" · "+Component.translatable(hovered.facility().label()).getString();
+                if(hovered.facility().large())name+=" "+hovered.progress()+"%";
+                if(hovered.openings()>0)name+=" · "+Component.translatable("board.ccec.openings",hovered.openings()).getString();
+                if(hovered.completed())name+=" ✓";
+                else if(!hovered.stage().isBlank())name+=" · "+hovered.stage();
                 int x=map.worldToScreenX(hovered.pos().getX()+.5),y=map.worldToScreenY(hovered.pos().getZ()+.5);
                 map.labels().offer("board/"+hovered.pos().asLong(),name,0xfff3d9a1,x,y,8,Minecraft.getInstance().font.width(name),MapLabelLayout.Priority.HOVER);
             }

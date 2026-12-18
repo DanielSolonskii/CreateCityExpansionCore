@@ -11,6 +11,17 @@ public final class QuietTabCheck {
     private static int checks;
     private static void require(boolean value,String message) { checks++;if(!value)throw new AssertionError(message); }
     public static void main(String[] args) throws Exception {
+        var original=Component.literal("Alex");
+        var tab=original.copy().append(" · ").append(TabCityLabel.create(UUID.randomUUID().toString(),"Port",0x2288dd)
+                .copy().append(" ").append(WorldAffiliation.badge("North",0xdd9922)));
+        var tag=WorldAffiliation.overhead(original,tab,"Alex","Alex");
+        require(tag.getString().equals("Alex [North]"),"alliance on public nameplate");
+        require(tag.getSiblings().getFirst().getStyle().getColor().getValue()==0x2288dd,"city colour on nickname");
+        require(tag.getSiblings().getLast().getStyle().getColor().getValue()==0xdd9922,"separate alliance colour");
+        require(WorldAffiliation.overhead(original,null,"Alex","Alex")==original,"cityless name left alone");
+        require(WorldAffiliation.overhead(Component.empty(),tab,"Alex","Alex").getString().isBlank(),"hidden name remains hidden");
+        require(TabCityLabel.playerName(tab,"").equals("Alex"),"affiliation excluded from identity");
+        require(WorldAffiliation.territory("Port",0x2288dd,"",0).getString().equals("Port"),"independent territory");
         require(TabCityLabel.playerName(null,"Fallback").equals("Fallback"),"missing display name preserves profile fallback");
         require(TabCityLabel.playerName(Component.literal("RealNickname"),"cs0123456789abcd").equals("RealNickname"),"authenticated display name replaces technical join profile");
         require(TabCityLabel.playerName(Component.literal("cs0123456789abcd"),"Fallback").equals("Fallback"),"technical name is not mistaken for an account display name");

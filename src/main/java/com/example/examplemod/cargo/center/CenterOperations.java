@@ -29,17 +29,22 @@ public final class CenterOperations {
         switch(action){
             case "PICK_RECEIVER"->{require(selected!=null);CenterEquipmentSelection.begin(actor,selected);}
             case "CANCEL_RECEIVER_PICK"->CenterEquipmentSelection.cancel(actor);
-            case "TRAIN_REGISTER"->{UUID train=id(a,"Train");var o=owner(a.getString("Owner"));require(o.manages(s,actor.getUUID()));require(CargoTrainRegistry.register(s,actor.getUUID(),train,CargoTrainRegistry.AccessMode.PRIVATE));require(CargoOwners.get(s).change(s,actor.getUUID(),"train/"+train,actor.getUUID(),CargoTrainRegistry.AccessMode.PRIVATE,new CargoOwners.Access(o,CargoTrainRegistry.AccessMode.valueOf(a.getString("Access")),Set.of(),Set.of())));}
-            case "POINT_CREATE"->{var o=owner(a.getString("Owner"));require(o.manages(s,actor.getUUID()));var p=CargoPointRegistry.create(s,actor.getUUID(),a.getString("Name"));require(CargoOwners.get(s).change(s,actor.getUUID(),"point/"+p.id(),p.owner(),CargoTrainRegistry.AccessMode.PRIVATE,new CargoOwners.Access(o,CargoTrainRegistry.AccessMode.valueOf(a.getString("Access")),Set.of(),Set.of())));}
-            case "WAREHOUSE_REGISTER"->{var w=CargoWarehouseRegistry.get(s).register(actor,id(a,"Point"),a.getString("Name"),owner(a.getString("Owner")));require(w!=null);}
+            case "TRAIN_REGISTER"->{UUID train=id(a,"Train");var o=owner(a.getString("Owner"));require(o.manages(s,actor.getUUID()));require(CargoTrainRegistry.register(s,actor.getUUID(),train,CargoTrainRegistry.AccessMode.PRIVATE));require(CargoOwners.get(s).change(s,actor.getUUID(),"train/"+train,actor.getUUID(),CargoTrainRegistry.AccessMode.PRIVATE,new CargoOwners.Access(o,CargoTrainRegistry.AccessMode.valueOf(a.getString("Access")),Set.of(),Set.of())));q.putUUID("Selected",train);}
+            case "POINT_CREATE"->{var o=owner(a.getString("Owner"));require(o.manages(s,actor.getUUID()));var p=CargoPointRegistry.create(s,actor.getUUID(),a.getString("Name"));require(CargoOwners.get(s).change(s,actor.getUUID(),"point/"+p.id(),p.owner(),CargoTrainRegistry.AccessMode.PRIVATE,new CargoOwners.Access(o,CargoTrainRegistry.AccessMode.valueOf(a.getString("Access")),Set.of(),Set.of())));q.putUUID("Selected",p.id());}
+            case "WAREHOUSE_REGISTER"->{var w=CargoWarehouseRegistry.get(s).register(actor,id(a,"Point"),a.getString("Name"),owner(a.getString("Owner")));require(w!=null);q.putUUID("Selected",w.id());}
             case "RENAME"->{require(selected!=null&&manage(actor,kind,selected));require(switch(kind){case "train"->CargoTrainRegistry.rename(s,actor.getUUID(),selected,a.getString("Name"));case "point"->CargoPointRegistry.rename(s,actor.getUUID(),selected,a.getString("Name"));case "warehouse"->CargoWarehouseRegistry.get(s).rename(actor,selected,a.getString("Name"));default->false;});}
             case "REMOVE"->{require(q.getBoolean("Confirmed")&&selected!=null&&manage(actor,kind,selected));CargoShipmentRegistry.get(s).requireUnused(kind,selected);require(switch(kind){case "train"->CargoTrainRegistry.unregister(s,actor.getUUID(),selected);case "point"->CargoPointRegistry.delete(s,actor.getUUID(),selected);case "warehouse"->CargoWarehouseRegistry.get(s).remove(actor,selected);case "line"->CargoLineRegistry.get(s).remove(actor,selected);default->false;});}
             case "ACCESS"->{
                 require(selected!=null&&manage(actor,kind,selected));
-                var old=access(actor,kind,selected);var next=owner(a.getString("Owner"));
+                var old=access(actor,kind,selected);
+                var next = kind.equals("offer") && !a.contains("Owner") ? old.owner() : owner(a.getString("Owner"));
                 if(!old.owner().equals(next)){
                     CargoShipmentRegistry.get(s).requireUnused(kind,selected);
-                    if(kind.equals("warehouse"))CargoWarehouseRegistry.requireNoOffers(s,selected);
+                    if (kind.equals("offer")) throw new IllegalArgumentException("delivery_offer_changed");
+                    if (kind.equals("warehouse")) {
+                        CargoWarehouseRegistry.requireUnbound(s, selected);
+                        CargoWarehouseRegistry.requireNoOffers(s, selected);
+                    }
                 }
                 require(CargoOwners.get(s).change(s,actor.getUUID(),kind+"/"+selected,old.owner().id(),old.mode(),new CargoOwners.Access(next,CargoTrainRegistry.AccessMode.valueOf(a.getString("Access")),old.players(),old.cities(),old.companies())));
             }

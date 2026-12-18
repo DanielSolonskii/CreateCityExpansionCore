@@ -12,6 +12,13 @@ it("renders actual news as text, filters changelog and handles failures", () => 
   fireEvent.click(screen.getByText("Обновление 1.0.18"));expect(document.querySelector("img")).toBeNull();
   expect(screen.getByText(/<img src=x/)).toBeTruthy();
 });
+it("does not promise a future update on a photo-only news post", () => {
+  const item = { ...post, title: "Новый вокзал", body: " ", releaseVersion: null, hasPhoto: true };
+  render(<NewsPage items={[item]} loading={false} error="" onBack={vi.fn()} onRetry={vi.fn()}/>);
+  fireEvent.click(screen.getByText(item.title));
+  expect(screen.getByText(/Фотографию к публикации/)).toBeTruthy();
+  expect(screen.queryByText(/появятся позже/)).toBeNull();
+});
 it("closes changelog using button or Escape", () => {
   HTMLDialogElement.prototype.showModal=function(){this.open=true;};HTMLDialogElement.prototype.close=function(){this.open=false;};
   const close=vi.fn();render(<ChangelogModal post={post} onClose={close} />);

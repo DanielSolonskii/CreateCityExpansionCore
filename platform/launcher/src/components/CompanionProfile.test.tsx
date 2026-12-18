@@ -44,7 +44,7 @@ it("shows only server-awarded medals and distinguishes empty from unavailable", 
   const { rerender } = render(view(["alpha_player"]));
   fireEvent.click(screen.getByRole("button", { name: "Достижения" }));
   expect(screen.getByText("Альфа-игрок")).toBeTruthy();
-  expect(screen.getByText("первый альфа тестер. спасибо за игру!")).toBeTruthy();
+  expect(screen.getByText("Спасибо, что играли с нами с первых дней!")).toBeTruthy();
   rerender(view([]));
   expect(screen.queryByText("Альфа-игрок")).toBeNull();
   expect(screen.getByText("Пока нет достижений.")).toBeTruthy();

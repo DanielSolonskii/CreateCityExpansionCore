@@ -51,7 +51,7 @@ final class ControlMotion {
             double current = progress.sample(now);
             int x1 = Math.max(surface.x(), (int)Math.round(fromLeft + (targetLeft - fromLeft) * current));
             int x2 = Math.min(surface.right(), (int)Math.round(fromRight + (targetRight - fromRight) * current));
-            if (x2 > x1) graphics.fill(x1,bottom-2,x2,bottom,WorldMapChrome.ACCENT);
+            if (x2 > x1) graphics.fill(x1,bottom-2,x2,bottom,CommunityStyle.ACCENT);
         }
     }
 }

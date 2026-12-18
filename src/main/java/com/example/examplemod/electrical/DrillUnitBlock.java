@@ -1,7 +1,10 @@
 package com.example.examplemod.electrical;
 
+import com.example.examplemod.city.CityProtectionManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -99,14 +102,17 @@ public class DrillUnitBlock extends Block {
         BlockPos base = placementOrigin(context);
         Direction facing = placementFacing(context);
         Level level = context.getLevel();
+        Player player = context.getPlayer();
         for (BlockPos offset : BlockPos.betweenClosed(0, 0, 0, 1, 1, 1)) {
             BlockPos target = base.offset(offset);
             BlockState part = partState(offset.getX(), offset.getY(), offset.getZ(), facing);
             if (level.isOutsideBuildHeight(target) || !level.getWorldBorder().isWithinBounds(target)
                     || !level.hasChunkAt(target) || !level.getBlockState(target).canBeReplaced()
                     || !level.isUnobstructed(part, target, CollisionContext.empty())
-                    || (context.getPlayer() != null && (!level.mayInteract(context.getPlayer(), target)
-                    || !context.getPlayer().mayUseItemAt(target, context.getClickedFace(), context.getItemInHand())))) {
+                    || (player != null && (!level.mayInteract(player, target)
+                    || !player.mayUseItemAt(target, context.getClickedFace(), context.getItemInHand())))
+                    || (player instanceof ServerPlayer sp && level instanceof ServerLevel server
+                    && !CityProtectionManager.canModify(server, sp, target))) {
                 return null;
             }
         }

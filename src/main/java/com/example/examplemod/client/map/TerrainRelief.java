@@ -20,6 +20,7 @@ public final class TerrainRelief {
                     -height(halo[at-35],h)-2*height(halo[at-34],h)-height(halo[at-33],h);
             double slope=(dx-dz)/(8.0*(1<<level));
             double factor=1+Math.max(-.18,Math.min(.14,slope*.065));
+            if(level>=2)factor=1+(factor-1)*.75;
             // Water stays quiet; cliffs in adjacent land do not turn the water into corrugated metal.
             int r=c>>16&255,g=c>>8&255,b=c&255;
             if(b>r*1.25&&b>g*1.12)factor=1+(factor-1)*.2;

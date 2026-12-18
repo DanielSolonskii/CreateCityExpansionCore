@@ -2,6 +2,7 @@ package com.example.examplemod.client.screen;
 
 import com.example.examplemod.client.CityWorldMapSession;
 import com.example.examplemod.client.map.CityMapPanel;
+import com.example.examplemod.network.CityDirectoryPayload;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
@@ -88,8 +89,38 @@ public final class WorldMapPanelLifecycleCheck {
         require(panel.resolveSelection(target.kind(),target.id(),target.pos())!=null,"current directory resolves city by id");
         panel.receivePublicCities(List.of());
         require(panel.resolveSelection(target.kind(),target.id(),target.pos())==null,"removed city cannot restore an old card");
+        checkRememberedAnchor(session, overview);
         session.clear();
         System.out.println("PASS: loading-screen input and close, container ownership, bounded atlas navigation, workspace hit tests and focus");
+    }
+
+    private static void checkRememberedAnchor(CityWorldMapSession session, AtlasViewContext.State camera) {
+        var world = net.minecraft.resources.ResourceLocation.withDefaultNamespace("overworld");
+        var other = net.minecraft.resources.ResourceLocation.withDefaultNamespace("the_nether");
+        var dimensions = List.of(world, other);
+        var original = new CityDirectoryPayload(UUID.randomUUID(), BlockPos.ZERO, world, 0, 0, dimensions, List.of());
+        var newAnchor = new BlockPos(-80, 71, 95);
+        var moved = new CityDirectoryPayload(UUID.randomUUID(), newAnchor, world, 0, 0, dimensions, List.of());
+        var switched = new CityDirectoryPayload(UUID.randomUUID(), newAnchor, other, 0, 0, dimensions, List.of());
+        session.begin(BlockPos.ZERO, world);
+        var screen = new PolishedWorldMapScreen(session);
+        screen.directoryReady(original);
+        screen.restoreView(camera);
+        screen.planningDimension(world);
+        require(!screen.acceptsDirectory(switched) && camera.equals(screen.captureView()),
+                "a late reply for another dimension leaves the warm camera alone");
+        require(screen.acceptsDirectory(original) && camera.equals(screen.captureView()),
+                "a confirmed warm anchor keeps the same camera and panel");
+        require(screen.acceptsDirectory(moved) && newAnchor.equals(session.getPylonPos()) && screen.captureView() == null,
+                "a moved player anchor releases the panel bound to the old position");
+        screen.directoryReady(moved);
+        require(screen.captureView() != null, "the replacement panel is available after directory completion");
+        screen.planningDimension(other);
+        require(screen.acceptsDirectory(switched) && other.equals(session.getDimensionId()) && screen.captureView() == null,
+                "an explicit dimension switch replaces the panel even at identical coordinates");
+        screen.directoryReady(switched);
+        require(!screen.acceptsDirectory(moved) && other.equals(session.getDimensionId()),
+                "an unsolicited dimension switch cannot replace the confirmed directory");
     }
 
     private static void checkWorkspaceInput(PolishedWorldMapScreen screen) throws ReflectiveOperationException {

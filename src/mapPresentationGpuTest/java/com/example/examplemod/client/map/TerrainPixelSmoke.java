@@ -108,6 +108,21 @@ public final class TerrainPixelSmoke {
         }
     }
 
+    private static void sampleLayer(String name, GuiGraphics graphics, Runnable draw) {
+        long[] samples=new long[60];
+        for (int i=-10;i<samples.length;i++) {
+            graphics.flush();
+            GL11.glFinish();
+            long start=System.nanoTime();
+            draw.run();
+            graphics.flush();
+            GL11.glFinish();
+            if (i>=0) samples[i]=System.nanoTime()-start;
+        }
+        Arrays.sort(samples);
+        System.out.printf("MAP_LAYER %s medianMs=%.2f p95Ms=%.2f%n",name,samples[29]/1e6,samples[56]/1e6);
+    }
+
     private static void checkWarmTiles(GuiGraphics graphics) {
         var binding = MapViewBindings.find(com.example.examplemod.client.CityPublicDirectory.viewId());
         require(binding != null, "atlas has no confirmed terrain scope");
@@ -141,6 +156,50 @@ public final class TerrainPixelSmoke {
                 panel.setDrawInternalControls(false);
                 panel.restoreView(origin * 32 + columns * 16, origin * 32 + rows * 16, 1);
                 panel.render(graphics, 0, 0, columns * 32, rows * 32, -1, -1);
+                if (open == 1) {
+                    var window = Minecraft.getInstance().getWindow();
+                    var pins = new java.util.ArrayList<AtlasPreferences.Pin>();
+                    for (int i=0;i<AtlasPreferences.MAX_PINS;i++)
+                        pins.add(new AtlasPreferences.Pin(origin*32+80+i%8*48, origin*32+64+i/8*32));
+                    panel.setPersonalPins(pins);
+                    long[] samples = new long[60];
+                    for (int i=-10;i<samples.length;i++) {
+                        panel.restoreView(origin*32+columns*16+i*.25,origin*32+rows*16,1);
+                        GL11.glFinish();
+                        long start=System.nanoTime();
+                        panel.render(graphics,0,0,columns*32,rows*32,-1,-1);
+                        graphics.flush();
+                        GL11.glFinish();
+                        if(i>=0)samples[i]=System.nanoTime()-start;
+                    }
+                    var labels = new MapLabelLayout();
+                    var font = Minecraft.getInstance().font;
+                    var icons = AtlasPlaceIcon.values();
+                    sampleLayer("terrain-320", graphics, () -> {
+                        TerrainAtlas.begin();
+                        for (int i=0;i<tiles.length;i++) {
+                            int x=i%columns*32, y=i/columns*32;
+                            tiles[i].draw(x,y,x+32,y+32,0,0,32,false,false,1);
+                        }
+                        TerrainAtlas.flush(graphics);
+                    });
+                    sampleLayer("icons-64", graphics, () -> {
+                        for (int i=0;i<pins.size();i++)
+                            icons[i%icons.length].badge(graphics,20+i%8*48,20+i/8*32,5,false,false);
+                    });
+                    sampleLayer("labels-64", graphics, () -> {
+                        labels.begin(0,0,640,512);
+                        for (int i=0;i<pins.size();i++) {
+                            String name="Pin "+i;
+                            labels.offer(name,name,-1,20+i%8*48,20+i/8*32,7,font.width(name),MapLabelLayout.Priority.NORMAL);
+                        }
+                        labels.paint((name,color,x,y)->graphics.drawString(font,name,x,y,color,true));
+                    });
+                    Arrays.sort(samples);
+                    System.out.printf("MAP_PAN framebuffer=%dx%d guiScale=%.1f pins=%d medianMs=%.2f p95Ms=%.2f maxMs=%.2f%n",
+                            window.getWidth(),window.getHeight(),window.getGuiScale(),pins.size(),
+                            samples[29]/1e6,samples[56]/1e6,samples[59]/1e6);
+                }
                 for (int i = 0; i < tiles.length; i++) {
                     require(TerrainCache.take(store, origin + i % columns, origin + i / columns, 0) == null,
                             "first frame did not claim warm tile " + i);

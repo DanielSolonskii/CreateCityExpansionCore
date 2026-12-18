@@ -8,6 +8,9 @@ public final class MasterCityImportReceipts {
     private final Map<UUID,CompoundTag> receipts=new LinkedHashMap<>();
     private UUID pending;
     private String quarantine="";
+    void retire(UUID id) {
+        if (!id.equals(pending) && durable(id)) receipts.remove(id);
+    }
     public boolean locked(){return pending!=null||!quarantine.isEmpty();}public UUID pending(){return pending;}public String problem(){return quarantine;}
     public CompoundTag receipt(UUID id){var r=receipts.get(id);return r==null?new CompoundTag():r.copy();}
     public boolean durable(UUID id){var r=receipts.get(id);return r!=null&&r.getBoolean("Durable");}

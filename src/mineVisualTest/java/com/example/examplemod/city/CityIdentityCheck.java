@@ -91,6 +91,7 @@ public final class CityIdentityCheck {
         CityEmblemCanvas stroke = new CityEmblemCanvas("0".repeat(1024)); stroke.begin(); stroke.line(0, 0, 31, 31, 2, false); stroke.end();
         for (int i = 0; i < 32; i++) require(stroke.image().charAt(i * 33) == '2', "fast brush stroke has no pixel gaps");
         stroke.undo(); require(stroke.image().equals("0".repeat(1024)), "one undo removes interpolated brush stroke");
+        CityEstateDirectoryCheck.run();
         System.out.println("PASS: " + checks + " city identity checks");
     }
 }

@@ -19,6 +19,34 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NoticeDeliveryTest {
     private final JsonMapper json = JsonMapper.builder().build();
 
+    @org.junit.jupiter.api.Test void bankDeliveryIsPrivateAndHasNoActionButtons() throws Exception {
+        try (var server = new MockWebServer()) {
+            server.start(InetAddress.getByName("127.0.0.1"), 0);
+            URI base = URI.create("http://127.0.0.1:" + server.getPort() + "/");
+            var backend = new BackendClient(base, "test-secret", HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build());
+            var telegram = new TelegramClient(base, new OkHttpClient());
+            var claim = Map.of("id", UUID.randomUUID(), "attemptToken", UUID.randomUUID(), "telegramUserId", 842,
+                    "text", "1250", "kind", "CR_IN", "peer", "Linden");
+            server.enqueue(new MockResponse().setBody(json.writeValueAsString(List.of(claim))));
+            server.enqueue(new MockResponse().setBody("{\"ok\":true,\"result\":{\"message_id\":9}}"));
+            server.enqueue(new MockResponse().setBody("{\"accepted\":true}"));
+            server.enqueue(new MockResponse().setBody("[]"));
+            CommunityBot.deliver(backend, telegram);
+            assertThat(server.getRequestCount()).isEqualTo(4);
+            server.takeRequest();
+            var send = server.takeRequest();
+            assertThat(send.getPath()).isEqualTo("/sendMessage");
+            var message = json.readTree(send.getBody().readUtf8());
+            assertThat(message.path("chat_id").asLong()).isEqualTo(842);
+            assertThat(message.path("text").asText()).contains("Получен перевод", "+1 250 CR", "Linden");
+            assertThat(message.toString()).doesNotContain("community:");
+            assertThat(server.takeRequest().getBody().readUtf8()).contains("SENT");
+        }
+        assertThat(CommunityBot.financeText("CR_DUE", "Linden", "")).doesNotContain("Linden");
+        assertThat(CommunityBot.financeText("CR_PAID", "Linden", "250")).contains("−250 CR");
+        assertThat(CommunityBot.financeText("CR_EXPIRED", "Linden", "250")).doesNotContain("−", "+");
+    }
+
     @ParameterizedTest(name = "{0} resumes after a lost acknowledgement")
     @ValueSource(strings = {"community", "companion"})
     void resumesRemainingNoticesAfterLostAcknowledgement(String queue) throws Exception {

@@ -1,22 +1,46 @@
 // Only used when explicitly passed to Gradle. Each invocation owns its test world.
 gradle.projectsEvaluated {
     def p = gradle.rootProject
-    def industrial = p.hasProperty('mapIndustrialChecks')
+    def timing = p.hasProperty('marketLoadChecks')
+    def industrial = p.hasProperty('mapIndustrialChecks') || timing
     def navigation = p.hasProperty('mapNavigationChecks')
     def acceptance = p.hasProperty('mapAcceptanceChecks')
     def session = p.hasProperty('mapSessionChecks')
+    def landCore = p.hasProperty('landCoreChecks')
+    def states = p.hasProperty('stateChecks')
     def cargoPhase = p.findProperty('cargoScenarioPhase')
     def cargoRun = p.findProperty('cargoScenarioRun')
     if (cargoPhase && (!(cargoPhase in ['write','read','fault']) || !(cargoRun ==~ /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/)))
         throw new GradleException('Cargo scenarios require a write/read/fault phase and a run UUID')
-    def expected = cargoPhase ? (cargoPhase == 'write' ? 8 : 1) : acceptance || session ? 1 : navigation ? 4 : industrial ? 7 : 1
+    if (timing && (cargoPhase || navigation || acceptance || session || p.hasProperty('boardOrderChecks')))
+        throw new GradleException('Run marketLoadChecks as a separate test world')
+    if (landCore && (cargoPhase || industrial || navigation || acceptance || session || p.hasProperty('boardOrderChecks')))
+        throw new GradleException('Run landCoreChecks as a separate test world')
+    if (states && (landCore || cargoPhase || industrial || navigation || acceptance || session || p.hasProperty('boardOrderChecks')))
+        throw new GradleException('Run stateChecks as a separate test world')
+    def expected = landCore ? 4 : cargoPhase ? (cargoPhase == 'write' ? 9 : 1) : acceptance || session ? 1 : navigation ? 4 : timing ? 9 : industrial ? 8 : 1
     def runDirectory = p.layout.buildDirectory.dir(cargoPhase ? "checks/cargo-scenarios/${cargoRun}" : "checks/terrain-server/${UUID.randomUUID()}").get().asFile
     if (cargoPhase == 'write' && runDirectory.exists() || cargoPhase in ['read','fault'] && !new File(runDirectory,'pending-order.nbt').isFile())
         throw new GradleException('Write requires a fresh test directory; read requires the saved cargo order')
     def fixture = p.sourceSets.create('foundationQa') {
         java.srcDirs = [p.file('src/mineVisualTest/java')]
+        if (timing) java.include('com/example/examplemod/cargo/center/ExchangeTiming.java')
         if (cargoPhase) java.include('com/example/examplemod/cargo/center/CargoScenarioGameTest.java')
-        if (cargoPhase in ['read','fault']) {
+        if (states) {
+            java.include('com/example/examplemod/alliance/StatehoodGameTest.java',
+                         'com/example/examplemod/city/War*Check.java',
+                         'com/example/examplemod/estate/CannonDamageCheck.java')
+        } else if (landCore) {
+            java.include('com/example/examplemod/city/LandPurchaseTest.java',
+                         'com/example/examplemod/estate/EstateFacilitiesCheck.java',
+                         'com/example/examplemod/estate/CannonDamageCheck.java',
+                         'com/example/examplemod/estate/ArmGuardCheck.java',
+                         'com/example/examplemod/estate/EnvironmentGuardCheck.java',
+                         'com/example/examplemod/estate/ContraptionGuardCheck.java',
+                         'com/example/examplemod/estate/LandBlockDamageCheck.java',
+                         'com/example/examplemod/navigation/EstateRouteCheck.java',
+                         'com/example/examplemod/estate/LandCoreGameTest.java')
+        } else if (cargoPhase in ['read','fault']) {
             // Only the recovery test runs in the second JVM.
         } else if (session) {
             java.include('com/example/examplemod/navigation/TripReconnectGameTest.java')
@@ -61,7 +85,12 @@ gradle.projectsEvaluated {
     }
     def mods = p.tasks.register('prepareFoundationTestMods', Copy) {
         from(p.configurations.devRuntimeMods)
-        from(p.configurations.tfmgDevMod) { rename { 'tfmg-1.2.0.jar' } }
+        if (landCore && p.hasProperty('landSimulatedChecks')) {
+            from(p.file('libs/sable-neoforge-1.21.1-2.0.6.jar'))
+            from(p.file('libs/simulated-neoforge-1.21.1-1.3.2.jar'))
+        }
+        from(p.file('libs/FarmersDelight-1.21.1-1.3.4.jar'))
+        from(p.configurations.tfmgDevMod)
         from(p.file('libs/electroenergetics-1.21.1-1.1.2.jar'))
         into(new File(runDirectory, 'mods'))
         doLast {

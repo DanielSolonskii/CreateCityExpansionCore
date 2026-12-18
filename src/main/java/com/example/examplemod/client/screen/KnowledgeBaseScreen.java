@@ -52,9 +52,9 @@ public final class KnowledgeBaseScreen extends Screen {
     private static final int ROW = 22;
     private static final int LINE = 11;
     private static final int PADDING = 10;
-    private static final int MUTED = 0xFFB4A896;
-    private static final int RULE = 0xFF555765;
-    private static final int INSET = 0xFF101117;
+    private static final int MUTED = CommunityPalette.MUTED;
+    private static final int RULE = CommunityPalette.EDGE;
+    private static final int INSET = CommunityPalette.INSET;
 
     private final Screen parent;
     private final String initialPath;

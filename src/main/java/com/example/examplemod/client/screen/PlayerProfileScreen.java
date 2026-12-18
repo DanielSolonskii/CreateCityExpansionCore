@@ -1,5 +1,6 @@
 package com.example.examplemod.client.screen;
 
+import com.example.examplemod.client.CommunityFx;
 import com.example.examplemod.network.*;
 import com.example.examplemod.profile.PlayerProfile;
 import com.mojang.authlib.GameProfile;
@@ -19,7 +20,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.text.NumberFormat;
 import java.util.*;
 import java.util.function.Supplier;
-import static com.example.examplemod.client.screen.WorldMapChrome.*;
+import static com.example.examplemod.client.screen.CommunityStyle.*;
+import static com.example.examplemod.client.screen.WorldMapChrome.rounded;
+import static com.example.examplemod.client.screen.WorldMapChrome.fit;
 import static com.example.examplemod.profile.PlayerProfile.*;
 
 /** A single bounded screen for self and other players. No container, inventory slots or map widgets. */
@@ -40,6 +43,8 @@ public final class PlayerProfileScreen extends Screen {
     private boolean draggingScroll;
     private List<Metric> showcase = new ArrayList<>(DEFAULT_SHOWCASE);
     private int tab, scroll, contentHeight;
+    private final CommunityUnderline tabLine = new CommunityUnderline();
+    private final int[] tabScroll = new int[TAB_ICONS.length];
     private final float[] hover = new float[3];
     private long previousFrame;
     private Component tooltip;
@@ -89,6 +94,19 @@ public final class PlayerProfileScreen extends Screen {
     }
     private static Component tr(String key, Object... args) { return Component.translatable("gui.createcityexpansioncore.profile." + key, args); }
     private boolean owner() { return minecraft.player != null && minecraft.player.getUUID().equals(target); }
+    private static final String[] TABS = {"overview", "statistics", "projects", "achievements"};
+
+    String tabName() { return "PROFILE." + TABS[tab]; }
+    boolean searchView() { return searching; }
+
+    static void resume(Screen parent, String destination) {
+        var screen = new PlayerProfileScreen(parent, Minecraft.getInstance().player.getUUID());
+        for (int i = 0; i < TABS.length; i++) {
+            if (destination.equals("PROFILE." + TABS[i])) screen.tab = i;
+        }
+        SocialHubScreen.show(parent, screen, SocialHubScreen.Section.PROFILE);
+    }
+
     public boolean ownProfileView(){var p=Minecraft.getInstance().player;return !searching&&p!=null&&target.equals(p.getUUID());}
     @Override protected void init() {
         layout = PlayerProfileLayout.calculate(width, height);var hub=SocialHubScreen.geometry(this);if(hub!=null)layout=new PlayerProfileLayout(width,height,hub.pageHeight(),hub.scale(),hub.pageX(PlayerProfileLayout.WIDTH),hub.pageY());
@@ -184,7 +202,14 @@ public final class PlayerProfileScreen extends Screen {
                 icon==null?SocialHubIcons.buttonIcon(label):icon,buttonMotion,r.contains(mx,my),enabled,active,primary);
     }
 
+    private final Map<PlayerProfileLayout.Rect,ProjectEntry> projectLinks=new HashMap<>();
+    private Component projectStatus(ProjectEntry entry){
+        var status=tr(entry.active()?"building":"verified_project").copy();
+        if(entry.active() && entry.progress()>=0)status.append(" · "+entry.progress()+"%");
+        return status;
+    }
     @Override public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        projectLinks.clear();
         UiEditLayout.clearElements("profile.searchResult[");
         buttonMotion.beginFrame();
         long now = net.minecraft.Util.getMillis(); float offset = entranceOffset();
@@ -192,16 +217,17 @@ public final class PlayerProfileScreen extends Screen {
         double mx = layout.localX(mouseX), my = layout.localY(mouseY, offset);
         float delta = com.example.examplemod.client.CommunityFx.reduced||previousFrame == 0 ? 1 : Math.min(1, (now - previousFrame) / 95f); previousFrame = now;
         tooltip = null;
-        if(!SocialHubScreen.embedded(this))g.fill(0, 0, width, height, 0x87080D10);
+        if(!SocialHubScreen.embedded(this))g.fill(0, 0, width, height, CommunityPalette.SCRIM);
         g.pose().pushPose(); g.pose().translate(layout.x(), layout.y(), 0); g.pose().scale(layout.scale(), layout.scale(), 1); g.pose().translate(0, offset, 0);
         panel(g, 0, 0, PlayerProfileLayout.WIDTH, layout.height());
         var frameClip = layout.screenBounds(new PlayerProfileLayout.Rect(1, 1, PlayerProfileLayout.WIDTH - 2, layout.height() - 2), offset);
         g.flush();
         g.enableScissor(frameClip.x(), frameClip.y(), frameClip.right(), frameClip.bottom());
         try {
-            g.fillGradient(2, 2, PlayerProfileLayout.WIDTH - 2, 88, 0xFF303737, SURFACE);
-            g.fill(15, 14, 17, 23, ACCENT);
-            text(g, tr(searching ? "search_title" : "title"), 24, 14, 178, ACCENT);
+            g.fillGradient(2, 2, PlayerProfileLayout.WIDTH - 2, 88, 0xFF3B362C, SURFACE);
+            var titleIcon = searching ? SocialHubIcons.Icon.SEARCH : SocialHubIcons.Icon.PROFILE;
+            titleIcon.draw(g, 14, 10, true, 0);
+            text(g, tr(searching ? "search_title" : "title"), 36, 14, 166, ACCENT);
             if(!SocialHubScreen.embedded(this)){
             button(g,layout.socialToggle(),Component.translatable("gui.createcityexpansioncore.social.friends"),SocialHubIcons.Icon.FRIENDS,false,false,!editing,mx,my);
             button(g, layout.searchToggle(), tr(searching ? "search_profile" : "search_button"), SocialHubIcons.Icon.SEARCH, false, searching, !editing, mx, my);
@@ -216,8 +242,14 @@ public final class PlayerProfileScreen extends Screen {
                 button(g, layout.searchSubmit(), tr("search_submit"), SocialHubIcons.Icon.SEARCH, true, false, searchPending == null, mx, my);
             } else {
                 header(g,mx,my);
-                String[] tabs = {"overview", "statistics", "projects", "achievements"};
-                for (int i = 0; i < tabs.length; i++) button(g, layout.tab(i), tr(tabs[i]), TAB_ICONS[i], false, tab == i, !editing, mx, my);
+                for (int i = 0; i < TABS.length; i++) {
+                    var bounds = layout.tab(i);
+                    var label = tr(TABS[i]);
+                    button(g, bounds, label, TAB_ICONS[i], false, tab == i, !editing, mx, my);
+                    if (bounds.contains(mx,my) && font.width(label)>bounds.width()-31) tooltip=label;
+                }
+                var selected = layout.tab(tab);
+                tabLine.draw(g,selected.x()+7,selected.bottom(),selected.width()-14);
             }
             var body = layout.body();
             var bodyClip = layout.screenBounds(body, offset);
@@ -247,14 +279,21 @@ public final class PlayerProfileScreen extends Screen {
         if (tooltip != null) g.renderTooltip(font, font.split(tooltip, 240), mouseX, mouseY);
     }
     private void header(GuiGraphics g,double mx,double my) {
-        rounded(g, 14, 34, 52, 52, 6, 0xFF151D21);
+        rounded(g, 14, 34, 52, 52, 6, INSET);
         g.renderOutline(17, 37, 46, 46, 0xFF806747);
         var info = minecraft.getConnection() == null ? null : minecraft.getConnection().getPlayerInfo(target);
         PlayerSkin current;
         try { current = info != null ? info.getSkin() : skin == null ? DefaultPlayerSkin.get(target) : skin.get(); }
         catch (RuntimeException unavailable) { current = DefaultPlayerSkin.get(target); }
         PlayerFaceRenderer.draw(g, current, 20, 40, 40);
-        String name = profile == null ? "…" : profile.name();
+        int frameLength = Math.round(14 * CommunityFx.ease((net.minecraft.Util.getMillis()-openedAt)/330.0));
+        if (frameLength>0) {
+            g.fill(17,37,17+frameLength,39,ACCENT);
+            g.fill(17,37,19,37+frameLength,ACCENT);
+            g.fill(63-frameLength,81,63,83,ACCENT);
+            g.fill(61,83-frameLength,63,83,ACCENT);
+        }
+        String name = profile == null ? "…" : ClientPlayerNames.display(target,profile.name());
         g.pose().pushPose(); g.pose().translate(78, 37, 0); g.pose().scale(1.35f, 1.35f, 1);
         text(g, Component.literal(name), 0, 0, 240, TEXT); g.pose().popPose();
         int status = profile == null ? MUTED : profile.online() ? 0xFF88C4A9 : 0xFF839399;
@@ -268,11 +307,13 @@ public final class PlayerProfileScreen extends Screen {
             var r=layout.allianceBadge();
             boolean over=!editing && r.contains(mx,my);
             rounded(g,r.x(),r.y(),r.width(),r.height(),4,over?RAISED:INSET);
-            AllianceScreen.drawEmblem(g,r.x()+2,r.y()+2,16,alliance.getInt("Color"),alliance.getInt("Emblem"));
+            boolean founded = alliance.getBoolean("Founded");
+            if (founded) AllianceScreen.drawEmblem(g,r.x()+2,r.y()+2,16,alliance.getInt("Color"),alliance.getInt("Emblem"));
+            else SocialHubIcons.Icon.EDIT.draw(g,r.x()+2,r.y()+2,over,0);
             String nameOfAlliance=alliance.getString("Name");
-            text(g,Component.literal(nameOfAlliance),r.x()+22,r.y()+6,r.width()-(editing?26:42),0xFF000000|alliance.getInt("Color"));
+            text(g,Component.literal(nameOfAlliance),r.x()+22,r.y()+6,r.width()-(editing?26:42),founded ? ACCENT : MUTED);
             if(!editing) SocialHubIcons.Icon.CHEVRON.draw(g,r.right()-18,r.y()+2,over,0);
-            if(over) tooltip=tr("open_alliance",nameOfAlliance);
+            if(over) tooltip=tr(founded ? "open_alliance" : "open_state_draft",nameOfAlliance);
         }
     }
     private void overview(GuiGraphics g, double mx, double my, float delta) {
@@ -289,8 +330,10 @@ public final class PlayerProfileScreen extends Screen {
             boolean over = r.contains(mx, my) && b.contains(mx, my);
             hover[i] += ((over ? 1 : 0) - hover[i]) * delta;
             plate(g, r, mix(INSET, RAISED, hover[i]));
-            g.fill(r.x() + 10, r.y() + 1, r.right() - 10, r.y() + 2, mix(0xFF5A5344, ACCENT, hover[i]));
-            drawMetricIcon(g,metric,r.x()+9,r.y()+8,over);
+            float appear = CommunityFx.ease((net.minecraft.Util.getMillis()-switchedAt-i*45L)/260.0);
+            int length = Math.round((r.width()-20)*appear);
+            if (length>0) g.fill(r.x()+10,r.y()+1,r.x()+10+length,r.y()+3,mix(0xFF806747,ACCENT,hover[i]));
+            drawMetricIcon(g,metric,r.x()+9,r.y()+8+Math.round(4*(1-appear)),over);
             text(g, metricLabel(metric), r.x() + 9, r.y() + 29, r.width() - 18, MUTED);
             text(g, Component.literal(format(metric, profile.values().get(metric.ordinal()))), r.x() + 9, r.y() + 46, r.width() - 18, TEXT);
             if (over) tooltip = metricHint(metric);
@@ -298,8 +341,13 @@ public final class PlayerProfileScreen extends Screen {
         y += 154;
         if (!profile.projects().isEmpty()) {
             var entry = profile.projects().getFirst();
-            plate(g, new PlayerProfileLayout.Rect(b.x(), y, b.width(), 54), 0xFF242D2B);
-            text(g, tr("verified_project"), b.x() + 12, y + 9, b.width() - 24, 0xFF96C8AE);
+            var card=new PlayerProfileLayout.Rect(b.x(),y,b.width(),54);
+            plate(g,card,INSET);
+            if(!entry.dimension().isBlank()){
+                projectLinks.put(card,entry);
+                text(g,Component.translatable("board.ccec.locate"),card.right()-76,y+9,68,ACCENT);
+            }
+            text(g, projectStatus(entry), b.x() + 12, y + 9, b.width() - 92, 0xFF96C8AE);
             text(g, Component.literal(entry.title()), b.x() + 12, y + 25, b.width() - 24, TEXT);
             text(g, roles(entry), b.x() + 12, y + 39, b.width() - 24, MUTED);
         } else {
@@ -317,7 +365,8 @@ public final class PlayerProfileScreen extends Screen {
             plate(g, row, over ? RAISED : INSET); drawMetricIcon(g,metric,b.x()+10,y+9,over);
             text(g, metricLabel(metric), b.x() + 35, y + 13, 216, TEXT);
             String formatted = format(metric, value);
-            text(g, Component.literal(formatted), b.right() - 130, y + 13, 118, value < 0 ? MUTED : ACCENT);
+            String valueText = fit(font,Component.literal(formatted),118);
+            g.drawString(font,valueText,b.right()-12-font.width(valueText),y+13,value<0?MUTED:ACCENT,false);
             if (over) tooltip = metricHint(metric);
             y += 40; count++;
         }
@@ -346,7 +395,7 @@ public final class PlayerProfileScreen extends Screen {
             var description=tr("award."+id+".description");
             int width=body.width()-96;
             int height=Math.max(80,48+font.wordWrapHeight(description,width));
-            plate(g,new PlayerProfileLayout.Rect(body.x(),y,body.width(),height),0xFF282B29);
+            plate(g,new PlayerProfileLayout.Rect(body.x(),y,body.width(),height),INSET);
             g.fill(body.x()+1,y+9,body.x()+3,y+height-9,ACCENT);
             g.pose().pushPose();
             try {
@@ -354,6 +403,15 @@ public final class PlayerProfileScreen extends Screen {
                 g.pose().scale(3,3,1);
                 SocialHubIcons.Icon.MEDAL.draw(g,0,0,true,0);
             } finally { g.pose().popPose(); }
+            if (!CommunityFx.reduced) {
+                long phase = (net.minecraft.Util.getMillis()-switchedAt)%4200;
+                if (phase<700) {
+                    int radius = Math.round(4*(float)Math.sin(Math.PI*phase/700.0));
+                    int x = body.x()+61, top = y+(height-48)/2+4;
+                    g.fill(x-radius,top,x+radius+1,top+1,0xffffefb2);
+                    g.fill(x,top-radius,x+1,top+radius+1,0xffffce83);
+                }
+            }
             text(g,tr("award."+id+".title"),body.x()+78,y+20,width,ACCENT);
             g.drawWordWrap(font,description,body.x()+78,y+40,width,TEXT);
             y+=height+8;
@@ -403,8 +461,14 @@ public final class PlayerProfileScreen extends Screen {
             plate(g, row, hovered ? RAISED : INSET);
             g.fill(row.x() + 1, row.y() + 7, row.x() + 3, row.bottom() - 7, accent);
             Component role = roles(entry);
-            text(g, Component.literal(entry.title()), row.x() + 12, row.y() + 7, row.width() - 24, TEXT);
-            text(g, role, row.x() + 12, row.y() + 21, row.width() - 24, MUTED);
+            boolean linked=!entry.dimension().isBlank();
+            if(linked){
+                projectLinks.put(row,entry);
+                text(g,Component.translatable("board.ccec.locate"),row.right()-76,row.y()+7,68,accent);
+                text(g,entry.active()?projectStatus(entry):Component.translatable("board.ccec.done"),row.right()-106,row.y()+21,98,accent);
+            }
+            text(g, Component.literal(entry.title()), row.x() + 12, row.y() + 7, row.width() - (linked?96:24), TEXT);
+            text(g, role, row.x() + 12, row.y() + 21, row.width() - (linked?124:24), MUTED);
             if (hovered) {
                 tooltip = Component.literal(entry.title()).append("\n").append(role)
                         .append("\n").append(tr("participation_note"));
@@ -458,11 +522,11 @@ public final class PlayerProfileScreen extends Screen {
             button(g, layout.footerAction(), Component.translatable("gui.createcityexpansioncore.social.open_peer"), SocialHubIcons.Icon.MESSAGES, false, false, profile!=null, mx, my);
         }
         if(!owner()&&profile!=null&&profile.city().isBlank()&&com.example.examplemod.client.CommunityClient.canInvite())button(g,layout.invite(),Component.translatable("gui.createcityexpansioncore.community.invite_player"),false,false,true,mx,my);
-        else text(g, tr("result." + (result.equals("ok") ? "public" : result)), 147, layout.height() - 24, tab == 2 && profile != null && profile.completed() > PAGE_SIZE ? 140 : 230, MUTED);
-        if (tab == 2 && profile != null && profile.completed() > PAGE_SIZE) {
+        else text(g, tr("result." + (result.equals("ok") ? "public" : result)), 147, layout.height() - 24, tab == 2 && profile != null && profile.totalProjects() > PAGE_SIZE ? 140 : 230, MUTED);
+        if (tab == 2 && profile != null && profile.totalProjects() > PAGE_SIZE) {
             button(g, layout.pageButton(false), Component.literal("‹"), false, false, pending == null && profile.page() > 0, mx, my);
-            text(g, Component.literal((profile.page() + 1) + "/" + ((profile.completed() + PAGE_SIZE - 1) / PAGE_SIZE)), 342, layout.height() - 24, 42, MUTED);
-            button(g, layout.pageButton(true), Component.literal("›"), false, false, pending == null && (profile.page() + 1) * PAGE_SIZE < profile.completed(), mx, my);
+            text(g, Component.literal((profile.page() + 1) + "/" + ((profile.totalProjects() + PAGE_SIZE - 1) / PAGE_SIZE)), 342, layout.height() - 24, 42, MUTED);
+            button(g, layout.pageButton(true), Component.literal("›"), false, false, pending == null && (profile.page() + 1) * PAGE_SIZE < profile.totalProjects(), mx, my);
         } else {
             button(g, layout.refresh(), Component.empty(), SocialHubIcons.Icon.REFRESH, false, false, pending == null, mx, my);
             if (layout.refresh().contains(mx, my)) tooltip = tr("refresh");
@@ -484,7 +548,7 @@ public final class PlayerProfileScreen extends Screen {
             try { face=info==null ? DefaultPlayerSkin.get(entry.id()) : info.getSkin(); }
             catch (RuntimeException unavailable) { face=DefaultPlayerSkin.get(entry.id()); }
             PlayerFaceRenderer.draw(g,face,row.x()+9,row.y()+8,26);
-            text(g,Component.literal(entry.name()),row.x()+45,row.y()+8,row.width()-150,TEXT);
+            text(g,Component.literal(ClientPlayerNames.display(entry.id(),entry.name())),row.x()+45,row.y()+8,row.width()-150,TEXT);
             text(g,entry.city().isEmpty() ? tr("no_city") : Component.literal(entry.city()),row.x()+45,row.y()+24,row.width()-90,MUTED);
             text(g,tr(entry.online() ? "online" : "offline"),row.right()-95,row.y()+8,85,entry.online() ? 0xFF88C4A9 : MUTED);
             if (over) tooltip=tr("open_hint");
@@ -493,9 +557,9 @@ public final class PlayerProfileScreen extends Screen {
     }
     private Component roles(ProjectEntry entry) {
         Component text = Component.empty();
-        for (int flag : List.of(ProjectEntry.AUTHOR, ProjectEntry.EXECUTOR, ProjectEntry.REPRESENTATIVE)) if ((entry.roles() & flag) != 0) {
+        for (int flag : List.of(ProjectEntry.AUTHOR, ProjectEntry.EXECUTOR, ProjectEntry.REPRESENTATIVE,ProjectEntry.SUPPLIER)) if ((entry.roles() & flag) != 0) {
             if (!text.getString().isEmpty()) text = text.copy().append(" · ");
-            text = text.copy().append(tr("role." + (flag == 1 ? "author" : flag == 2 ? "executor" : "representative")));
+            text = text.copy().append(tr("role." + (flag == 1 ? "author" : flag == 2 ? "executor" : flag==8?"supplier":"representative")));
         }
         return text;
     }
@@ -531,7 +595,7 @@ public final class PlayerProfileScreen extends Screen {
         if (!SocialHubScreen.embedded(this)&&layout.close().contains(mx, my)) { onClose(); return true; }
         if(!editing&&!searching&&!owner()&&profile!=null&&profile.city().isBlank()&&com.example.examplemod.client.CommunityClient.canInvite()&&layout.invite().contains(mx,my)){CommunityScreen.invite(this,target);return true;}
         if(!editing&&!searching&&layout.allianceBadge().contains(mx,my)){var alliance=com.example.examplemod.client.AllianceClient.forPlayer(target);if(alliance!=null){AllianceScreen.openAlliance(this,alliance.getUUID("Id"));return true;}}
-        if (!SocialHubScreen.embedded(this)&&!editing && layout.socialToggle().contains(mx,my)) { CommunityScreen.open(this); return true; }
+        if (!SocialHubScreen.embedded(this)&&!editing && layout.socialToggle().contains(mx,my)) { SocialScreen.openFriends(this); return true; }
         if (!editing && !searching && !owner() && profile!=null && layout.footerAction().contains(mx,my)) { SocialScreen.open(this,target); return true; }
         if (!SocialHubScreen.embedded(this)&&!editing && layout.searchToggle().contains(mx,my)) { showSearch(!searching); return true; }
         if (!editing && layout.scrollMaximum(contentHeight) > 0 && layout.scrollTrack().contains(mx, my)) {
@@ -559,7 +623,12 @@ public final class PlayerProfileScreen extends Screen {
             return layout.frame().contains(mx,my);
         }
         if (profile != null && !editing) for (int i = 0; i < TAB_ICONS.length; i++) if (layout.tab(i).contains(mx, my)) {
-            tab = i; scroll = 0; switchedAt = net.minecraft.Util.getMillis();
+            if (i == tab) return true;
+            tabScroll[tab] = scroll;
+            tab = i;
+            scroll = tabScroll[i];
+            switchedAt = net.minecraft.Util.getMillis();
+            draggingScroll = false;
             if (i == 0 && profile.page() != 0) request(false, 0);
             return true;
         }
@@ -583,9 +652,17 @@ public final class PlayerProfileScreen extends Screen {
             editing = true; tab = 0; scroll = 0; result = "edit"; about.setValue(profile.settings().about()); showcase = new ArrayList<>(profile.settings().showcase());
             about.setVisible(true); setInitialFocus(about); return true;
         }
-        if (pending == null && tab == 2 && profile != null && profile.completed() > PAGE_SIZE) {
+        if(pending==null && profile!=null && (tab==0 || tab==2) && layout.body().contains(mx,my)){
+            for(var link:projectLinks.entrySet())if(link.getKey().contains(mx,my)){
+                var entry=link.getValue();
+                var dimension=net.minecraft.resources.ResourceLocation.tryParse(entry.dimension());
+                if(dimension!=null)PolishedWorldMapScreen.showCommunityBoard(dimension,net.minecraft.core.BlockPos.of(entry.site()));
+                return true;
+            }
+        }
+        if (pending == null && tab == 2 && profile != null && profile.totalProjects() > PAGE_SIZE) {
             if (profile.page() > 0 && layout.pageButton(false).contains(mx, my)) { scroll = 0; request(false, profile.page() - 1); return true; }
-            if ((profile.page() + 1) * PAGE_SIZE < profile.completed() && layout.pageButton(true).contains(mx, my)) { scroll = 0; request(false, profile.page() + 1); return true; }
+            if ((profile.page() + 1) * PAGE_SIZE < profile.totalProjects() && layout.pageButton(true).contains(mx, my)) { scroll = 0; request(false, profile.page() + 1); return true; }
         } else if (layout.refresh().contains(mx, my)) { request(false, profile == null ? 0 : profile.page()); return true; }
         return layout.frame().contains(mx, my);
     }
@@ -614,7 +691,7 @@ public final class PlayerProfileScreen extends Screen {
         return super.keyPressed(key, scan, modifiers);
     }
     @Override public void onClose() {
-        if (searching) { showSearch(false); return; }
+        if (searching && !SocialHubScreen.embedded(this)) { showSearch(false); return; }
         if (editing && pending == null) { editing = false; about.setVisible(false); setFocused(null); return; }
         if(!SocialHubScreen.back(this))minecraft.setScreen(parent);
     }

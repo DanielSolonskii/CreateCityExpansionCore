@@ -283,7 +283,7 @@ public final class LogisticsMapOverlay {
         directoryRequested=needsDirectory;
         refresh();
     }
-    static void openPickup(LogisticsCenterScreen parent, CargoMarketScreen market, List<CompoundTag> points,
+    static void openPickup(LogisticsCenterScreen parent, net.minecraft.client.gui.screens.Screen market, List<CompoundTag> points,
                            java.util.function.Consumer<CompoundTag> selected) {
         var mc = Minecraft.getInstance();
         if (mc.player == null || points.isEmpty()) return;
@@ -322,7 +322,8 @@ public final class LogisticsMapOverlay {
         if (hovered != null) {
             var label = net.minecraft.network.chat.Component.literal(hovered.getString("Name") + " · " + hovered.getString("Owner"));
             if (hovered.getBoolean("Unavailable")) label.append(" · ").append(tr("pickup.temporarily_unavailable"));
-            g.renderTooltip(font, label, mx, my);
+            label.append(" · ").append(LogisticsCenterScreen.address(hovered.getCompound("Location")));
+            g.renderTooltip(font, font.split(label,Math.max(120,Math.min(240,viewport.width()-32))), mx, my);
         }
     }
     public static void openRoute(LogisticsCenterScreen parent,CompoundTag values,CompoundTag preview){reviewed=null;open(parent,new CompoundTag(),values,preview);}
@@ -414,7 +415,7 @@ public final class LogisticsMapOverlay {
             }
         }
         renderRoute(g,map,dimension,viewport);
-        int radius = AtlasPlaceIcon.radius(map.zoom());
+        int radius = map.markerRadius();
         Iterable<CompoundTag> displayed=session ? directory.values() : List.of(selection);
         if(session && trade!=null && selection!=null) displayed=com.google.common.collect.Iterables.concat(displayed,List.of(selection));
         for(var marker:displayed){
@@ -497,7 +498,19 @@ public final class LogisticsMapOverlay {
     public static void prepareView(CityMapPanel map,ResourceLocation dimension,int width,int height) {
         if (!session || !hasSnapshot(dimension)) return;
         if (focusLocation!=null && dimension.toString().equals(focusLocation.getString("Dimension"))) {
-            map.centerOn(BlockPos.of(focusLocation.getLong("Pos")));
+            if(pickupSelection!=null){
+                var stops=new ArrayList<ShipmentRouteGeometry.Point>();
+                for(var counter:pickupPoints){
+                    var location=counter.getCompound("Location");
+                    if(!dimension.toString().equals(location.getString("Dimension")))continue;
+                    var block=BlockPos.of(location.getLong("Pos"));
+                    stops.add(new ShipmentRouteGeometry.Point(block.getX()+.5,block.getZ()+.5));
+                }
+                var bounds=ShipmentRouteGeometry.fit(stops,width,height,42,.0001,3);
+                if(bounds!=null)map.restoreView(bounds.x(),bounds.z(),bounds.zoom());
+                else map.centerOn(BlockPos.of(focusLocation.getLong("Pos")));
+                fitRoute=false;
+            }else map.centerOn(BlockPos.of(focusLocation.getLong("Pos")));
             focusLocation=null;
         }
         if (!fitRoute) return;

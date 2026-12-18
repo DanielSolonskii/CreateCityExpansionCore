@@ -11,5 +11,10 @@ public final class AllianceNetwork {
         var r=event.registrar("1");
         r.playToServer(AllianceRequestPayload.TYPE,AllianceRequestPayload.STREAM_CODEC,(p,c)->c.enqueueWork(()->{if(c.player() instanceof ServerPlayer player)AllianceService.handle(player,p);}));
         r.playToClient(AllianceStatePayload.TYPE,AllianceStatePayload.STREAM_CODEC,(p,c)->c.enqueueWork(()->com.example.examplemod.client.AllianceClient.accept(p)));
+        r.playToServer(StateLandRequestPayload.TYPE, StateLandRequestPayload.STREAM_CODEC, (p,c) -> c.enqueueWork(() -> {
+            if (c.player() instanceof ServerPlayer player) com.example.examplemod.city.StateLandService.handle(player, p);
+        }));
+        r.playToClient(StateLandSnapshotPayload.TYPE, StateLandSnapshotPayload.STREAM_CODEC,
+                (p,c) -> c.enqueueWork(() -> com.example.examplemod.client.map.StateLandLayer.accept(p)));
     }
 }

@@ -8,13 +8,13 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 
 final class KnowledgeChrome {
-    static final int BACKDROP = 0x88090E10;
-    static final int TEXT = 0xFFEEDFBF;
-    static final int GOLD = 0xFFE9BC69;
+    static final int BACKDROP = CommunityPalette.SCRIM;
+    static final int TEXT = CommunityPalette.TEXT;
+    static final int GOLD = CommunityPalette.ACCENT;
     static final int ACCENT = 0xFFC38D40;
-    static final int EDGE = 0xFF747587;
-    static final int SURFACE = 0xFF181A21;
-    static final int HIGHLIGHT = 0xFF302419;
+    static final int EDGE = CommunityPalette.EDGE;
+    static final int SURFACE = CommunityPalette.SURFACE;
+    static final int HIGHLIGHT = CommunityPalette.SELECTED;
     static final ResourceLocation CLOSE = texture("close");
     private static final ResourceLocation BRAIN = texture("heading_brain");
     private static final ResourceLocation BRAIN_GLOW = texture("heading_brain_glow");
@@ -64,10 +64,10 @@ final class KnowledgeChrome {
     }
 
     static void frame(GuiGraphics g, int x, int y, int width, int height) {
-        stepped(g, x, y, width, height, 9, 0xFF0F1016);
-        stepped(g, x + 1, y + 1, width - 2, height - 2, 8, 0xFF555765);
-        stepped(g, x + 2, y + 2, width - 4, height - 4, 7, 0xFF9292A1);
-        stepped(g, x + 4, y + 4, width - 8, height - 8, 5, 0xFF191B21);
+        stepped(g, x, y, width, height, 9, CommunityPalette.INSET);
+        stepped(g, x + 1, y + 1, width - 2, height - 2, 8, CommunityPalette.EDGE);
+        stepped(g, x + 2, y + 2, width - 4, height - 4, 7, CommunityPalette.PRIMARY_EDGE);
+        stepped(g, x + 4, y + 4, width - 8, height - 8, 5, CommunityPalette.SURFACE);
         for (int side = 0; side < 2; side++) {
             for (int end = 0; end < 2; end++) {
                 int cornerX = side == 0 ? x + 1 : x + width - 15;

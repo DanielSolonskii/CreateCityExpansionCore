@@ -13,6 +13,40 @@ abstract class BridgeContract {
     }
     @AfterEach void cleanup(){for(UUID id:boots){db.update("DELETE FROM telemetry_session WHERE boot_id=?",id);db.update("DELETE FROM telemetry_event WHERE boot_id=?",id);db.update("DELETE FROM telemetry_batch WHERE boot_id=?",id);db.update("DELETE FROM server_bridge_boot WHERE boot_id=?",id);}db.update("DELETE FROM minecraft_identity WHERE platform_user_id=?",user);db.update("DELETE FROM account_credentials WHERE platform_user_id=?",user);db.update("DELETE FROM platform_user WHERE id=?",user);}
     BridgeService.Event event(String type,long duration){return new BridgeService.Event(UUID.randomUUID(),mc,type,session,"",started.plusSeconds(duration),duration);}
+    @Test void newAggregatesAndLegacySessionsAreDeliveredOnceTogether() {
+        var when=started.plusSeconds(60);
+        var events=List.of(event("SESSION_START",0),
+            new BridgeService.Event(UUID.randomUUID(),mc,"CITY_PLOT_RELEASED",UUID.randomUUID(),"-3:24",when,0),
+            new BridgeService.Event(UUID.randomUUID(),mc,"ACTIVITY_WINDOW",session,"30:5:25:0",when,0),
+            new BridgeService.Event(UUID.randomUUID(),mc,"REGION_TIME",session,"overworld:3:4:22:building:2:0",when,0),
+            new BridgeService.Event(UUID.randomUUID(),new UUID(0,0),"SERVER_PERF",null,"200:10:35:47:2200:-1:4:50:200",when,0),
+            event("SESSION_END",60));
+        var packet=batch(1,true,events);
+        service.receive(packet);
+        service.receive(packet);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM telemetry_event WHERE boot_id=?",Integer.class,boot)).isEqualTo(6);
+        assertThat(db.queryForObject("SELECT duration_seconds FROM telemetry_session WHERE id=?",Long.class,session)).isEqualTo(60L);
+    }
+    @Test void publicRosterOnlyExposesCurrentGameNames() throws Exception {
+        db.update("UPDATE minecraft_identity SET current_name='CityBuilder' WHERE minecraft_uuid=?",mc);
+        service.receive(batch(1,true,List.of()));
+        var http = HttpClient.newHttpClient();
+        var base = "http://127.0.0.1:"+port;
+        var response = http.send(HttpRequest.newBuilder(URI.create(base+"/api/website/players")).build(),HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(response.body()).isEqualTo("""
+            {"state":"ONLINE","playersOnline":1,"playersMax":15,"names":["CityBuilder"]}""");
+        var aggregate = http.send(HttpRequest.newBuilder(URI.create(base+"/api/launcher/server-status")).build(),HttpResponse.BodyHandlers.ofString());
+        assertThat(aggregate.body()).doesNotContain("names","CityBuilder");
+        db.update("UPDATE minecraft_identity SET current_name='cs12345678901234' WHERE minecraft_uuid=?",mc);
+        assertThat(service.publicRoster().names()).isEmpty();
+        db.update("UPDATE minecraft_identity SET current_name='CityBuilder' WHERE minecraft_uuid=?",mc);
+        db.update("UPDATE server_bridge_boot SET observed_at=? WHERE boot_id=?",Timestamp.from(Instant.now().minusSeconds(100)),boot);
+        assertThat(service.publicRoster()).isEqualTo(new BridgeService.PublicRoster("UNKNOWN",null,null,List.of()));
+        service.receive(batch(2,false,List.of()));
+        assertThat(service.publicRoster()).isEqualTo(new BridgeService.PublicRoster("OFFLINE",null,null,List.of()));
+    }
     BridgeService.Batch batch(long rev,boolean online,List<BridgeService.Event> events){return new BridgeService.Batch(UUID.randomUUID(),"test-world",boot,started,rev,Instant.now().truncatedTo(ChronoUnit.MILLIS),online,300,online?List.of(mc):List.of(),15,"1.21.1","1.0.1","NeoForge 21.1.251",0,events);}
     @Test void authoritativeIdentityAndPrivatePlayerList(){service.receive(batch(1,true,List.of(event("CITY_CREATED",0))));assertThat(service.status().state()).isEqualTo("ONLINE");assertThat(service.status().playerCount()).isEqualTo(1);assertThat(service.admin(111).players().getFirst().platformUserId()).isEqualTo(user);assertThat(db.queryForObject("SELECT platform_user_id FROM telemetry_event WHERE boot_id=?",UUID.class,boot)).isEqualTo(user);assertThatThrownBy(()->service.admin(222)).isInstanceOf(AccountFailure.class);}
     @Test void existingCityEventsAreAcceptedAndHeartbeatAdvances(){

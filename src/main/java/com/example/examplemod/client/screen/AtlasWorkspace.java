@@ -34,7 +34,6 @@ public final class AtlasWorkspace {
     public boolean favorite(String key) { return favorites.contains(key); }
     List<String> resultKeys(boolean starred) { return starred ? List.copyOf(favorites) : List.copyOf(recent); }
     AtlasWorkspace reload() { return load(directory,area); }
-    PlanDraftStore engineeringDrafts() { return new PlanDraftStore(directory,area); }
     public int recency(String key) { return recent.indexOf(key); }
     public boolean toggle(String key) {
         if (favorites.remove(key)) return true;

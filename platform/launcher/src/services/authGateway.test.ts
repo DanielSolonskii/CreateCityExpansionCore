@@ -25,3 +25,21 @@ it("remembers username only, keeps UI account in memory and clears it at logout"
   await gateway.logout();
   expect(gateway.getPlatformUserId()).toBeNull();
 });
+
+it("queues cancellation before the next login and ignores the earlier response", async () => {
+  const next = { telegramDeepLink: "https://t.me/recreating_bot?start=d_" + "b".repeat(43), expiresAt: "2099-01-01T00:00:00Z" };
+  let resolve!: (device: typeof next) => void;
+  const begin = vi.spyOn(deviceGateway, "begin").mockResolvedValue(next)
+    .mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  const cancel = vi.spyOn(deviceGateway, "cancel").mockResolvedValue(undefined);
+  const gateway = new AuthGateway();
+  const signal = new AbortController();
+  const first = gateway.login({ username: "first", password: "first-password", remember: true }, signal.signal);
+  signal.abort();
+  await gateway.login({ username: "second", password: "second-password", remember: true });
+  resolve(next);
+  await expect(first).rejects.toMatchObject({ name: "AbortError" });
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(cancel.mock.invocationCallOrder[0]).toBeLessThan(begin.mock.invocationCallOrder[1]);
+  expect(gateway.getRememberedUsername()).toBe("second");
+});

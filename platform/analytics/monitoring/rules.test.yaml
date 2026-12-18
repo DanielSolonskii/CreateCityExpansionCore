@@ -1,0 +1,127 @@
+rule_files: ["rules.yaml"]
+evaluation_interval: 30s
+tests:
+  - name: Мониторинг недоступен при исчезновении самого Collector
+    interval: 1m
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: RecreatedCollectorDown
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Prometheus не получает данные от OpenTelemetry Collector."
+      - eval_time: 10m
+        alertname: RecreatedSyncDelayed
+        exp_alerts: []
+
+  - name: Ошибка сбора при доступном Collector
+    interval: 1m
+    input_series:
+      - {series: 'up{job="analytics-collector"}', values: '1+0x10'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: RecreatedCollectorDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: RecreatedSyncDelayed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Нет свежих данных аналитики. Проверьте синхронизацию, доступ к метрикам и хранилище."
+
+  - name: Устаревший отчёт при успешном обращении
+    interval: 1m
+    input_series:
+      - {series: 'up{job="analytics-collector"}', values: '1+0x10'}
+      - {series: 'recreated_sync_ok', values: '1+0x10'}
+      - {series: 'recreated_last_sync_seconds', values: '0+0x10'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RecreatedSyncDelayed
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: RecreatedSyncDelayed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Нет свежих данных аналитики. Проверьте синхронизацию, доступ к метрикам и хранилище."
+
+  - name: Срабатывание на граничных значениях при достаточной выборке
+    interval: 1m
+    input_series:
+      - {series: 'up{job="analytics-collector"}', values: '1+0x20'}
+      - {series: 'recreated_sync_ok', values: '1+0x20'}
+      - {series: 'recreated_last_sync_seconds', values: '0+60x20'}
+      - {series: 'recreated_attempts', values: '40+0x20'}
+      - {series: 'recreated_abnormal', values: '2+0x20'}
+      - {series: 'recreated_d1_eligible', values: '30+0x20'}
+      - {series: 'recreated_d7_eligible', values: '31+0x20'}
+      - {series: 'recreated_d1_drop_pp', values: '10+0x20'}
+      - {series: 'recreated_d7_drop_pp', values: '11+0x20'}
+      - {series: 'recreated_server_p95', values: '51+0x20'}
+      - {series: 'recreated_dropped', values: '0+0x10 1+0x9'}
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: RecreatedCollectorDown
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: RecreatedSyncDelayed
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: RecreatedEventsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Число потерянных событий выросло за последние 10 минут."
+      - eval_time: 10m
+        alertname: RecreatedAbnormalExits
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "За сегодня нештатно завершились не менее 5% запусков при 30 и более попытках."
+      - eval_time: 15m
+        alertname: RecreatedSlowTicks
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Медиана p95 тика в последней часовой сводке превышает 50 мс."
+      - eval_time: 15m
+        alertname: RecreatedD1Drop
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Удержание D1 снизилось минимум на 10 п. п. между семидневными окнами."
+      - eval_time: 15m
+        alertname: RecreatedD7Drop
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Удержание D7 снизилось минимум на 10 п. п. между семидневными окнами."
+
+  - name: Малая когорта, отсутствие сравнения и перезапуск сервера
+    interval: 1m
+    input_series:
+      - {series: 'recreated_sync_ok', values: '1+0x20'}
+      - {series: 'recreated_attempts', values: '29+0x20'}
+      - {series: 'recreated_abnormal', values: '29+0x20'}
+      - {series: 'recreated_d1_eligible', values: '29+0x20'}
+      - {series: 'recreated_d7_eligible', values: '31+0x20'}
+      - {series: 'recreated_d1_drop_pp', values: '80+0x20'}
+      - {series: 'recreated_server_p95', values: '50+0x20'}
+      - {series: 'recreated_dropped', values: '100+0x10 0+0x9'}
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: RecreatedEventsDropped
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: RecreatedAbnormalExits
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: RecreatedSlowTicks
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: RecreatedD1Drop
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: RecreatedD7Drop
+        exp_alerts: []

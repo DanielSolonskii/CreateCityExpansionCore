@@ -50,8 +50,6 @@ public class CityInvitePlayerScreen extends CityPylonPageScreen {
 
     private int lastMouseY;
 
-    private static final int PANEL_WIDTH = 340;
-
     private static final int PANEL_HEIGHT = 250;
 
     private static final int PANEL_TOP = 46;
@@ -66,13 +64,9 @@ public class CityInvitePlayerScreen extends CityPylonPageScreen {
     @Override
     protected void init() {
         CityInviteClientHandler.resetSearch();
-        int left = CityInviteUiLayout.panelLeft(this.width);
-        this.search = new EditBox(this.font,
-                CityInviteUiLayout.searchField(this.width, PANEL_TOP).x() + 2,
-                CityInviteUiLayout.searchField(this.width, PANEL_TOP).y(),
-                CityInviteUiLayout.searchField(this.width, PANEL_TOP).width() - 4, 16,
+        var field = CityInviteUiLayout.searchField(this.width, PANEL_TOP);
+        this.search = AtlasFormStyle.field(this.font, field.x() + 2, field.y(), field.width() - 4, 16,
                 Component.translatable("gui.createcityexpansioncore.city.invite.search"));
-        this.search.setBordered(false);
         this.search.setMaxLength(64);
         this.search.setHint(Component.translatable("gui.createcityexpansioncore.city.invite.search.hint"));
         this.search.setResponder(query -> this.lastEditAt = System.currentTimeMillis());
@@ -109,8 +103,9 @@ public class CityInvitePlayerScreen extends CityPylonPageScreen {
     }
 
     private int visibleCapacity() {
-        return Math.max(1, (this.height - 40 - CityInviteUiLayout.listTop(0, PANEL_TOP,
-                CityInviteClientHandler.hasFeedback())) / CityInviteUiLayout.ROW_HEIGHT);
+        int bottom = Math.min(this.height - 40, PANEL_TOP + PANEL_HEIGHT - 30);
+        return Math.max(1, (bottom - CityInviteUiLayout.listTop(this.width, PANEL_TOP, feedback()))
+                / CityInviteUiLayout.ROW_HEIGHT);
     }
 
     private int visibleRowCount() {
@@ -125,19 +120,20 @@ public class CityInvitePlayerScreen extends CityPylonPageScreen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         this.lastMouseX = mouseX;
         this.lastMouseY = mouseY;
-        super.render(graphics, mouseX, mouseY, partialTick);
         int left = CityInviteUiLayout.panelLeft(this.width);
-        graphics.fill(0, 0, this.width, this.height, 0xFF101719);
-        graphics.fill(left, PANEL_TOP - 8, left + PANEL_WIDTH, PANEL_TOP + PANEL_HEIGHT, 0xFF181E21);
-        graphics.renderOutline(left, PANEL_TOP - 8, PANEL_WIDTH, PANEL_HEIGHT, 0xFF596064);
+        graphics.fill(0, 0, this.width, this.height, CommunityStyle.INSET);
+        CityPylonTheme.dialog(graphics, left, PANEL_TOP - 8, CityInviteUiLayout.panelWidth(this.width),
+                PANEL_HEIGHT + 8, 28);
         graphics.drawString(this.font,
                 Component.translatable("gui.createcityexpansioncore.city.invite.search"),
-                left + CityInviteUiLayout.EDGE, PANEL_TOP - 2, 0xFFFFD59A, false);
+                left + CityInviteUiLayout.EDGE, PANEL_TOP + 2, CommunityStyle.ACCENT, false);
 
         this.hoverRow = -1;
         renderFeedback(graphics);
         renderRows(graphics, mouseX, mouseY);
         renderFooter(graphics);
+        // Screen.render would paint its own background over the page.
+        for (var widget : this.renderables) widget.render(graphics, mouseX, mouseY, partialTick);
     }
 
     private void renderFeedback(GuiGraphics graphics) {
@@ -151,7 +147,7 @@ public class CityInvitePlayerScreen extends CityPylonPageScreen {
                         CityInviteClientHandler.feedbackTarget())
                 : Component.translatable(CityInviteClientHandler.feedback());
         graphics.drawString(this.font,
-                text.getString().length() > bounds.width() ? Component.literal(this.font.plainSubstrByWidth(text.getString(), bounds.width())) : text, bounds.x(), bounds.y() + 4, colour, false);
+                CityPylonTheme.fit(this.font, text, bounds.width()), bounds.x(), bounds.y() + 4, colour, false);
     }
 
     private void renderRows(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -165,19 +161,19 @@ public class CityInvitePlayerScreen extends CityPylonPageScreen {
                             : Component.translatable("gui.createcityexpansioncore.city.invite.search.empty");
             graphics.drawString(this.font, text,
                     CityInviteUiLayout.panelLeft(this.width) + CityInviteUiLayout.EDGE,
-                    CityInviteUiLayout.listTop(this.width, PANEL_TOP, feedback()) + 4, 0xFF98A3A7, false);
+                    CityInviteUiLayout.listTop(this.width, PANEL_TOP, feedback()) + 4, CommunityStyle.MUTED, false);
             return;
         }
-        for (int index = 0; index < results.size() && index - this.scroll < capacity; index++) {
+        for (int index = this.scroll; index < results.size() && index - this.scroll < capacity; index++) {
             CityInviteUiLayout.Rect bounds =
                     CityInviteUiLayout.row(this.width, PANEL_TOP, feedback(), index - this.scroll, results.size());
             if (!bounds.contains(mouseX, mouseY)) {
                 continue;
             }
             this.hoverRow = index - this.scroll;
-            graphics.fill(bounds.x(), bounds.y(), bounds.right(), bounds.bottom(), 0xFF2B3437);
+            break;
         }
-        for (int index = 0; index < results.size() && index - this.scroll < capacity; index++) {
+        for (int index = this.scroll; index < results.size() && index - this.scroll < capacity; index++) {
             drawRow(graphics, results.get(index), index - this.scroll);
         }
     }
@@ -188,36 +184,38 @@ public class CityInvitePlayerScreen extends CityPylonPageScreen {
                 || state == CityPlayerSearchResultPayload.State.INVITED;
         CityInviteUiLayout.Rect bounds =
                 CityInviteUiLayout.row(this.width, PANEL_TOP, feedback(), visibleIndex, visibleRowCount());
-        graphics.fill(bounds.x(), bounds.y(), bounds.right(), bounds.bottom(),
-                this.hoverRow == visibleIndex ? 0xFF2B3437 : 0xFF232A2D);
+        WorldMapChrome.rounded(graphics, bounds.x(), bounds.y(), bounds.width(), bounds.height(), 4,
+                this.hoverRow == visibleIndex ? CommunityStyle.RAISED : CommunityStyle.INSET);
         graphics.renderItem(this.playerIcon, bounds.x() + 3, bounds.y() + 3);
-        int nameWidth = CityInviteUiLayout.nameColumnWidth(this.width, actionable) - 22;
-        graphics.drawString(this.font, this.font.plainSubstrByWidth(entry.name(), nameWidth),
-                bounds.x() + 19, bounds.y() + 3, actionable ? 0xFFD8DEDF : 0xFF98A3A7, false);
+        int nameWidth = actionable ? CityInviteUiLayout.nameColumnWidth(this.width, true) - 22
+                : Math.max(24, bounds.width() / 2 - 22);
+        graphics.drawString(this.font, this.font.plainSubstrByWidth(ClientPlayerNames.display(entry.playerId(),entry.name()), nameWidth),
+                bounds.x() + 19, bounds.y() + 3, actionable ? CommunityStyle.TEXT : CommunityStyle.MUTED, false);
         graphics.drawString(this.font,
                 Component.translatable(entry.online()
                         ? "gui.createcityexpansioncore.city.invite.search.online"
                         : "gui.createcityexpansioncore.city.invite.search.offline"),
-                bounds.x() + 19, bounds.y() + 13, 0xFF6E787C, false);
+                bounds.x() + 19, bounds.y() + 13, CommunityStyle.MUTED, false);
 
         if (!actionable) {
             Component reason = entry.cityName().isBlank()
                     ? Component.translatable(entry.reasonKey())
                     : Component.translatable(entry.reasonKey(), entry.cityName());
-            int available = bounds.width() - CityInviteUiLayout.nameColumnWidth(this.width, false) - 20;
+            int available = bounds.width() / 2 - 6;
             graphics.drawString(this.font, this.font.plainSubstrByWidth(reason.getString(), available),
-                    bounds.right() - available, bounds.y() + 9, 0xFF9AA5A9, false);
+                    bounds.right() - available - 4, bounds.y() + 7, CommunityStyle.MUTED, false);
             return;
         }
         CityInviteUiLayout.Rect action =
                 actionControl(visibleIndex, visibleRowCount());
         boolean hover = action.contains(this.lastMouseX, this.lastMouseY);
-        graphics.fill(action.x(), action.y(), action.right(), action.bottom(), hover ? 0xFF4A391E : 0xFF3A4145);
+        CommunityStyle.control(graphics, new WorldMapUiLayout.Rect(action.x(), action.y(), action.width(), action.height()),
+                false, hover, true, true);
         graphics.drawCenteredString(this.font,
                 Component.translatable(state == CityPlayerSearchResultPayload.State.INVITED
                         ? "gui.createcityexpansioncore.city.invite.state.resend"
                         : "gui.createcityexpansioncore.city.invite.state.invite"),
-                action.x() + action.width() / 2, action.y() + 7, 0xFFFFD59A);
+                action.x() + action.width() / 2, action.y() + (action.height() - this.font.lineHeight) / 2 + 1, CommunityStyle.TEXT);
     }
 
     private CityInviteUiLayout.Rect actionControl(int index, int count) {
@@ -236,13 +234,13 @@ public class CityInvitePlayerScreen extends CityPylonPageScreen {
         int left = CityInviteUiLayout.panelLeft(this.width);
         int y = PANEL_TOP + PANEL_HEIGHT - 26;
         var back = backControl();
-        graphics.drawString(this.font,
-                Component.translatable("gui.createcityexpansioncore.common.back"),
-                back.x(), back.y()+4, 0xFF98A3A7, false);
+        CityPylonTheme.button(graphics, this.font, back.x(), back.y(), back.width(), back.height(),
+                Component.translatable("gui.createcityexpansioncore.common.back"), false,
+                back.contains(this.lastMouseX, this.lastMouseY));
         if (visibleRowCount() > visibleCapacity()) {
             graphics.drawString(this.font,
                     Component.literal(this.scroll + 1 + " / " + visibleRowCount()),
-                    left + PANEL_WIDTH - CityInviteUiLayout.EDGE - 30, y, 0xFF6E787C, false);
+                    left + CityInviteUiLayout.panelWidth(this.width) - CityInviteUiLayout.EDGE - 48, y, CommunityStyle.MUTED, false);
         }
     }
 
@@ -281,7 +279,7 @@ public class CityInvitePlayerScreen extends CityPylonPageScreen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         int capacity = visibleCapacity();
         int max = Math.max(0, visibleRowCount() - capacity);
-        this.scroll = Math.max(0, Math.min(max, this.scroll - (int) -scrollY));
+        this.scroll = Math.max(0, Math.min(max, this.scroll - (int) scrollY));
         return true;
     }
 

@@ -3,7 +3,6 @@ package com.example.examplemod.item;
 import com.example.examplemod.block.SimulatedCompat;
 import com.example.examplemod.city.City;
 import com.example.examplemod.city.CityManager;
-import com.example.examplemod.city.InteractionGrant;
 import com.example.examplemod.city.TransportGrantStatus;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -105,7 +104,7 @@ public final class AccessControlRemoteItem extends Item {
     private static InteractionResult toggleAccess(ServerLevel level, ServerPlayer player, BlockPos pos, ItemStack remote) {
         CityManager cities = CityManager.get(level.getServer().overworld());
         ResourceLocation dimension = level.dimension().location();
-        City city = cities.getCityAt(dimension, pos);
+        City city = cities.getProtectionCityAt(dimension, pos);
 
         if (city == null) {
             refuse(player, "not_city");
@@ -116,9 +115,7 @@ public final class AccessControlRemoteItem extends Item {
             return InteractionResult.CONSUME;
         }
 
-        InteractionGrant existing = cities.interactionGrant(city, pos);
-        if (existing != null && existing.dimension().equals(dimension)) {
-            cities.removeInteractionGrant(city, pos);
+        if (cities.removeInteractionGrant(city, dimension, pos)) {
             moveSlider(remote, level, false);
             player.sendSystemMessage(Component.translatable(
                     "message.createcityexpansioncore.access_control_remote.revoked").withStyle(net.minecraft.ChatFormatting.RED));

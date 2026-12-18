@@ -80,9 +80,62 @@ public final class CommunityControlsCheck {
         } finally { buf.release(); }
     }
 
+    private static void bankOverview() {
+        var state = new CompoundTag();
+        state.putLong("Wallet", 500);
+        state.putLong("ProjectReserved", 200);
+        var accounts = new net.minecraft.nbt.ListTag();
+        state.put("Accounts", accounts);
+        if (!BankOverview.read(state).savings().equals("0")) throw new AssertionError("Wallet or reserve counted twice");
+        for (long balance : new long[]{Long.MAX_VALUE, 1}) {
+            var account = new CompoundTag();
+            account.putLong("Balance", balance);
+            accounts.add(account);
+        }
+        UUID owner = UUID.randomUUID(), recent = UUID.randomUUID(), offline = UUID.randomUUID();
+        var requests = new net.minecraft.nbt.ListTag();
+        for (var id : List.of(recent, offline, recent)) {
+            var request = new CompoundTag();
+            request.putUUID("Peer", id);
+            request.putString("Name", id.equals(offline) ? "Мария" : "OldName");
+            request.putBoolean("Incoming", id.equals(recent));
+            request.putString("State", requests.isEmpty() ? "PAID" : "OPEN");
+            requests.add(request);
+        }
+        state.put("Requests", requests);
+        var overview = BankOverview.read(state);
+        if (!overview.savings().equals("9 223 372 036 854 775 808") || overview.incoming() != 1)
+            throw new AssertionError("Savings overflow or wrong number of unpaid incoming requests");
+        var renamed = new BankOverview.Contact(recent, "NewName");
+        var online = List.of(new BankOverview.Contact(owner, "Me"), renamed);
+        var contacts = overview.contacts(owner, online, "");
+        if (contacts.size() != 2 || !contacts.getFirst().equals(renamed)
+                || !overview.contacts(owner, online, " МАР ").getFirst().id().equals(offline)
+                || !overview.contacts(owner, online, recent.toString()).equals(List.of(renamed)))
+            throw new AssertionError("Contact order, name, UUID or self exclusion");
+        if (!BankOverview.error(50, 50, 50, false).isEmpty()
+                || !BankOverview.error(50, 50, 0, true).isEmpty()
+                || !BankOverview.error(51, 50, 0, true).equals("maximum")
+                || !BankOverview.error(50, 50, 49, false).equals("funds")
+                || !BankOverview.error(0, 50, 49, false).equals("invalid"))
+            throw new AssertionError("Transfer and request limits");
+    }
+
     public static void run() {
+        bankOverview();
         awardsPacket();
         noticeReceipts();
+        var queue = new NotificationQueue<String>();
+        queue.offer("chat", "one", 0);
+        queue.advance(0, v -> true);
+        if (queue.offer("chat", "two", 100) || queue.get(0).count() != 2) throw new AssertionError("coalescing");
+        for (int i = 0; i < 20; i++) queue.offer(null, "bank" + i, 100);
+        queue.advance(100, v -> true);
+        if (queue.size() != 3 || !queue.get(0).value().equals("two")) throw new AssertionError("burst");
+        queue.advance(4800, v -> true);
+        if (queue.get(2).shown() != 4800 || queue.get(0).shown() != 100) throw new AssertionError("visible lifetime");
+        queue.advance(4900, v -> false);
+        if (queue.size() != 0) throw new AssertionError("quiet mode");
         icon("bank.accounts",BANK);
         icon("bank.transfer",TRANSFER);
         icon("bank.requests",REQUEST);

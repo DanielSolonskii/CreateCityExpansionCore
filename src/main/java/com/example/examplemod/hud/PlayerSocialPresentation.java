@@ -1,6 +1,8 @@
 package com.example.examplemod.hud;
 
 import com.example.examplemod.CreateCityExpansionCore;
+import com.example.examplemod.auth.PlayerDisplayNames;
+import com.example.examplemod.auth.PlayerNames;
 import com.example.examplemod.city.City;
 import com.example.examplemod.city.CityManager;
 import net.minecraft.ChatFormatting;
@@ -23,12 +25,33 @@ public final class PlayerSocialPresentation {
     private static Component badge(ServerPlayer player,boolean compact){
         var city=city(player);if(city==null)return Component.empty();String full=city.getName();String label=compact&&full.codePointCount(0,full.length())>20?full.substring(0,full.offsetByCodePoints(0,19))+"…":full;
         var role=city.getMember(player.getUUID()).getRole();
-        return TabCityLabel.create(city.getId().toString(),label,city.getColorRgb()).copy().withStyle(style->style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,Component.literal(full).append(" · ").append(Component.translatable("role.createcityexpansioncore."+role.name().toLowerCase(Locale.ROOT))))));
+        var result = TabCityLabel.create(city.getId().toString(),label,city.getColorRgb()).copy().withStyle(style->style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,Component.literal(full).append(" · ").append(Component.translatable("role.createcityexpansioncore."+role.name().toLowerCase(Locale.ROOT))))));
+        if (compact) {
+            var alliance = com.example.examplemod.alliance.AllianceSavedData.get(player.server).book.city(city.getId());
+            if (alliance != null && alliance.founded && city.hasPrimaryMember(player.getUUID()))
+                result.append(" ").append(WorldAffiliation.badge(alliance.name, alliance.color));
+        }
+        return result;
+    }
+    private static Component label(ServerPlayer player, Component base, boolean compact) {
+        if (base == null) base = player.getName();
+        var name = PlayerDisplayNames.placeholder(player.getUUID(), base.getString())
+                ? Component.literal(PlayerNames.name(player)) : base.copy();
+        var city = badge(player, compact);
+        if (!city.getString().isEmpty())
+            name.append(Component.literal(" · ").withStyle(style -> style.withColor(0x8C999B))).append(city);
+        return name;
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
-    public static void chatName(PlayerEvent.NameFormat event){if(event.getEntity() instanceof ServerPlayer player){var city=badge(player,false);var name=event.getDisplayname().copy();if(!city.getString().isEmpty())name.append(Component.literal(" · ").withStyle(style->style.withColor(0x8C999B))).append(city);event.setDisplayname(name);}}
+    public static void chatName(PlayerEvent.NameFormat event) {
+        if (event.getEntity() instanceof ServerPlayer player)
+            event.setDisplayname(label(player, event.getDisplayname(), false));
+    }
     @SubscribeEvent(priority=EventPriority.LOWEST)
-    public static void tabName(PlayerEvent.TabListNameFormat event){if(event.getEntity() instanceof ServerPlayer player){Component base=event.getDisplayName();if(base==null)base=player.getName();var label=base.copy();var city=badge(player,true);if(!city.getString().isEmpty())label.append(Component.literal(" · ").withStyle(style->style.withColor(0x8C999B))).append(city);event.setDisplayName(label);}}
+    public static void tabName(PlayerEvent.TabListNameFormat event) {
+        if (event.getEntity() instanceof ServerPlayer player)
+            event.setDisplayName(label(player, event.getDisplayName(), true));
+    }
     @SubscribeEvent
     public static void tick(ServerTickEvent.Post event){
         var server=event.getServer();if(server.getTickCount()%20!=0)return;
@@ -36,7 +59,7 @@ public final class PlayerSocialPresentation {
         var header=Component.translatableWithFallback(TabCityLabel.HEADER,"RE:CREATED").withStyle(style->style.withColor(0xE5E9E7)).append(Component.literal("\n").append(Component.translatable("gui.createcityexpansioncore.tab.online",server.getPlayerCount(),server.getMaxPlayers(),clock)).withStyle(style->style.withColor(0x8C999B)));
         var footer=Component.empty();
         for(var player:server.getPlayerList().getPlayers()){
-            var city=badge(player,false);var identity=Component.empty().append(city);var previous=CACHE.get(player);
+            var identity=badge(player,true);var previous=CACHE.get(player);
             if(previous==null||!previous.city().equals(identity)){player.refreshDisplayName();player.refreshTabListName();}
             if(previous==null||!previous.header().equals(header))player.setTabListHeaderFooter(header,footer);
             CACHE.put(player,new Cached(identity,header.copy()));

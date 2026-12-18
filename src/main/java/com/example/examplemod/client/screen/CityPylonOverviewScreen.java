@@ -122,7 +122,7 @@ public final class CityPylonOverviewScreen extends CityPylonPageScreen {
         g.pose().pushPose();
         try {
             SocialHubIcons.scaleButton(g,header,hover);
-            rounded(g,header.x(),header.y(),header.width(),header.height(),4,hovered?0xFF303D41:METAL);
+            rounded(g,header.x(),header.y(),header.width(),header.height(),4,hovered ? METAL : DEEP);
             int y = header.y()+Math.max(6,(header.height()-48)/2);
             icon.draw(g,header.x()+8,y,hovered,hover);
             line(g,tr(key),header.x()+8,y+21,header.width()-16,TEXT);
@@ -225,7 +225,7 @@ public final class CityPylonOverviewScreen extends CityPylonPageScreen {
 
     private void drawCard(GuiGraphics g, WorldMapUiLayout.Rect rect, int accent, boolean hovered) {
         rounded(g,rect.x(),rect.y(),rect.width(),rect.height(),5,hovered?accent:LINE);
-        rounded(g,rect.x()+1,rect.y()+1,rect.width()-2,rect.height()-2,4,hovered?0xFF2B373B:PANEL);
+        rounded(g,rect.x()+1,rect.y()+1,rect.width()-2,rect.height()-2,4,hovered ? METAL : PANEL);
         g.fill(rect.x()+1,rect.y()+8,rect.x()+3,rect.bottom()-8,accent);
     }
 

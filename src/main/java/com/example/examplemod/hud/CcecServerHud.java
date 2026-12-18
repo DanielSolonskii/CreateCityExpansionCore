@@ -152,13 +152,20 @@ public final class CcecServerHud {
     }
     private static void refreshTerritory(ServerPlayer player, State state) {
         if (player instanceof FakePlayer) return;
-        City city = CityManager.get(player.getServer().overworld()).getCityAt(player.level().dimension().location(), player.blockPosition());
+        var land = CityManager.get(player.getServer().overworld())
+                .territoryAt(player.level().dimension().location(), player.blockPosition());
+        City city = land.city();
         ServerBossEvent bar = state.cities.get(player.getUUID());
         if (city == null) {
             if (bar != null) { bar.removeAllPlayers(); state.cities.remove(player.getUUID()); }
             return;
         }
-        Component name = Component.literal(city.getName());
+        var alliance = com.example.examplemod.alliance.AllianceSavedData.get(player.getServer()).book.city(city.getId());
+        boolean founded = alliance != null && alliance.founded;
+        String title = land.estate() == null ? city.getName() :
+                WorldAffiliation.shorten(land.estate().name(), founded ? 9 : 16) + " · " + city.getName();
+        Component name = WorldAffiliation.territory(title, city.getColorRgb(),
+                founded ? alliance.name : "", founded ? alliance.color : 0);
         var color = TerritoryBossColors.nearest(city.getColorRgb());
         if (bar == null) {
             bar = new ServerBossEvent(name, color, BossEvent.BossBarOverlay.PROGRESS);

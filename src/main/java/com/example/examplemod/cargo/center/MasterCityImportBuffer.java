@@ -11,6 +11,7 @@ public final class MasterCityImportBuffer implements IItemHandler {
     private final Runnable dirty;
     private final ItemStackHandler contents;
     private final MasterCityImportReceipts custody=new MasterCityImportReceipts();
+    void retire(UUID id) { custody.retire(id); dirty.run(); }
     public MasterCityImportBuffer(int slots,Runnable dirty){if(slots<1||slots>4096)throw new IllegalArgumentException("Buffer slots");this.dirty=dirty;contents=new ItemStackHandler(slots){@Override protected void onContentsChanged(int slot){dirty.run();}};}
     public boolean locked(){return custody.locked();} public UUID pending(){return custody.pending();} public String problem(){return custody.problem();}
     public int capacity(ItemStack item){if(locked())return 0;return item.getCount()-ItemHandlerHelper.insertItemStacked(contents,item,true).getCount();}

@@ -1,0 +1,58 @@
+groups:
+  - name: recreated
+    rules:
+      - alert: RecreatedCollectorDown
+        expr: (max(up{job="analytics-collector"}) or vector(0)) == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus не получает данные от OpenTelemetry Collector."
+
+      - alert: RecreatedSyncDelayed
+        expr: ((max(recreated_sync_ok) or vector(0)) == 0 or time() - (max(recreated_last_sync_seconds) or vector(0)) > 300) and (max(up{job="analytics-collector"}) == 1)
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Нет свежих данных аналитики. Проверьте синхронизацию, доступ к метрикам и хранилище."
+
+      - alert: RecreatedEventsDropped
+        expr: max(recreated_dropped) > max(recreated_dropped offset 10m) and max(recreated_sync_ok) == 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Число потерянных событий выросло за последние 10 минут."
+
+      - alert: RecreatedAbnormalExits
+        expr: max(recreated_abnormal) / max(recreated_attempts) >= 0.05 and max(recreated_attempts) >= 30 and max(recreated_sync_ok) == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "За сегодня нештатно завершились не менее 5% запусков при 30 и более попытках."
+
+      - alert: RecreatedSlowTicks
+        expr: max(recreated_server_p95) > 50 and max(recreated_sync_ok) == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Медиана p95 тика в последней часовой сводке превышает 50 мс."
+
+      - alert: RecreatedD1Drop
+        expr: max(recreated_d1_drop_pp) >= 10 and max(recreated_d1_eligible) >= 30 and max(recreated_sync_ok) == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Удержание D1 снизилось минимум на 10 п. п. между семидневными окнами."
+
+      - alert: RecreatedD7Drop
+        expr: max(recreated_d7_drop_pp) >= 10 and max(recreated_d7_eligible) >= 30 and max(recreated_sync_ok) == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Удержание D7 снизилось минимум на 10 п. п. между семидневными окнами."

@@ -172,11 +172,9 @@ public final class JourneyPlaytest {
         }
         Marker marker = marker();
         if (marker == null || client.screen != null || now - current.targetAt < 450) return;
-        List<Point> path = JourneyClient.path(marker);
-        while (current.waypoint < path.size() - 1 && JourneyClient.distance(path.get(current.waypoint)) < 3) {
-            current.waypoint++;
-        }
         var player = current.player;
+        current.waypoint = JourneyGuide.advance(marker, current.waypoint, player.level().dimension().location().toString(),
+                player.getX(), player.getY(), player.getZ());
         if (current.trial.visit(player.level().dimension().location().toString(), player.getX(), player.getY(), player.getZ())) {
             current.advance(marker);
         }

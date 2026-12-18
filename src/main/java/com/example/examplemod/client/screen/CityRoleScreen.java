@@ -68,47 +68,7 @@ public class CityRoleScreen extends ModalOverlayScreen {
         int top =
                 (this.height - panelHeight) / 2;
 
-        /*
-         * =========================================
-         * ОСНОВНАЯ ПАНЕЛЬ
-         * =========================================
-         */
-
-        guiGraphics.fill(
-                left,
-                top,
-                left + panelWidth,
-                top + panelHeight,
-                0xFF202020
-        );
-
-        /*
-         * =========================================
-         * ВЕРХНЯЯ ПАНЕЛЬ
-         * =========================================
-         */
-
-        guiGraphics.fill(
-                left,
-                top,
-                left + panelWidth,
-                top + 45,
-                0xFF353535
-        );
-
-        /*
-         * =========================================
-         * ЗОЛОТАЯ ЛИНИЯ
-         * =========================================
-         */
-
-        guiGraphics.fill(
-                left,
-                top + 43,
-                left + panelWidth,
-                top + 46,
-                0xFFD09A3A
-        );
+        CityPylonTheme.dialog(guiGraphics, left, top, panelWidth, panelHeight, 44);
 
         /*
          * =========================================
@@ -121,7 +81,7 @@ public class CityRoleScreen extends ModalOverlayScreen {
                 Component.translatable("gui.createcityexpansioncore.city.role.heading"),
                 left + 15,
                 top + 10,
-                0xFFFFFF
+                CommunityStyle.TEXT
         );
 
         /*
@@ -137,7 +97,7 @@ public class CityRoleScreen extends ModalOverlayScreen {
                 ),
                 left + 15,
                 top + 29,
-                0xAAAAAA
+                CommunityStyle.MUTED
         );
 
         /*
@@ -151,7 +111,7 @@ public class CityRoleScreen extends ModalOverlayScreen {
                 Component.translatable("gui.createcityexpansioncore.city.role.select"),
                 left + 25,
                 top + 48,
-                0x777777
+                CommunityStyle.MUTED
         );
 
         /*

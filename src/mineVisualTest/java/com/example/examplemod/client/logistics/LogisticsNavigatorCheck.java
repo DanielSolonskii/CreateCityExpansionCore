@@ -10,6 +10,7 @@ public final class LogisticsNavigatorCheck {
     private static int assertions;
     private static void require(boolean value,String message){assertions++;if(!value)throw new AssertionError(message);}
     public static void main(String[] args)throws Exception{
+        checkMarketChoices();
         for(int width:new int[]{320,400,580,699,700,960,1280,1600})for(int height:new int[]{180,240,360,720,900}){
             var layout=CargoNavigatorLayout.of(width,height);var boxes=List.of(layout.map(),layout.summary(),layout.back(),layout.worldMap(),layout.order());
             for(var r:boxes){require(r.width()>0&&r.height()>0,"positive native hit target");require(r.x()>=0&&r.y()>=0&&r.right()<=width&&r.bottom()<=height,"all controls and content inside window "+width+"x"+height);}
@@ -76,5 +77,46 @@ public final class LogisticsNavigatorCheck {
             require(language.has("block.createcityexpansioncore.customs_buffer"),"customs inventory has visible name");
         }
         System.out.println("PASS: "+assertions+" logistics navigator scale, numeric bounds, facts and localization checks");
+    }
+
+    private static void checkMarketChoices() {
+        var city = new CompoundTag();
+        city.putString("Value", "city");
+        city.put("Location", new CompoundTag());
+        var shop = city.copy();
+        shop.putString("Value", "shop");
+        var warehouse = new CompoundTag();
+        warehouse.putString("Value", "warehouse");
+        var addresses = List.of(shop, city);
+        var warehouses = List.of(warehouse);
+        require(CenterPresentation.defaultDestination("", addresses, warehouses) == null, "Several counters require a choice");
+        require(CenterPresentation.defaultDestination("city", addresses, warehouses) == city, "Honor the advertised city counter");
+        city.putBoolean("Unavailable", true);
+        require(CenterPresentation.defaultDestination("city", addresses, warehouses) == null, "Closed city counter never redirects to a different counter");
+        require(CenterPresentation.defaultDestination("city", List.of(), warehouses) == null, "Missing city counter never redirects to a private warehouse");
+        require(CenterPresentation.defaultDestination("", addresses, warehouses) == shop, "The sole open pickup is the default");
+        require(CenterPresentation.defaultDestination("", List.of(), warehouses) == warehouse, "Use a sole receiving warehouse when no pickup is open");
+
+        var parcel = new net.minecraft.nbt.ListTag();
+        var single = new CompoundTag();
+        single.putString("id", "minecraft:iron_ingot");
+        parcel.add(single);
+        require(CenterPresentation.parcelUnits(parcel) == 1, "The omitted ItemStack count means one");
+        var stack = single.copy();
+        stack.putInt("count", 64);
+        parcel.add(stack);
+        require(CenterPresentation.parcelUnits(parcel) == 65, "Parcel totals include full stacks and single items");
+
+        var choices = new CompoundTag();
+        var selected = new CompoundTag();
+        selected.putString("Value", "previous");
+        CenterPresentation.selectStock(choices, selected);
+        selected.putString("Value", "found");
+        CenterPresentation.selectStock(choices, selected);
+        selected.putInt("Count", 17);
+        CenterPresentation.selectStock(choices, selected);
+        var stock = choices.getList("Stock", 10);
+        require(stock.size() == 2 && stock.getCompound(0).getInt("Count") == 17, "Refreshing a stock item does not duplicate it");
+        require("previous".equals(stock.getCompound(1).getString("Value")), "A search result does not replace the first stock page");
     }
 }

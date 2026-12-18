@@ -184,7 +184,7 @@ public final class DependencyRecipeOverrideCheck {
 
     private static Set<String> recipeFiles(Path packRoot) {
         Set<String> found = new LinkedHashSet<>();
-        for (String namespace : List.of("create", "electroenergetics")) {
+        for (String namespace : List.of("create", "electroenergetics", "tfmg")) {
             Path recipes = packRoot.resolve("data").resolve(namespace).resolve("recipe");
             if (!Files.isDirectory(recipes)) {
                 continue;

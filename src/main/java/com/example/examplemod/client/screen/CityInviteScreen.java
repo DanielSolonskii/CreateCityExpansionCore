@@ -128,41 +128,7 @@ public class CityInviteScreen extends Screen {
         int top =
                 (this.height - PANEL_HEIGHT) / 2;
 
-        /*
-         * Панель
-         */
-
-        guiGraphics.fill(
-                left,
-                top,
-                left + PANEL_WIDTH,
-                top + PANEL_HEIGHT,
-                0xFF202020
-        );
-
-        /*
-         * Заголовок
-         */
-
-        guiGraphics.fill(
-                left,
-                top,
-                left + PANEL_WIDTH,
-                top + 52,
-                0xFF353535
-        );
-
-        /*
-         * Линия
-         */
-
-        guiGraphics.fill(
-                left,
-                top + 49,
-                left + PANEL_WIDTH,
-                top + 52,
-                0xFFD09A3A
-        );
+        CityPylonTheme.dialog(guiGraphics, left, top, PANEL_WIDTH, PANEL_HEIGHT, 49);
 
         /*
          * Заголовок
@@ -175,7 +141,7 @@ public class CityInviteScreen extends Screen {
                 ),
                 this.width / 2,
                 top + 14,
-                0xFFFFFF
+                CommunityStyle.TEXT
         );
 
         /*
@@ -212,7 +178,7 @@ public class CityInviteScreen extends Screen {
                     ),
                     this.width / 2,
                     top + 65,
-                    0x888888
+                    CommunityStyle.MUTED
             );
         }
 
@@ -223,7 +189,7 @@ public class CityInviteScreen extends Screen {
                 ),
                 this.width / 2,
                 top + 85,
-                0xAAAAAA
+                CommunityStyle.MUTED
         );
 
         guiGraphics.drawCenteredString(
@@ -235,18 +201,18 @@ public class CityInviteScreen extends Screen {
                 ),
                 this.width / 2,
                 top + 108,
-                0xFFD09A3A
+                CommunityStyle.ACCENT
         );
 
         guiGraphics.drawCenteredString(
                 this.font,
                 Component.literal(
                         "Владелец: "
-                                + invite.ownerName()
+                                + ClientPlayerNames.display(null,invite.ownerName())
                 ),
                 this.width / 2,
                 top + 133,
-                0xFFFFFF
+                CommunityStyle.TEXT
         );
 
         guiGraphics.drawCenteredString(
@@ -256,7 +222,7 @@ public class CityInviteScreen extends Screen {
                 ),
                 this.width / 2,
                 top + 153,
-                0x777777
+                CommunityStyle.MUTED
         );
 
         /*
@@ -265,12 +231,7 @@ public class CityInviteScreen extends Screen {
          * =========================================
          */
 
-        super.render(
-                guiGraphics,
-                mouseX,
-                mouseY,
-                partialTick
-        );
+        for (var widget : this.renderables) widget.render(guiGraphics, mouseX, mouseY, partialTick);
     }
     @Override
     protected void renderBlurredBackground(float partialTick) {

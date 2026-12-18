@@ -91,3 +91,15 @@ it("dismisses the survey even if the native feedback command fails", async () =>
   fireEvent.click(await screen.findByRole("button",{name:"Пропустить опрос"}));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+it("does not reopen a submitted survey on a stale response or after another overlay", async () => {
+  Object.defineProperty(window,"__TAURI_INTERNALS__",{value:{},configurable:true});
+  invoke.mockImplementation(async command => command === "telemetry_survey" ? { available: true } : undefined);
+  const view = render(<TelemetrySurvey enabled/>);
+  fireEvent.click(await screen.findByText("Всё хорошо"));
+  fireEvent.click(screen.getByText("Отправить"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  view.rerender(<TelemetrySurvey enabled={false}/>);
+  view.rerender(<TelemetrySurvey enabled/>);
+  expect(invoke.mock.calls.filter(([command]) => command === "telemetry_survey")).toHaveLength(1);
+});

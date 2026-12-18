@@ -10,15 +10,16 @@ import java.util.List;
 /** Logical rows shared by notification rendering, scrolling and hit testing. */
 final class SocialInboxLayout {
     enum Group {
-        CITY, FRIENDS, MESSAGES, PROJECTS, ALLIANCE, OTHER;
+        CITY, FRIENDS, MESSAGES, PROJECTS, ALLIANCE, FINANCES, OTHER;
 
         static Group forEvent(CompoundTag event) {
             String kind = event.getString("Kind");
+            if (kind.startsWith("cr_")) return FINANCES;
             if (event.hasUUID("Project") || kind.startsWith("project_")) return PROJECTS;
             if (event.hasUUID("Alliance") || kind.startsWith("alliance_") || kind.startsWith("council_")) return ALLIANCE;
             if (event.hasUUID("City") || kind.startsWith("city_")) return CITY;
             if (kind.startsWith("friend_")) return FRIENDS;
-            if (kind.equals("message")) return MESSAGES;
+            if (kind.equals("message") || kind.equals("group_message")) return MESSAGES;
             return OTHER;
         }
     }

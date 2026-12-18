@@ -70,7 +70,7 @@ public final class PassengerMapLayer {
         }
     }
     static void drawTrains(GuiGraphics g,CityMapPanel m) {
-        int radius=AtlasPlaceIcon.radius(m.zoom());
+        int radius=m.markerRadius();
         for(var line:CityMapFeatures.rails(m.dimensionId()).lines()) {
             var position=line.train();
             if(position==null)continue;
@@ -104,7 +104,7 @@ public final class PassengerMapLayer {
     }
     static Selection trainAt(CityMapPanel map,double mx,double my) {
         LineInfo best=null; double distance=Double.POSITIVE_INFINITY;
-        int radius=AtlasPlaceIcon.radius(map.zoom());
+        int radius=map.markerRadius();
         for(var info:CityMapFeatures.rails(map.dimensionId()).lines()) {
             var position=info.train();
             if(position==null)continue;

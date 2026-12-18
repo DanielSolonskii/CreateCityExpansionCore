@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "tag": "c:ingots/steel" },
+    { "item": "create:shaft" }
+  ],
+  "result": {
+    "count": 4,
+    "id": "tfmg:steel_cogwheel"
+  }
+}

@@ -99,11 +99,21 @@ public final class DailyRewardsService {
             .then(Commands.argument("player",EntityArgument.player()).executes(c->{send(EntityArgument.getPlayer(c,"player"),UUID.randomUUID(),"ready",false,true);c.getSource().sendSuccess(()->tr("opened"),false);return 1;})));
         root.then(Commands.literal("resetall").executes(c->reset(c.getSource(),null)));
         root.then(Commands.literal("reset").then(Commands.argument("player",StringArgumentType.word()).suggests((c,b)->{
-            c.getSource().getServer().getPlayerList().getPlayers().forEach(p->b.suggest(PlayerNames.name(p)));DailyRewardsData.get(c.getSource().getServer()).entries().values().stream().map(DailyRewardsData.Entry::name).filter(n->!n.isBlank()).distinct().forEach(b::suggest);return b.buildFuture();
+            var server = c.getSource().getServer();
+            server.getPlayerList().getPlayers().stream().map(PlayerNames::name)
+                    .filter(PlayerNames::usable).forEach(b::suggest);
+            DailyRewardsData.get(server).entries().entrySet().stream()
+                    .filter(e -> !com.example.examplemod.auth.PlayerDisplayNames.placeholder(e.getKey(),e.getValue().name()))
+                    .map(e -> e.getValue().name()).distinct().forEach(b::suggest);
+            return b.buildFuture();
         }).executes(c->reset(c.getSource(),StringArgumentType.getString(c,"player")))));
         event.getDispatcher().register(root);
     }
     private static int reset(net.minecraft.commands.CommandSourceStack source,String name){
+        if (com.example.examplemod.auth.PlayerDisplayNames.UNKNOWN.equalsIgnoreCase(name)) {
+            source.sendFailure(tr("unknown_player"));
+            return 0;
+        }
         var server=source.getServer();try{var data=DailyRewardsData.get(server);var before=data.entries();UUID id=null;
             if(name!=null){try{id=UUID.fromString(name);}catch(IllegalArgumentException ignored){}
                 if(id==null){for(var p:server.getPlayerList().getPlayers())if(PlayerNames.name(p).equalsIgnoreCase(name)||p.getGameProfile().getName().equalsIgnoreCase(name)){id=p.getUUID();break;}}

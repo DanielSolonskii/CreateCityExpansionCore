@@ -198,6 +198,7 @@ public final class JourneyRouteAuthoring {
             }
         }
         data.routeDraft = draft;
+        data.publishedAutoStart = draft.getBoolean("AutoStart");
         data.setDirty();
     }
 

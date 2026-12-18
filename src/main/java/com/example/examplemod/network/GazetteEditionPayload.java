@@ -42,7 +42,16 @@ public record GazetteEditionPayload(int container, List<CityGazette.Story> stori
         });
         @Override public Type<V3> type() { return TYPE; }
     }
+    // V3 clients decode kind by ordinal and cannot accept ANNOUNCE.
+    public record V4(GazetteEditionPayload edition) implements CustomPacketPayload {
+        public static final Type<V4> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("createcityexpansioncore","gazette_edition_v4"));
+        @Override public Type<V4> type() { return TYPE; }
+    }
     @SubscribeEvent public static void register(RegisterPayloadHandlersEvent event) {
+        event.registrar("1").optional().playToClient(V4.TYPE,V3.CODEC.map(p -> new V4(p.edition()),p -> new V3(p.edition())),(packet,ctx) -> ctx.enqueueWork(() -> {
+            if (com.example.examplemod.client.CityPublicDirectory.currentConnection(ctx.connection()))
+                CityPylonWorkspace.receiveEdition(packet.edition());
+        }));
         event.registrar("1").optional().playToClient(V3.TYPE,V3.CODEC,(packet,ctx) -> ctx.enqueueWork(() -> {
             if (com.example.examplemod.client.CityPublicDirectory.currentConnection(ctx.connection()))
                 CityPylonWorkspace.receiveEdition(packet.edition());

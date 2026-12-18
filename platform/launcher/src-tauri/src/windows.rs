@@ -16,10 +16,16 @@ pub fn menu_action(app:&AppHandle,id:&str) {
 }
 pub fn job_notice(app:&AppHandle,status:&crate::game::GameStatus){
     if let Some(w)=app.get_webview_window("main"){if w.is_focused().unwrap_or(false){return;}}
-    crate::windows_notice::show(app,&status.state);
+    use crate::game::Phase;
+    match status.state {
+        Phase::RUNNING => crate::windows_notice::show(app, "Minecraft запущен", "Приятной игры в Моржеграде!", false),
+        Phase::FAILED => crate::windows_notice::show(app, "Не удалось запустить игру", "Откройте лаунчер, чтобы узнать причину.", true),
+        Phase::STOPPED => crate::desktop::notify(app, crate::desktop::Notice::Ready),
+        _ => {}
+    }
 }
 pub fn setup(app:&mut tauri::App)->Result<(),Box<dyn std::error::Error>> {
-    let open=MenuItem::with_id(app,"open-launcher","Открыть Launcher",true,None::<&str>)?;
+    let open=MenuItem::with_id(app,"open-launcher","Открыть лаунчер",true,None::<&str>)?;
     let exit=MenuItem::with_id(app,"exit-launcher","Выход",true,None::<&str>)?;
     let menu=Menu::with_items(app,&[&open,&exit])?;
     let icon=app.default_window_icon().ok_or("Missing Launcher tray icon")?.clone();
@@ -32,5 +38,9 @@ pub fn setup(app:&mut tauri::App)->Result<(),Box<dyn std::error::Error>> {
             }
         }).build(app)?;
     #[cfg(feature="window-smoke")] crate::window_smoke::start(app.handle().clone());
+    #[cfg(all(windows, not(debug_assertions), not(test), not(feature = "window-smoke")))]
+    if crate::desktop::initialize_startup().is_err() {
+        eprintln!("Could not initialize launcher startup preference");
+    }
     Ok(())
 }

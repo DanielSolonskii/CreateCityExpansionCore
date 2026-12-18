@@ -1,5 +1,7 @@
 package com.example.examplemod.client.cutscene;
 
+import com.example.examplemod.client.screen.CommunityPalette;
+
 import com.example.examplemod.client.screen.AtlasFormStyle;
 
 import com.example.examplemod.cutscene.Cutscene;
@@ -22,12 +24,12 @@ import java.util.List;
 import java.util.Locale;
 
 public final class CutsceneEditorScreen extends Screen {
-    static final int BACKGROUND = 0xF5121822;
-    static final int PANEL = 0xFF1C2532;
-    static final int BORDER = 0xFF354355;
-    static final int INK = 0xFFF2F5F8;
-    static final int MUTED = 0xFFACBACB;
-    static final int ACCENT = 0xFFF3CA87;
+    static final int BACKGROUND = 0xf5191815;
+    static final int PANEL = CommunityPalette.SURFACE;
+    static final int BORDER = CommunityPalette.EDGE;
+    static final int INK = CommunityPalette.TEXT;
+    static final int MUTED = CommunityPalette.MUTED;
+    static final int ACCENT = CommunityPalette.ACCENT;
     static final int ERROR = 0xFFFFA3A2;
     private static final int MARGIN = 10;
     private static final int BUTTON_HEIGHT = 18;
@@ -192,7 +194,7 @@ public final class CutsceneEditorScreen extends Screen {
             boolean highlighted = track == lane;
             graphics.fill(MARGIN + 1, y, width - MARGIN - 1, y + 1, BORDER);
             if (highlighted) {
-                graphics.fill(MARGIN + 1, y + 1, timelineLeft - 6, y + rowHeight, 0xFF2B394B);
+                graphics.fill(MARGIN + 1, y + 1, timelineLeft - 6, y + rowHeight, CommunityPalette.RAISED);
                 graphics.fill(MARGIN + 1, y + 1, MARGIN + 3, y + rowHeight, lane.color);
             }
             graphics.drawString(font, lane.label, MARGIN + 7, y + (rowHeight - 8) / 2, lane.color, false);
@@ -659,14 +661,14 @@ public final class CutsceneEditorScreen extends Screen {
         @Override
         protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
             boolean highlight = active && isHoveredOrFocused();
-            int fill = primary && active ? (highlight ? 0xFFFFE0A8 : ACCENT) : (highlight ? 0xFF3D4E62 : PANEL);
+            int fill = primary && active ? (highlight ? 0xFFFFE0A8 : ACCENT) : (highlight ? CommunityPalette.RAISED : PANEL);
             int border = highlight || primary && active ? ACCENT : BORDER;
             graphics.fill(getX(), getY(), getRight(), getBottom(), border);
             graphics.fill(getX() + 1, getY() + 1, getRight() - 1, getBottom() - 1, fill);
             Font font = Minecraft.getInstance().font;
             String label = clip(font, getMessage().getString(), getWidth() - 8);
             graphics.drawString(font, label, getX() + (getWidth() - font.width(label)) / 2,
-                    getY() + (getHeight() - 8) / 2, active ? (primary ? PANEL : INK) : 0xFF8190A2, false);
+                    getY() + (getHeight() - 8) / 2, active ? (primary ? PANEL : INK) : CommunityPalette.DISABLED_TEXT, false);
         }
     }
 }

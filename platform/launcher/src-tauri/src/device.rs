@@ -26,7 +26,7 @@ pub(crate) async fn wire(base:&Url,path:&str,method:&str,bearer:Option<&str>,bod
     if let Some(body)=body { request=request.json(&body); }
     let mut response=crate::network::send(request.header("Cache-Control","no-store")).await.map_err(|_|"Backend unavailable")?;
     let status=response.status().as_u16();
-    let limit = if method == "GET" && path.starts_with("/api/auth/devices/") && path.ends_with("/profile") {
+    let limit = if path.starts_with("/api/auth/devices/") && ((method == "GET" && path.ends_with("/profile")) || (method == "POST" && path.ends_with("/chat"))) {
         1024 * 1024
     } else { 32768 };
     if response.content_length().is_some_and(|n| n > limit as u64) { return Err("Invalid Backend response"); }
@@ -143,6 +143,7 @@ async fn transition(operation:DeviceOperation,username:Option<String>,password:O
     }
     #[cfg(windows)]
     #[test] fn complete_device_flow_with_real_http_and_windows_vault() {
+        let _vault = credential_store::VAULT_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         use std::{io::{Read,Write},net::TcpListener,sync::{Arc,atomic::AtomicBool},thread};
         let listener=TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();

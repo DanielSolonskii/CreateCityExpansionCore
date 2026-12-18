@@ -1,12 +1,14 @@
 import { useLayoutEffect, useRef } from "react";
 
 const stack: HTMLElement[] = [];
+// A modal can be replaced in the same commit, e.g. registration → login.
+// Retain the original launcher control until the entire chain has closed.
+let returnFocus: HTMLElement | null = null;
 const selector = 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
 
 /** Shared keyboard contract for animated overlays that stay mounted when closed. */
 export function useOverlay<T extends HTMLElement>(open: boolean, onClose: () => void) {
   const ref = useRef<T>(null);
-  const opener = useRef<HTMLElement | null>(null);
   const close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {
@@ -15,8 +17,7 @@ export function useOverlay<T extends HTMLElement>(open: boolean, onClose: () => 
     root.inert = !open;
     if (!open) return;
     const focused = document.activeElement as HTMLElement | null;
-    if (focused && !root.contains(focused)) opener.current = focused;
-    const previous = opener.current;
+    if (!stack.length && !returnFocus?.isConnected && focused && !root.contains(focused)) returnFocus = focused;
     stack.push(root);
     const candidates = () => [...root.querySelectorAll<HTMLElement>(selector)].filter(el => {
       const style = getComputedStyle(el);
@@ -47,7 +48,10 @@ export function useOverlay<T extends HTMLElement>(open: boolean, onClose: () => 
       // Restore after React has committed the closed state; doing it in cleanup
       // can be overwritten by React's own selection/focus restoration.
       queueMicrotask(() => {
-        if (stack.length === 0 && previous?.isConnected && !previous.closest('[inert]')) previous.focus();
+        if (stack.length) return;
+        const previous = returnFocus;
+        returnFocus = null;
+        if (previous?.isConnected && !previous.closest('[inert]')) previous.focus();
       });
     };
   }, [open]);

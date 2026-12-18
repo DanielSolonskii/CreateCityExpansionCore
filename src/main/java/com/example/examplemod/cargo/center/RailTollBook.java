@@ -62,11 +62,20 @@ public final class RailTollBook {
     private static List<RailGeometry.Span> normalize(List<RailGeometry.Span> input){var sorted=new ArrayList<>(input);sorted.sort(Comparator.comparing(RailGeometry.Span::shape).thenComparingDouble(RailGeometry.Span::from));var result=new ArrayList<RailGeometry.Span>();for(var span:sorted){if(span.to()-span.from()<1e-8)continue;if(!result.isEmpty()){var last=result.getLast();if(last.shape().equals(span.shape())&&last.to()>=span.from()-.00001){result.set(result.size()-1,new RailGeometry.Span(last.shape(),last.from(),Math.max(last.to(),span.to())));continue;}}result.add(span);}return List.copyOf(result);}
     public void revise(UUID id,long rate,boolean active){var old=roads.get(id);if(old==null)throw new IllegalArgumentException("rail_road_missing");if(!active&&roadInUse(id))throw new IllegalArgumentException("rail_road_in_use");roads.put(id,new Road(id,old.owner(),old.name(),rate,Math.addExact(old.revision(),1),active,old.spans()));accounts.dirty();}
     public boolean roadInUse(UUID id){if(passages.keySet().stream().anyMatch(key->key.endsWith("/"+id)))return true;for(var trip:trips.values())if(!trip.getBoolean("Closed")){var phases=trip.getCompound("Plan").getCompound("Phases");for(String phase:phases.getAllKeys())for(var raw:phases.getCompound(phase).getList("Charges",10))if(((CompoundTag)raw).getUUID("Road").equals(id))return true;}return false;}
+    /** Freeze zero rates into the booked itinerary so an expiry in transit cannot overdraw escrow. */
+    public List<Charge> quotedCharges(RailGeometry.Span span, OwnerRef payer) {
+        var charges = charges(span);
+        if (payer==null || payer.kind()!=OwnerRef.Kind.CITY || charges.isEmpty()) return charges;
+        return charges.stream().map(c -> accounts.treaty(
+                com.example.examplemod.diplomacy.TreatyBook.Kind.TRANSIT,c.creditor(),payer)
+                ? new Charge(c.road(),c.creditor(),c.revision(),0,c.span()) : c).toList();
+    }
+
     public List<Charge> charges(RailGeometry.Span travelled){var result=new ArrayList<Charge>();for(var road:roads.values())if(road.active())for(var span:road.spans()){
         double overlap=span.overlap(travelled);if(overlap>1e-8)result.add(new Charge(road.id(),road.owner(),road.revision(),road.rate(),new RailGeometry.Span(span.shape(),Math.max(span.from(),travelled.from()),Math.min(span.to(),travelled.to()))));}return List.copyOf(result);}
     public static long units(double metres,long rate){if(!Double.isFinite(metres)||metres<0||rate<0)throw new IllegalArgumentException("rail_distance_invalid");return BigDecimal.valueOf(metres).multiply(BigDecimal.valueOf(rate)).multiply(BigDecimal.valueOf(1000)).setScale(0,RoundingMode.HALF_UP).longValueExact();}
     public static long ceiling(long microCR){return Math.addExact(microCR/1_000_000,microCR%1_000_000==0?0:1);}
-    public long estimate(List<RailGeometry.Span> spans,OwnerRef payer){var groups=new HashMap<String,Long>();for(var span:spans)for(var c:charges(span))if(!payer.equals(c.creditor())){String key=payer+"/"+c.creditor()+"/"+c.road();groups.merge(key,units(c.span().to()-c.span().from(),c.rate()),Math::addExact);}long total=0;for(var e:groups.entrySet())total=Math.addExact(total,ceiling(Math.addExact(e.getValue(),fractions.getOrDefault(e.getKey(),0L))));return total;}
+    public long estimate(List<RailGeometry.Span> spans,OwnerRef payer){var groups=new HashMap<String,Long>();for(var span:spans)for(var c:quotedCharges(span,payer))if(!payer.equals(c.creditor()) && c.rate()>0){String key=payer+"/"+c.creditor()+"/"+c.road();groups.merge(key,units(c.span().to()-c.span().from(),c.rate()),Math::addExact);}long total=0;for(var e:groups.entrySet())total=Math.addExact(total,ceiling(Math.addExact(e.getValue(),fractions.getOrDefault(e.getKey(),0L))));return total;}
     public void reserveTrip(UUID order,OwnerRef payer,long amount,CompoundTag plan){
         var existing=trips.get(order);if(existing!=null){if(!OwnerRef.load(existing.getCompound("Payer")).equals(payer)||existing.getLong("Reserved")!=amount||!existing.getCompound("Plan").equals(plan))throw new IllegalArgumentException("rail_trip_identity_conflict");return;}
         if(amount<0||amount>accounts.maximum()||!accounts.debit(payer,amount))throw new IllegalArgumentException("rail_trip_insufficient_cr");
@@ -106,7 +115,13 @@ public final class RailTollBook {
     public void travel(UUID receipt,OwnerRef debtor,List<Charge> charges){
         if(receipts.contains(receipt))return;
         record Group(UUID road,OwnerRef creditor){}var accrued=new LinkedHashMap<Group,Long>();
-        for(var c:charges){distance(c.road(),c.span().to()-c.span().from());if(debtor.equals(c.creditor()))continue;var group=new Group(c.road(),c.creditor());accrued.merge(group,units(c.span().to()-c.span().from(),c.rate()),Math::addExact);}
+        for(var c:charges){
+            distance(c.road(),c.span().to()-c.span().from());
+            if(debtor.equals(c.creditor()) || accounts.treaty(
+                    com.example.examplemod.diplomacy.TreatyBook.Kind.TRANSIT,c.creditor(),debtor)) continue;
+            var group=new Group(c.road(),c.creditor());
+            accrued.merge(group,units(c.span().to()-c.span().from(),c.rate()),Math::addExact);
+        }
         for(var e:accrued.entrySet()){var group=e.getKey();String key=debtor+"/"+group.creditor()+"/"+group.road();long sum=Math.addExact(fractions.getOrDefault(key,0L),e.getValue()),amount=sum/1_000_000;fractions.put(key,sum%1_000_000);if(amount==0)continue;
             UUID debtId=component(receipt,group.toString());var debt=new Debt(debtId,debtor,group.creditor(),group.road(),amount,0);debts.put(debtId,debt);pay(debtId,Math.min(amount,accounts.balance(debtor)),component(receipt,"initial/"+group));}
         receipts.add(receipt);accounts.dirty();

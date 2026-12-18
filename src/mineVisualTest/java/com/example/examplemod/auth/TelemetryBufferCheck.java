@@ -2,6 +2,8 @@ package com.example.examplemod.auth;
 import java.util.*;
 public final class TelemetryBufferCheck {
     public static void main(String[] args)throws Exception{
+        TelemetryWindowCheck.run();
+        com.example.examplemod.client.FrameMetricsCheck.main(args);
         var queue=new TelemetryBuffer<Integer>(3);
         if(!queue.offer(1)||!queue.offer(2)||!queue.batch(1).equals(List.of(1))||!queue.offer(3)||queue.offer(4)||queue.dropped()!=1)throw new AssertionError();
         if(queue.batch(50)!=queue.batch(1))throw new AssertionError("retry must retain exact batch");

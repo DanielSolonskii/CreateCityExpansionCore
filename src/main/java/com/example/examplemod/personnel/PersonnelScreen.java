@@ -1,5 +1,6 @@
 package com.example.examplemod.personnel;
 
+import com.example.examplemod.client.screen.CommunityPalette;
 import com.mojang.blaze3d.platform.Lighting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -15,7 +16,9 @@ import org.joml.Vector3f;
 
 /** Preview and world use the same posed geometry, including attachment visibility. */
 final class PersonnelScreen extends Screen {
-    private static final int BG=0xff172126,PANEL=0xff253239,EDGE=0xff42545a,TEXT=0xffeaf0ed,MUTED=0xffa3b3b6,GOLD=0xffedb66e;
+    private static final int BG=CommunityPalette.INSET, PANEL=CommunityPalette.SURFACE;
+    private static final int EDGE=CommunityPalette.EDGE, TEXT=CommunityPalette.TEXT;
+    private static final int MUTED=CommunityPalette.MUTED, GOLD=CommunityPalette.ACCENT;
     private static final int[] AXIS={0xffef857e,0xff83cd9f,0xff8fbafd};
     private final StaffNpc npc;
     private final boolean off;
@@ -165,8 +168,10 @@ final class PersonnelScreen extends Screen {
         }
         @Override protected void renderWidget(GuiGraphics g,int mx,int my,float pt) {
             int l=getX(),t=getY();
-            surface(g,l,t,width,height,accessoryId!=null && accessoryId.equals(selectedAccessory)?StaffWearOutline.HOVER:quotaFull?0xffa46459:selected?0xff48675f:isHoveredOrFocused()?0xff52636a:0xff37474c);
-            surface(g,l+1,t+1,width-2,height-2,selected?0xff304a45:isHoveredOrFocused()?0xff36484e:0xff29383d);
+            int edge=accessoryId!=null && accessoryId.equals(selectedAccessory)?StaffWearOutline.HOVER:
+                    quotaFull?0xffa46459:selected || isHoveredOrFocused()?GOLD:EDGE;
+            surface(g,l,t,width,height,edge);
+            surface(g,l+1,t+1,width-2,height-2,selected?CommunityPalette.SELECTED:isHoveredOrFocused()?CommunityPalette.RAISED:PANEL);
             if(selected || isFocused())g.fill(l+1,t+4,l+3,t+height-4,selected?GOLD:MUTED);
             String full=getMessage().getString();g.drawString(font,font.plainSubstrByWidth(full,width-9),l+5,t+5,quotaFull?0xffffac9a:selected?0xffffdfad:TEXT,false);
             if(isHovered() && font.width(full)>width-9)g.renderTooltip(font,getMessage(),mx,my);
@@ -246,7 +251,7 @@ final class PersonnelScreen extends Screen {
                 minecraft.renderBuffers().bufferSource().endBatch();stack.popPose();
                 Lighting.setupFor3DItems();g.disableScissor();
             }else g.drawCenteredString(font,"…",left+width/2,(top+caption)/2-4,MUTED);
-            g.fill(left+2,caption,left+width-2,top+height-2,selected?0xff304a45:PANEL);
+            g.fill(left+2,caption,left+width-2,top+height-2,selected?CommunityPalette.SELECTED:PANEL);
             String label=getMessage().getString();
             int source=label.indexOf(" · ");
             if(!modelTile && source>=0)label=label.substring(0,source);
@@ -913,16 +918,16 @@ final class PersonnelScreen extends Screen {
     private boolean inPreview(double mx,double my){return mx>=x+5 && mx<split-3 && my>=y+29 && my<y+h-30
             && (cameraButton==null || !cameraButton.isMouseOver(mx,my));}
     @Override public void render(GuiGraphics g,int mx,int my,float pt){
-        g.fill(0,0,width,height,0xa4101619);surface(g,x,y,w,h,EDGE);surface(g,x+1,y+1,w-2,h-2,BG);
+        g.fill(0,0,width,height,CommunityPalette.SCRIM);surface(g,x,y,w,h,EDGE);surface(g,x+1,y+1,w-2,h-2,BG);
         surface(g,x+2,y+2,w-4,23,PANEL);g.fill(x+2,y+5,x+4,y+21,GOLD);
         g.renderItem(Personnel.TERMINAL.get().getDefaultInstance(),x+9,y+5);
         g.drawString(font,title,x+31,y+8,TEXT,false);
-        int badge=font.width(job)+14;surface(g,x+w-badge-7,y+5,badge,15,0xff39453f);
+        int badge=font.width(job)+14;surface(g,x+w-badge-7,y+5,badge,15,CommunityPalette.RAISED);
         g.drawString(font,job,x+w-badge,y+8,GOLD,false);
         int l=x+5,r=split-3,t=y+29,b=y+h-30;
-        g.fill(l,t,r,b,0xff1c2a30);g.fill(split,y+26,split+1,y+h-28,EDGE);
+        g.fill(l,t,r,b,PANEL);g.fill(split,y+26,split+1,y+h-28,EDGE);
         g.enableScissor(l,t,r,b);
-        for(int gx=l+12;gx<r;gx+=16)for(int gy=t+12;gy<b;gy+=16)g.fill(gx,gy,gx+1,gy+1,0xff35464a);
+        for(int gx=l+12;gx<r;gx+=16)for(int gy=t+12;gy<b;gy+=16)g.fill(gx,gy,gx+1,gy+1,EDGE);
         var asset=asset();
         var previewStyle=style;
         if(previewLoop() && !style.getString("$clip").isEmpty()){

@@ -18,22 +18,19 @@ public class AccountService {
     private final AccountSettings settings;
     private final Clock clock;
     private final RateLimits limits;
-    private final AlphaAccessKeyRepository alphaKeys;
     private final String dummyHash;
 
     public AccountService(PlatformUserRepository users, AccountCredentialsRepository credentials,
                           TelegramIdentityRepository telegram, RegistrationSessionRepository registrations,
-                          PasswordEncoder passwords, AccountSettings settings, Clock clock, RateLimits limits,
-                          AlphaAccessKeyRepository alphaKeys) {
+                          PasswordEncoder passwords, AccountSettings settings, Clock clock, RateLimits limits) {
         this.users = users; this.credentials = credentials; this.telegram = telegram;
         this.registrations = registrations; this.passwords = passwords; this.settings = settings;
         this.clock = clock; this.limits = limits;
-        this.alphaKeys = alphaKeys;
         dummyHash = passwords.encode(Secrets.token());
     }
 
     @Transactional
-    public Started register(String username, String password, String alphaKey) {
+    public Started register(String username, String password) {
         String login = normalize(username);
         validatePassword(password);
         String bot = settings.telegramBotUsername();
@@ -42,10 +39,6 @@ public class AccountService {
             throw new AccountFailure(503, "VERIFICATION_NOT_CONFIGURED");
         }
         if (credentials.findByUsername(login).isPresent()) { throw new AccountFailure(409, "USERNAME_UNAVAILABLE"); }
-        if (!Secrets.isToken(alphaKey)) throw new AccountFailure(400, "INVALID_ALPHA_KEY");
-        AlphaAccessKey key = alphaKeys.lockByHash(Secrets.hash(alphaKey))
-                .orElseThrow(() -> new AccountFailure(400, "INVALID_ALPHA_KEY"));
-        if (!key.available(clock.instant())) throw new AccountFailure(400, "INVALID_ALPHA_KEY");
         PlatformUser user = PlatformUser.create();
         user.changeStatus(UserStatus.PENDING_VERIFICATION);
         user = users.saveAndFlush(user);
@@ -57,9 +50,7 @@ public class AccountService {
         RegistrationSession session = registrations.saveAndFlush(new RegistrationSession(
                 user.getId(), Secrets.hash(verification), Secrets.hash(polling), now,
                 now.plusSeconds(settings.registrationTtlSeconds())));
-        key.consume(user.getId(), clock.instant());
         session.setCodeHash(Secrets.keyedHash("registration-code-v1", Secrets.normalizeCode(code), settings.botBackendSecret()));
-        alphaKeys.flush();
         return new Started(session.getId(), polling, "https://t.me/" + bot + "?start=" + verification,
                 session.getExpiresAt(), code);
     }

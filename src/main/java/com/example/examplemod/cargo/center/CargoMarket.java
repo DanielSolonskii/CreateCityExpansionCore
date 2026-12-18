@@ -17,13 +17,17 @@ final class CargoMarket {
         var server = actor.getServer();
         var buyer = OwnerRef.player(actor.getUUID());
         var reply = new CompoundTag();
+        String shop = request.getString("Shop");
+        var shops = new TreeMap<String, CompoundTag>();
         var warehouses = new ListTag();
         var pickupPoints = new ListTag();
         var registry = CargoWarehouseRegistry.get(server);
         for (var warehouse : registry.all()) {
-            var inventory = CargoWarehouseRegistry.receivingInventory(server, warehouse);
             if (registry.publishedPickup(warehouse.id())) {
-                if (pickupPoints.size() >= 256) continue;
+                var host = CargoWarehouseRegistry.access(server, warehouse).owner();
+                String key = host.kind() + "/" + host.id();
+                if ((!shop.isEmpty() && !shop.equals(key)) || pickupPoints.size() >= 256) continue;
+                var inventory = CargoWarehouseRegistry.receivingInventory(server, warehouse);
                 boolean available = CargoWarehouseRegistry.isPickup(server, inventory);
                 if (available) registry.rememberPickupLocation(warehouse.id(),inventory);
                 var location = registry.pickupLocation(warehouse);
@@ -31,12 +35,14 @@ final class CargoMarket {
                 var row = new CompoundTag();
                 row.putString("Value", warehouse.id().toString());
                 row.putString("Name", warehouse.name());
-                row.putString("Owner", CargoWarehouseRegistry.access(server, warehouse).owner().name(server));
+                row.putString("Owner", host.name(server));
+                row.putString("Shop", key);
                 row.put("Location", location.save());
                 row.putBoolean("Unavailable", !available);
                 pickupPoints.add(row);
-            } else if (inventory != null && !CargoWarehouseRegistry.isPickup(server,inventory)
-                    && CargoWarehouseRegistry.permits(actor,warehouse)) {
+            } else if (warehouse.receiver() != null && CargoWarehouseRegistry.permits(actor, warehouse)) {
+                var inventory = CargoWarehouseRegistry.receivingInventory(server, warehouse);
+                if (inventory == null || CargoWarehouseRegistry.isPickup(server, inventory)) continue;
                 CenterView.option(warehouses, warehouse.id().toString(), warehouse.name());
             }
         }
@@ -45,18 +51,34 @@ final class CargoMarket {
         String product = request.getString("Product");
         String search = request.getString("Search").strip().toLowerCase(Locale.ROOT);
         var products = new LinkedHashMap<String, List<Listing>>();
-        for (var offer : EconomyManager.get(actor.serverLevel()).cargo().offers()) {
-            if (!offer.active() || offer.remaining() <= 0) continue;
+        for (var offer : EconomyManager.get(actor.serverLevel()).cargo().mapCandidates(Integer.MAX_VALUE)) {
             var access = CenterOperations.access(actor, "offer", offer.id());
             if (!CargoOwners.permits(server, buyer, access)) continue;
             var item = ItemStack.parseOptional(server.registryAccess(), offer.item());
-            if (item.isEmpty()) continue;
+            if (MasterCityCatalog.prohibited(item)) continue;
+            // Public listings belong to the seller paid at settlement, not the publishing employee.
+            var owner = offer.owner();
+            String seller = owner.kind() + "/" + owner.id();
+            var card = shops.computeIfAbsent(seller, ignored -> {
+                var tag = new CompoundTag();
+                tag.putString("Value", seller);
+                tag.putString("Name", owner.name(server));
+                tag.putString("OwnerKind", owner.kind().name());
+                return tag;
+            });
+            card.putInt("Offers", card.getInt("Offers") + 1);
+            if (!shop.isEmpty() && !shop.equals(seller)) continue;
             String key = CargoFulfillment.stockKey(server, item);
             if (!product.isEmpty() && !product.equals(key)) continue;
             if (!offer.itemName().toLowerCase(Locale.ROOT).contains(search)
                     && !item.getDescriptionId().toLowerCase(Locale.ROOT).contains(search)) continue;
-            products.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new Listing(offer, item, access.owner()));
+            products.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new Listing(offer, item, owner));
         }
+        var directory = new ListTag();
+        shops.values().stream().sorted(Comparator.comparing(t -> t.getString("Name"), String.CASE_INSENSITIVE_ORDER))
+                .limit(256).forEach(directory::add);
+        reply.put("Shops", directory);
+        reply.putString("Shop", shop);
         var rows = new ListTag();
         reply.put("Rows", rows);
         if (product.isEmpty()) {
@@ -85,6 +107,14 @@ final class CargoMarket {
         values.putString("Owner", "PLAYER/" + actor.getUUID());
         values.putString("Preference", "CHEAPEST");
         values.putString("Service", "ANY");
+        // A counter may disappear or change hands between browsing a shop and checking out.
+        // The unfiltered market still allows a shared public counter.
+        if (!shop.isEmpty() && "true".equals(values.getString("Pickup"))
+                && !values.getString("Destination").isBlank()
+                && pickupPoints.stream().map(CompoundTag.class::cast).noneMatch(point ->
+                        point.getString("Value").equals(values.getString("Destination")) && !point.getBoolean("Unavailable"))) {
+            return reply;
+        }
         if (request.hasUUID("Checkout")) {
             var id = request.getUUID("Checkout");
             if (listings.stream().noneMatch(l -> l.offer().id().equals(id))) return reply;

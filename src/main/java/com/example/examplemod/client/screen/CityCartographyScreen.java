@@ -724,7 +724,7 @@ public final class CityCartographyScreen extends Screen {
     }
 
     @Override public void render(GuiGraphics g, int mx, int my, float tick) {
-        g.fill(0, 0, width, height, 0xFF20272C);
+        g.fill(0, 0, width, height, CommunityPalette.INSET);
         map.setChromeAvoidRight(split);
         map.setProjectFocus(false, false);
         map.setPrecisionInput(true);

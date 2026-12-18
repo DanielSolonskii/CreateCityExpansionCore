@@ -40,7 +40,11 @@ public final class SocialService {
         String result="ok";
         if(r.action()!=SocialBook.Action.LIST && (r.target()==null||!known(s,r.target())))result="unknown";
         else if(r.action()!=SocialBook.Action.LIST) {
-            result=book.apply(actor,r.target(),r.action(),r.revision(),r.text(),r.before(),System.currentTimeMillis(),r.request());
+            // REACT uses the existing long revision slot for the immutable message ID.
+            // Keep before exclusively for pagination, including reactions on older pages.
+            result = r.action() == SocialBook.Action.REACT
+                    ? book.react(actor, r.target(), r.revision(), r.text())
+                    : book.apply(actor,r.target(),r.action(),r.revision(),r.text(),r.before(),System.currentTimeMillis(),r.request());
             if(result.equals("ok")) {
                 data.setDirty();
                 if(r.action()==SocialBook.Action.CANCEL||r.action()==SocialBook.Action.BLOCK||r.action()==SocialBook.Action.DECLINE){var inbox=com.example.examplemod.community.CommunityInbox.get(s);inbox.resolvePeer(actor,r.target(),"friend_request","friend_request_closed");inbox.resolvePeer(r.target(),actor,"friend_request","friend_request_closed");if(r.action()==SocialBook.Action.BLOCK){var notices=com.example.examplemod.community.CommunityData.get(s);notices.outbox.removeIf(n->n.kind().equals("MESSAGE")&&((n.owner().equals(actor)&&n.peer().equals(r.target()))||(n.owner().equals(r.target())&&n.peer().equals(actor))));notices.setDirty();}}
@@ -58,17 +62,26 @@ public final class SocialService {
         UUID target=r.target();if(target!=null&&!known(s,target))target=null;
         Set<UUID> ids=new HashSet<>();
         if(r.filter()==2)book.dialogs.keySet().stream().filter(p->p.includes(actor)).forEach(p->ids.add(p.other(actor)));else ids.addAll(book.contacts(actor));
+        Comparator<UUID> order = r.filter() == 2
+                ? Comparator.<UUID>comparingLong(id -> book.lastMessageId(actor,id)).reversed()
+                : Comparator.comparingInt(id -> s.getPlayerList().getPlayer(id) != null ? 0 : 1);
         List<UUID> visible=ids.stream().filter(id->switch(r.filter()){
             case 0->book.relation(actor,id)==SocialBook.Relation.FRIEND;
             case 1->book.relation(actor,id)==SocialBook.Relation.INCOMING||book.relation(actor,id)==SocialBook.Relation.OUTGOING;
             case 2->true;default->book.relation(actor,id)==SocialBook.Relation.BLOCKED;
-        }).filter(id->PlayerNames.name(s,id).toLowerCase(Locale.ROOT).contains(r.query().toLowerCase(Locale.ROOT))).sorted(Comparator.<UUID>comparingInt(id->s.getPlayerList().getPlayer(id)!=null?0:1).thenComparing(id->PlayerNames.name(s,id),String.CASE_INSENSITIVE_ORDER).thenComparing(UUID::toString)).toList();
+        }).filter(id->PlayerNames.name(s,id).toLowerCase(Locale.ROOT).contains(r.query().toLowerCase(Locale.ROOT))).sorted(order.thenComparing(id->PlayerNames.name(s,id),String.CASE_INSENSITIVE_ORDER).thenComparing(UUID::toString)).toList();
         int page=Math.min(r.page(),Math.max(0,(visible.size()-1)/16));List<SocialStatePayload.Contact> contacts=new ArrayList<>();
         for(UUID id:visible.subList(page*16,Math.min(visible.size(),page*16+16)))contacts.add(new SocialStatePayload.Contact(id,PlayerNames.name(s,id),s.getPlayerList().getPlayer(id)!=null,book.relation(actor,id),book.unread(actor,id),cities.getMemberCity(id)==null?"":cities.getMemberCity(id).getName(),cities.getMemberCity(id)==null?"":cities.getMemberCity(id).getMember(id).getRole().name()));
         var messages=target==null?List.<SocialBook.Message>of():book.messages(actor,target,r.before());
         boolean older=target!=null&&!messages.isEmpty()&&book.dialogs.getOrDefault(SocialBook.Pair.of(actor,target),List.of()).stream().anyMatch(m->m.id()<messages.getFirst().id());
         int incoming=(int)book.requests.stream().filter(e->e.to().equals(actor)).count();int unread=book.dialogs.keySet().stream().filter(p->p.includes(actor)).mapToInt(p->book.unread(actor,p.other(actor))).sum();
         PacketDistributor.sendToPlayer(viewer,new SocialStatePayload(r.request(),result,book.revision(actor),target,target==null?"":PlayerNames.name(s,target),target==null?SocialBook.Relation.NONE:book.relation(actor,target),r.filter(),page,visible.size(),contacts,messages,older,incoming,unread,target==null||cities.getMemberCity(target)==null?"":cities.getMemberCity(target).getName(),target==null||cities.getMemberCity(target)==null?"":cities.getMemberCity(target).getMember(target).getRole().name()));
+        for (var contact : contacts) if (!contact.online())
+            com.example.examplemod.auth.LauncherSkinRelay.showContact(viewer,contact.id());
+        if (target!=null && ids.contains(target))
+            com.example.examplemod.auth.LauncherSkinRelay.showContact(viewer,target);
+        if (target != null && r.action() != SocialBook.Action.READ && viewer.connection.hasChannel(SocialReactions.TYPE))
+            PacketDistributor.sendToPlayer(viewer, SocialReactions.page(r.request(), actor, messages));
         if (r.filter() == 2 && r.action() != SocialBook.Action.READ
                 && viewer.connection.hasChannel(SocialDialogPreviews.TYPE)) {
             var previews = new ArrayList<SocialDialogPreviews.Entry>();
@@ -88,14 +101,13 @@ public final class SocialService {
         }
     }
     public static void notify(ServerPlayer player,UUID peer,String key) {
-        var text=Component.translatable("gui.createcityexpansioncore.social."+key,PlayerNames.name(player.getServer(),peer));
-        text.setStyle(Style.EMPTY.withColor(0xD5AF6A).withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/ccec profile "+peer)));
         if(com.example.examplemod.community.CommunityData.get(player.getServer()).muted(player.getUUID(),peer))return;
-        if(!key.equals("new_message"))player.sendSystemMessage(text);PacketDistributor.sendToPlayer(player,new CommunityNoticePayload(peer,PlayerNames.name(player.getServer(),peer),key));
+        PacketDistributor.sendToPlayer(player,new CommunityNoticePayload(peer,PlayerNames.name(player.getServer(),peer),key));
     }
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent e) {if(e.getEntity() instanceof ServerPlayer p && !(p instanceof FakePlayer)) {
         var b=SocialSavedData.get(p.getServer()).book;UUID id=p.getUUID();int incoming=(int)b.requests.stream().filter(r->r.to().equals(id)).count();int unread=b.dialogs.keySet().stream().filter(pair->pair.includes(id)).mapToInt(pair->b.unread(id,pair.other(id))).sum();
-        if(incoming+unread>0)p.sendSystemMessage(Component.translatable("gui.createcityexpansioncore.social.login_notice",incoming,unread));
+        if (incoming + unread > 0) PacketDistributor.sendToPlayer(p,
+                new CommunityNoticePayload(id, Integer.toString(incoming + unread), "login"));
     }}
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e) {if(e.getEntity() instanceof ServerPlayer p){var m=budgets.get(p.getServer());if(m!=null)m.remove(p.getUUID());}}
     @SubscribeEvent public static void stopped(ServerStoppedEvent e){budgets.remove(e.getServer());}

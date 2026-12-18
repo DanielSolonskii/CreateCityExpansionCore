@@ -49,10 +49,10 @@ public final class OnboardingClient {
   if(mc.screen==null)while(!OnboardingKeys.HELP.isUnbound()&&OnboardingKeys.HELP.consumeClick())openHelp();
   if(now>=nextState){nextState=now+(ready?20000:5000);send(Action.STATE,0);}
   if(!ready)return;
-  if(mc.screen instanceof PolishedWorldMapScreen)completed(0);
+  if(mc.screen instanceof com.example.examplemod.client.journey.JourneyScreen)completed(0);
   if(mc.screen instanceof SocialHubScreen||mc.screen instanceof CommunityScreen||mc.screen instanceof PlayerProfileScreen)completed(2);
   if(mc.player.hurtTime>0||mc.player.getHealth()<=6||mc.player.isOnFire()||mc.player.getAirSupply()<250||mc.player.isDeadOrDying())dangerUntil=now+12000;
-  if(progress.skipped()||mc.options.hideGui||mc.isPaused()||now<dangerUntil)return;
+  if(progress.skipped()||mc.options.hideGui||mc.isPaused()||now<dangerUntil||WarHud.deferTips())return;
   if(active>=0){
    if((progress.completed()&(1<<active))!=0||!context(active,now)){active=-1;displayed=0;nextHint=now+3000;}
    else if((displayed+=elapsed)>=12000)acknowledge();
@@ -63,6 +63,9 @@ public final class OnboardingClient {
   return drawable() && Minecraft.getInstance().screen instanceof PolishedWorldMapScreen && context(active,net.minecraft.Util.getMillis()) ? active : -1;
  }
  private static boolean context(int id,long now){var screen=Minecraft.getInstance().screen;
+  // A hidden tip must not consume its reading timer during a walk or while placing a stop.
+  if (com.example.examplemod.client.journey.JourneyRouteEditorScreen.placing()
+          || com.example.examplemod.client.journey.JourneyClient.showingGuidance()) return false;
   if(screen instanceof PolishedWorldMapScreen atlas && !atlas.allowsInlineHint()) return false;
   return switch(id){
   case 0->screen==null;
@@ -75,9 +78,9 @@ public final class OnboardingClient {
   default->false;};}
  public static Component key(String name){var mc=Minecraft.getInstance();for(var key:mc.options.keyMappings)if(key.getName().equals(name))return key.isUnbound()?Component.translatable("gui.createcityexpansioncore.onboarding.unbound"):key.getTranslatedKeyMessage();return Component.translatable("gui.createcityexpansioncore.onboarding.unbound");}
  public static Component title(int id){return Component.translatable("gui.createcityexpansioncore.onboarding."+id+".title");}
- public static Component body(int id){if(id==4&&city.isBlank())return Component.translatable("gui.createcityexpansioncore.onboarding.no_city");return Component.translatable("gui.createcityexpansioncore.onboarding."+id+".body",key("key.createcityexpansioncore.open_world_map"),key("key.createcityexpansioncore.open_player_profile"),Component.literal(city),Component.translatable("gui.createcityexpansioncore.onboarding.role."+role.toLowerCase(Locale.ROOT)),key("key.createcityexpansioncore.city_boundaries"));}
+ public static Component body(int id){if(id==4&&city.isBlank())return Component.translatable("gui.createcityexpansioncore.onboarding.no_city");return Component.translatable("gui.createcityexpansioncore.onboarding."+id+".body",key("key.createcityexpansioncore.journal"),key("key.createcityexpansioncore.open_player_profile"),Component.literal(city),Component.translatable("gui.createcityexpansioncore.onboarding.role."+role.toLowerCase(Locale.ROOT)),key("key.createcityexpansioncore.city_boundaries"));}
  private static boolean drawable(){var mc=Minecraft.getInstance();return ready&&active>=0&&!progress.skipped()&&!mc.options.hideGui&&net.minecraft.Util.getMillis()>=dangerUntil&&!com.example.examplemod.client.journey.JourneyClient.showingGuidance();}
- @SubscribeEvent public static void hud(RenderGuiEvent.Post event){if(Minecraft.getInstance().screen==null&&drawable())OnboardingHelpScreen.renderCard(event.getGuiGraphics(),active,displayed,false);}
+ @SubscribeEvent public static void hud(RenderGuiEvent.Post event){if(Minecraft.getInstance().screen==null&&drawable()&&!WarHud.deferTips())OnboardingHelpScreen.renderCard(event.getGuiGraphics(),active,displayed,false);}
  @SubscribeEvent public static void screen(ScreenEvent.Render.Post event){if(!(event.getScreen() instanceof OnboardingHelpScreen)&&!(event.getScreen() instanceof PolishedWorldMapScreen)&&drawable()&&context(active,net.minecraft.Util.getMillis()))OnboardingHelpScreen.renderCard(event.getGuiGraphics(),active,displayed,true);}
  @SubscribeEvent public static void click(ScreenEvent.MouseButtonPressed.Pre event){
   if(!drawable()||event.getScreen() instanceof OnboardingHelpScreen||event.getScreen() instanceof PolishedWorldMapScreen||!context(active,net.minecraft.Util.getMillis())||event.getButton()!=0)return;

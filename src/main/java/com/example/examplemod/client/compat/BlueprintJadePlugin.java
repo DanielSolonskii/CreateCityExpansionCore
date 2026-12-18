@@ -2,6 +2,8 @@ package com.example.examplemod.client.compat;
 
 import com.example.examplemod.CreateCityExpansionCore;
 import com.example.examplemod.client.BlueprintPlacement;
+import com.example.examplemod.client.CityBoundaryRenderer;
+import com.example.examplemod.estate.EstateOfficeBlock;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
@@ -11,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.fml.ModList;
 import snownee.jade.api.*;
+import snownee.jade.api.config.IPluginConfig;
 import snownee.jade.api.ui.IElement;
 import snownee.jade.api.ui.IElementHelper;
 
@@ -21,11 +24,41 @@ import java.util.function.Function;
 public final class BlueprintJadePlugin implements IWailaPlugin {
     @Override
     public void registerClient(IWailaClientRegistration registration) {
+        registration.registerBlockComponent(EstateOfficeProvider.INSTANCE, EstateOfficeBlock.class);
         registration.registerAccessorHandler(ProjectionAccessor.class, ProjectionHandler.INSTANCE);
         registration.addRayTraceCallback((hit, accessor, original) -> {
             var projection = BlueprintPlacement.pickProjection();
             return projection == null ? accessor : new ProjectionAccessor(projection);
         });
+    }
+
+    /** Reads the regular nearby boundary snapshot. Looking at a desk never opens a session. */
+    private enum EstateOfficeProvider implements IBlockComponentProvider {
+        INSTANCE;
+
+        private static final String KEY = "gui.createcityexpansioncore.estate_office.";
+        private static final ResourceLocation UID = ResourceLocation.fromNamespaceAndPath(
+                CreateCityExpansionCore.MODID, "estate_office");
+
+        @Override public ResourceLocation getUid() { return UID; }
+
+        @Override public void appendTooltip(ITooltip tooltip, BlockAccessor accessor, IPluginConfig config) {
+            if (accessor.isFakeBlock()) return;
+            var pos = accessor.getPosition();
+            if (!CityBoundaryRenderer.officeKnown(pos)) {
+                tooltip.add(Component.translatable(KEY + "loading").withStyle(ChatFormatting.GRAY));
+                return;
+            }
+            var view = CityBoundaryRenderer.officeAt(pos);
+            var estate = view == null ? null : view.estate();
+            if (estate != null) tooltip.add(Component.translatable(KEY + "title", view.name(), estate.level())
+                    .withStyle(ChatFormatting.GOLD));
+            if (view != null) tooltip.add(Component.translatable(KEY + "city",
+                    estate == null ? view.name() : estate.cityName()));
+            boolean bound = estate != null && pos.equals(estate.office());
+            tooltip.add(Component.translatable(KEY + (bound ? "bound" : "unbound"))
+                    .withStyle(bound ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+        }
     }
 
     private static final class ProjectionAccessor extends AccessorImpl<BlockHitResult> {

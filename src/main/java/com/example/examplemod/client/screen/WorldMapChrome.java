@@ -7,17 +7,17 @@ import net.minecraft.network.chat.Component;
 
 /** Shared opaque surfaces: terrain never competes with text through translucent panels. */
 final class WorldMapChrome {
-    static final int SURFACE=0xFF1D2529, RAISED=0xFF263137, EDGE=0xFF435157;
-    static final int TEXT=0xFFE8E9E1, MUTED=0xFFAAB7B8, ACCENT=0xFFD3A363;
-    static final int PRIMARY=0xFF996215, INSET=0xFF172025, RADIUS=6;
-    static final int POSITIVE=0xFF8FBF6A, WARNING=0xFFD2705F, PRIMARY_TEXT=0xFFFFF6E5;
-    private static final int HOVER_EDGE=0xFF69797F, SELECTED_FILL=0xFF3C3529;
-    private static final int PRIMARY_HOVER=0xFFB07825, ATLAS_PRIMARY_HOVER=0xFF9D6519, DISABLED_EDGE=0xFF303C41;
+    static final int SURFACE=CommunityPalette.SURFACE, RAISED=CommunityPalette.RAISED, EDGE=CommunityPalette.EDGE;
+    static final int TEXT=CommunityPalette.TEXT, MUTED=CommunityPalette.MUTED, ACCENT=CommunityPalette.ACCENT;
+    static final int PRIMARY=CommunityPalette.PRIMARY, INSET=CommunityPalette.INSET, RADIUS=6;
+    static final int POSITIVE=0xFF8FBF6A, WARNING=0xFFD2705F, PRIMARY_TEXT=CommunityPalette.PRIMARY_TEXT;
+    private static final int HOVER_EDGE=CommunityPalette.PRIMARY_EDGE, SELECTED_FILL=CommunityPalette.SELECTED;
+    private static final int DISABLED_EDGE=CommunityPalette.DISABLED_EDGE;
     private static final int CONTROL_RADIUS=4, PANEL_SHADOW=0x50000000, MODAL_SHADOW=0x68000000;
-    static final int MODAL_SCRIM=0x88101517;
+    static final int MODAL_SCRIM=CommunityPalette.SCRIM;
     private WorldMapChrome() {}
 
-    /** Opaque atlas panels share the same graphite surfaces as Community. */
+    /** Atlas and community panels use the same opaque surfaces. */
     static void dispatchPanel(GuiGraphics g,int x,int y,int w,int h) {
         atlasPanel(g,x,y,w,h,SURFACE,3,PANEL_SHADOW);
     }
@@ -42,8 +42,8 @@ final class WorldMapChrome {
         double s = motion == null ? (active ? 1 : 0) : motion.selected;
         double p = motion == null ? 0 : motion.pressed;
         int edge = !enabled ? DispatchMotion.tint(DISABLED_EDGE, PRIMARY, s * .70) : primary ? ACCENT : DispatchMotion.tint(
-                DispatchMotion.tint(EDGE, HOVER_EDGE, h), PRIMARY, s);
-        int fill = !enabled ? DispatchMotion.tint(INSET, SELECTED_FILL, s * .55) : primary ? DispatchMotion.tint(PRIMARY, ATLAS_PRIMARY_HOVER, h) :
+                DispatchMotion.tint(EDGE, HOVER_EDGE, h), ACCENT, s);
+        int fill = !enabled ? DispatchMotion.tint(INSET, SELECTED_FILL, s * .55) : primary ? DispatchMotion.tint(PRIMARY, CommunityPalette.PRIMARY_HOVER, h) :
                 DispatchMotion.tint(DispatchMotion.tint(quiet ? RAISED : INSET, HOVER_EDGE, h * .24), SELECTED_FILL, s);
         if (enabled) {
             if (danger) edge = DispatchMotion.tint(edge, WARNING, Math.max(h, .45));
@@ -77,17 +77,10 @@ final class WorldMapChrome {
         }
     }
     static void panel(GuiGraphics g,int x,int y,int w,int h) {
-        if(w<=0||h<=0)return;
-        rounded(g,x,y+3,w,h,RADIUS,0x50000000);
-        rounded(g,x,y,w,h,RADIUS,EDGE);
-        rounded(g,x+1,y+1,w-2,h-2,RADIUS-1,SURFACE);
-        g.hLine(x+RADIUS,x+w-RADIUS-1,y+1,0xFF4C595D);
+        CommunityStyle.panel(g,x,y,w,h);
     }
     static void control(GuiGraphics g,WorldMapUiLayout.Rect r,boolean active,boolean hover,boolean enabled,boolean primary) {
-        int edge=!enabled?DISABLED_EDGE:active||primary?PRIMARY:hover?HOVER_EDGE:EDGE;
-        rounded(g,r.x(),r.y(),r.width(),r.height(),4,edge);
-        rounded(g,r.x()+1,r.y()+1,r.width()-2,r.height()-2,3,
-                !enabled?INSET:primary?(hover?PRIMARY_HOVER:PRIMARY):active?SELECTED_FILL:hover?RAISED:INSET);
+        CommunityStyle.control(g,r,active,hover,enabled,primary);
     }
     static String fit(Font font,Component text,int width) {
         return font.width(text)<=width?text.getString():font.plainSubstrByWidth(text.getString(),Math.max(0,width-font.width("…")))+"…";

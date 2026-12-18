@@ -18,6 +18,7 @@ public final class JourneyCheck {
         JourneyTrialCheck.run();
         checkMapObjectiveReads();
         checkPylonEvidence();
+        checkCityWalk();
         var d=new JourneyData();var spawn=new Marker("spawn",new Point("minecraft:overworld",0,64,0));spawn.newcomers=true;d.markers.put(spawn.id,spawn);
         var center=new Marker("center",new Point("minecraft:overworld",120,65,12));center.route.add(new Point("minecraft:overworld",5,64,0));center.route.add(new Point("minecraft:overworld",80,65,12));d.markers.put(center.id,center);
         var welcome=new Quest("welcome");welcome.enabled=true;welcome.marker="spawn";welcome.objectives.add(new Objective("visit",ObjectiveKind.VISIT,"spawn",1));d.quests.put(welcome.id,welcome);
@@ -58,6 +59,50 @@ public final class JourneyCheck {
         var dispatcher=new com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack>();JourneyCommands.register(new net.neoforged.neoforge.event.RegisterCommandsEvent(dispatcher,net.minecraft.commands.Commands.CommandSelection.ALL,null));var root=dispatcher.getRoot().getChild("ccec");require(root.getChild("quests")!=null&&root.getChild("marker")!=null&&root.getChild("quest")!=null&&root.getChild("journey")!=null&&root.getChild("route")!=null,"all command roots registered together");
         require(root.getChild("marker").getChild("set").getChild("id").getChild("type").getChild("guide")!=null,"marker type command exists");
         System.out.println("PASS: "+checks+" journey progression, isolation, persistence, commands and network checks");
+    }
+
+    private static void checkCityWalk() {
+        var data = new JourneyData();
+        String dim = "minecraft:overworld";
+        var first = new Marker("gate", new Point(dim, 8, 64, 0));
+        var last = new Marker("square", new Point(dim, 30, 64, 0));
+        data.markers.put(first.id, first);
+        data.markers.put(last.id, last);
+        var stops = Set.of(first.id, last.id);
+        var route = new Chain(JourneyRouteAuthoring.CHAIN_ID);
+        route.enabled = true;
+        var step = new Quest("walk");
+        step.enabled = true;
+        step.objectives.add(new Objective("arrive", ObjectiveKind.VISIT, first.id, 1));
+        route.steps.add(step.id);
+        data.quests.put(step.id, step);
+        data.chains.put(route.id, route);
+        require(JourneyServer.walkingRoute(data) == route, "published walking route is preferred");
+        step.objectives.add(new Objective("craft", ObjectiveKind.ITEM, "minecraft:stick", 1));
+        require(JourneyServer.walkingRoute(data) == null, "exploration never auto-starts crafting requirements");
+        var player = UUID.randomUUID();
+        var progress = data.player(player);
+        require(JourneyServer.explore(data, progress, dim, new Vec3(0, 64, 0), stops)
+                && progress.activeMarker.equals(first.id), "closest city stop guides a newcomer");
+        progress.paused = true;
+        require(!JourneyServer.explore(data, progress, dim, new Vec3(8, 64, 0), stops)
+                && progress.visited.isEmpty(), "paused walk records no visits");
+        progress.paused = false;
+        JourneyServer.explore(data, progress, "minecraft:the_nether", new Vec3(8, 64, 0), stops);
+        require(progress.visited.isEmpty(), "same coordinates in another dimension do not count");
+        JourneyServer.explore(data, progress, dim, new Vec3(8, 64, 0), stops);
+        require(progress.visited.equals(Set.of(first.id)) && progress.activeMarker.equals(last.id),
+                "arrival records a visit and selects the next stop");
+        var saved = JourneyCodec.save(data);
+        var reloaded = JourneyCodec.load(saved);
+        require(reloaded.player(player).visited.equals(progress.visited)
+                && reloaded.player(player).activeMarker.equals(last.id), "walk survives reconnect");
+        JourneyServer.explore(data, progress, dim, new Vec3(30, 64, 0), stops);
+        require(progress.activeMarker.isEmpty() && progress.visited.equals(stops), "tour ends at last stop");
+        require(!JourneyServer.explore(data, progress, dim, new Vec3(30, 64, 0), stops), "arrival is idempotent");
+        require(data.player(UUID.randomUUID()).visited.isEmpty(), "visits are personal");
+        saved.getList("Players", 10).getCompound(0).remove("Visited");
+        require(JourneyCodec.load(saved).player(player).visited.isEmpty(), "old world loads without visits");
     }
 
     private static void checkMapObjectiveReads() {

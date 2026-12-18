@@ -5,6 +5,7 @@ import "./skin-editor.css";
 
 type Draft = { url: string; pixels: string; legacy: boolean; slim: boolean };
 const invalid = "Выберите PNG размером 64 × 64 или 64 × 32 пикселя.";
+class SkinFormatError extends Error {}
 
 // A slim arm has two unused columns at the end of its back face.
 function hasSlimArms(pixels: Uint8ClampedArray): boolean {
@@ -20,19 +21,20 @@ function hasSlimArms(pixels: Uint8ClampedArray): boolean {
 }
 
 export async function decodeSkin(file: File): Promise<Draft> {
-  if (file.size > 131072) throw new Error("Размер файла не должен превышать 128 КБ.");
+  if (file.size > 131072) throw new SkinFormatError("Размер файла не должен превышать 128 КБ.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const view = new DataView(bytes.buffer);
   if (bytes.length < 33 || view.getUint32(0) !== 0x89504e47 || view.getUint32(4) !== 0x0d0a1a0a ||
       view.getUint32(12) !== 0x49484452 || view.getUint32(16) !== 64 || ![32,64].includes(view.getUint32(20)))
-    throw new Error(invalid);
-  const image = await createImageBitmap(file).catch(() => { throw new Error(invalid); });
+    throw new SkinFormatError(invalid);
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 64;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new SkinFormatError("Не удалось открыть редактор скинов. Перезапустите лаунчер.");
+  const image = await createImageBitmap(file).catch(() => { throw new SkinFormatError(invalid); });
   const legacy = image.height === 32;
   try {
-    if (image.width !== 64 || image.height !== view.getUint32(20)) throw new Error(invalid);
+    if (image.width !== 64 || image.height !== view.getUint32(20)) throw new SkinFormatError(invalid);
     ctx.drawImage(image, 0, 0);
     if (legacy) {
       // The old layout reuses mirrored right limbs for the left side.
@@ -59,7 +61,7 @@ export async function decodeSkin(file: File): Promise<Draft> {
       pixels.data[i+3]=255;
     }
   }
-  if (!visible) throw new Error("Основной слой скина пуст.");
+  if (!visible) throw new SkinFormatError("Основной слой скина пуст.");
   ctx.putImageData(pixels,0,0);
   return { url:canvas.toDataURL(), pixels:btoa(String.fromCharCode(...pixels.data)), slim, legacy };
 }
@@ -131,11 +133,14 @@ export function SkinEditor({owner,character,skin,custom,onRefresh}:Props) {
   const [done,finish]=useState(false);
 
   async function pick(file:File) {
-    lock(true); fail(""); confirmReset(false); setDraft(undefined);
+    lock(true); fail(""); confirmReset(false);
+    setDraft(undefined); setSlim(undefined); turn(false);
     try {
       const next=await decodeSkin(file);
-      setDraft(next); setSlim(undefined); turn(false);
-    } catch (e) { fail(e instanceof Error?e.message:invalid); }
+      setDraft(next);
+    } catch (e) {
+      fail(e instanceof SkinFormatError ? e.message : "Не удалось прочитать файл скина. Выберите другой PNG.");
+    }
     finally { lock(false); }
   }
   async function save() {
@@ -174,7 +179,7 @@ export function SkinEditor({owner,character,skin,custom,onRefresh}:Props) {
             <small>64 × 64 или 64 × 32 · до 128 КБ</small>
             <strong>Модель рук</strong>
             <div className="skin-model">{["Steve","Alex"].map((name,i)=>
-              <button key={name} disabled={busy || (!draft && !skin) || legacy} aria-pressed={slim===!!i}
+              <button key={name} disabled={busy || !draft || legacy} aria-pressed={slim===!!i}
                 onClick={()=>setSlim(!!i)}>{name}</button>)}</div>
             <small>{legacy?"Для 64 × 32 доступна только модель Steve.":"Steve — обычные, Alex — узкие."}</small>
             {custom && <button disabled={busy} onClick={()=>{confirmReset(true);fail("");}}>Вернуть игровой скин</button>}

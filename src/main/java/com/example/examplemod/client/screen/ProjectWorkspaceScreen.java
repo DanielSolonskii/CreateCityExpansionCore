@@ -12,7 +12,9 @@ import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.*;
-import static com.example.examplemod.client.screen.WorldMapChrome.*;
+import static com.example.examplemod.client.screen.CommunityStyle.*;
+import static com.example.examplemod.client.screen.WorldMapChrome.rounded;
+import static com.example.examplemod.client.screen.WorldMapChrome.POSITIVE;
 
 /** A task workspace over the existing project lifecycle. Rows select, labelled buttons mutate. */
 public final class ProjectWorkspaceScreen extends CommunityPage {
@@ -33,13 +35,23 @@ public final class ProjectWorkspaceScreen extends CommunityPage {
     private void view(){send(WorkspaceRequest.Action.VIEW,null,0,false,"");}
     private void send(WorkspaceRequest.Action action,UUID target,int value,boolean flag,String text){if(pending!=null)return;pending=UUID.randomUUID();pendingAction=action;sent=net.minecraft.Util.getMillis();PacketDistributor.sendToServer(new WorkspaceRequest(pending,action,id,target,project==null?0:project.revision(),state.getLong("RoomRevision"),0,6,value,flag,text,0,0,0,0));}
     @Override public void tick(){if(!SocialHubScreen.unobstructed(this))return;long now=net.minecraft.Util.getMillis();if(pending!=null&&now-sent>8000){pending=null;result="timeout";received=now;}if(pending==null&&confirmation==null&&now-received>2000)view();}
-    private Component name(UUID who){return Component.literal(state.getCompound("Names").getString(who.toString()));}
+    private Component name(UUID who){return Component.literal(ClientPlayerNames.display(who,state.getCompound("Names").getString(who.toString())));}
     private Component status(){return Component.translatable("gui.createcityexpansioncore.projects.status."+project.status().name().toLowerCase(Locale.ROOT));}
     private void confirm(Component title,Runnable run){confirmation=run;confirmText=title;input.setFocused(false);CommunityFx.sound("open");}
     private void command(ProjectManager.Action action,UUID target,int stage,boolean flag){send(WorkspaceRequest.Action.PROJECT,target,stage,flag,action.name()+"\n"+(action==ProjectManager.Action.RETURN?draft:""));}
     private boolean executor(){return state.getBoolean("Executor");}
     @Override protected void draw(GuiGraphics g,float partial){
         rounded(g,12,12,596,60,6,RAISED);
+        if (project != null) {
+            int total = project.stages().size();
+            int complete = (int) project.stages().stream().filter(stage -> stage.done()).count();
+            if (total > 0) {
+                int filled = Math.round(570f * complete / total * CommunityFx.ease((net.minecraft.Util.getMillis() - changed) / 300.0));
+                rounded(g, 25, 60, 570, 4, 2, INSET);
+                if (filled > 0) g.fill(25, 60, 25 + filled, 64, complete == total ? POSITIVE : ACCENT);
+                g.drawCenteredString(font, complete + " / " + total, 557, 24, ACCENT);
+            }
+        }
         text(g,project==null?tr("workspace"):Component.literal(project.title()),25,23,490,TEXT);
         text(g,project==null?Component.translatable("gui.createcityexpansioncore.projects.result."+result):status().copy().append(" · ").append(Component.translatable("gui.createcityexpansioncore.projects.category."+project.category().name().toLowerCase(Locale.ROOT))),25,43,550,project!=null&&project.scope()==Project.Scope.SERVER?ACCENT:MUTED);
         String[] tabs={"overview","discussion","plan","passport"};for(int i=0;i<4;i++){int index=i;tabButton(g,i,4,tr(tabs[i]),new SocialHubScreen.Section[]{SocialHubScreen.Section.HOME,SocialHubScreen.Section.MESSAGES,SocialHubScreen.Section.CITY,SocialHubScreen.Section.PROFILE}[i],()->select(index),confirmation==null,tab==i);}
@@ -64,7 +76,7 @@ public final class ProjectWorkspaceScreen extends CommunityPage {
             if(state.getBoolean("CanManage")&&project.status()==Project.Status.OPEN)for(var applicant:project.applicants()){r=row(y,49);person(g,applicant.representative(),tr(applicant.kind()==Project.ApplicantKind.CITY?"city_representative":"applicant"),r.x()+10,r.y()+6,380);button(g,new SocialHubLayout.Rect(r.right()-140,r.y()+9,128,28),tr("assign"),()->confirm(tr("confirm_assign",name(applicant.representative())),()->command(applicant.kind()==Project.ApplicantKind.CITY?ProjectManager.Action.ASSIGN_CITY:ProjectManager.Action.ASSIGN,applicant.id(),0,false)),pending==null,false);y+=57;}
         }else if(tab==1){
             if(!state.getBoolean("CanDiscuss")){var r=row(0,70);text(g,tr("participants_only"),r.x()+12,r.y()+20,550,MUTED);}
-            for(Tag raw:state.getList("Chat",10)){var t=(CompoundTag)raw;var lines=font.split(Component.literal(t.getString("Text")),510);var r=row(y,36+lines.size()*12);card(g,r,t.getUUID("Author").equals(minecraft.player.getUUID())?ACCENT:0xff77bdd2);text(g,Component.literal(t.getString("Name")),r.x()+13,r.y()+9,350,ACCENT);text(g,date(t.getLong("Time")),r.right()-155,r.y()+9,140,MUTED);int ly=r.y()+28;for(var line:lines){g.drawString(font,line,r.x()+13,ly,TEXT,false);ly+=12;}y+=r.height()+8;}
+            for(Tag raw:state.getList("Chat",10)){var t=(CompoundTag)raw;var lines=font.split(Component.literal(t.getString("Text")),510);var r=row(y,36+lines.size()*12);card(g,r,t.getUUID("Author").equals(minecraft.player.getUUID())?ACCENT:MUTED);text(g,Component.literal(ClientPlayerNames.display(t.getUUID("Author"),t.getString("Name"))),r.x()+13,r.y()+9,350,ACCENT);text(g,date(t.getLong("Time")),r.right()-155,r.y()+9,140,MUTED);int ly=r.y()+28;for(var line:lines){g.drawString(font,line,r.x()+13,ly,TEXT,false);ly+=12;}y+=r.height()+8;}
             if(y==0&&state.getBoolean("CanDiscuss")){var r=row(0,60);text(g,tr("discussion_empty"),r.x()+12,r.y()+20,550,MUTED);}
         }else if(tab==2){
             var r=row(y,58);text(g,tr("plan_hint"),r.x()+12,r.y()+8,550,TEXT);text(g,tr("plan_proposals"),r.x()+12,r.y()+29,550,MUTED);y+=65;
@@ -77,7 +89,7 @@ public final class ProjectWorkspaceScreen extends CommunityPage {
         unclip(g);
         if(editor){input.setX(16);input.setY(layout.height()-64);input.render(g,(int)mx,(int)my,partial);hint(new SocialHubLayout.Rect(16,layout.height()-64,430,23),tr(tab==1?"message_hint":tab==2?"plan_label":"return_reason"));button(g,new SocialHubLayout.Rect(456,layout.height()-64,148,23),tr(tab==1?"send":tab==2?"draw_on_map":"return_reason"),()->{if(tab==1)send(WorkspaceRequest.Action.CHAT,null,0,false,draft);else if(tab==2)ProjectWorkspaceClient.openMap(this,project,state,draft);},pending==null&&!draft.isBlank()&&tab!=0,false);}
         button(g,layout.footer(0,2),tr("back"),this::onClose,confirmation==null,false);button(g,layout.footer(1,2),result.equals("ok")?tr("present",state.getList("Presence",10).size()):Component.translatable("gui.createcityexpansioncore.projects.result."+result),this::view,pending==null&&confirmation==null,false);
-        if(confirmation!=null){clearHits();g.fill(0,0,620,layout.height(),0xBB090F11);int top=layout.height()/2-70;panel(g,80,top,460,140);g.drawWordWrap(font,confirmText,96,top+16,428,TEXT);button(g,new SocialHubLayout.Rect(96,top+92,196,28),tr("cancel"),()->confirmation=null,true,false);button(g,new SocialHubLayout.Rect(308,top+92,216,28),tr("confirm"),()->{var run=confirmation;confirmation=null;run.run();},pending==null,true);}
+        if(confirmation!=null){clearHits();g.fill(0,0,620,layout.height(),0xBB000000 | (INSET & 0xffffff));int top=layout.height()/2-70;panel(g,80,top,460,140);g.drawWordWrap(font,confirmText,96,top+16,428,TEXT);button(g,new SocialHubLayout.Rect(96,top+92,196,28),tr("cancel"),()->confirmation=null,true,false);button(g,new SocialHubLayout.Rect(308,top+92,216,28),tr("confirm"),()->{var run=confirmation;confirmation=null;run.run();},pending==null,true);}
     }
     private void person(GuiGraphics g,UUID id,Component label,int x,int y,int width){var info=minecraft.getConnection().getPlayerInfo(id);PlayerFaceRenderer.draw(g,info==null?DefaultPlayerSkin.get(id):info.getSkin(),x,y,28);text(g,label,x+37,y,width-45,MUTED);text(g,name(id),x+37,y+16,width-45,TEXT);}
     private Component date(long time){return time<=0?tr("unknown"):Component.literal(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yy HH:mm").withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.ofEpochMilli(time)));}

@@ -59,10 +59,26 @@ public final class JourneyMapLayer {
         }
         boolean reduced=map.reducedMotion()||JourneyClient.reduced();long now=net.minecraft.Util.getMillis();
         var selected=markers.stream().filter(m->m.id.equals(target)).findFirst().orElse(null);
-        if(selected!=null&&selected.point.dimension().equals(dim.toString())&&!selected.route.isEmpty()){
+        if (selected != null && selected.point.dimension().equals(dim.toString())
+                && (selected.onMap || editor != null && !editor.previewing())) {
             var path=editor==null?JourneyClient.displayPath(selected):JourneyClient.path(selected);
-            for(int i=1;i<path.size();i++)line(g,map,path.get(i-1),path.get(i),0xb0d0ad73);
-            for(int i=0;i<path.size()-1;i++){var p=path.get(i);int px=map.worldToScreenX(p.x()+.5),py=map.worldToScreenY(p.z()+.5);if(px>x+8&&px<x+w-8&&py>y+8&&py<y+h-8){diamond(g,px,py,3,BRASS);}}
+            if (editor == null && mc.player != null && mc.player.level().dimension().location().equals(dim)) {
+                var feet = mc.player.blockPosition();
+                line(g, map, new Point(dim.toString(), feet.getX(), feet.getY(), feet.getZ()), path.getFirst(), BRASS);
+            }
+            for (int i = 1; i < path.size(); i++) line(g, map, path.get(i-1), path.get(i), 0xbaffc56d);
+            for (int i = 0; i < path.size()-1; i++) {
+                var p = path.get(i);
+                int px = map.worldToScreenX(p.x()+.5), py = map.worldToScreenY(p.z()+.5);
+                if (px > x+8 && px < x+w-8 && py > y+8 && py < y+h-8) {
+                    if (i == 0 && editor == null) {
+                        int radius = reduced ? 5 : 5 + (int) (now % 1400 / 470);
+                        circle(g, px, py, radius, BRASS);
+                    }
+                    diamond(g, px, py, 4, SURFACE);
+                    diamond(g, px, py, 3, BRASS);
+                }
+            }
         }
         if(editor!=null){var steps=editor.expedition();for(int i=0;i<steps.size();i++){var m=steps.get(i);if(!m.point.dimension().equals(dim.toString()))continue;if(i>0)line(g,map,steps.get(i-1).point,m.point,0x55d0ad73);int px=map.worldToScreenX(m.point.x()+.5),py=map.worldToScreenY(m.point.z()+.5);String label=Integer.toString(i+1); map.labels().offer("step/"+m.id,label,BRASS,px,py,16,mc.font.width(label),MapLabelLayout.Priority.TARGET);}}
         var ordered=new ArrayList<>(markers);
@@ -91,9 +107,12 @@ public final class JourneyMapLayer {
             next.add(hit); markerById.put(m.id,m); byMarker.put(m.id,hit);
             boolean over=!hud && Math.hypot(mx-hit.x,my-hit.y)<=hit.radius;
             boolean done=!testing && editor==null && !active && completed.contains(m.id) && !unfinished.contains(m.id);
-            mark(g,hit.x,hit.y,m,active,over,now,reduced,done);
+            if (hud && active && Math.hypot(hit.x - x - w / 2.0, hit.y - y - h / 2.0) < hit.radius + 6) {
+                circle(g, hit.x, hit.y, 8, SURFACE);
+                circle(g, hit.x, hit.y, 9, BRASS);
+            } else mark(g,hit.x,hit.y,m,active,over,now,reduced,done);
             map.labels().reserve(hit.x-hit.radius,hit.y-hit.radius,2*hit.radius+1,2*hit.radius+1);
-            if (hit.count>1) {
+            if (hit.count > 1 && !(hud && active)) {
                 String count=Integer.toString(hit.count);
                 map.labels().offer("journey/count/"+m.id,count,BRASS,hit.x,hit.y,hit.radius+3,mc.font.width(count),
                         active?MapLabelLayout.Priority.TARGET:MapLabelLayout.Priority.NODE);

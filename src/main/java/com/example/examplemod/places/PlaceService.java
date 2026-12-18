@@ -109,8 +109,8 @@ public final class PlaceService {
         return actor.hasPermissions(2) || mayPublish(CityManager.get(actor.getServer().overworld()),actor.getUUID(),p,position);
     }
     private static boolean mayPublish(CityManager cities,UUID publisher,AtlasPlace p,BlockPos position){
-        var city=cities.getCityAt(p.dimension(),position);
-        return city==null || city.canManageInfrastructure(publisher);
+        var land=cities.territoryAt(p.dimension(),position);
+        return land.isWilderness() || land.city()!=null && land.city().canManageInfrastructure(publisher);
     }
     private static boolean publisherAuthorized(MinecraftServer server,AtlasPlace p,BlockPos icon,List<BlockPos> entrances){
         var cities=CityManager.get(server.overworld());

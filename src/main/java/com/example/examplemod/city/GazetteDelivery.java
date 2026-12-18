@@ -34,7 +34,13 @@ public final class GazetteDelivery {
         var paper = CityGazette.get(server);
         var next = new Delivery(menu.containerId, publisher.getId(), paper.revision());
         if (next.equals(delivered.get(player))) return;
-        var stories = paper.edition(publisher.getId());
+        var stories = paper.edition(publisher.getId(), server);
+        if (player.connection.hasChannel(GazetteEditionPayload.V4.TYPE)) {
+            PacketDistributor.sendToPlayer(player, new GazetteEditionPayload.V4(new GazetteEditionPayload(menu.containerId,stories)));
+            delivered.put(player,next);
+            return;
+        }
+        stories = stories.stream().filter(s -> s.kind().ordinal() <= CityGazette.Kind.CITY_REGISTER.ordinal()).toList();
         if (player.connection.hasChannel(GazetteEditionPayload.V3.TYPE)) {
             PacketDistributor.sendToPlayer(player, new GazetteEditionPayload.V3(new GazetteEditionPayload(menu.containerId,stories)));
             delivered.put(player,next);

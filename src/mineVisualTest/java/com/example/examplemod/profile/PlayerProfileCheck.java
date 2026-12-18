@@ -1,5 +1,7 @@
 package com.example.examplemod.profile;
 
+import com.example.examplemod.auth.PlayerDisplayNames;
+import com.example.examplemod.auth.PlayerNames;
 import com.example.examplemod.client.screen.PlayerProfileLayout;
 import com.example.examplemod.network.*;
 import com.example.examplemod.projects.*;
@@ -23,8 +25,29 @@ public final class PlayerProfileCheck {
         require(rejected, message);
     }
     public static void main(String[] args) {
-        settings(); history(); packets(); layout(); budget();
+        displayNames(); settings(); history(); packets(); layout(); budget();
         System.out.println("PASS: " + checks + " player profile privacy, persistence, participation and UI checks");
+    }
+    private static void displayNames() {
+        UUID player = UUID.fromString("deadbeef-0123-4567-89ab-cdef00000000");
+        String compact = player.toString().replace("-", "");
+        for (String value : List.of(player.toString(), compact.toUpperCase(Locale.ROOT), "{"+player+"}",
+                "UUID: "+player, "Player "+player, "Игрок "+player)) {
+            require(player.equals(PlayerDisplayNames.id(value)), "full identifier recognised");
+            require(PlayerDisplayNames.placeholder(null,value), "raw player identifier cannot be a label");
+        }
+        for (String value : List.of(" ", "cs1234567890abcd", "Игрок deadbeef", "Player DEADBEEF",
+                "deadbeef", PlayerDisplayNames.UNKNOWN)) {
+            require(PlayerDisplayNames.orElse(player,value,"Builder").equals("Builder"), "placeholder replaced");
+            require(PlayerDisplayNames.id(value)==null, "partial identifiers cannot resolve an account");
+        }
+        require(!PlayerDisplayNames.placeholder(null,"deadbeef"), "valid hexadecimal nickname without ID");
+        require(!PlayerDisplayNames.placeholder(player,"feedface"), "other hexadecimal nickname");
+        require(!PlayerDisplayNames.placeholder(player,"Player"), "ordinary player name remains valid");
+        require(PlayerDisplayNames.id("1-2-3-4-5")==null, "short UUID syntax is not an account");
+        require(PlayerNames.historical(null,player,"Alex").equals("Alex"), "historical nickname preserved");
+        require(PlayerNames.historical(null,player,compact).equals(PlayerDisplayNames.UNKNOWN),
+                "missing historical identity has a neutral label");
     }
     private static void settings() {
         UUID owner = UUID.randomUUID(), stranger = UUID.randomUUID();
@@ -91,7 +114,10 @@ public final class PlayerProfileCheck {
         require(publicStats.equals(List.of(72000L, 100L, HIDDEN, 1L, HIDDEN, HIDDEN)), "hidden values removed before serialization");
         require(PlayerProfile.publicValues(source, settings, true).equals(source), "owner can inspect all measured stats");
         var p = new PlayerProfile(owner, "Builder", false, "", "", settings, "Builder", "skin", "sig", publicStats, 1, 0,
-                List.of(new ProjectEntry(UUID.randomUUID(), "Town hall", false, ProjectEntry.EXECUTOR)));
+                List.of(new ProjectEntry(UUID.randomUUID(), "Town hall", false, ProjectEntry.EXECUTOR),
+                        new ProjectEntry(UUID.randomUUID(),"Central",true,ProjectEntry.SUPPLIER | ProjectEntry.EXECUTOR,
+                                "minecraft:overworld",555L,true,67)),1);
+        require(p.totalProjects()==2 && p.completed()==1,"ongoing sites count toward pages only");
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
             var request = new ProfileRequestPayload(UUID.randomUUID(), owner, true, 0, settings);

@@ -16,7 +16,8 @@ abstract class MiniAppContract {
     final long telegram=(UUID.randomUUID().getMostSignificantBits()&0x7fffffff)+10000000000L;
     final String username="mini"+owner.toString().replace("-","").substring(0,10);
     @BeforeEach void fixture(){
-        Timestamp now=Timestamp.from(Instant.now());
+        // ServerTelemetryBridge sends millisecond timestamps, as do the first city snapshots.
+        Timestamp now=Timestamp.from(Instant.ofEpochMilli(System.currentTimeMillis()));
         for(UUID id:List.of(owner,other)){
             db.update("INSERT INTO platform_user(id,status,created_at,updated_at) VALUES(?,'ACTIVE',?,?)",id,now,now);
             db.update("INSERT INTO account_credentials(platform_user_id,username,password_hash) VALUES(?,?,?)",id,id.equals(owner)?username:"peer"+id.toString().substring(0,8),"private-password-hash".repeat(4));

@@ -30,13 +30,6 @@ public final class ItemSelectorOverlay {
     private static final int HEADER_H = 46;
     private static final int FOOTER_H = 15;
 
-    private static final int COLOR_PANEL = 0xF5151B1E;
-    private static final int COLOR_CELL = 0xFF20272B;
-    private static final int COLOR_CELL_HOVER = 0xFF31404A;
-    private static final int COLOR_BORDER = 0xFFD09A3A;
-    private static final int COLOR_TEXT = 0xFFE2E6E7;
-    private static final int COLOR_MUTED = 0xFF8F9A9E;
-
     private record Entry(ResourceLocation id, Item item, String name, String modName) {
         String nameKey() {
             return name.toLowerCase(Locale.ROOT);
@@ -180,11 +173,11 @@ public final class ItemSelectorOverlay {
         // Затемнение подложки: клики по ней блокируются в mouseClicked.
         graphics.fill(0, 0, screenW, screenH, 0x96000000);
         faces.beginFrame();
-        WorldMapChrome.panel(graphics,x,y,w,h);
+        CommunityStyle.panel(graphics,x,y,w,h);
 
         graphics.drawString(minecraft.font,
                 Component.translatable("gui.createcityexpansioncore.item_selector.title"),
-                x + PAD, y + 11, COLOR_TEXT, false);
+                x + PAD, y + 11, CommunityStyle.TEXT, false);
 
         // Кнопка закрытия.
         var close = closeBounds();
@@ -199,7 +192,7 @@ public final class ItemSelectorOverlay {
         int cols = columns();
         int rowCount = rows();
 
-        graphics.fill(gx, gy, gx + gridW(), gy + gridH(), 0xE0101518);
+        graphics.fill(gx, gy, gx + gridW(), gy + gridH(), CommunityStyle.INSET);
 
         CityPylonWorkspace.clip(graphics,gx, gy, gx + gridW(), gy + gridH());
         int hoverIndex = -1;
@@ -216,16 +209,16 @@ public final class ItemSelectorOverlay {
         }
         graphics.disableScissor();
 
-        graphics.renderOutline(gx, gy, gridW(), gridH(), 0xFF30383C);
+        graphics.renderOutline(gx, gy, gridW(), gridH(), CommunityStyle.EDGE);
 
         Component footer = Component.translatable(
                 "gui.createcityexpansioncore.item_selector.count", filtered.size());
-        graphics.drawString(minecraft.font, footer, x + PAD, y + h - 12, COLOR_MUTED, false);
+        graphics.drawString(minecraft.font, footer, x + PAD, y + h - 12, CommunityStyle.MUTED, false);
 
         if (maxScroll() > 0) {
             Component scrollHint = Component.translatable("gui.createcityexpansioncore.item_selector.scroll");
             graphics.drawString(minecraft.font, scrollHint,
-                    x + w - PAD - minecraft.font.width(scrollHint), y + h - 12, COLOR_MUTED, false);
+                    x + w - PAD - minecraft.font.width(scrollHint), y + h - 12, CommunityStyle.MUTED, false);
         }
 
         if (hoverIndex >= 0 && hoverIndex < filtered.size()) {

@@ -1,0 +1,25 @@
+[Unit]
+Description=RE:CREATED Discord city channels
+After=network-online.target create-server-backend.service
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=recreated-discord-cities
+StateDirectoryMode=0700
+WorkingDirectory=/opt/create-server/discord-cities
+Environment=DISCORD_STATE=/var/lib/recreated-discord-cities/state.json
+EnvironmentFile=/etc/recreated-discord-cities.env
+LoadCredential=discord-token:/etc/recreated-discord-status.token
+LoadCredential=sync-secret:/etc/recreated-discord-sync.key
+ExecStart=/opt/create-server/discord-cities/node bot.js
+Restart=always
+RestartSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

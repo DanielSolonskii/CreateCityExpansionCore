@@ -1,5 +1,7 @@
 package com.example.examplemod.client.cutscene;
 
+import com.example.examplemod.client.screen.CommunityPalette;
+
 import com.example.examplemod.client.screen.AtlasFormStyle;
 
 import com.example.examplemod.CreateCityExpansionCore;
@@ -251,9 +253,9 @@ public final class CutsceneCueScreen extends Screen {
             color = 0;
         }
         graphics.fill(x, y, x + 16, y + 16, BORDER);
-        graphics.fill(x + 1, y + 1, x + 15, y + 15, 0xFF111722);
-        graphics.fill(x + 1, y + 1, x + 8, y + 8, 0xFF677386);
-        graphics.fill(x + 8, y + 8, x + 15, y + 15, 0xFF677386);
+        graphics.fill(x + 1, y + 1, x + 15, y + 15, CommunityPalette.INSET);
+        graphics.fill(x + 1, y + 1, x + 8, y + 8, 0xff776e5f);
+        graphics.fill(x + 8, y + 8, x + 15, y + 15, 0xff776e5f);
         graphics.fill(x + 1, y + 1, x + 15, y + 15, color);
     }
 

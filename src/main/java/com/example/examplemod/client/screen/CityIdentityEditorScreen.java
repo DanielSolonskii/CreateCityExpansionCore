@@ -86,34 +86,34 @@ public final class CityIdentityEditorScreen extends Screen {
         if (waiting && --waitTicks <= 0) { waiting = false; status = "timeout"; descriptionBox.setEditable(true); }
     }
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, width, height, 0xF510171A);
-        graphics.renderOutline(left, 2, span, height - 4, 0xFF9B7845);
-        graphics.drawString(font, font.plainSubstrByWidth(profile.name(), span / 2), left + 8, 10, 0xFFD3A363, false);
+        graphics.fill(0, 0, width, height, CommunityStyle.INSET);
+        CommunityStyle.panel(graphics, left, 2, span, height - 4);
+        graphics.drawString(font, font.plainSubstrByWidth(profile.name(), span / 2), left + 8, 10, CommunityStyle.ACCENT, false);
         if (!status.isEmpty()) graphics.drawString(font, font.plainSubstrByWidth(text(status).getString(), span / 2 - 12), left + span / 2, 10, 0xFFE7C785, false);
         for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) graphics.fill(canvasX + x * scale, canvasY + y * scale,
-                canvasX + (x + 1) * scale, canvasY + (y + 1) * scale, (x + y) % 2 == 0 ? 0xFF263036 : 0xFF303C42);
+                canvasX + (x + 1) * scale, canvasY + (y + 1) * scale, (x + y) % 2 == 0 ? CommunityStyle.INSET : CommunityStyle.RAISED);
         CityEmblemRenderer.draw(graphics, new CityIdentity("", canvas.image()), colour, canvasX, canvasY, scale);
-        graphics.renderOutline(canvasX - 1, canvasY - 1, 32 * scale + 2, 32 * scale + 2, 0xFFD3A363);
+        graphics.renderOutline(canvasX - 1, canvasY - 1, 32 * scale + 2, 32 * scale + 2, CommunityStyle.ACCENT);
         int fieldX = canvasX + scale * 32 + 16;
-        graphics.drawString(font, text("description"), fieldX, 26, 0xFFE7E8DB, false);
+        graphics.drawString(font, text("description"), fieldX, 26, CommunityStyle.TEXT, false);
         graphics.enableScissor(fieldX, 60, left + span - 8, Math.max(61, height - 94));
-        graphics.drawWordWrap(font, status.equals("conflict") || status.equals("forbidden") || status.equals("discard") || status.equals("timeout") ? text(status) : Component.literal(description), fieldX, 60, Math.max(40, left + span - fieldX - 8), 0xFFA5B3B4);
+        graphics.drawWordWrap(font, status.equals("conflict") || status.equals("forbidden") || status.equals("discard") || status.equals("timeout") ? text(status) : Component.literal(description), fieldX, 60, Math.max(40, left + span - fieldX - 8), CommunityStyle.MUTED);
         graphics.disableScissor();
         int swatchStep = Math.min(24, (span - 88) / 16), swatchX = left + 78;
-        graphics.drawString(font, text("colour"), left + 8, height - 86, 0xFFA5B3B4, false);
-        graphics.drawString(font, text("ink"), left + 8, height - 70, 0xFFA5B3B4, false);
+        graphics.drawString(font, text("colour"), left + 8, height - 86, CommunityStyle.MUTED, false);
+        graphics.drawString(font, text("ink"), left + 8, height - 70, CommunityStyle.MUTED, false);
         for (int i = 0; i < 16; i++) {
             int x = swatchX + i * swatchStep;
             graphics.fill(x, height - 88, x + swatchStep - 2, height - 76, 0xFF000000 | CityColors.PALETTE.get(i));
-            graphics.fill(x, height - 72, x + swatchStep - 2, height - 60, i == 0 ? 0xFF303C42 : CityIdentity.colour(i, colour));
-            if (CityColors.PALETTE.get(i) == colour) graphics.renderOutline(x - 1, height - 89, swatchStep, 14, 0xFFE7E8DB);
-            if (i == ink) graphics.renderOutline(x - 1, height - 73, swatchStep, 14, 0xFFE7E8DB);
+            graphics.fill(x, height - 72, x + swatchStep - 2, height - 60, i == 0 ? CommunityStyle.RAISED : CityIdentity.colour(i, colour));
+            if (CityColors.PALETTE.get(i) == colour) graphics.renderOutline(x - 1, height - 89, swatchStep, 14, CommunityStyle.TEXT);
+            if (i == ink) graphics.renderOutline(x - 1, height - 73, swatchStep, 14, CommunityStyle.TEXT);
         }
         save.active = !waiting && dirty() && CityIdentity.valid(description, canvas.image());
         cancel.setMessage(text(discard ? "discard_confirm" : "cancel"));
-        super.render(graphics, mouseX, mouseY, partialTick);
+        for (var widget : this.renderables) widget.render(graphics, mouseX, mouseY, partialTick);
         for (int i = 0; i < 3; i++) if (i == 0 && !filling || i == 1 && filling || i == 2 && mirror)
-            graphics.renderOutline(tools[i].getX(), tools[i].getY(), tools[i].getWidth(), tools[i].getHeight(), 0xFFD3A363);
+            graphics.renderOutline(tools[i].getX(), tools[i].getY(), tools[i].getWidth(), tools[i].getHeight(), CommunityStyle.ACCENT);
         if (mouseX >= canvasX && mouseX < canvasX + 32 * scale && mouseY >= canvasY && mouseY < canvasY + 32 * scale)
             graphics.renderTooltip(font, Component.translatable("gui.createcityexpansioncore.city.identity.tool_hint", text(filling ? "fill" : "brush"), mirror ? text("mirror") : Component.empty()), mouseX, mouseY);
     }

@@ -4,13 +4,13 @@ import net.minecraft.client.gui.GuiGraphics;
 
 /** Makes the Community chrome available to the Cargo screens. */
 public final class LogisticsCommunityChrome {
-    public static final int SIDEBAR = WorldMapChrome.INSET;
-    public static final int PANEL = WorldMapChrome.SURFACE;
-    public static final int RAISED = WorldMapChrome.RAISED;
-    public static final int EDGE = WorldMapChrome.EDGE;
-    public static final int TEXT = WorldMapChrome.TEXT;
-    public static final int MUTED = WorldMapChrome.MUTED;
-    public static final int ACCENT = WorldMapChrome.ACCENT;
+    public static final int SIDEBAR = CommunityPalette.INSET;
+    public static final int PANEL = CommunityPalette.SURFACE;
+    public static final int RAISED = CommunityPalette.RAISED;
+    public static final int EDGE = CommunityPalette.EDGE;
+    public static final int TEXT = CommunityPalette.TEXT;
+    public static final int MUTED = CommunityPalette.MUTED;
+    public static final int ACCENT = CommunityPalette.ACCENT;
 
     private LogisticsCommunityChrome() {}
 
@@ -34,7 +34,15 @@ public final class LogisticsCommunityChrome {
                           boolean hover, boolean pressed, boolean focused, boolean reduced) {
             var bounds = new WorldMapUiLayout.Rect(x, y, width, height);
             motion.update(System.nanoTime(), reduced, enabled && hover, enabled && pressed, selected);
-            WorldMapChrome.atlasControl(graphics, bounds, enabled, primary, danger, false, motion, hover, selected);
+            int tint = danger ? 0xffba614f : primary || selected ? ACCENT : 0xffa4bb82;
+            double over = reduced ? (hover ? 1 : 0) : motion.hovered;
+            int edge = !enabled ? CommunityPalette.DISABLED_EDGE : hover || selected ? tint : primary ? CommunityPalette.PRIMARY_EDGE : EDGE;
+            int fill = !enabled ? SIDEBAR : danger ? 0xff522d28 : primary ? CommunityPalette.PRIMARY :
+                    selected ? CommunityPalette.SELECTED : RAISED;
+            WorldMapChrome.rounded(graphics,x,y,width,height,4,edge);
+            WorldMapChrome.rounded(graphics,x+1,y+1,width-2,height-2,3,fill);
+            if (enabled && over > 0) WorldMapChrome.rounded(graphics,x+1,y+1,width-2,height-2,3,
+                    ((int)(over*(pressed ? 62 : 27)) << 24) | (tint & 0xffffff));
             if (enabled && focused && width > 8 && height > 8) {
                 graphics.hLine(x + 4, bounds.right() - 5, bounds.bottom() - 2, ACCENT);
             }

@@ -1,5 +1,7 @@
 package com.example.examplemod.client.uiedit;
 
+import com.example.examplemod.client.screen.CommunityPalette;
+
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -31,18 +33,18 @@ public final class UiEditOverlay {
 
     private static final int COLOR_LINE = 0x99FFFFFF;
     private static final int COLOR_LINE_HOVER = 0xFFFFFFFF;
-    private static final int COLOR_LINE_SELECTED = 0xFFE0B04A;
-    private static final int COLOR_FILL_SELECTED = 0x30E0B04A;
-    private static final int COLOR_BAR_BG = 0xD8141A1F;
-    private static final int COLOR_BUTTON_BG = 0xFF20282E;
-    private static final int COLOR_BUTTON_BG_HOVER = 0xFF2C373F;
-    private static final int COLOR_BUTTON_BORDER = 0xFF3A464E;
-    private static final int COLOR_PANEL_BG = 0xF012171B;
-    private static final int COLOR_TEXT = 0xFFE8ECEF;
-    private static final int COLOR_TEXT_DIM = 0xFF9AA6AD;
-    private static final int COLOR_BRASS = 0xFFE0B04A;
+    private static final int COLOR_LINE_SELECTED = CommunityPalette.ACCENT;
+    private static final int COLOR_FILL_SELECTED = 0x30ffc56d;
+    private static final int COLOR_BAR_BG = 0xed191815;
+    private static final int COLOR_BUTTON_BG = CommunityPalette.SURFACE;
+    private static final int COLOR_BUTTON_BG_HOVER = CommunityPalette.RAISED;
+    private static final int COLOR_BUTTON_BORDER = CommunityPalette.EDGE;
+    private static final int COLOR_PANEL_BG = 0xf0282621;
+    private static final int COLOR_TEXT = CommunityPalette.TEXT;
+    private static final int COLOR_TEXT_DIM = CommunityPalette.MUTED;
+    private static final int COLOR_BRASS = CommunityPalette.ACCENT;
     private static final int COLOR_DIRTY = 0xFFFF9A73;
-    private static final int COLOR_TOOLTIP_BG = 0xF010151A;
+    private static final int COLOR_TOOLTIP_BG = 0xf0191815;
 
     private UiEditOverlay() {
     }

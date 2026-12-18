@@ -47,8 +47,15 @@ public final class DcBridgeDualGameTest {
         h.assertTrue(level.getBlockState(pos.east().above()).isAir(),"No extra connector block");
         h.assertTrue(port.terminal().connections.size()==1,"Bridge retains native cable");
         var saved=new net.minecraft.nbt.CompoundTag();port.write(saved,level.registryAccess(),false);
+        var original = port.terminal().connections.getFirst();
+        if (bridgeFirst) {
+            var old = saved.getList("TerminalCables", 10).getCompound(0);
+            old.putLong("Pos", remote.asLong());
+            old.remove("Pos2");
+        }
         port.terminal().connections.clear();port.read(saved,level.registryAccess(),false);
         h.assertTrue(port.terminal().connections.size()==1,"Cable survives save/read");
+        h.assertTrue(original.equals(port.terminal().connections.getFirst()), "Both cable ends, type and visibility survive reload");
         var endpoint=port.terminal().getCablePosition();
         h.assertTrue(Math.abs(endpoint.y()+.5-(pos.getY()+13.5/16))<1e-6,"Cable ends at copper terminal height");
         Consumer<AddToElectricGraphEvent> circuit=event->{if(event.level!=level)return;
@@ -62,7 +69,7 @@ public final class DcBridgeDualGameTest {
             h.assertTrue(root.outputWatts()>40,"Actual TFMG wire powers EE load: "+root.readings(true)+" / "+root.readings(false));
             var connector=(com.drmangotea.tfmg.content.electricity.connection.cables.CableConnectorBlockEntity)level.getBlockEntity(remote);
             level.destroyBlock(pos.east(),false);
-            h.runAfterDelay(5,()->{h.assertTrue(connector.connections.isEmpty(),"Native endpoint cleans up dismantled bridge");h.succeed();});
+            h.startSequence().thenExecuteAfter(5,()->{h.assertTrue(connector.connections.isEmpty(),"Native endpoint cleans up dismantled bridge");h.succeed();});
         });
     }
     private static DcBridgeEntity place(GameTestHelper h, BlockPos pos, Direction facing) {
@@ -128,7 +135,7 @@ public final class DcBridgeDualGameTest {
             h.assertTrue(load.getData().getVoltage()>100,"TFMG top connector supplies load");
             h.assertTrue(root.readingWatts(false)<=root.readingWatts(true)+20,"No duplicated energy");
             level.destroyBlock(pos.east(),false);
-            h.runAfterDelay(12,()->{h.assertTrue(level.getBlockState(pos).isAir(),"Controller removed with TFMG section");h.assertTrue(load.getData().getVoltage()==0,"Load loses power after dismantling");h.succeed();});
+            h.startSequence().thenExecuteAfter(12,()->{h.assertTrue(level.getBlockState(pos).isAir(),"Controller removed with TFMG section");h.assertTrue(load.getData().getVoltage()==0,"Load loses power after dismantling");h.succeed();});
         });
     }
     @GameTest(template="power_bridge_empty",timeoutTicks=60)
@@ -167,7 +174,7 @@ public final class DcBridgeDualGameTest {
             var tag=new net.minecraft.nbt.CompoundTag();root.write(tag,level.registryAccess(),true);
             h.assertTrue(tag.getDouble("InputVolts")>0 && tag.getDouble("OutputVolts")>0,"Both live readings synced to client");
             level.destroyBlock(source,false);
-            h.runAfterDelay(15,()->{h.assertTrue(root.outputWatts()==0,"No phantom power after input removal");h.succeed();});
+            h.startSequence().thenExecuteAfter(15,()->{h.assertTrue(root.outputWatts()==0,"No phantom power after input removal");h.succeed();});
         });
     }
 }

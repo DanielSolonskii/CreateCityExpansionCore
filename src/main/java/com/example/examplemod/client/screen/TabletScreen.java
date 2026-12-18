@@ -32,7 +32,7 @@ public final class TabletScreen extends Screen implements CutsceneCatalogClient.
     private static final int GAP = 8;
     private static final int CASE = 0xFF2C2824;
     private static final int CASE_EDGE = 0xFF8C6C4C;
-    private static final int DISPLAY = 0xFF151D21;
+    private static final int DISPLAY = CommunityPalette.INSET;
     private static final int CATALOG_ROW = 23;
 
     private enum Page {
@@ -204,7 +204,7 @@ public final class TabletScreen extends Screen implements CutsceneCatalogClient.
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, width, height, 0xB5111518);
+        graphics.fill(0, 0, width, height, 0xb5110f0b);
         rounded(graphics, left, top + 4, frameWidth, frameHeight, 12, 0x80000000);
         rounded(graphics, left, top, frameWidth, frameHeight, 12, CASE_EDGE);
         rounded(graphics, left + 1, top + 1, frameWidth - 2, frameHeight - 2, 11, CASE);

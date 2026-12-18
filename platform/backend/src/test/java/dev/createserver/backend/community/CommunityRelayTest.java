@@ -18,6 +18,49 @@ class CommunityRelayTest {
     @BeforeEach void fixture(){var now=Timestamp.from(Instant.now());db.update("INSERT INTO platform_user(id,status,created_at,updated_at) VALUES(?,'ACTIVE',?,?)",owner,now,now);db.update("INSERT INTO minecraft_identity(minecraft_uuid,platform_user_id,current_name) VALUES(?,?,'Friend')",minecraft,owner);db.update("INSERT INTO telegram_identity(telegram_user_id,platform_user_id,verified_at) VALUES(?,?,?)",telegram,owner,now);}
     CommunityRelayController.Notice notice(String kind){long now=System.currentTimeMillis();return new CommunityRelayController.Notice(UUID.randomUUID(),minecraft,peer,"Friend",kind,"",kind.equals("INVITE")?UUID.randomUUID():null,kind.equals("INVITE")?UUID.randomUUID():null,now,now);}
     void enqueue(CommunityRelayController.Notice n){service.exchange(new CommunityRelayController.Exchange("community-test",List.of(n),List.of(),List.of(new CommunityRelayController.Policy(minecraft,true,false,true,false))));}
+    private CommunityRelayController.Notice transfer(String amount) {
+        long now = System.currentTimeMillis();
+        return new CommunityRelayController.Notice(UUID.randomUUID(), minecraft, peer, "Sender", "CR_IN", amount,
+                null, null, now, now);
+    }
+
+    @Test void financeIsOwnerBoundReadOnlyAndNeverCoalesced() {
+        var first = transfer("1200");
+        var second = transfer("1200");
+        var batch = new CommunityRelayController.Exchange("community-test", List.of(first, second), List.of(),
+                List.of(new CommunityRelayController.Policy(minecraft, true, true, false, true)));
+        service.exchange(batch);
+        service.exchange(batch);
+        var received = new HashSet<UUID>();
+        for (int i = 0; i < 2; i++) {
+            var n = service.claim().getFirst();
+            assertThat(n.telegramUserId()).isEqualTo(telegram);
+            assertThat(n.text()).isEqualTo("1200");
+            assertThat(n.peer()).isEqualTo("Sender");
+            received.add(n.id());
+            service.ack(new CommunityRelayController.DeliveryAck(n.id(), n.attemptToken(), "SENT"));
+        }
+        assertThat(received).containsExactlyInAnyOrder(first.id(), second.id());
+        assertThat(service.claim()).isEmpty();
+        assertThatThrownBy(() -> service.action(new CommunityRelayController.BotAction(telegram, first.id(),
+                "MUTE", "", UUID.randomUUID()))).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test void financeRespectsLatestPrivacySettings() {
+        enqueue(transfer("450"));
+        var notice = service.claim().getFirst();
+        assertThat(notice.kind()).isEqualTo("CR_IN");
+        assertThat(notice.text()).isEmpty();
+        assertThat(notice.peer()).isEmpty();
+        enqueue(transfer("400"));
+        service.exchange(new CommunityRelayController.Exchange("community-test", List.of(), List.of(),
+                List.of(new CommunityRelayController.Policy(minecraft, false, true, false, false))));
+        assertThat(service.claim()).isEmpty();
+    }
+
+    @Test void financeAcceptsNoFreeText() {
+        assertThatThrownBy(() -> enqueue(transfer("payment memo"))).isInstanceOf(RuntimeException.class);
+    }
     @Test void lostAcknowledgementOnlyMarksTheAttemptedNoticeUncertain() {
         var expected = new HashSet<UUID>();
         for (int i = 0; i < 3; i++) {

@@ -8,6 +8,8 @@ import java.util.function.IntUnaryOperator;
 /** CR escrow and settlement flags live INSIDE EconomyManager's save alongside actual balances. */
 public final class CargoCommerceBook {
     public interface Accounts {
+        default boolean treaty(com.example.examplemod.diplomacy.TreatyBook.Kind kind,
+                               OwnerRef owner, OwnerRef guest) { return false; }
         long balance(OwnerRef owner);boolean debit(OwnerRef owner,long amount);boolean canCredit(OwnerRef owner,long amount);void credit(OwnerRef owner,long amount);long maximum();void dirty();
         default OwnerRef saleRecipient(UUID offer,OwnerRef seller){return seller;}
         default void revenue(OwnerRef owner,long amount){credit(owner,amount);}
@@ -42,6 +44,9 @@ public final class CargoCommerceBook {
     private final Map<UUID,CompoundTag> carrierTerms=new HashMap<>();
     public CargoCommerceBook(Accounts accounts){this.accounts=accounts;}
     public List<Offer> offers(){return List.copyOf(offers.values());}
+    public int activeOfferCount() { return availableOfferIds.size(); }
+    /** Orders still awaiting settlement, cancellation or reconciliation. */
+    public int pendingCheckCount() { return pendingChecks.size(); }
     List<Offer> mapCandidates(int limit) {
         return availableOfferIds.stream().limit(limit).map(offers::get).toList();
     }
@@ -81,11 +86,18 @@ public final class CargoCommerceBook {
     /** Trusted recovery only: restores the same frozen offer after its durable physical receipt was verified. */
     public boolean reopen(UUID id){var o=offers.get(id);if(o==null||o.remaining()<=0||o.active())return false;storeOffer(new Offer(id,o.creator(),o.owner(),o.warehouse(),o.item(),o.itemName(),o.remaining(),o.unitPrice(),true));accounts.dirty();return true;}
     /** Retry of the same purchase cannot debit or consume offer capacity again. Goods remain unreserved in Create. */
+    /** A city's preferential rate never discounts the carrier or a foreign import. */
+    public long goodsPrice(Offer offer, OwnerRef payer, int quantity) {
+        long base = Math.multiplyExact(offer.unitPrice(),quantity);
+        var seller = accounts.saleRecipient(offer.id(),offer.owner());
+        return accounts.treaty(com.example.examplemod.diplomacy.TreatyBook.Kind.TRADE,seller,payer)
+                ? base - base/10 : base;
+    }
     public Order reserve(UUID id,OwnerRef payer,OwnerRef seller,UUID shipment,UUID offerId,int quantity,long goods,List<Fee> fees){
         var recipient=accounts.saleRecipient(offerId,seller);
         var existing=orders.get(id);if(existing!=null){if(!existing.payer().equals(payer)||!existing.seller().equals(recipient)||!existing.shipment().equals(shipment)||!Objects.equals(existing.offer(),offerId)||existing.quantity()!=quantity||existing.goods()!=goods||!existing.fees().equals(fees))throw new IllegalArgumentException("Order identity conflict");return existing;}
         var offer=offerId==null?null:offers.get(offerId);
-        if(offerId!=null&&(offer==null||!offer.active()||quantity>offer.remaining()||!offer.owner().equals(seller)||Math.multiplyExact(offer.unitPrice(),quantity)!=goods))throw new IllegalArgumentException("Offer changed");
+        if(offerId!=null&&(offer==null||!offer.active()||quantity>offer.remaining()||!offer.owner().equals(seller)||goodsPrice(offer,payer,quantity)!=goods))throw new IllegalArgumentException("Offer changed");
         var order=new Order(id,payer,recipient,shipment,offerId,goods,fees,quantity,State.HELD,"");long total=order.total();
         if(total<0||total>accounts.maximum()||!accounts.debit(payer,total))throw new IllegalArgumentException("Insufficient CR");
         pendingChecks.add(id);

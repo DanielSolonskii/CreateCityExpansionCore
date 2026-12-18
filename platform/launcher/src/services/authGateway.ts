@@ -17,11 +17,14 @@ export class AuthGateway {
   getPlatformUserId() { return this.account?.platformUserId ?? null; }
   getRememberedUsername() { try { return localStorage.getItem(USERNAME_KEY) ?? ""; } catch { return ""; } }
   async login({ username, password, remember }: { username: string; password: string; remember: boolean }, signal?: AbortSignal) {
-    const enrollment = await deviceGateway.begin(username, password);
-    if (signal?.aborted) {
-      await deviceGateway.cancel();
-      signal.throwIfAborted();
-    }
+    signal?.throwIfAborted();
+    // Native device commands are serialized. Queue cancellation immediately
+    // so a late response cannot cancel a subsequent login.
+    const cancel = () => { void deviceGateway.cancel().catch(() => {}); };
+    signal?.addEventListener("abort", cancel, { once: true });
+    const enrollment = await deviceGateway.begin(username, password)
+      .finally(() => signal?.removeEventListener("abort", cancel));
+    signal?.throwIfAborted();
     try {
       if (remember) localStorage.setItem(USERNAME_KEY, username.trim());
       else localStorage.removeItem(USERNAME_KEY);

@@ -56,9 +56,10 @@ public final class CommunityFeedbackSettings {
     public boolean sound(String kind, long monotonicTime, long wallTime) {
         if (enabled(Option.DO_NOT_DISTURB) || snoozed(wallTime)) return false;
         Channel channel = switch (kind) {
-            case "success", "error", "map_ok", "map_denied", "map_save" -> Channel.RESULT;
+            case "success", "error", "map_ok", "map_denied", "map_save", "bank_open" -> Channel.RESULT;
             case "map_navigation" -> Channel.NAVIGATION;
-            case "map_warning", "map_event", "invite", "message" -> Channel.EVENT;
+            case "map_warning", "map_event", "invite", "message", "bank_in", "bank_out", "bank_status",
+                 "bank_deposit", "bank_withdraw" -> Channel.EVENT;
             default -> Channel.CONTROL;
         };
         Option category = switch (channel) {

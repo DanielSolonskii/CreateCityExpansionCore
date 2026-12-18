@@ -33,6 +33,24 @@ public final class CityPylonWorkspaceLayoutCheck {
                             "newspaper rail fits beside the city center throughout its slide");
                     var trigger = CityPylonNewspaper.trigger(withPaper);
                     var paper = CityPylonNewspaper.page(withPaper,width);
+                    var estates = withPaper.estateEntry();
+                    var close = withPaper.closeRect();
+                    require(estates.x() >= withPaper.frameX() && estates.right() + 4 < close.x()
+                                    && estates.y() == close.y() && estates.bottom() < withPaper.y()
+                                    && estates.right() < trigger.x() && estates.right() < paper.x(),
+                            "estate entry stays clear of the newspaper, close button and overview");
+                    require(estates.height() >= 22 && estates.width() >= 26
+                                    && (inset != closedInset || estates.width() >= 90),
+                            "office shortcut has a full label in the default view and a usable compact target");
+                    require(estates.contains(estates.x() + estates.width() / 2, estates.y() + estates.height() / 2)
+                                    && !estates.contains(close.x(), close.y()),
+                            "estate hit target matches its header bounds");
+                    int titleWidth = withPaper.overviewTitleWidth(estates);
+                    int titleCenter = withPaper.frameX() + withPaper.frameWidth() / 2;
+                    int nameEnd = withPaper.frameX() + 31 + withPaper.overviewCityWidth(estates, titleWidth);
+                    require(titleWidth == 0 ? nameEnd < estates.x()
+                                    : nameEnd < titleCenter - titleWidth / 2 && titleCenter + titleWidth / 2 < estates.x(),
+                            "the city name and title cannot cover the office shortcut");
                     require(trigger.x() > frameRight && trigger.right() <= paper.x()
                                     && trigger.height() >= 2 * trigger.width(),
                             "the newspaper trigger is tall, narrow and outside the city frame");

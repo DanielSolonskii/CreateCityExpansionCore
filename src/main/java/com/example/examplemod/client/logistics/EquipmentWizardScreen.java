@@ -1,5 +1,7 @@
 package com.example.examplemod.client.logistics;
 
+import com.example.examplemod.client.screen.CommunityPalette;
+
 import com.example.examplemod.client.CommunityFx;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -15,7 +17,7 @@ import static com.example.examplemod.client.logistics.LogisticsSkin.*;
 
 /** Guided receiver setup on the existing authoritative Cargo selection/confirmation path. */
 public final class EquipmentWizardScreen extends Screen implements CenterResponseScreen,LogisticsClient.EquipmentPicker {
-    private static final int PAPER=0xff121a1f,CARD=0xff1a252b,LINE=0xff34434a,SOFT=0xffa2b0b5;
+    private static final int PAPER=0xff23221e,CARD=0xff332f27,LINE=0xff5d5140,SOFT=0xffcec4af;
     private final LogisticsCenterScreen parent;
     private final CompoundTag warehouse;
     private final EquipmentWizardFlow flow=new EquipmentWizardFlow();
@@ -42,7 +44,7 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
         }
         Component label=flow.stage()==EquipmentWizardFlow.Stage.DONE?setup("done"):
                 flow.busy()?setup("waiting"):flow.uncertain()?setup("unknown"):
-                flow.canSave()?setup("save"):flow.canResume()?setup("resume"):setup("start");
+                flow.canSave()?setup(flow.counter()?"publish":"save"):flow.canResume()?setup("resume"):setup("start");
         var primary=addRenderableWidget(button(EquipmentWizardLayout.PRIMARY,label,()->{
             if(flow.stage()==EquipmentWizardFlow.Stage.DONE)leave();
             else if(flow.canSave())save();
@@ -99,9 +101,7 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
     }
 
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
-        g.fillGradient(0,0,width,height,0xff080d11,0xff17262c);
-        for(int x=0;x<width;x+=32)g.vLine(x,0,height,0x102e484e);
-        for(int y=0;y<height;y+=32)g.hLine(0,width,y,0x102e484e);
+        g.fillGradient(0,0,width,height,0xff171713,0xff2a231c);
         g.pose().pushPose();g.pose().translate(layout.left(),layout.top(),0);g.pose().scale((float)layout.scale(),(float)layout.scale(),1);
         try{
             panel(g,0,0,760,442,PAPER);
@@ -125,10 +125,10 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
     }
     private static void panel(GuiGraphics g,int x,int y,int w,int h,int color){
         g.fill(x+3,y+4,x+w+3,y+h+4,0x40000000);g.fill(x+2,y,x+w-2,y+h,color);g.fill(x,y+2,x+w,y+h-2,color);
-        g.hLine(x+3,x+w-4,y,LINE);g.hLine(x+3,x+w-4,y+h-1,0xff0b1217);
+        g.hLine(x+3,x+w-4,y,LINE);g.hLine(x+3,x+w-4,y+h-1,CommunityPalette.INSET);
     }
     private void pill(GuiGraphics g,int x,int y,int w,Component label,int color){
-        g.fill(x,y,x+w,y+23,0xff111a1f);g.fill(x+9,y+10,x+12,y+13,color);
+        g.fill(x,y,x+w,y+23,0xff181712);g.fill(x+9,y+10,x+12,y+13,color);
         g.drawString(font,fit(label.getString(),w-29),x+20,y+8,color,false);
     }
     private void steps(GuiGraphics g){
@@ -137,7 +137,7 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
         for(int i=0;i<3;i++){
             int x=24+i*242;boolean past=i<active||done;int color=past?TEAL:i==active?BRASS:SOFT;
             g.fill(x,137,x+226,139,past?0xff46766b:i==active?BRASS:LINE);
-            g.fill(x,98,x+20,119,i==active&&!done?0xff453d2d:0xff10191f);g.renderOutline(x,98,20,21,color);
+            g.fill(x,98,x+20,119,i==active&&!done?0xff453d2d:CommunityPalette.INSET);g.renderOutline(x,98,20,21,color);
             g.drawCenteredString(font,past?"✓":Integer.toString(i+1),x+10,105,color);
             g.drawString(font,setup("step."+i),x+30,101,color,false);g.drawString(font,setup("step_help."+i),x+30,116,SOFT,false);
         }
@@ -145,11 +145,13 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
     private void preparation(GuiGraphics g){
         Component heading=flow.canResume()?setup("select.title."+flow.pickStep()):setup("diagram.title");
         g.drawString(font,heading,40,168,TEXT,false);
-        g.drawString(font,setup("diagram.caption"),40,184,SOFT,false);
-        ItemStack[] items={createItem("brown_postbox"),router(),createItem("packager"),new ItemStack(Items.BARREL)};
-        String[] labels={"postbox","router","packager","inventory"};
+        g.drawString(font,fit(setup("diagram.caption").getString(),414),40,184,SOFT,false);
+        boolean counter = "COUNTER".equals(parent.intent());
+        var target = counter ? new ItemStack(com.example.examplemod.cargo.CargoBlocks.PICKUP_ITEM.get()) : new ItemStack(Items.BARREL);
+        ItemStack[] items={router(),createItem("belt_connector"),createItem("packager"),target};
+        String[] labels={"router","belt","packager",counter?"counter":"inventory"};
         for(int i=0;i<4;i++){
-            int x=40+i*105;g.fill(x,211,x+88,282,0xff111a20);g.hLine(x,x+87,211,i==0||i==2?BRASS:LINE);
+            int x=40+i*105;g.fill(x,211,x+88,282,0xff201d18);g.hLine(x,x+87,211,i==0||i==2?BRASS:LINE);
             item(g,items[i],x+27,226,2.1f);
             g.drawCenteredString(font,setup("block."+labels[i]),x+44,292,i==0||i==2?BRASS:SOFT);
             if(i<3)arrow(g,x+92,244,TEAL);
@@ -158,12 +160,14 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
         g.drawWordWrap(font,note,40,319,414,SOFT);
     }
     private void review(GuiGraphics g){
-        g.drawString(font,setup("review.title"),40,168,TEXT,false);
-        equipmentCard(g,40,190,createItem("packager"),setup("block.packager"),flow.equipment().getCompound("EquipmentPackager"),false);
-        equipmentCard(g,40,271,createItem("brown_postbox"),setup("block.postbox"),flow.equipment().getCompound("EquipmentPostbox"),flow.equipment().getBoolean("EquipmentAuto"));
+        var pair=flow.equipment();
+        g.drawString(font,setup(flow.counter()?"review.counter":"review.title"),40,168,flow.counter()?BRASS:TEXT,false);
+        equipmentCard(g,40,190,createItem("packager"),setup("block.packager"),pair.getCompound("EquipmentPackager"),false);
+        equipmentCard(g,40,271,flow.local()?router():createItem("brown_postbox"),setup(flow.local()?"block.router":"block.postbox"),
+                pair.getCompound(flow.local()?"EquipmentRouter":"EquipmentPostbox"),pair.getBoolean("EquipmentAuto"));
     }
     private void equipmentCard(GuiGraphics g,int x,int y,ItemStack icon,Component label,CompoundTag location,boolean automatic){
-        g.fill(x,y,x+416,y+68,0xff101a20);g.fill(x,y,x+2,y+68,BRASS);item(g,icon,x+17,y+19,1.9f);
+        g.fill(x,y,x+416,y+68,0xff211e19);g.fill(x,y,x+2,y+68,BRASS);item(g,icon,x+17,y+19,1.9f);
         g.drawString(font,label,x+62,y+12,TEXT,false);
         if(automatic)g.drawString(font,setup("automatic"),x+230,y+12,TEAL,false);
         String coords=CenterText.location(location,key->Component.translatable(key).getString());
@@ -175,12 +179,13 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
         for(int i=0;i<10;i++)g.fill(cx-13+i,207+i,cx-10+i,210+i,TEAL);
         for(int i=0;i<18;i++)g.fill(cx-4+i,214-i,cx-1+i,217-i,TEAL);
         g.drawCenteredString(font,setup("success.title"),cx,247,TEAL);
-        g.drawWordWrap(font,setup("success.body"),54,274,388,TEXT);
+        g.drawWordWrap(font,setup(flow.counter()?"success.counter":flow.local()?"success.local":"success.body"),54,274,388,TEXT);
         g.drawString(font,fit(name(warehouse),388),54,333,BRASS,false);
     }
     private void information(GuiGraphics g){
         boolean failure=!flow.result().isEmpty()||flow.uncertain();
-        g.drawString(font,setup(failure?"issue.title":flow.stage()==EquipmentWizardFlow.Stage.REVIEW?"checks.title":"before.title"),504,168,failure?BRASS:TEXT,false);
+        g.drawString(font,setup(failure?"issue.title":flow.stage()==EquipmentWizardFlow.Stage.REVIEW?"checks.title":
+                flow.stage()==EquipmentWizardFlow.Stage.DONE?"success.heading":"before.title"),504,168,failure?BRASS:TEXT,false);
         clip(g,502,188,232,168);
         int y=192-infoScroll,start=y;
         if(failure){
@@ -194,7 +199,10 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
         }else{
             for(int i=0;i<3;i++){
                 int color=flow.stage()==EquipmentWizardFlow.Stage.REVIEW&&i==0?TEAL:BRASS;
-                g.fill(505,y+2,510,y+7,color);var body=setup((flow.stage()==EquipmentWizardFlow.Stage.REVIEW?"checks.":"before.")+i);
+                String key = "before." + i;
+                if (flow.stage() == EquipmentWizardFlow.Stage.REVIEW)
+                    key = i == 0 && flow.local() ? "checks.local" : i == 1 && flow.counter() ? "checks.counter" : "checks." + i;
+                g.fill(505,y+2,510,y+7,color);var body=setup(key);
                 g.drawWordWrap(font,body,519,y,197,i==0?TEXT:SOFT);y+=font.wordWrapHeight(body,197)+18;
             }
         }
@@ -215,11 +223,12 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
         var mc=Minecraft.getInstance();int w=Math.min(360,mc.getWindow().getGuiScaledWidth()-24),x=(mc.getWindow().getGuiScaledWidth()-w)/2;
         if(w<160)return;
         String key=switch(flow.hint()){
-            case "too_far","packager_required","receiver_invalid","postbox_invalid","ambiguous","postbox_required"->flow.hint();
+            case "too_far","packager_required","receiver_invalid","postbox_invalid","ambiguous","postbox_required",
+                    "storage_required","router_required"->flow.hint();
             default->flow.pickStep()==0?"packager":"postbox";
         };
         Component help=setup("hud."+key);int keysTop=61+font.wordWrapHeight(help,w-26)+10;
-        panel(g,x,12,w,keysTop+24-12,0xf2111c23);g.fill(x+2,12,x+w-2,14,BRASS);
+        panel(g,x,12,w,keysTop+24-12,0xf2282621);g.fill(x+2,12,x+w-2,14,BRASS);
         item(g,flow.pickStep()==0?createItem("packager"):createItem("brown_postbox"),x+13,35,1.35f);
         g.drawString(font,setup("hud.step",flow.pickStep()+1),x+13,22,BRASS,false);
         g.drawString(font,fit(setup("select.title."+flow.pickStep()).getString(),w-54),x+45,39,TEXT,false);

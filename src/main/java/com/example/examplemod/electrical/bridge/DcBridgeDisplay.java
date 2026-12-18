@@ -26,7 +26,7 @@ public final class DcBridgeDisplay implements BlockEntityRenderer<DcBridgeEntity
     @Override
     public void render(DcBridgeEntity entity, float partialTick, PoseStack pose, MultiBufferSource buffers,
                        int light, int overlay) {
-        if (PowerBridge.tfmgSupported()) TfmgTerminalDisplay.render(entity,pose,buffers);
+        if (PowerBridge.tfmgSupported()) TfmgTerminalDisplay.render(entity, partialTick, pose, buffers, light, overlay);
         Direction front = entity.getBlockState().getValue(DcBridgeBlock.FACING);
         boolean tfmg = entity.isTfmgSection();
         DcBridgeEntity root = entity.controller();

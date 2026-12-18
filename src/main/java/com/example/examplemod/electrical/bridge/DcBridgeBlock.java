@@ -1,10 +1,13 @@
 package com.example.examplemod.electrical.bridge;
 
+import com.example.examplemod.city.CityProtectionManager;
 import com.george_vi.electroenergetics.devices.device.SimulatedDeviceType;
 import com.george_vi.electroenergetics.foundation.base.SimpleElectricalDeviceBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
@@ -55,8 +58,9 @@ public final class DcBridgeBlock extends SimpleElectricalDeviceBlock<EeBridgeDev
                 || !level.getBlockState(other).canBeReplaced(context)
                 || (player != null && (!player.mayUseItemAt(other, context.getClickedFace(), context.getItemInHand())
                 || !level.mayInteract(player, other)))
-                || (player instanceof net.minecraft.server.level.ServerPlayer sp
-                    && !com.example.examplemod.city.CityProtectionManager.canInteract(sp.serverLevel(), sp, other))
+                || (player instanceof ServerPlayer sp && level instanceof ServerLevel server
+                    && (!CityProtectionManager.canModify(server, sp, context.getClickedPos())
+                        || !CityProtectionManager.canModify(server, sp, other)))
                 || !level.isUnobstructed(state, other, player == null
                     ? net.minecraft.world.phys.shapes.CollisionContext.empty()
                     : net.minecraft.world.phys.shapes.CollisionContext.of(player))) return null;

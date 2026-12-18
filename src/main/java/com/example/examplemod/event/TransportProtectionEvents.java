@@ -53,9 +53,13 @@ public class TransportProtectionEvents {
         if (!(event.getLevel() instanceof ServerLevel level)) {
             return;
         }
-        if (SimulatedCompat.canModifySubLevelBlock(player, level, event.getPos())) {
-            return;
-        }
+        if (!SimulatedCompat.isPresent()) return;
+        // A multi-place event exposes only the first changed position through getPos().
+        boolean allowed = event instanceof BlockEvent.EntityMultiPlaceEvent multi
+                ? multi.getReplacedBlockSnapshots().stream()
+                    .allMatch(snapshot -> SimulatedCompat.canModifySubLevelBlock(player, level, snapshot.getPos()))
+                : SimulatedCompat.canModifySubLevelBlock(player, level, event.getPos());
+        if (allowed) return;
         TransportProtection.deny(player);
         event.setCanceled(true);
     }

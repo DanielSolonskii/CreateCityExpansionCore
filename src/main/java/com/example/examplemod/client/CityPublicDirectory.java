@@ -32,6 +32,8 @@ public final class CityPublicDirectory {
     private static DirectoryPages pages;
     private static final Map<UUID,CityPublicProfile> staging = new LinkedHashMap<>();
     private static Map<UUID,CityPublicProfile> profiles = Map.of();
+    private static Map<UUID,CityPublicProfile> estateOwners = Map.of();
+    private static List<CityPublicProfile> estateCities = List.of();
     public static List<ResourceLocation> dimensions = List.of();
 
     private CityPublicDirectory() {}
@@ -39,6 +41,16 @@ public final class CityPublicDirectory {
     public static CityPublicProfile profile(UUID id) { return id == null ? null : profiles.get(id); }
     public static List<CityPublicProfile> profiles(ResourceLocation dim) {
         return profiles.values().stream().filter(c -> c.dimension().equals(dim)).toList();
+    }
+    /** Only estates in the current dimension. A parent pylon may be in another dimension. */
+    public static List<CityPublicProfile> estateCities(ResourceLocation dim) {
+        return confirmed != null && confirmed.dimension.equals(dim) ? estateCities : List.of();
+    }
+    public static CityPublicProfile estateCity(UUID id) { return id == null ? null : estateOwners.get(id); }
+
+    private static void clearDirectory() {
+        profiles = estateOwners = Map.of();
+        estateCities = List.of();
     }
     public static UUID worldId(ResourceLocation dim) {
         return confirmed != null && confirmed.dimension.equals(dim) ? confirmed.world : null;
@@ -67,7 +79,7 @@ public final class CityPublicDirectory {
         confirmed = null;
         accessEpoch++;
         desired = null;
-        profiles = Map.of();
+        clearDirectory();
         dimensions = List.of();
         menuId = -1;
         attempts = 0;
@@ -106,6 +118,14 @@ public final class CityPublicDirectory {
     public static void refresh() {
         if (view != null && Util.getMillis() >= nextRequest) send();
     }
+    /** Replace a pending generation, preserving the existing map view, zoom and terrain cache. */
+    public static void refreshAfterLandEdit() {
+        if (view == null || Minecraft.getInstance().getConnection() == null) return;
+        attempts = 0;
+        peerRequest = null;
+        nextPeerRequest = 0;
+        send();
+    }
     public static void retry() {
         if (view != null && (Util.getMillis() >= nextRequest-1000 || failed())) {
             attempts = 0;
@@ -121,7 +141,7 @@ public final class CityPublicDirectory {
             accessEpoch++;
             member = peerRequest = accepted = null;
             cancelLoading();
-            profiles = Map.of();
+            clearDirectory();
             if (confirmed != null) CityWorldMapSession.INSTANCE.begin(confirmed.anchor,confirmed.dimension);
             var atlas = PolishedWorldMapScreen.activeView();
             if (atlas != null) atlas.expireMapAccess();
@@ -157,7 +177,7 @@ public final class CityPublicDirectory {
             var session = CityWorldMapSession.INSTANCE;
             if (!area.equals(confirmed) || !Objects.equals(member,p.memberCityId())) {
                 session.begin(area.anchor,area.dimension);
-                profiles = Map.of();
+                clearDirectory();
                 if (hasPrivateAccess() && !Objects.equals(member,p.memberCityId())) {
                     accessEpoch++;
                     if (screen != null) screen.expireMapAccess();
@@ -175,15 +195,24 @@ public final class CityPublicDirectory {
             dimensions = p.dimensions();
         }
         CityWorldMapSession.INSTANCE.acceptDirectory(p);
-        for (var city : p.cities()) staging.put(city.id(),city);
-        expected += p.cities().size();
+        for (var group : List.of(p.cities(), p.remoteOwners()))
+            for (var city : group) staging.put(city.id(),city);
+        expected += p.entryCount();
         if (expected < total) {
-            if (p.cities().isEmpty()) return;
+            if (p.entryCount() == 0) return;
             nextRequest = Util.getMillis()+15_000;
             PacketDistributor.sendToServer(new RequestCityDirectoryPayload(desired,token,expected,view,request));
             return;
         }
-        profiles = Collections.unmodifiableMap(new LinkedHashMap<>(staging));
+        var local = new LinkedHashMap<UUID,CityPublicProfile>();
+        var owners = new LinkedHashMap<UUID,CityPublicProfile>();
+        for (var city : staging.values()) {
+            if (city.dimension().equals(p.dimension())) local.put(city.id(),city);
+            if (!city.estates().isEmpty()) owners.put(city.id(),city);
+        }
+        profiles = Collections.unmodifiableMap(local);
+        estateOwners = Collections.unmodifiableMap(owners);
+        estateCities = List.copyOf(owners.values());
         waiting = false;
         attempts = 0;
         nextRequest = Util.getMillis()+5_000;

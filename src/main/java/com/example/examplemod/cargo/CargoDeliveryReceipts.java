@@ -97,6 +97,14 @@ public final class CargoDeliveryReceipts extends SavedData {
                 && player.serverLevel().getBlockState(pos).is(CargoBlocks.PICKUP.get());
     }
 
+    /** One pass per buyer view, also includes partially collected orders. */
+    public java.util.Set<UUID> waitingOrders(UUID buyer) {
+        var orders = new java.util.HashSet<UUID>();
+        if (available()) for (var entry : pickup.values())
+            if (buyer.equals(entry.getUUID("Buyer"))) orders.add(entry.getUUID("Order"));
+        return orders;
+    }
+
     public static CompoundTag pickupView(ServerPlayer buyer, BlockPos pos, boolean open) {
         var result = new CompoundTag();
         var rows = new ListTag();
@@ -110,6 +118,8 @@ public final class CargoDeliveryReceipts extends SavedData {
             result.putString("Result", "cargo_receipts_unavailable");
             return result;
         }
+        result.putInt("Incoming", com.example.examplemod.cargo.center.CargoShipmentRegistry.get(buyer.getServer())
+                .incomingAt(buyer.getUUID(), buyer.serverLevel().dimension().location(), pos));
         for (var entry : store.pickup.entrySet()) {
             if (!store.canClaim(buyer, pos, entry.getKey(), entry.getValue())) continue;
             var items = entry.getValue().getList("Items", Tag.TAG_COMPOUND);

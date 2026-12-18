@@ -1,5 +1,6 @@
 package com.example.examplemod.cargo.center;
 
+import com.example.examplemod.auth.PlayerNames;
 import com.example.examplemod.city.CityManager;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.ServerPlayer;
@@ -34,8 +35,8 @@ public final class EconomicCenter {
     }
     public static void fillOwners(ServerPlayer actor,CompoundTag choices){
         var owners=new ListTag();var subjects=new ListTag();var payers=new ListTag();
-        option(owners,OwnerRef.player(actor.getUUID()),actor.getName().getString());
-        for(var player:actor.getServer().getPlayerList().getPlayers())option(subjects,OwnerRef.player(player.getUUID()),player.getName().getString());
+        option(owners,OwnerRef.player(actor.getUUID()),PlayerNames.name(actor));
+        for(var player:actor.getServer().getPlayerList().getPlayers())option(subjects,OwnerRef.player(player.getUUID()),PlayerNames.name(player));
         for(var city:CityManager.get(actor.serverLevel()).getCities()){
             var owner=new OwnerRef(OwnerRef.Kind.CITY,city.getId());option(subjects,owner,city.getName());
             if(owner.manages(actor.getServer(),actor.getUUID()))option(owners,owner,city.getName());

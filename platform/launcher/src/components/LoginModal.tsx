@@ -1,7 +1,7 @@
 import { Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck, UserRound, X } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { authGateway } from "../services/authGateway";
-import { errorMessage } from "../services/accountApi";
+import { AccountError, errorMessage } from "../services/accountApi";
 import { deviceGateway, type DeviceEnrollment } from "../services/deviceGateway";
 import { AccessSteps, CodeLifetime } from "./AccessSteps";
 import { QRCodeSVG } from "qrcode.react";
@@ -22,7 +22,7 @@ export function LoginModal({
   onSuccess: () => void;
   onRegister: () => void;
 }) {
-  const [username, setUsername] = useState(() => authGateway.getRememberedUsername());
+  const [username, setUsername] = useState("");
   const overlay = useOverlay<HTMLDivElement>(open, onClose);
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
@@ -33,16 +33,17 @@ export function LoginModal({
   const [resetComplete, setResetComplete] = useState(false);
   const active = useRef<AbortController | null>(null);
   const [enrollment, setEnrollment] = useState<DeviceEnrollment | null>(null);
+  const [enrollmentEnded, setEnrollmentEnded] = useState(false);
 
   useEffect(() => {
-    if (initialUsername) setUsername(initialUsername);
-  }, [initialUsername]);
+    setUsername(open ? initialUsername || authGateway.getRememberedUsername() : "");
+  }, [open, initialUsername]);
 
   useEffect(() => {
     if (open) setError("");
     else {
       active.current?.abort(); setPassword(""); setLoading(false); setEnrollment(null);
-      setRecovering(false); setResetComplete(false);
+      setShowPassword(false); setRecovering(false); setResetComplete(false);
     }
     return () => { active.current?.abort(); };
   }, [open]);
@@ -52,28 +53,48 @@ export function LoginModal({
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     let completed = false;
+    let checking = false;
     async function poll() {
-      if (Date.now() >= Date.parse(enrollment!.expiresAt)) { setError("Запрос устройства истёк. Выполните вход заново."); return; }
+      if (Date.now() >= Date.parse(enrollment!.expiresAt)) {
+        setEnrollmentEnded(true);
+        setError(new AccountError("DEVICE_EXPIRED").message);
+        return;
+      }
+      let delay = 3000;
+      checking = true;
       try {
         const account = await authGateway.finishDevice(controller.signal);
         if (controller.signal.aborted) return;
+        setError("");
         if (account) { completed = true; setEnrollment(null); onSuccess(); return; }
       } catch (failure) {
-        if (!controller.signal.aborted) setError(errorMessage(failure));
-      }
-      if (!controller.signal.aborted) timer = setTimeout(poll, 3000);
+        if (controller.signal.aborted) return;
+        setError(errorMessage(failure));
+        if (failure instanceof AccountError) {
+          if (["DEVICE_EXPIRED", "INVALID_DEVICE"].includes(failure.code)) {
+            setEnrollmentEnded(true);
+            return;
+          }
+          if (failure.status === 429) delay = 15000;
+        }
+      } finally { checking = false; }
+      timer = setTimeout(poll, Math.max(0, Math.min(delay, Date.parse(enrollment!.expiresAt) - Date.now())));
     }
     void poll();
     return () => {
       controller.abort(); clearTimeout(timer);
-      if (!completed) void deviceGateway.cancel().catch(() => {});
+      // An in-flight poll can finish saving a trusted device before the native
+      // cancellation runs. Logout also revokes that just-saved device.
+      if (!completed) void (checking ? deviceGateway.logout() : deviceGateway.cancel()).catch(() => {});
     };
   }, [open, enrollment]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (loading) return;
+    if (loading || !username.trim() || !password) return;
     setLoading(true);
+    setShowPassword(false);
+    setEnrollmentEnded(false);
     setError("");
     active.current?.abort();
     const controller = new AbortController();
@@ -103,35 +124,36 @@ export function LoginModal({
           }} /> : <>
         <AccessSteps step={enrollment ? 1 : 0}/>
         <h2>{enrollment ? "Подтверждение устройства" : "Вход в аккаунт"}</h2>
-        <p>Первый вход на этом ПК нужно подтвердить в Telegram. Затем Launcher будет входить автоматически.</p>
+        {!enrollment && <p>Подтвердите первый вход на этом компьютере в Telegram. В следующий раз лаунчер войдёт автоматически.</p>}
         {resetComplete && !enrollment && <p role="status">Пароль обновлён. Войдите с новым паролем и подтвердите устройство.</p>}
 
         {!enrollment && <form onSubmit={submit}>
           <label className={error ? "has-error" : ""}>
             <span>ЛОГИН</span>
-            <div><UserRound size={17} /><input autoFocus={open} autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Имя пользователя" /></div>
+            <div><UserRound size={17} /><input autoFocus={open} autoComplete="username" disabled={loading} value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Имя пользователя" /></div>
           </label>
           <label className={error ? "has-error" : ""}>
             <span>ПАРОЛЬ</span>
-            <div><LockKeyhole size={17} /><input type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="••••••••" /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label="Показать пароль">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
+            <div><LockKeyhole size={17} /><input type={showPassword ? "text" : "password"} autoComplete="current-password" disabled={loading} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="••••••••" /><button type="button" disabled={loading} onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
           </label>
           <div className="login-options">
-            <button type="button" aria-pressed={remember} className={`mock-check ${remember ? "is-checked" : ""}`} onClick={() => setRemember((value) => !value)}><i /> Запомнить логин</button>
+            <button type="button" disabled={loading} aria-pressed={remember} className={`mock-check ${remember ? "is-checked" : ""}`} onClick={() => setRemember((value) => !value)}><i /> Запомнить логин</button>
             <button type="button" disabled={loading} onClick={() => {
               setPassword(""); setShowPassword(false); setError(""); setResetComplete(false); setRecovering(true);
             }}>Забыли пароль?</button>
           </div>
-          <div className={`login-error ${error ? "is-visible" : ""}`}>{error || "Проверьте введённые данные"}</div>
-          <button className="login-submit" disabled={loading || !username || !password}>
+          <div className={`login-error ${error ? "is-visible" : ""}`} role="alert">{error}</div>
+          <button className="login-submit" disabled={loading || !username.trim() || !password}>
             {loading ? <span className="login-spinner" /> : <ShieldCheck size={18} />}
             {loading ? "Проверяем доступ…" : "Войти в аккаунт"}
           </button>
         </form>}
         {enrollment && <div>
-          <CodeLifetime expiresAt={enrollment.expiresAt}/>
-          <div className="phone-verification-qr"><QRCodeSVG value={enrollment.telegramDeepLink} size={176} role="img" aria-label="QR-код подтверждения устройства" /></div>
-          <p>Отсканируйте QR телефоном. В своём Telegram нажмите «Подтвердить устройство». Подтверждайте только свой запрос.</p>
-          <small>Действует до {new Date(enrollment.expiresAt).toLocaleTimeString()}. Ожидаем подтверждение…</small>
+          {!enrollmentEnded && <>
+            <CodeLifetime expiresAt={enrollment.expiresAt}/>
+            <div className="phone-verification-qr"><QRCodeSVG value={enrollment.telegramDeepLink} size={176} marginSize={4} role="img" aria-label="QR-код подтверждения устройства" /></div>
+            <p>Отсканируйте QR-код телефоном и нажмите «Подтвердить устройство» в Telegram. Подтверждайте только свой запрос.</p>
+          </>}
           {error && <div className="login-error is-visible" role="alert">{error}</div>}
           <button className="auth-switch" onClick={() => { setEnrollment(null); setError(""); }}>Отменить / войти заново</button>
         </div>}

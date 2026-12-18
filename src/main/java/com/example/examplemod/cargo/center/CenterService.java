@@ -6,7 +6,9 @@ import java.util.*;
 /** One authorized view per request. Duplicate mutations return their previous result without executing again. */
 public final class CenterService {
     private static final Map<ServerPlayer,Long> READS=new WeakHashMap<>();
-    private static final Map<ServerPlayer,LinkedHashMap<UUID,String>> RESULTS=new WeakHashMap<>();
+    // Retain a fingerprint, not up to 128 full client payloads per player.
+    private record Mutation(UUID fingerprint, String result) {}
+    private static final Map<ServerPlayer,LinkedHashMap<UUID,Mutation>> RESULTS = new WeakHashMap<>();
     private record View(int key,CompoundTag data,int hash) {}
     private static final Map<ServerPlayer,View> VIEWS=new WeakHashMap<>();
     private CenterService(){}
@@ -49,6 +51,10 @@ public final class CenterService {
             PacketDistributor.sendToPlayer(player, new CenterState(reply));
             return;
         }
+        if (action.startsWith("STORE_")) {
+            PacketDistributor.sendToPlayer(player,new CenterState(MasterStore.handle(player,request)));
+            return;
+        }
         if ("MARKET".equals(action)) {
             var reply = CargoMarket.view(player, request);
             reply.putUUID("Request", request.getUUID("Request"));
@@ -58,9 +64,23 @@ public final class CenterService {
         }
 
         if(quote){try{quoted=switch(action){case "ROAD_PREVIEW"->RailCenter.previewRoad(player,request.getCompound("Values"));case "QUOTE_CONTRACT_SUPPLY"->MasterCityCenter.quoteSupply(player,request.getUUID("Selected"),request.getCompound("Values"));default->CargoFulfillment.quote(player,request.getUUID("Selected"),action.equals("QUOTE_BUY"),request.getCompound("Values"));};}catch(IllegalArgumentException|NoSuchElementException|NullPointerException|ArithmeticException invalid){result="denied: "+Objects.toString(invalid.getMessage(),"Invalid request");}}
-        else if(!view){var history=RESULTS.computeIfAbsent(player,p->new LinkedHashMap<>());String previous=history.get(request.getUUID("Request"));if(previous!=null)result=previous;else{
-            try{CenterOperations.execute(player,request);}catch(IllegalArgumentException|NoSuchElementException|NullPointerException|ArithmeticException invalid){result="denied: "+Objects.toString(invalid.getMessage(),"Invalid request");}
-            history.put(request.getUUID("Request"),result);if(history.size()>128)history.remove(history.keySet().iterator().next());}}
+        else if (!view) {
+            var history = RESULTS.computeIfAbsent(player, p -> new LinkedHashMap<>());
+            var id = request.getUUID("Request");
+            var fingerprint = UUID.nameUUIDFromBytes(request.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            var previous = history.get(id);
+            if (previous != null) {
+                result = previous.fingerprint().equals(fingerprint) ? previous.result() : "denied: selection_unavailable";
+            } else {
+                try {
+                    CenterOperations.execute(player, request);
+                } catch (IllegalArgumentException | NoSuchElementException | NullPointerException | ArithmeticException invalid) {
+                    result = "denied: " + Objects.toString(invalid.getMessage(), "Invalid request");
+                }
+                history.put(id, new Mutation(fingerprint, result));
+                if (history.size() > 128) history.pollFirstEntry();
+            }
+        }
         CompoundTag data;
         try{data=CenterView.snapshot(player,request);}
         catch(IllegalArgumentException|NoSuchElementException invalid){data=new CompoundTag();data.put("Rows",new ListTag());data.put("Forms",new ListTag());data.put("Choices",new CompoundTag());data.putBoolean("Implemented",true);data.putBoolean("Operator",player.hasPermissions(2));if(result.equals("ok"))result="denied: "+Objects.toString(invalid.getMessage(),"Invalid request");}

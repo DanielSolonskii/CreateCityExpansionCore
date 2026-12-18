@@ -105,8 +105,8 @@ public final class IndustrialEnergyGameTest {
             var motor = (com.drmangotea.tfmg.content.electricity.utilities.electric_motor.ElectricMotorBlockEntity)
                     level.getBlockEntity(pos);
             double capacity = motor.calculateAddedStressCapacity() * Math.abs(motor.getSpeed());
-            int watts = motor.getPowerUsage();
-            System.out.printf("TFMG motor: %d V, %.1f RPM, %d W, %.1f SU%n",
+            float watts = motor.getPowerUsage();
+            System.out.printf("TFMG motor: %d V, %.1f RPM, %.2f W, %.1f SU%n",
                     motor.getData().getVoltage(), motor.getSpeed(), watts, capacity);
             h.assertTrue(motor.getData().getVoltage() == 80 && capacity > 0 && watts > 0, "Motor reached test voltage and speed");
             h.assertTrue(capacity / watts <= .91, "TFMG motor capacity must stay below electrical input");
@@ -251,7 +251,7 @@ public final class IndustrialEnergyGameTest {
             NeoForge.EVENT_BUS.unregister(circuit);
             var generator = (RotorBlockEntity) level.getBlockEntity(rotorPos);
             var port = DevicesSavedData.load(level).getDevice(portPos, MinePowerPortDevice.class);
-            System.out.printf("Mine port via TFMG bridge: %.1f V, %.2f A, %.1f W, generator %d W%n",
+            System.out.printf("Mine port via TFMG bridge: %.1f V, %.2f A, %.1f W, generator %.2f W%n",
                     port.getVoltage(), port.getCurrent(), port.getPower(), generator.powerGeneration());
             h.assertTrue(generator.powerGeneration() > 0, "Native TFMG generator driven by shaft");
             h.assertTrue(port.getVoltage() >= 500 && port.getVoltage() <= 600

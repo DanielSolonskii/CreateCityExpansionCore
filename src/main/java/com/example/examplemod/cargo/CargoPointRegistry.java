@@ -23,12 +23,15 @@ public final class CargoPointRegistry extends SavedData {
         public RouterRef {
             Objects.requireNonNull(dimension); pos = Objects.requireNonNull(pos).immutable(); Objects.requireNonNull(instanceId);
         }
-        boolean sameLocation(RouterRef other) { return dimension.equals(other.dimension) && pos.equals(other.pos); }
     }
     public record Point(UUID id, UUID owner, String name, Set<RouterRef> routers) {
         public Point { routers = Set.copyOf(routers); }
     }
     private final Map<UUID, Point> points = new HashMap<>();
+    // Both indexes are rebuilt by bind() on load. The point records remain the only persisted data.
+    private final Map<UUID,UUID> pointByInstance = new HashMap<>();
+    private record RouterLocation(ResourceLocation dimension, BlockPos pos) {}
+    private final Set<RouterLocation> occupied = new HashSet<>();
     public java.util.List<Point> points() { return java.util.List.copyOf(points.values()); }
 
     public static CargoPointRegistry get(MinecraftServer server) {
@@ -75,7 +78,9 @@ public final class CargoPointRegistry extends SavedData {
 
     public Optional<Point> point(UUID id) { return Optional.ofNullable(points.get(Objects.requireNonNull(id))); }
     public Optional<Point> pointForRouter(RouterRef router) {
-        return points.values().stream().filter(point -> point.routers().contains(router)).findFirst();
+        var point=points.get(pointByInstance.get(router.instanceId()));
+        // Never let a relocated instance or a replacement block inherit a previous binding.
+        return point!=null && point.routers().contains(router) ? Optional.of(point) : Optional.empty();
     }
 
     // Shared production mutations are package-private so headless tests exercise ownership and persistence directly.
@@ -95,21 +100,29 @@ public final class CargoPointRegistry extends SavedData {
     boolean delete(UUID actor, UUID id) {
         Point point = points.get(id);
         if (point == null || !point.owner().equals(actor)) return false;
+        point.routers().forEach(this::release);
         points.remove(id); setDirty(); return true;
     }
     boolean bind(UUID actor, UUID id, RouterRef router) {
         Point point = points.get(id);
         if (point == null || !point.owner().equals(actor)) return false;
-        for (Point existing : points.values()) for (RouterRef ref : existing.routers())
-            if (ref.instanceId().equals(router.instanceId()) || ref.sameLocation(router)) return false;
+        var location=new RouterLocation(router.dimension(),router.pos());
+        if (pointByInstance.containsKey(router.instanceId()) || occupied.contains(location)) return false;
         Set<RouterRef> refs = new HashSet<>(point.routers()); refs.add(router);
+        pointByInstance.put(router.instanceId(),id);
+        occupied.add(location);
         points.put(id, new Point(id, point.owner(), point.name(), refs)); setDirty(); return true;
     }
     boolean unbind(UUID actor, RouterRef router) {
         Point point = pointForRouter(router).orElse(null);
         if (point == null || !point.owner().equals(actor)) return false;
         Set<RouterRef> refs = new HashSet<>(point.routers()); refs.remove(router);
+        release(router);
         points.put(point.id(), new Point(point.id(), point.owner(), point.name(), refs)); setDirty(); return true;
+    }
+    private void release(RouterRef router) {
+        pointByInstance.remove(router.instanceId());
+        occupied.remove(new RouterLocation(router.dimension(),router.pos()));
     }
     private static String validName(String name) {
         if (name == null || name.isBlank() || name.strip().length() > 96) throw new IllegalArgumentException("Invalid Cargo Point name");

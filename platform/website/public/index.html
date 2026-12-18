@@ -4,107 +4,558 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#141513">
-  <meta name="description" content="RE:CREATED — индустриальный Minecraft-сервер с модом Create. Скачайте лаунчер для Windows или macOS и присоединяйтесь к сообществу.">
-  <meta property="og:title" content="RE:CREATED — индустриальный Minecraft">
-  <meta property="og:description" content="Прокладывайте железные дороги, стройте заводы и развивайте города вместе с другими игроками.">
-  <meta property="og:image" content="https://recreated.ru/assets/rail-yard.jpg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/walrus.png">
+  <link rel="apple-touch-icon" href="/assets/walrus-launcher.png">
+  <title>RE:CREATED — сервер Minecraft с Create, городами и поездами</title>
+  <meta name="description" content="Строй город с друзьями в Minecraft 1.21.1. Запускай заводы с модом Create и доставляй грузы по железной дороге. Попробуй демо в браузере или скачай лаунчер RE:CREATED.">
   <link rel="canonical" href="https://recreated.ru/">
-  <link rel="icon" href="/assets/favicon.png" type="image/png">
-  <link rel="stylesheet" href="/site.css">
-  <script defer src="/downloads.js"></script>
-  <script defer src="/server.js"></script>
-  <script defer src="/share.js"></script>
-  <title>RE:CREATED — лаунчер Minecraft-сервера</title>
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:site_name" content="RE:CREATED">
+  <meta property="og:url" content="https://recreated.ru/">
+  <meta property="og:title" content="Big City Life — построй город с друзьями в Minecraft">
+  <meta property="og:description" content="Запускай заводы с Create, прокладывай железные дороги и строй свой город. Три демо RE:CREATED можно пройти в браузере без установки.">
+  <meta property="og:image" content="https://recreated.ru/assets/morning-train.jpg">
+  <meta property="og:image:alt" content="Грузовой поезд на виадуке у промышленного города">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="assets/anton.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="opening.css?v=16">
+  <link rel="stylesheet" href="railway.css?v=16">
+  <link rel="stylesheet" href="community.css?v=16">
+  <link rel="stylesheet" href="city-story.css?v=16">
+  <link rel="stylesheet" href="footer.css?v=16">
+  <script type="module" src="opening.js?v=16"></script>
+  <link rel="stylesheet" href="signup.css?v=16">
+  <script type="module" src="signup.js?v=16"></script>
+  <script defer src="downloads.js?v=16"></script>
+  <script src="railway.js?v=16" defer></script>
+  <script src="community.js?v=16" defer></script>
+  <script src="city-story.js?v=16" defer></script>
+  <link rel="stylesheet" href="journey.css?v=16">
+  <link rel="stylesheet" href="station.css?v=16">
+  <script src="journey.js?v=16" defer></script>
+  <script src="station.js?v=16" defer></script>
+  <script src="motion.js?v=16" defer></script>
 </head>
 <body>
-  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="rail" viewBox="0 0 32 32"><path fill="currentColor" fill-rule="evenodd" d="M2 3h20l7 7-4 10h-6l7 9H15L8 18l-4 11H0l6-16h13l2-5H0z"/></symbol>
-    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/></symbol>
-    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
-    <symbol id="mac" viewBox="0 0 24 24"><path fill="currentColor" d="M17.2 1.4c.2 2.2-1.7 4.7-4.2 4.7-.4-2.1 1.7-4.5 4.2-4.7Zm3.5 15.5c-.7 1.8-2.3 5.3-4.4 5.3-1.3 0-1.9-.8-3.6-.8s-2.4.8-3.6.8c-2.1 0-5.5-5.4-5.5-9.5 0-3.7 2.3-6.2 5.3-6.2 1.6 0 2.7.9 3.7.9s2.5-1.1 4.2-1c1.9 0 3.3.9 4.2 2.3-3.1 1.7-3.3 6.2-.3 8.2Z"/></symbol>
-    <symbol id="discord" viewBox="0 0 24 24"><path fill="currentColor" d="M19.5 5.3a18 18 0 0 0-4.4-1.4l-.6 1.3a17 17 0 0 0-5 0L9 3.9a18 18 0 0 0-4.5 1.4C1.6 9.5.8 13.6 1.2 17.6A17 17 0 0 0 6.7 20l1.1-1.8-1.8-.9.4-.3a13.2 13.2 0 0 0 11.2 0l.4.3-1.8.9 1.1 1.8a17 17 0 0 0 5.5-2.4c.5-4.7-.9-8.8-3.3-12.3ZM8.6 14.9c-.9 0-1.7-.9-1.7-2s.8-2 1.7-2 1.8.9 1.7 2c0 1.1-.7 2-1.7 2Zm6.8 0c-1 0-1.7-.9-1.7-2s.7-2 1.7-2 1.7.9 1.7 2-.8 2-1.7 2Z"/></symbol>
-    <symbol id="telegram" viewBox="0 0 24 24"><path fill="currentColor" d="m2.7 10.7 17.6-7c1.1-.4 1.8.2 1.5 1.5l-3 14.2c-.2 1.1-.9 1.4-1.8.8l-5.1-3.8-2.5 2.4c-.3.3-.5.5-1 .5l.4-5.1 9.2-8.3c.4-.4-.1-.6-.6-.3L6.1 12.8l-3.5-1.1c-.9-.3-.9-.7.1-1Z"/></symbol>
-  </svg>
-  <a class="skip" href="#downloads">Перейти к загрузке</a>
-  <header class="masthead">
-    <div class="frame header-inner">
-      <a class="brand" href="/" aria-label="RE:CREATED, главная"><svg aria-hidden="true"><use href="#rail"/></svg><span>RE<span class="accent">:</span>CREATED</span></a>
-      <nav aria-label="Разделы сайта"><a href="#launcher">Лаунчер</a><a href="#about">О сервере</a><a href="#news">Новости</a><a href="#community">Сообщество</a></nav>
-    </div>
-  </header>
   <main>
-    <section class="hero" id="launcher" aria-labelledby="title">
-      <img class="panorama" src="/assets/rail-yard.jpg" width="1500" height="844" fetchpriority="high" alt="">
-      <div class="frame hero-inner">
-        <div class="hero-copy">
-          <p class="edition"><span class="signal" aria-hidden="true"></span> Minecraft 1.21.1 <b>/</b> Create</p>
-          <h1 id="title" aria-label="RE:CREATED">RE<span>:</span>CREATED</h1>
-          <p class="intro">Собери линию по выпуску деталей, отвези груз на склад или проложи дорогу к соседнему городу. Ты отвечаешь за один участок, а всю цепочку вы строите вместе.</p>
-          <p class="access-note">Для нового аккаунта нужен одноразовый альфа-ключ от организатора RE:CREATED. При регистрации и первом входе на компьютере понадобится Telegram.</p>
-          <div class="downloads" id="downloads" tabindex="-1">
-            <a class="primary" href="https://api.recreated.ru/launcher/latest/RE-CREATED-Launcher-x64-setup.exe"><svg aria-hidden="true"><use href="#download"/></svg><span>Скачать для Windows<small>x64</small></span></a>
-            <a class="secondary" id="mac-download" href="https://api.recreated.ru/launcher/macos-aarch64/versions/0.1.16/RE-CREATED-Launcher-aarch64.app.zip"><svg aria-hidden="true"><use href="#mac"/></svg><span>Скачать для macOS<small>Apple Silicon</small></span></a>
+    <section id="recreated-opening" aria-label="RE:CREATED">
+      <div class="panorama" aria-hidden="true">
+        <img src="assets/viaduct.jpg" width="1672" height="941" alt="" fetchpriority="high">
+        <div class="night-view"></div>
+      </div>
+      <div class="stage">
+        <header class="station-nav">
+          <a class="brand" href="#recreated-opening" aria-label="RE:CREATED, главная">RE<b>:</b>CREATED</a>
+          <nav aria-label="На сайте" id="navigation">
+            <a href="#routes">Мир сервера</a>
+            <a href="#station">Игроки</a>
+            <a href="#bulletin">Новости</a>
+            <a href="#help">Как играть</a>
+            <a href="#follow">Сообщество</a>
+          </nav>
+          <div class="departure">
+            <a class="online-link" href="#station"><span role="status">Онлайн</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </a>
           </div>
-          <div class="download-help">
-            <a href="#first-login">Как зайти в игру</a>
-            <button type="button" id="copy-link" hidden>Скопировать ссылку для компьютера</button>
+          <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="navigation" aria-label="Меню" hidden>
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          </button>
+        </header>
+        <div class="intro">
+          <div class="hero-copy">
+            <p class="edition">Сервер Minecraft 1.21.1 <b>×</b> Create</p>
+            <h1>BIG CITY <em>LIFE</em></h1>
+            <p class="pitch">Построй город с друзьями</p>
+            <p class="lead">Запусти завод, проложи железную дорогу и&nbsp;привези первую сталь на стройку вокзала.</p>
+            <div class="actions">
+              <a href="#launcher" data-play>Начать играть
+                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17M13 5l7 7-7 7"/></svg>
+              </a>
+              <a href="#routes">
+                <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4z" fill="currentColor" stroke="none"/></svg>
+                Демо без установки
+              </a>
+            </div>
           </div>
-          <span role="status" id="copy-result"></span>
-          <input id="manual-link" aria-label="Адрес страницы для копирования" readonly hidden>
-          <div class="server-strip" role="status" aria-atomic="true">
-            <span id="server-state">Нет данных о сервере</span>
-            <span>Игроки онлайн <b id="server-players">—</b></span>
+          <button class="light-switch" type="button" aria-label="Ночной вид" hidden>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>
+            <span>Ночной вид</span>
+          </button>
+        </div>
+        <div class="ticket" id="launcher">
+          <div class="ticket-title">
+            <svg width="38" height="42" viewBox="0 0 40 44" aria-hidden="true">
+              <path d="M7 32h26a3 3 0 0 0 3-3V10c0-6-4-7-16-7S4 4 4 10v19a3 3 0 0 0 3 3ZM5 41l9-9m21 9-9-9M9 38h22M4 20h32M4 10h32M20 10v10M17 6.5h6"/>
+              <circle cx="11" cy="26" r="1.5"/><circle cx="29" cy="26" r="1.5"/>
+            </svg>
+            <div><h2>Скачать лаунчер</h2><p>Сборка установится автоматически</p></div>
+          </div>
+          <div class="launch-links">
+            <a href="https://api.recreated.ru/launcher/latest/RE-CREATED-Launcher-x64-setup.exe">
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M1 4l9-1.3v8.5H1zm10.5-1.5L23 1v10.2H11.5zM1 12.7h9v8.6L1 20zm10.5 0H23V23l-11.5-1.5z"/></svg>
+              Windows <small>x64</small>
+            </a>
+            <a id="mac-download" data-mac-download href="https://api.recreated.ru/launcher/macos-aarch64/versions/0.1.17/RE-CREATED-Launcher-aarch64.app.zip">
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M17 1c.1 2.6-2 5-4.8 5 .1-2.4 2.1-4.8 4.8-5ZM21 8.3c-3.7 2.1-3.6 7.1.5 8.8C20.3 20.5 18.3 23 16.4 23c-1.4 0-2.1-1-4-1s-2.6 1-4 1C6 23 2 17.4 2 12.1 2 8.8 4.5 6 7.8 6c1.9 0 3.1 1 4.3 1s2.7-1.2 4.7-1.2c1.7 0 3.2.9 4.2 2.5Z"/></svg>
+              macOS <small>Apple Silicon</small>
+            </a>
+          </div>
+          <div class="stub" aria-hidden="true"><div class="barcode"></div>RE · 1211 · 02</div>
+        </div>
+        <dialog id="start" aria-labelledby="opening-help">
+          <button type="button" class="start-close" aria-label="Закрыть">×</button>
+          <div class="boarding-line" aria-hidden="true">RE:CREATED</div>
+          <h2 id="opening-help">Как начать играть</h2>
+          <ol>
+            <li>
+              <div class="account-step">
+                <strong>Создай аккаунт</strong>
+                <p>Подтверди регистрацию в Telegram. Уже есть аккаунт? Сразу скачивай лаунчер.</p>
+                <button type="button" class="signup-link" aria-haspopup="dialog" hidden>Создать аккаунт →</button>
+                <p class="signup-unavailable">Если форма не появилась, обнови страницу или зарегистрируйся в лаунчере для Windows.</p>
+              </div>
+              <strong class="account-ready" hidden>Аккаунт подтверждён ✓</strong>
+            </li>
+            <li>
+              <strong>Установи лаунчер</strong>
+              <p class="platform-note">На Mac нужен аккаунт с сайта. На Windows его можно создать и в лаунчере.</p>
+              <p class="handoff">Для игры открой <b>recreated.ru</b> на компьютере.</p>
+              <button type="button" class="copy-launcher" hidden>Скопировать ссылку для компьютера</button>
+              <div class="launch-links"></div>
+            </li>
+            <li>
+              <strong>Войди и нажми «Играть»</strong>
+              <p>Подтверди вход в Telegram. Лаунчер сам установит сборку и подключит тебя к серверу.</p>
+            </li>
+          </ol>
+        </dialog>
+        <dialog id="signup" aria-labelledby="signup-title">
+          <button type="button" class="signup-close" aria-label="Закрыть">×</button>
+          <div class="boarding-line" aria-hidden="true">RE:CREATED</div>
+          <h2 id="signup-title" tabindex="-1">Создать аккаунт</h2>
+          <form method="post">
+            <p>Запомни логин и пароль для входа в лаунчер. Следующий шаг — подтверждение в Telegram.</p>
+            <label for="signup-login">Логин</label>
+            <input id="signup-login" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="32" pattern="[A-Za-z][A-Za-z0-9_]{2,31}" aria-describedby="login-help">
+            <small id="login-help">3–32 символа. Начни с латинской буквы, дальше можно добавить цифры и знак _.</small>
+            <label for="signup-pass">Пароль</label>
+            <div class="password-field">
+              <input id="signup-pass" name="password" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false" required minlength="12" aria-describedby="password-help">
+              <button type="button" class="toggle-password" aria-controls="signup-pass">Показать</button>
+            </div>
+            <small id="password-help">Не менее 12 символов.</small>
+            <button type="submit" class="primary-action">Продолжить в Telegram →</button>
+          </form>
+          <div class="verification" hidden>
+            <p>Открой бота и нажми «Подтвердить регистрацию». Затем вернись сюда.</p>
+            <canvas role="img" aria-label="QR-код для подтверждения регистрации"></canvas>
+            <a class="primary-action" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Открыть Telegram ↗</a>
+            <small class="code-lifetime"></small>
+            <details>
+              <summary>Не получается открыть бота?</summary>
+              <p>Отправь боту <strong></strong> команду</p>
+              <code></code>
+              <button type="button" class="copy-command">Скопировать команду</button>
+            </details>
+            <small>Никому не передавай код. Не закрывай вкладку до подтверждения.</small>
+          </div>
+          <p role="status"></p>
+          <p role="alert"></p>
+          <button type="button" id="signup-restart" class="primary-action" hidden>Получить новый код</button>
+          <button type="button" id="signup-done" class="primary-action" hidden>Готово</button>
+        </dialog>
+      </div>
+    </section>
+    <section id="routes" aria-labelledby="routes-title">
+      <p class="chapter">Мир сервера</p>
+      <h2 id="routes-title">С чего начнёшь<span>?</span></h2>
+      <p class="demo-intro">Попробуй три роли в Моржеграде прямо в браузере. Для демо не нужен аккаунт.</p>
+      <div class="route-links">
+        <a href="#freight">
+          <div class="route-art"><img width="384" height="200" src="assets/community/art_projects.png" loading="lazy" alt=""></div>
+          <small>01 &nbsp; / &nbsp; Логист</small>
+          <strong>Отправь первый поезд</strong>
+          <p>Доставь руду на завод, а стальные балки оттуда отправь на стройку вокзала.</p>
+          <b>Открыть карту <span>↘</span></b>
+        </a>
+        <a href="#community">
+          <div class="route-art"><img width="384" height="200" src="assets/community/art_community.png" loading="lazy" alt=""></div>
+          <small>02 &nbsp; / &nbsp; Строитель</small>
+          <strong>Помоги на вокзале</strong>
+          <p>На перроне темно, а крыша ещё не готова. Реши с ребятами в чате, кто за что возьмётся.</p>
+          <b>Ответить в чате <span>↘</span></b>
+        </a>
+        <a href="#city-story">
+          <div class="route-art"><img width="256" height="200" src="assets/community/art_city.png" loading="lazy" alt=""></div>
+          <small>03 &nbsp; / &nbsp; Мэр</small>
+          <strong>Основай свой город</strong>
+          <p>Выбери герб, разметь участки и пригласи жителей. В конце получишь билет в свой город.</p>
+          <b>Выбрать герб <span>↘</span></b>
+        </a>
+      </div>
+    </section>
+    <div class="tour">
+    <nav class="demo-line" aria-label="Демонстрации">
+      <div>
+        <a href="#routes" class="demo-index">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <path d="M2 2h6v6H2zM12 2h6v6h-6zM2 12h6v6H2zM12 12h6v6h-6z"/>
+          </svg>
+          Все демо
+        </a>
+        <a href="#freight"><span>1</span>Поезд</a>
+        <a href="#community"><span>2</span>Чат</a>
+        <a href="#city-story"><span>3</span>Город</a>
+        <a href="#launcher" data-play>Играть →</a>
+      </div>
+    </nav>
+    <section id="freight" aria-labelledby="freight-title">
+      <div class="network">
+        <div class="chapter">Демо 01 &nbsp; / &nbsp; Логист</div>
+        <header>
+          <div>
+            <h2 id="freight-title">Поезда и логистика</h2>
+            <p>Доставь сталь на стройку вокзала в Моржеграде.</p>
+          </div>
+          <button type="button" class="pause" aria-label="Пауза">Пауза</button>
+        </header>
+        <div class="atlas" role="group" aria-label="Пример железнодорожной сети на карте мира RE:CREATED">
+          <img class="terrain" src="assets/terrain.jpg" alt="Участок игрового мира с горами, лесами и заливом" width="1104" height="552" loading="lazy">
+          <svg class="rails" viewBox="0 0 1104 552" aria-hidden="true">
+            <g data-line="ore">
+              <path d="M105 143 H218 Q236 143 249 156 L295 202 Q309 216 327 216 H432"/>
+              <path class="siding" d="M123 143 L145 165 H208 L230 145"/>
+            </g>
+            <g data-line="steel" data-return="M432 216 H485 Q517 216 517 248 V253 Q517 285 549 285 H582 L601 266 H740 L759 285 H829">
+              <path d="M432 216 H485 Q517 216 517 248 V253 Q517 285 549 285 H829"/>
+              <path class="siding" d="M582 285 L601 266 H740 L759 285"/>
+            </g>
+            <g data-line="wood">
+              <path d="M225 354 H533 Q563 354 581 336 Q599 318 624 318 H746 Q770 318 791 297 Q803 285 829 285"/>
+            </g>
+            <g data-line="local" data-return="M272 88 H361 L381 108 H541 L561 88 H682 Q701 88 717 104 L820 207 Q844 231 844 254 V270 Q844 285 829 285">
+              <path d="M272 88 H628 H682 Q701 88 717 104 L820 207 Q844 231 844 254 V270 Q844 285 829 285"/>
+              <path class="siding" d="M361 88 L381 108 H541 L561 88"/>
+            </g>
+            <g data-line="coast">
+              <path d="M99 450 H676 H722 Q747 450 765 432 L866 331 Q885 312 885 299 Q885 285 866 285 H829"/>
+            </g>
+            <g data-line="yard">
+              <path d="M75 260 H352 Q376 260 391 245 L409 227 Q420 216 432 216"/>
+              <path class="siding" d="M75 236 H185 L209 260"/>
+              <path class="siding" d="M75 284 H185 L209 260"/>
+              <path class="siding" d="M75 308 H165 L189 284"/>
+            </g>
+            <g data-line="depot">
+              <path d="M1040 119 H952 Q935 119 923 131 L889 165 Q874 180 874 201 V235 Q874 246 860 260 L835 285 H829"/>
+              <path class="siding" d="M1040 95 H985 L961 119"/>
+              <path class="siding" d="M1040 143 H957 L939 125"/>
+              <path class="siding" d="M1040 167 H990 L966 143"/>
+            </g>
+          </svg>
+          <div class="trains"></div>
+          <div class="stops">
+            <button type="button" data-station="mine" data-line="ore" data-x="105" data-y="143">Карьер</button>
+            <button type="button" data-station="mill" data-line="steel" data-x="432" data-y="216">Завод</button>
+            <button type="button" data-station="town" data-line="local" data-x="829" data-y="285">Моржеград</button>
+            <button type="button" data-station="forest" data-line="wood" data-x="225" data-y="354">Лесопилка</button>
+            <button type="button" data-station="north" data-line="local" data-x="272" data-y="88">Северная</button>
+            <button type="button" data-station="river" data-line="local" data-x="628" data-y="88">Речная</button>
+            <button type="button" data-station="south" data-line="coast" data-x="99" data-y="450">Лесной</button>
+            <button type="button" data-station="port" data-line="coast" data-x="676" data-y="450">Порт</button>
+            <button type="button" data-station="yard" data-line="yard" data-x="75" data-y="260">Отстойник</button>
+            <button type="button" data-station="depot" data-line="depot" data-x="1040" data-y="119">Депо</button>
+          </div>
+          <span class="demo">Пример сети</span>
+        </div>
+        <div class="dispatch" hidden>
+          <div class="dispatch-label">Грузовая накладная</div>
+          <ol class="dispatch-route" aria-label="Этапы доставки">
+            <li>Карьер<small>Железная руда</small></li>
+            <li>Завод<small>Стальные балки</small></li>
+            <li>Вокзал<small>Моржеград</small></li>
+          </ol>
+          <p role="status" id="dispatch-status">На заводе ждут руду, чтобы выплавить сталь.</p>
+          <button type="button" class="dispatch-action" aria-describedby="dispatch-status">Отправить руду →</button>
+          <a class="dispatch-next" href="#community" hidden>Помочь на вокзале ↓</a>
+        </div>
+        <div class="cargo" role="group" aria-label="Выбор маршрута">
+          <button type="button" data-line="ore" aria-pressed="false">Руда</button>
+          <button type="button" data-line="steel" aria-pressed="false">Сталь</button>
+          <button type="button" data-line="wood" aria-pressed="false">Доски</button>
+          <button type="button" data-line="local" aria-pressed="true">Электричка</button>
+          <button type="button" data-line="coast" aria-pressed="false">Экспресс</button>
+          <button type="button" data-line="yard" aria-pressed="false">Отстойник</button>
+          <button type="button" data-line="depot" aria-pressed="false">Депо</button>
+        </div>
+        <div class="shipment">
+          <div class="summary" aria-live="polite">
+            <h3>Северная → Речная → Моржеград</h3>
+            <p>Садись на Северной или Речной. Электричка останавливается на каждой станции по пути в Моржеград.</p>
+          </div>
+          <div class="phase"></div>
+        </div>
+      </div>
+    </section>
+    <section id="community" aria-labelledby="community-title">
+      <div class="community-wrap">
+        <header class="community-intro">
+          <div class="chapter">Демо 02 &nbsp; / &nbsp; Строитель</div>
+          <h2 id="community-title">Вторая платформа</h2>
+          <div class="story-caption"><h3></h3><p></p></div>
+          <p class="game-tip">В игре открой сообщество клавишей <kbd>O</kbd></p>
+        </header>
+        <div class="social-preview">
+          <div class="social-tabs" role="tablist" aria-label="Разделы сообщества">
+            <button type="button" role="tab" id="friends-tab" aria-controls="friends-view" aria-selected="true">Друзья</button>
+            <button type="button" role="tab" id="city-tab" aria-controls="city-view" aria-selected="false" tabindex="-1">Город</button>
+            <button type="button" role="tab" id="projects-tab" aria-controls="projects-view" aria-selected="false" tabindex="-1">Проекты</button>
+          </div>
+          <div role="tabpanel" id="friends-view" aria-labelledby="friends-tab">
+            <div class="social-heading"><h3>Sanya_52</h3><span class="presence">В сети</span></div>
+            <div class="conversation" aria-live="polite">
+              <p>Ты ещё на складе? Захвати 12 фонарей</p>
+              <p>На второй платформе ночью вообще ничего не видно)</p>
+            </div>
+            <div class="answers"><button data-choice="lights">Нашёл. Куда нести?</button><button data-choice="roof">Я уже у вокзала. Пойти на крышу?</button></div>
+            <button class="quick-reply" data-step="city" hidden>Заглянуть в городской чат →</button>
+          </div>
+          <div role="tabpanel" id="city-view" aria-labelledby="city-tab" hidden>
+            <div class="social-heading"><h3>Моржеград</h3><span>Городской чат</span></div>
+            <div class="project-discussion">
+              <p><strong>kot_baton</strong>Я настил закончил. Кому доски отдать?</p>
+              <p><strong>Sanya_52</strong>Оставь в сундуке у лестницы. Там ещё полкрыши нет</p>
+              <p class="assignment"></p>
+            </div>
+            <details><summary>Кто есть в городе</summary>
+              <dl class="crew"><div><dt>Sanya_52</dt><dd>Инженер</dd></div><div><dt>kot_baton</dt><dd>Строитель</dd></div><div><dt>Ты</dt><dd>Строитель</dd></div></dl>
+            </details>
+            <button class="quick-reply" data-step="projects">Открыть стройку вокзала →</button>
+          </div>
+          <div role="tabpanel" id="projects-view" aria-labelledby="projects-tab" hidden>
+            <div class="social-heading"><h3>Вторая платформа</h3><button class="project-switch" aria-expanded="false" aria-controls="project-chat">Открыть чат</button></div>
+            <div class="project-overview">
+              <div class="work-map"><span>Платформа 02</span></div>
+              <ul><li class="finished"><s>Уложить настил</s></li><li class="work-task"></li></ul>
+            </div>
+            <div id="project-chat" class="project-discussion" hidden><p><strong>kot_baton</strong>А где заканчивается площадка?</p><p><strong>Sanya_52</strong>У последней опоры. Выделил на карте жёлтым</p></div>
+            <p class="work-result" role="status"></p>
+            <button class="quick-reply" id="work-action"></button>
+            <a class="to-city" href="#city-story" hidden>Основать свой город ↓</a>
           </div>
         </div>
-        <div class="photo-caption" aria-hidden="true"><span></span>Железнодорожный узел</div>
       </div>
     </section>
-    <section class="editorial frame" id="first-login" tabindex="-1" aria-labelledby="first-login-title">
-      <h2 id="first-login-title">Как зайти в игру<span>.</span></h2>
-      <div class="guide-platforms">
-        <details><summary>Первый вход на Windows <small>x64</small></summary>
-          <ol>
-            <li>Запусти скачанный файл <code>RE-CREATED-Launcher-x64-setup.exe</code>. Заверши установку и открой RE:CREATED Launcher.</li>
-            <li>Нажми «Войти». Если аккаунта ещё нет, выбери «Зарегистрироваться», введи альфа-ключ, придумай логин и пароль и нажми «Создать профиль». Отсканируй QR-код телефоном и нажми в боте «Подтвердить регистрацию». В лаунчере выбери «Перейти ко входу».</li>
-            <li>Введи логин и пароль, нажми «Войти в аккаунт». Отсканируй новый QR-код и нажми «Подтвердить устройство» в том же Telegram-аккаунте.</li>
-            <li>Вернись в лаунчер и нажми «Играть». Лаунчер подготовит сборку и запустит Minecraft с подключением к серверу.</li>
+    <section id="city-story" aria-labelledby="city-title" lang="ru">
+      <div class="ct-shell">
+        <div class="chapter">Демо 03 &nbsp; / &nbsp; Мэр</div>
+        <h2 id="city-title">Основать город<span>.</span></h2>
+        <div class="ct-book">
+          <ol class="ct-route" aria-label="Этапы строительства">
+            <li aria-current="step"><b>1</b>Основание</li>
+            <li><b>2</b>Границы</li>
+            <li><b>3</b>Жители</li>
           </ol>
-        </details>
-        <details><summary>Первый вход на macOS <small>Apple Silicon</small></summary>
-          <ol>
-            <li>Распакуй скачанный ZIP. Перенеси <code>RE-CREATED Launcher.app</code> в папку приложений своего пользователя (<code>~/Applications</code>) и открой приложение.</li>
-            <li>Выбери «Войти в аккаунт». Если играешь впервые, нажми «Зарегистрироваться», введи альфа-ключ, придумай логин и пароль и выбери «Создать профиль». Отсканируй QR-код и нажми в боте «Подтвердить регистрацию», затем в лаунчере — «Перейти ко входу».</li>
-            <li>Введи логин и пароль, нажми «Войти в аккаунт». Открой новый запрос по QR-коду или кнопкой «Открыть Telegram» и нажми «Подтвердить устройство» в привязанном аккаунте.</li>
-            <li>Вернись в лаунчер и нажми «Играть». Лаунчер подготовит сборку и запустит Minecraft с подключением к серверу.</li>
-          </ol>
-        </details>
+          <div class="ct-page ct-found">
+            <div class="ct-yard">
+              <div class="ct-sign">
+                <canvas width="32" height="32" role="img" aria-label="Герб города"></canvas>
+                <span class="ct-name"></span>
+              </div>
+            </div>
+            <div class="ct-form">
+              <div class="ct-naming">
+                <h3>Как назовём город<span>?</span></h3>
+                <label for="ct-input">Название на вывеске</label>
+                <input id="ct-input" type="text" value="Моржеград" maxlength="32" required autocomplete="off" spellcheck="false" placeholder="Название города">
+              </div>
+              <div class="ct-symbols">
+                <div class="ct-label">Герб и цвет города</div>
+                <div class="ct-designs" role="group" aria-label="Рисунок герба"></div>
+                <div class="ct-paints" role="group" aria-label="Цвет территории"></div>
+              </div>
+              <div class="ct-foot">
+                <p>Поставь пилон у вокзала, чтобы получить первый участок.</p>
+                <button class="ct-action" type="button">Поставить пилон <span aria-hidden="true">→</span></button>
+              </div>
+            </div>
+          </div>
+          <div class="ct-page ct-land" hidden>
+            <div class="ct-cartography">
+              <div class="ct-atlas" role="group" aria-label="Карта мира, 6 на 5 участков"></div>
+              <div class="ct-key"><span><canvas width="32" height="32" aria-hidden="true"></canvas>Пилон</span><span><b>02</b>Перрон</span><span>50 × 50 блоков</span></div>
+            </div>
+            <div class="ct-copy">
+              <div class="ct-town"><canvas width="32" height="32" aria-hidden="true"></canvas><span class="ct-name"></span></div>
+              <h3 class="ct-land-title"></h3>
+              <p class="ct-prompt"></p>
+              <div class="ct-measure"><strong></strong><button type="button" class="ct-undo">Отменить ход</button></div>
+              <div class="ct-tip" role="status"></div>
+              <button type="button" class="ct-action ct-invite" hidden>Позвать Димона и Саню <span aria-hidden="true">→</span></button>
+              <button type="button" class="ct-back ct-rename">← К вывеске</button>
+            </div>
+          </div>
+          <div class="ct-page ct-team" hidden>
+            <div class="ct-roster">
+              <div class="ct-town"><canvas width="32" height="32" aria-hidden="true"></canvas><span class="ct-name"></span></div>
+              <img src="assets/community/art_community.png" width="384" height="200" alt="" loading="lazy">
+              <dl>
+                <div><dt>Ты</dt><dd>Глава города</dd></div>
+                <div><dt>Dimon_163</dt><dd>Житель</dd></div>
+                <div><dt>Sanya_52</dt><dd>Житель</dd></div>
+              </dl>
+            </div>
+            <div class="ct-copy">
+              <p class="ct-joined">Димон и Саня приняли приглашения.</p>
+              <h3>Кто за что отвечает<span>?</span></h3>
+              <div class="ct-chat" aria-live="polite"><b></b><p></p></div>
+              <div class="ct-roles" role="group" aria-label="Назначить роль"></div>
+              <div class="ct-hint" role="status"></div>
+              <button class="ct-action ct-next" type="button" hidden></button>
+              <button class="ct-back ct-return" type="button">← К карте</button>
+            </div>
+          </div>
+          <div class="ct-page ct-finish" hidden>
+            <div class="ct-arrival">
+              <div class="ct-ticket">
+                <div class="ct-print">
+                  <div class="ct-issuer">RE:CREATED &nbsp; / &nbsp; ПРИГОРОДНЫЙ</div>
+                  <div class="ct-from">Северная →</div>
+                  <div class="ct-place"><canvas width="32" height="32" aria-hidden="true"></canvas><span class="ct-name"></span></div>
+                </div>
+                <div class="ct-stub">Платформа<b>02</b></div>
+              </div>
+            </div>
+            <div class="ct-end">
+              <div><h3>Электричка пришла<span>!</span></h3>
+                <p><b>kot_baton</b> Я в последнем вагоне. Вижу вас, у фонарей стоите)</p>
+              </div>
+              <div class="souvenir"><button type="button" class="ct-action" id="save-ticket">Сохранить билет ↓</button><button type="button" id="share-ticket">Поделиться</button><p role="status"></p></div>
+              <button class="ct-back ct-replay" type="button">Начать заново ↺</button>
+            </div>
+          </div>
+          <div class="ct-status" role="status"></div>
+        </div>
+        <p class="ct-note">Город из демо остаётся в этой вкладке. Сохрани билет с гербом, чтобы пригласить друзей. На сервере ты начнёшь с чистого листа.</p>
       </div>
     </section>
-    <section class="editorial frame" id="about" aria-labelledby="about-title">
-      <h2 id="about-title">О сервере<span>.</span></h2>
-      <p class="about-intro">RE:CREATED — индустриальный сервер выживания в Minecraft. Например, ты настраиваешь на заводе Create выпуск шестерёнок. Напарник везёт их поездом на склад соседнего города. Там строитель забирает груз, чтобы собрать привод для своей мастерской.</p>
-      <h3 class="team-title">Авторы проекта</h3>
-      <dl class="authors">
-        <div><dt>Максим Александров</dt><dd>Разработчик / администратор</dd></div>
-        <div><dt>Данила Дзержановский</dt><dd>Разработчик / администратор</dd></div>
-        <div><dt>Даниил Солонский</dt><dd>Разработчик / директор</dd></div>
-      </dl>
+    </div>
+    <aside class="arrive" aria-label="После демо">
+      <div>
+        <h2>Пора на сервер<span>.</span></h2>
+        <p>Создай аккаунт, установи лаунчер и заходи в общий мир.</p>
+      </div>
+      <a class="boarding" href="#launcher" data-play>Начать играть →</a>
+    </aside>
+    <section id="station" aria-labelledby="station-title">
+      <header class="station-heading">
+        <div>
+          <div class="chapter">RE:CREATED &nbsp; / &nbsp; Онлайн</div>
+          <h2 id="station-title">Сейчас в игре<span>.</span></h2>
+        </div>
+        <div class="station-signal" role="status">Проверяем онлайн…</div>
+      </header>
+      <div class="station-track" aria-hidden="true">
+        <div class="station-train"><i></i><i></i><i></i></div>
+      </div>
+      <div class="station-grid">
+        <div class="roster">
+          <div class="board-title"><h3>Игроки</h3><strong id="occupancy">—</strong></div>
+          <p id="roster-note">Загружаем список…</p>
+          <ul id="passengers" aria-label="Игроки онлайн"></ul>
+          <p class="board-foot">Обновляем каждые 30 секунд</p>
+        </div>
+        <div id="bulletin">
+          <div class="board-title"><h3>Новости сервера</h3></div>
+          <div id="headlines"><p>Загружаем новости…</p></div>
+          <button type="button" hidden>Попробовать снова</button>
+          <a class="all-news" href="https://t.me/servercp42" target="_blank" rel="noopener noreferrer">Новости в Telegram ↗</a>
+        </div>
+      </div>
     </section>
-    <section class="editorial frame" id="news" aria-labelledby="news-title">
-      <h2 id="news-title">Новости<span>.</span></h2>
-      <p class="news-channel"><a href="https://t.me/servercp42">Новости в Telegram</a></p><p id="news-message" role="status"></p>
-      <div id="news-list"></div>
-      <button class="news-button" type="button" id="news-more" hidden>Показать ещё</button>
-      <button class="news-button" type="button" id="news-retry" hidden>Повторить загрузку</button>
-    </section>
-    <section class="community frame" id="community" aria-labelledby="community-title">
-      <h2 id="community-title">Сообщество<span>.</span></h2>
-      <div class="socials">
-        <a class="social" href="https://discord.gg/Qcks6wsBUX"><span class="icon-box discord"><svg aria-hidden="true"><use href="#discord"/></svg></span><span class="social-copy"><strong>Discord</strong><span>Найти команду и обсудить стройку</span></span><svg class="out" aria-hidden="true"><use href="#arrow"/></svg></a>
-        <a class="social" href="https://t.me/servercp42"><span class="icon-box telegram"><svg aria-hidden="true"><use href="#telegram"/></svg></span><span class="social-copy"><strong>Telegram</strong><span>Читать новости проекта</span></span><svg class="out" aria-hidden="true"><use href="#arrow"/></svg></a>
+    <section id="help" aria-labelledby="help-title">
+      <div class="chapter">Памятка новичка</div>
+      <h2 id="help-title">Первые минуты в игре<span>.</span></h2>
+      <div class="guide-grid">
+        <div>
+          <figure>
+            <img src="assets/workshop.jpg" width="1920" height="1080" alt="Игрок у станков и сундуков на деревянном настиле" loading="lazy">
+            <figcaption>Снимок из игры &nbsp; / &nbsp; RE:CREATED</figcaption>
+          </figure>
+          <dl aria-label="Клавиши по умолчанию">
+            <div><dt><kbd>F8</kbd></dt><dd>Первые шаги</dd></div>
+            <div><dt><kbd>F9</kbd></dt><dd>Журнал мест</dd></div>
+            <div><dt><kbd>M</kbd></dt><dd>Карта мира</dd></div>
+            <div><dt><kbd>O</kbd></dt><dd>Сообщество</dd></div>
+          </dl>
+        </div>
+        <div class="questions">
+          <details name="help" open>
+            <summary>Я на сервере. Куда идти?</summary>
+            <p>Открой «Первые шаги» по <kbd>F8</kbd>. Затем нажми <kbd>F9</kbd> и выбери цель в журнале «Места Моржеграда». Иди к метке на карте. Журнал запомнит, где ты уже побывал.</p>
+            <p>Если клавиши переназначены, введи в чат <code>/ccec guide</code> или <code>/ccec quests</code>.</p>
+          </details>
+          <details name="help">
+            <summary>Что нужно для входа?</summary>
+            <p>Регистрация открыта, альфа-ключ не нужен. Придумай логин и пароль, подтверди аккаунт в Telegram и установи лаунчер. При первом входе с компьютера подтверди устройство в Telegram.</p>
+            <p><a href="#launcher" data-play>Создать аккаунт и скачать лаунчер →</a></p>
+          </details>
+          <details name="help">
+            <summary>На чём можно играть?</summary>
+            <p>Лаунчер доступен для Windows x64 и Mac с чипом Apple Silicon. Он установит сборку Minecraft 1.21.1 с Create. На Mac зарегистрируйся на сайте, на Windows это можно сделать и в лаунчере.</p>
+            <p>С телефона можно создать аккаунт и <a href="#routes">пройти демо</a>. Для игры открой <b>recreated.ru</b> на компьютере.</p>
+          </details>
+          <details name="help">
+            <summary>Можно начать одному?</summary>
+            <p>Да. Исследуй мир в своём темпе. Основывать город сразу необязательно. Если захочешь присоединиться к стройке, найди проект на карте по <kbd>M</kbd> и договорись с жителями о доступе к участку.</p>
+            <p>Найти компанию можно в <a href="https://discord.gg/Qcks6wsBUX" target="_blank" rel="noopener noreferrer">Discord ↗</a>.</p>
+          </details>
+          <details name="help">
+            <summary>Куда обратиться за помощью?</summary>
+            <p>Если не получается войти, отправь <code>/help</code> боту, в котором подтверждаешь аккаунт. Не передавай другим игрокам пароль и код регистрации.</p>
+            <p>Чтобы сообщить об ошибке в игре, введи в чат <code>/report</code> и через пробел опиши, что случилось.</p>
+          </details>
+        </div>
       </div>
     </section>
   </main>
-  <footer><div class="frame footer-inner"><span class="foot-brand">RE<span class="accent">:</span>CREATED</span><span>Независимый Minecraft-проект</span></div></footer>
+  <footer class="site-footer" aria-label="Сообщество и команда RE:CREATED">
+    <section class="follow" id="follow" aria-label="Сообщество Моржеграда">
+      <div class="night-copy">
+        <div>
+        <div class="chapter">Сообщество</div>
+        <h2>Встретимся<br>в Моржеграде<span>.</span></h2>
+        <p>Ищи напарников для первой стройки в Discord. В Telegram читай новости городов и узнавай о встречах игроков.</p>
+        <nav aria-label="Сообщество">
+          <a href="#launcher" data-play>Начать играть →</a>
+          <a href="https://t.me/servercp42" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path fill="currentColor" d="M2 11L22 3 18 21 11 16 7 19 8 14 19 6 6 13Z"/></svg>Telegram</a>
+          <a href="https://discord.gg/Qcks6wsBUX" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path fill="currentColor" d="M19.5 5.3a18 18 0 0 0-4.4-1.4l-.6 1.3a17 17 0 0 0-5 0L9 3.9a18 18 0 0 0-4.5 1.4C1.6 9.5.8 13.6 1.2 17.6A17 17 0 0 0 6.7 20l1.1-1.8-1.8-.9.4-.3a13.2 13.2 0 0 0 11.2 0l.4.3-1.8.9 1.1 1.8a17 17 0 0 0 5.5-2.4c.5-4.7-.9-8.8-3.3-12.3ZM8.6 14.9c-.9 0-1.7-.9-1.7-2s.8-2 1.7-2 1.8.9 1.7 2c0 1.1-.7 2-1.7 2Zm6.8 0c-1 0-1.7-.9-1.7-2s.7-2 1.7-2 1.7.9 1.7 2-.8 2-1.7 2Z"/></svg>Discord</a>
+        </nav>
+        </div>
+        <figure>
+          <img src="assets/opening-day.jpg" width="1280" height="1135" loading="lazy" alt="Иллюстрация к открытию сервера. Игроки собрались у ворот Big City Life">
+          <figcaption>Открытие Big City Life &nbsp; / &nbsp; Декабрь 2026</figcaption>
+        </figure>
+      </div>
+      <div class="platform" aria-hidden="true">
+        <div class="night-train"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="lamp"></div><div class="lamp"></div><div class="lamp"></div>
+      </div>
+    </section>
+    <div class="footer-wrap">
+      <div class="footer-bar"><a class="brand" href="#recreated-opening" aria-label="RE:CREATED, наверх">RE<b>:</b>CREATED</a><a href="#recreated-opening">Наверх ↑</a></div>
+      <div class="footer-bottom">
+        <ul aria-label="Команда проекта">
+          <li><strong>Макс Александров</strong> <span>ведущий разработчик</span></li>
+          <li><strong>Данила Дзержановский</strong> <span>разработчик/строитель</span></li>
+          <li><strong>Даниил Солонский</strong> <span>основатель</span></li>
+        </ul>
+        <small>© 2026 RE:CREATED. Все права защищены.</small>
+      </div>
+    </div>
+  </footer>
 </body>
 </html>

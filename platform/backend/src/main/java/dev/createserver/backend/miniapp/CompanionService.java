@@ -75,7 +75,10 @@ public class CompanionService {
 
     @Transactional(readOnly=true) public Account account(long telegram){
         UUID id=owner(telegram);
-        String username=db.queryForObject("SELECT username FROM account_credentials WHERE platform_user_id=?",String.class,id);
+        String username=db.queryForObject("""
+            SELECT c.username,m.current_name,m.join_name FROM account_credentials c
+            LEFT JOIN minecraft_identity m ON m.platform_user_id=c.platform_user_id WHERE c.platform_user_id=?
+            """,(r,n)->CompanionNames.display(r.getString(2),r.getString(3),r.getString(1)),id);
         var identities=db.query("SELECT minecraft_uuid FROM minecraft_identity WHERE platform_user_id=?",(r,n)->r.getObject(1,UUID.class),id);
         UUID mc=identities.isEmpty()?null:identities.getFirst();
         var last=db.query("SELECT COALESCE(ended_at,started_at) FROM telemetry_session WHERE platform_user_id=? ORDER BY COALESCE(ended_at,started_at) DESC LIMIT 1",(r,n)->r.getTimestamp(1).toInstant(),id);
@@ -87,10 +90,7 @@ public class CompanionService {
         List<CityView> cities = new ArrayList<>();
         if (s != null) {
             for(City c:s.cities())for(Member m:c.members())if(m.minecraftUuid().equals(mc)){
-                List<String> names=new ArrayList<>();for(Member member:c.members()){
-                    var mapped=db.query("SELECT a.username FROM minecraft_identity i JOIN account_credentials a ON a.platform_user_id=i.platform_user_id WHERE i.minecraft_uuid=?",(r,n)->r.getString(1),member.minecraftUuid());
-                    names.add(mapped.isEmpty()?"Игрок":mapped.getFirst());
-                }
+                var names=CompanionNames.roster(db,c.members().stream().map(Member::minecraftUuid).toList());
                 cities.add(new CityView(c.id(),c.name(),m.role(),c.level(),c.plots(),c.blocks(),names));
             }
         }

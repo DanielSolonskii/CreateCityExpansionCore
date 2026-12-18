@@ -21,7 +21,7 @@ fn label(value: Screen) -> &'static str {
     match value {Screen::Launcher => "В лаунчере", Screen::Updating => "Обновляет сборку", Screen::Starting => "Запускает Minecraft", Screen::Running => "Игра запущена", Screen::OnServer => "Играет на сервере RE:CREATED"}
 }
 fn activity(value: Screen, since: i64, population: Option<(u32, u32)>) -> activity::Activity<'static> {
-    let state = population.map(|(online, max)| format!("Онлайн сервера: {online} / {max}")).unwrap_or_else(|| "RE:CREATED · Альфа-тестирование".into());
+    let state = population.map(|(online, max)| format!("Онлайн сервера: {online} / {max}")).unwrap_or_else(|| "RE:CREATED · Big City Life".into());
     activity::Activity::new().details(label(value)).state(state)
         .timestamps(activity::Timestamps::new().start(since))
         .buttons(vec![activity::Button::new("Скачать Launcher", "https://api.recreated.ru/launcher/latest/RE-CREATED-Launcher-x64-setup.exe")])

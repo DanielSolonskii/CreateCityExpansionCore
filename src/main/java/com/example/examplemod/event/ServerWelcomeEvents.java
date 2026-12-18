@@ -12,9 +12,8 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 /**
- * Greets a player on every login: a full welcome the very first time, a welcome back afterwards,
- * followed both times by the standing alpha warning. Neither line is broadcast — only the player who
- * just logged in sees them.
+ * Sends the private welcome and clickable report link. Public arrivals and departures
+ * reuse Minecraft's original broadcasts via PresenceMessages.
  *
  * <p>"First time" is a flag in the player's own saved NBT. {@code Entity#getPersistentData()} is
  * written by the server under the {@code NeoForgeData} key inside {@code saveWithoutId} and read back
@@ -31,12 +30,19 @@ public final class ServerWelcomeEvents {
     private static final String GREETED = "ccecGreeted";
 
     /**
-     * Command the alpha warning sends players to. Held here so the wording of the message and the
+     * Command the report link sends players to. Held here so the wording of the message and the
      * command it advertises cannot drift apart.
      */
     private static final String REPORT_COMMAND = "/report";
 
     private ServerWelcomeEvents() {
+    }
+
+    // The vanilla announcement precedes PlayerLoggedInEvent, after player data is loaded.
+    public static boolean isNewArrival(ServerPlayer player) {
+        return !player.getPersistentData().getBoolean(GREETED)
+                && !java.nio.file.Files.exists(player.server.getWorldPath(
+                net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR).resolve(player.getUUID() + ".dat"));
     }
 
     @SubscribeEvent
@@ -48,13 +54,13 @@ public final class ServerWelcomeEvents {
 
         var data = player.getPersistentData();
         boolean firstJoin = !data.getBoolean(GREETED);
+        boolean newcomer = isNewArrival(player);
         data.putBoolean(GREETED, true);
         data.putBoolean("CCECFirstVisitSession", firstJoin);
 
         String name = com.example.examplemod.auth.PlayerNames.name(player);
 
-        if (firstJoin && !java.nio.file.Files.exists(player.server.getWorldPath(
-                net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR).resolve(player.getUUID() + ".dat"))) {
+        if (newcomer) {
             com.example.examplemod.city.CityGazette.get(player.server).newcomer(player.getUUID(), name, System.currentTimeMillis());
         }
 

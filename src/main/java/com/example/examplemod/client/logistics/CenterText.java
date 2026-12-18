@@ -1,5 +1,6 @@
 package com.example.examplemod.client.logistics;
 
+import com.example.examplemod.auth.PlayerDisplayNames;
 import java.util.*;
 import java.util.function.Function;
 import net.minecraft.nbt.*;
@@ -18,8 +19,17 @@ public final class CenterText {
         }
         return t("unknown_state",language);
     }
+    static String ownerLabel(String handle, String name, Function<String,String> language) {
+        if (!handle.startsWith("PLAYER/")) return name;
+        UUID id = PlayerDisplayNames.id(handle.substring("PLAYER/".length()));
+        return PlayerDisplayNames.placeholder(id, name)
+                ? language.apply("gui.createcityexpansioncore.social.unknown_player") : name.strip();
+    }
+    static String ownerName(CompoundTag row,Function<String,String> language) {
+        return ownerLabel(row.getString("OwnerValue"),row.getString("OwnerName"),language);
+    }
     public static String name(CompoundTag row,Function<String,String> language) {
-        String name=row.getString("Name");
+        String name=ownerLabel(row.getString("Value"),row.getString("Name"),language);
         String nameKey = row.getString("NameKey");
         if (!nameKey.isBlank()) {
             String translated = language.apply(nameKey);
@@ -104,7 +114,7 @@ public final class CenterText {
             case "warehouse"->row.getString("PointName")+" · "+value(row.getString("Receiver"),language);
             case "train"->value(row.getString("ScheduleState"),language)+(row.getString("CurrentStation").isBlank()?"":" · "+row.getString("CurrentStation"));
             case "line"->value(row.getString("Mode"),language)+" · "+row.getLong("Tariff")+" CR";
-            case "offer"->String.format(Locale.ROOT, t("market.stock_seller", language), row.getInt("Remaining"), row.getString("OwnerName"));
+            case "offer"->String.format(Locale.ROOT, t("market.stock_seller", language), row.getInt("Remaining"), ownerName(row,language));
             case "shipment"->history(row.getString("Detail"),language);
             case "master_policy"->value(row.getString("Direction"),language);
             case "master_settings"->value(row.getString("Status"),language);
@@ -120,7 +130,7 @@ public final class CenterText {
     public static List<Field> fields(CompoundTag row,Function<String,String> language) {
         var fields=new ArrayList<Field>();
         if(!row.getString("Warning").isBlank())fields.add(new Field(language.apply("ccec.rail.warning"),value(row.getString("Warning"),language),13));
-        add(fields,"owner",row.getString("OwnerName"),8,language);if(!row.getString("Dispatch").isBlank())add(fields,"dispatch",value(row.getString("Dispatch"),language),2,language);
+        add(fields,"owner",ownerName(row,language),8,language);if(!row.getString("Dispatch").isBlank())add(fields,"dispatch",value(row.getString("Dispatch"),language),2,language);
         add(fields,"state",value(row.getString("Status"),language),13,language);
         if(row.contains("Access"))add(fields,"field.Access",value(row.getString("Access"),language),8,language);
         if(row.contains("Automatic"))add(fields,"automatic",value(row.getString("Automatic"),language),11,language);

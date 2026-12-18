@@ -39,8 +39,52 @@ public final class MinimapSettingsScreen extends Screen {
             }));
             if(i==7){control.active=known;control.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("gui.createcityexpansioncore.nearby.sharing_hint")));}
         }
-        addRenderableWidget(new SettingButton(layout.x() + 10, layout.y() + layout.height() - 28,
-                layout.width() - 20, Component.translatable("gui.done"), button -> onClose()));
+        addRenderableWidget(new SettingButton(layout.buttonX(8), layout.buttonY(8), layout.width() - 24,
+                Component.translatable("gui.createcityexpansioncore.world_map.view.terrain_filter."
+                        + (settings.smoothMinimap ? "smooth" : "sharp")), button -> {
+            settings.smoothMinimap = !settings.smoothMinimap;
+            settings.save();
+            rebuildWidgets();
+        }));
+        int half = (layout.width() - 24) / 2, bottom = layout.y() + layout.height() - 28;
+        addRenderableWidget(new SettingButton(layout.x() + 10, bottom, half,
+                Component.translatable("gui.createcityexpansioncore.minimap.politics"),
+                button -> minecraft.setScreen(new PoliticalSettings())));
+        addRenderableWidget(new SettingButton(layout.x() + 14 + half, bottom,
+                half, Component.translatable("gui.done"), button -> onClose()));
+    }
+
+    private final class PoliticalSettings extends Screen {
+        private static final String KEY = "gui.createcityexpansioncore.minimap.";
+        PoliticalSettings() { super(Component.translatable(KEY + "politics")); }
+        @Override protected void init() {
+            var s = MinimapClient.settings();
+            int w = Math.min(284, width - 36), x = (width - w) / 2, y = height / 2 - 36;
+            String[] keys = {"city_borders", "estate_borders", "arrival"};
+            boolean[] values = {s.cityBorders, s.estateBorders, s.arrivalNotices};
+            for (int i = 0; i < keys.length; i++) {
+                final int index = i;
+                addRenderableWidget(new SettingButton(x, y + 23 * i, w,
+                        Component.translatable(KEY + keys[i], on(values[i])), b -> {
+                    switch (index) {
+                        case 0 -> s.cityBorders = !s.cityBorders;
+                        case 1 -> s.estateBorders = !s.estateBorders;
+                        case 2 -> s.arrivalNotices = !s.arrivalNotices;
+                    }
+                    s.save();
+                    rebuildWidgets();
+                }));
+            }
+            addRenderableWidget(new SettingButton(x, y + 74, w, Component.translatable("gui.back"), b -> onClose()));
+        }
+        @Override public void onClose() { minecraft.setScreen(MinimapSettingsScreen.this); }
+        @Override public boolean isPauseScreen() { return false; }
+        @Override public void render(GuiGraphics g, int mx, int my, float partial) {
+            int w = Math.min(304, width - 16), x = (width - w) / 2, y = height / 2 - 68;
+            WorldMapChrome.panel(g, x, y, w, 136);
+            g.drawString(font, title, x + 12, y + 12, WorldMapChrome.ACCENT, false);
+            super.render(g, mx, my, partial);
+        }
     }
     private static String on(boolean value) { return Component.translatable(value ? "options.on" : "options.off").getString(); }
     @Override public void tick(){if(known!=com.example.examplemod.client.NearbySceneClient.known||sharing!=com.example.examplemod.client.NearbySceneClient.sharing)rebuildWidgets();}

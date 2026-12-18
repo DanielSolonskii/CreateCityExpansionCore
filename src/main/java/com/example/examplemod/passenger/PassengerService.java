@@ -190,13 +190,13 @@ public final class PassengerService {
                         !station.id.equals(be.getStation().id))) return false;
         UUID owner = p.owner();
         var cities = CityManager.get(server.overworld());
-        var stationCity = cities.getCityAt(p.dimension(),pos);
-        var entranceCity = cities.getCityAt(p.dimension(),p.entrance());
+        var stationLand = cities.territoryAt(p.dimension(),pos);
+        var entranceLand = cities.territoryAt(p.dimension(),p.entrance());
         if (p.territoryPublished()) {
-            return (stationCity == null || cities.allowsTerritoryAction(stationCity,owner,true))
-                    && (entranceCity == null || cities.allowsTerritoryAction(entranceCity,owner,true));
+            return stationLand.allows(cities, owner, true) && entranceLand.allows(cities, owner, true);
         }
-        if (stationCity != null && stationCity.canBuild(owner) && (entranceCity == null || entranceCity.canBuild(owner))) return true;
+        if (stationLand.city() != null && stationLand.city().canBuild(owner)
+                && (entranceLand.isWilderness() || entranceLand.city() != null && entranceLand.city().canBuild(owner))) return true;
         var host = server.getSingleplayerProfile();
         var profile = host != null && owner.equals(host.getId()) ? host : new GameProfile(owner,"PassengerOperator");
         return server.getProfilePermissions(profile) >= 2;

@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "tfmg:engine_cylinder"
+    },
+    "B": {
+      "item": "tfmg:brass_pipe"
+    }
+  },
+  "pattern": [
+    "   ",
+    " C ",
+    " B "
+  ],
+  "result": {
+    "count": 1,
+    "id": "tfmg:autogas_engine_cylinder",
+    "components": {
+      "tfmg:engine_cylinder": {
+        "valid_fuels": [
+          "tfmg:lpg"
+        ]
+      }
+    }
+  }
+}

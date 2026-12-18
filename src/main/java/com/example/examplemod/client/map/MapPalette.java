@@ -1,5 +1,7 @@
 package com.example.examplemod.client.map;
 
+import com.example.examplemod.client.screen.CommunityPalette;
+
 /**
  * Единая палитра и шкала интервалов карты.
  *
@@ -34,11 +36,11 @@ public final class MapPalette {
     /* ------------------------------------------------------------- бумага и чернила */
 
     /** Подложка корпуса прибора. */
-    public static final int PAPER = 0xFF181E20;
+    public static final int PAPER = CommunityPalette.SURFACE;
     /** Верхний слой корпуса прибора. */
-    public static final int PAPER_RAISED = 0xFF222A2C;
+    public static final int PAPER_RAISED = CommunityPalette.RAISED;
     /** Углублённая секция. */
-    public static final int PAPER_SUNK = 0xFF12191B;
+    public static final int PAPER_SUNK = CommunityPalette.INSET;
     /** Линия чертежа. */
     public static final int INK = 0xFF2C3133;
     /** Тонкая вспомогательная линия. */
@@ -48,9 +50,9 @@ public final class MapPalette {
 
     /* ------------------------------------------------------------- текст */
 
-    public static final int TEXT = 0xFFE7E8DB;
-    public static final int TEXT_MUTED = 0xFFA6B3AD;
-    public static final int TEXT_FAINT = 0xFF69716E;
+    public static final int TEXT = CommunityPalette.TEXT;
+    public static final int TEXT_MUTED = CommunityPalette.MUTED;
+    public static final int TEXT_FAINT = CommunityPalette.DISABLED_TEXT;
 
     /* ------------------------------------------------------------- акценты */
 

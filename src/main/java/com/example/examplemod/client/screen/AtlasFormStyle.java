@@ -55,7 +55,8 @@ public final class AtlasFormStyle {
             @Override public void renderWidget(GuiGraphics g,int mx,int my,float delta) {
                 int x=getX(),y=getY(),w=getWidth(),h=getHeight();
                 fieldBackground(g,x,y,w,h,isFocused(),isHovered());
-                g.enableScissor(x+3,y+1,x+w-3,y+h-1);
+                // Embedded pylon pages draw in local coordinates, while the scissor uses screen coordinates.
+                CityPylonWorkspace.clip(g,x+3,y+1,x+w-3,y+h-1);
                 g.pose().pushPose();
                 try{
                     g.pose().translate(5,(h-font.lineHeight)/2+1,0);

@@ -43,8 +43,8 @@ export function recommend(hardware: Hardware | null, ram?: number) {
   return 1;
 }
 
-export function ModSettings({ disabled, locked, totalGb, onChange }: {
-  disabled: ModId[]; locked: boolean; totalGb?: number; onChange: (mods: ModId[]) => void;
+export function ModSettings({ disabled, locked, loaded = true, totalGb, onChange }: {
+  disabled: ModId[]; locked: boolean; loaded?: boolean; totalGb?: number; onChange: (mods: ModId[]) => void;
 }) {
   const [hardware, setHardware] = useState<Hardware | null>(null);
   const [checking, setChecking] = useState(true);
@@ -62,9 +62,9 @@ export function ModSettings({ disabled, locked, totalGb, onChange }: {
   const specs = [hardware?.cpu, ...(hardware?.gpus ?? []), totalGb && totalGb + " ГБ ОЗУ"].filter(Boolean);
   return <section className="mod-settings">
     <div className="mod-machine"><Cpu size={18}/><span>{checking ? "Определяем оборудование…" : specs.join(" · ") || "Оборудование недоступно"}</span></div>
-    <div className="mod-caption"><strong>Графика и звук</strong>{active < 0 && <span>Пользовательский</span>}</div>
+    <div className="mod-caption"><strong>Графика и звук</strong>{loaded && active < 0 && <span>Пользовательский</span>}</div>
     <div className="mod-presets">{presets.map(({name, icon: Icon, off}, index) =>
-      <button key={name} disabled={locked} aria-pressed={index === active} onClick={() =>
+      <button key={name} disabled={locked || !loaded} aria-pressed={loaded && index === active} onClick={() =>
         onChange([...off, ...mods.filter(m => m.tool && disabled.includes(m.id)).map(m => m.id)])}>
         <Icon size={17}/>{name}{index === recommended && <small>Рекомендуем</small>}
       </button>)}</div>
@@ -80,10 +80,10 @@ export function ModSettings({ disabled, locked, totalGb, onChange }: {
             <img alt="" src={new URL(`../assets/mods/${mod.id}.png`, import.meta.url).href}/>
             <span><strong>{mod.name}</strong><small>{mod.summary}</small></span><ChevronDown size={16}/>
           </button>
-          <button className="mod-switch" role="switch" aria-label={mod.name} aria-checked={enabled} disabled={locked}
+          {loaded && <button className="mod-switch" role="switch" aria-label={mod.name} aria-checked={enabled} disabled={locked}
             onClick={() => onChange(enabled ? [...disabled, mod.id] : disabled.filter(id => id !== mod.id))}>
             <span className={enabled ? "toggle is-on" : "toggle"}><i/></span>
-          </button>
+          </button>}
         </div>
         <div className="mod-details" id={"info-" + mod.id} aria-hidden={!open}><div>
           <p>{mod.details}</p>

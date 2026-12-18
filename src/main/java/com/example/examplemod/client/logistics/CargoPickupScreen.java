@@ -49,8 +49,8 @@ final class CargoPickupScreen extends Screen implements CenterResponseScreen {
                 Component.literal("›"), () -> { page++; rebuildWidgets(); }).hint(tr("market.next_hint")));
     }
 
-    private int pageSize() { return Math.max(1, (height - 120) / 38); }
-    private int rowY(int index) { return 61 + index * 38; }
+    private int pageSize() { return Math.max(1, (height - 148) / 38); }
+    private int rowY(int index) { return 84 + index * 38; }
 
     private void request(UUID parcel) {
         if (pending != null) return;
@@ -97,15 +97,21 @@ final class CargoPickupScreen extends Screen implements CenterResponseScreen {
         header(g, left, 10, panelWidth, title, tr("pickup.subtitle"), 7);
         var rows = data.getList("Rows", 10);
         int size = pageSize();
-        if (rows.isEmpty()) g.drawWordWrap(font, tr("pickup.empty"), left + 8, 70, panelWidth - 16, MUTED);
+        var address=net.minecraft.core.BlockPos.of(data.getLong("Pos")).toShortString();
+        int incoming=data.getInt("Incoming");
+        g.drawString(font,fit(LogisticsCenterScreen.desk("at",address,incoming).getString(),panelWidth-14),
+                left+7,64,BRASS,false);
+        if(rows.isEmpty()&&message.isBlank()){
+            var hint=incoming>0?LogisticsCenterScreen.desk("incoming"):tr("pickup.empty");
+            g.drawWordWrap(font,hint,left+8,90,panelWidth-16,MUTED);
+        }
         for (int i = page * size; i < Math.min(rows.size(), (page + 1) * size); i++) {
             var row = rows.getCompound(i);
             int y = rowY(i % size);
             surface(g, left, y, panelWidth, 33, PANEL);
             var items = row.getList("Items", 10);
             var stack = ItemStack.parseOptional(minecraft.player.registryAccess(), items.getCompound(0));
-            int units = 0;
-            for (var raw : items) units += ((CompoundTag) raw).getInt("count");
+            int units = CenterPresentation.parcelUnits(items);
             g.renderItem(stack, left + 8, y + 8);
             g.drawString(font, font.plainSubstrByWidth(stack.getHoverName().getString() + " ×" + units,
                     Math.max(10, panelWidth - 160)), left + 31, y + 6, 0xffffffff);

@@ -11,6 +11,18 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest(properties={"REPORT_ADMIN_TELEGRAM_IDS=1","spring.datasource.url=jdbc:h2:mem:telemetry-v2;MODE=PostgreSQL;DB_CLOSE_DELAY=-1","spring.datasource.username=sa","spring.datasource.password=","spring.datasource.driver-class-name=org.h2.Driver"})
 @Transactional class TelemetryV2Test {
  @Autowired TelemetryV2Service service;@Autowired JdbcTemplate db;
+ @Test void mixedLauncherProtocolsRemainIdempotent() {
+   long at=System.currentTimeMillis();
+   var events=List.of(
+     new TelemetryV2Service.Event(UUID.randomUUID(),attempt,"LAUNCH_CLICK","OK",0,0,at,"0.1.30"),
+     new TelemetryV2Service.Event(UUID.randomUUID(),attempt,"GAME_BUILD","OK",0,10,at,"alpha-1"),
+     new TelemetryV2Service.Event(UUID.randomUUID(),attempt,"LAUNCH_STAGE","MODS_READY",32000,32000,at,"0.1.30"),
+     new TelemetryV2Service.Event(UUID.randomUUID(),attempt,"LAUNCH_CONFIG","FAST_START",1,500,at,"0.1.30"),
+     new TelemetryV2Service.Event(UUID.randomUUID(),attempt,"SURVEY_ACTIVITY","BUILD",0,500,at,"0.1.30"));
+   service.receive(device,secret,new TelemetryV2Service.Batch(events));
+   service.receive(device,secret,new TelemetryV2Service.Batch(events));
+   assertThat(db.queryForObject("SELECT COUNT(*) FROM launcher_telemetry_event WHERE attempt_id=?",Integer.class,attempt)).isEqualTo(events.size());
+ }
  UUID owner=UUID.randomUUID(),device=UUID.randomUUID(),attempt=UUID.randomUUID();String secret="a".repeat(43);
  @BeforeEach void fixture(){var now=Timestamp.from(Instant.now());db.update("INSERT INTO platform_user(id,status,created_at,updated_at) VALUES(?,'ACTIVE',?,?)",owner,now,now);
  db.update("INSERT INTO account_credentials(platform_user_id,username,password_hash) VALUES(?,'telemetryplayer',?)",owner,"t".repeat(60));
@@ -25,6 +37,6 @@ import static org.assertj.core.api.Assertions.*;
  }
  @Test void adminPanelsMigrateAndRemainRestricted(){assertThatThrownBy(()->service.analytics(2,"online",null)).isInstanceOf(AccountFailure.class);
  for(String section:List.of("online","funnel","problems","retention"))assertThat(service.analytics(1,section,null)).containsKeys("title","lines");
- assertThat(db.queryForObject("SELECT schema_version FROM platform_infrastructure WHERE id=1",Integer.class)).isEqualTo(23);
+ assertThat(db.queryForObject("SELECT schema_version FROM platform_infrastructure WHERE id=1",Integer.class)).isEqualTo(25);
  }
 }
