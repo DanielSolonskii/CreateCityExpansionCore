@@ -1759,18 +1759,20 @@ public class CityManager extends SavedData {
         if (warBoundariesFixed(city)) return CityClaimResult.NO_PERMISSION;
         int owned=city.getClaimedPlotCount();
         if (plots.isEmpty() || plots.size()>100) return CityClaimResult.INVALID_PLOT;
+        var free = stateLand.freeCityPlots(city);
         var territory=new java.util.HashSet<>(city.getClaimedPlots());
         for (CityPlot plot:plots) {
             if (!plot.isValid() || !plot.dimension().equals(city.getPylonDimension())) return CityClaimResult.INVALID_PLOT;
             if (!territory.add(plot)) return CityClaimResult.ALREADY_OWNED;
-            if (!isPlotFree(plot)) return CityClaimResult.OWNED_BY_OTHER_CITY;
+            if (!free.contains(plot.packedXZ()) && !isPlotFree(plot)) return CityClaimResult.OWNED_BY_OTHER_CITY;
         }
         if (territory.size()>Math.min(100,city.plotLimit())) return CityClaimResult.LIMIT_REACHED;
         if (!CityClaims.isConnected(city.getPylonPlot(),territory)) return CityClaimResult.NOT_ADJACENT;
-        long cost=LandPrices.total(LandPrices.breakdown(LandPrices.active(),owned,plots.size()));
+        long cost=LandPrices.total(LandPrices.cityQuote(LandPrices.active(),owned,plots,free));
         if (owned!=quotedOwned || cost!=quotedPrice) return CityClaimResult.PRICE_CHANGED;
-        if (!charge.test(cost)) return CityClaimResult.INSUFFICIENT_FUNDS;
+        if (cost > 0 && !charge.test(cost)) return CityClaimResult.INSUFFICIENT_FUNDS;
         // The entire validated batch runs on the server thread.
+        stateLand.transferToCity(plots,free);
         for (CityPlot plot:plots) {
             city.addClaim(plot);
             claimOwners.put(plot,city.getId());
@@ -1797,7 +1799,8 @@ public class CityManager extends SavedData {
         if (city.hasClaim(plot)) {
             return CityClaimResult.ALREADY_OWNED;
         }
-        if (!isPlotFree(plot)) {
+        var free = stateLand.freeCityPlots(city);
+        if (!free.contains(plot.packedXZ()) && !isPlotFree(plot)) {
             return CityClaimResult.OWNED_BY_OTHER_CITY;
         }
         /*
@@ -1813,6 +1816,7 @@ public class CityManager extends SavedData {
         if (!city.addClaim(plot)) {
             return CityClaimResult.ALREADY_OWNED;
         }
+        stateLand.transferToCity(List.of(plot),free);
         claimOwners.put(plot, city.getId());
         setDirty();
         com.example.examplemod.auth.ServerTelemetryBridge.emit(

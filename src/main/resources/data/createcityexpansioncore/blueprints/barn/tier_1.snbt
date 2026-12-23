@@ -408,7 +408,6 @@
   {pos:[I;-22,0,4],state:{Name:"minecraft:spruce_fence",Properties:{north:"true",south:"true"}}},
   {pos:[I;-21,0,4],state:{Name:"minecraft:hay_block"}},
   {pos:[I;-20,0,4],state:{Name:"minecraft:spruce_fence",Properties:{north:"true",south:"true"}}},
-  {pos:[I;-19,0,4],state:{Name:"minecraft:short_grass"}},
   {pos:[I;-8,0,4],state:{Name:"minecraft:oxeye_daisy"}},
   {pos:[I;-7,0,4],state:{Name:"minecraft:polished_andesite"}},
   {pos:[I;-6,0,4],state:{Name:"minecraft:stone_bricks"}},

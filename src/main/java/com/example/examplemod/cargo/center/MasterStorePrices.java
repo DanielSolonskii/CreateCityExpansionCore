@@ -1,6 +1,7 @@
 package com.example.examplemod.cargo.center;
 
 import net.minecraft.nbt.*;
+import net.minecraft.core.registries.BuiltInRegistries;
 import java.util.*;
 import static com.example.examplemod.cargo.center.MasterCityTradeBook.*;
 
@@ -64,12 +65,15 @@ final class MasterStorePrices {
         String category = request.getString("Category"), mod = request.getString("Mod");
         String search = request.getString("Search").strip().toLowerCase(Locale.ROOT);
         if (search.length() > 128) throw new IllegalArgumentException("master_cart_invalid");
+        var nameMatches = BitSet.valueOf(request.getLongArray("NameMatches"));
         var matched = new ArrayList<MasterCityCatalog.Entry>();
         for (var e : MasterCityCatalog.entries(server)) {
             String namespace = e.id().substring(0,e.id().indexOf(':'));
             categories.add(e.category()); mods.add(namespace);
             if ((!category.isEmpty() && !category.equals(e.category())) || (!mod.isEmpty() && !mod.equals(namespace))
-                    || (request.contains("Favorites") && !favorites.contains(e.id())) || !e.matches(search)) continue;
+                    || (request.contains("Favorites") && !favorites.contains(e.id()))) continue;
+            if (!e.matches(search) && (nameMatches.isEmpty()
+                    || !nameMatches.get(BuiltInRegistries.ITEM.getId(e.stack().getItem())))) continue;
             matched.add(e);
         }
         var rules = rules(book);

@@ -63,6 +63,33 @@ public final class StateLand {
         return id == null || politics != null && !founded(id);
     }
 
+    /** Only for extending an existing city. Founding, relocation and estates keep their original rules. */
+    public Set<Long> freeCityPlots(City city) {
+        if (!available()) return Set.of();
+        var state = politics.city(city.getId());
+        if (state == null || !state.founded || wars.frozen(state.id)) return Set.of();
+        var free = new HashSet<Long>();
+        for (var plot : marks(state.id)) {
+            if (plot.dimension().equals(city.getPylonDimension()) && state.id.equals(owner(plot))
+                    && !wars.occupied(plot) && cities.isPublicPlot(plot)) free.add(plot.packedXZ());
+        }
+        return Set.copyOf(free);
+    }
+
+    // Called only after validation and payment. City claims and state marks must never overlap on disk.
+    void transferToCity(Collection<CityPlot> plots, Set<Long> free) {
+        boolean transferred = false;
+        for (var plot : plots) {
+            if (!free.contains(plot.packedXZ())) continue;
+            var id = byPlot.remove(plot);
+            var owned = byState.get(id);
+            owned.remove(plot);
+            if (owned.isEmpty()) byState.remove(id);
+            transferred = true;
+        }
+        if (transferred) changed();
+    }
+
     private void reconcile() {
         if (politics == null || unreadable != null) return;
         if (byState.entrySet().removeIf(entry -> {

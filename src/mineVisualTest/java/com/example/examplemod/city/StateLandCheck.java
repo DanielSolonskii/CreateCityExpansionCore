@@ -144,8 +144,8 @@ final class StateLandCheck {
                 && drawings.test(hill.getId(),near) && !drawings.test(hill.getId(),p),
                 "public and cross-border roads remain visible without granting access to private plots");
         check(!cities.isPlotFree(near) && city("Overlap",WORLD,1)==null,"reject new pylon");
-        check(cities.claimPlot(port,near,port.getOwner())==CityClaimResult.OWNED_BY_OTHER_CITY,"reject city growth");
-        check(cities.purchasePlots(port,port.getOwner(),List.of(near),1,0,n -> {
+        check(cities.claimPlot(hill,near,hill.getOwner())==CityClaimResult.OWNED_BY_OTHER_CITY,"reject foreign growth");
+        check(cities.purchasePlots(hill,hill.getOwner(),List.of(near),1,0,n -> {
             throw new AssertionError("billed for a state plot");
         })==CityClaimResult.OWNED_BY_OTHER_CITY,"reject purchase before debit");
         check(!cities.checkRelocation(hill,hill.getOwner(),near,q->true).isEmpty()
@@ -179,7 +179,45 @@ final class StateLandCheck {
         restored.attachPolitics(book);
         check(restored.getClaimOwner(near)!=null && restored.stateLand().owner(near)==null
                 && restored.isPlotFree(second),"cleanup persisted with neighbouring city intact");
+        new StateLandCheck().cityExpansion();
         System.out.println("PASS: "+checks+" unprotected state land, authority, occupancy, restart and network checks");
+    }
+
+    private void cityExpansion() {
+        cities.attachPolitics(book);
+        var state=found(port,mine);
+        var p=port.getPylonPlot();
+        var actor=port.getOwner();
+        for(int i=1;i<=9;i++) check(cities.claimPlot(port,p.offset(0,i),actor)==CityClaimResult.CLAIMED,"reach paid tier");
+        var a=p.offset(1,0);
+        var b=p.offset(2,0);
+        var neutral=p.offset(2,1);
+        edit(port,CLAIM,"claimed",a,b);
+        var land=cities.stateLand();
+        var free=land.freeCityPlots(port);
+        check(free.equals(Set.of(a.packedXZ(),b.packedXZ())) && land.freeCityPlots(mine).isEmpty(),"quote by dimension");
+        var quote=new com.example.examplemod.network.LandMarketPayload(1,10,25,0,LandPrices.active(),free);
+        var buf=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try {
+            var codec=com.example.examplemod.network.LandMarketPayload.CODEC;
+            codec.encode(buf,quote);
+            check(quote.equals(codec.decode(buf)) && !buf.isReadable(),"free plot market round trip");
+        } finally { buf.release(); }
+        java.util.function.LongPredicate noDebit=n->{throw new AssertionError("unexpected charge "+n);};
+        check(cities.purchasePlots(port,actor,List.of(a),10,100,noDebit)==CityClaimResult.PRICE_CHANGED,"reject old quote");
+        check(cities.purchasePlots(port,actor,List.of(a),10,0,noDebit)==CityClaimResult.CLAIMED,"free beyond first ten");
+        check(land.owner(a)==null && cities.getClaimOwner(a)==port && state.id.equals(land.owner(b)),"transfer only selected");
+        var mixed=List.of(neutral,b);
+        check(cities.purchasePlots(port,actor,mixed,11,0,noDebit)==CityClaimResult.PRICE_CHANGED,"neutral still paid");
+        check(cities.purchasePlots(port,actor,mixed,11,100,n->false)==CityClaimResult.INSUFFICIENT_FUNDS
+                && state.id.equals(land.owner(b)) && port.getClaimedPlotCount()==11,"failed batch leaves title intact");
+        check(cities.purchasePlots(port,actor,List.of(b,neutral),11,100,n->n==100)==CityClaimResult.CLAIMED,"mixed batch");
+        check(land.marks(state.id).isEmpty() && port.getClaimedPlotCount()==13,"remove last mark and count all plots");
+        var restored=CityManager.load(cities.save(new CompoundTag(),null),null);
+        restored.attachPolitics(book);
+        check(restored.stateLand().available() && restored.stateLand().owner(b)==null
+                && restored.getClaimOwner(b).getId().equals(port.getId()),"no overlapping titles after reload");
+        System.out.println("PASS: "+checks+" city expansion and own-state pricing checks");
     }
 
     private void persistence(UUID state, CityPlot near, CityPlot remote) {

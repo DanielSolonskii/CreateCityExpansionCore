@@ -189,7 +189,7 @@ private Map<UUID, CityRelationSnapshot.Status> relations = Map.of();
     }
     private List<com.example.examplemod.city.LandPrices.Band> bands() {
         if (market==null || basket.isEmpty() || market.owned()+basket.size()>Math.min(100,market.limit())) return List.of();
-        return com.example.examplemod.city.LandPrices.breakdown(market.prices(),market.owned(),basket.size());
+        return com.example.examplemod.city.LandPrices.cityQuote(market.prices(),market.owned(),basket,market.freePlots());
     }
     private boolean connected() {
         var own=ownPeer();
@@ -2805,6 +2805,27 @@ public void setPresentation(boolean grid, boolean overview) { this.showCoordinat
                     matchesTargetAt(selection,SelectionKind.WAYPOINT,pin.x(),pin.z()),
                     matchesTargetAt(hoveredSelection,SelectionKind.WAYPOINT,pin.x(),pin.z()));
             labels.reserve(x-markerRadius,y-markerRadius,2*markerRadius,2*markerRadius);
+        }
+        if (placesVisible() && !hud && politicalPass == null) {
+            for (var marker : DeathMarkerLayer.markers()) {
+                if (!dimensionId.equals(marker.dimension().location())) continue;
+                var pos = marker.pos();
+                int x = worldToScreenX(pos.getX() + .5), y = worldToScreenY(pos.getZ() + .5);
+                if (!insideViewport(x, y)) continue;
+                int left = x - DeathMarkerLayer.WIDTH / 2, top = y - DeathMarkerLayer.HEIGHT + 1;
+                DeathMarkerLayer.draw(graphics, left, top);
+                labels.reserve(left, top, DeathMarkerLayer.WIDTH, DeathMarkerLayer.HEIGHT);
+                if (!preciseTool() && insideViewport(mouseX, mouseY)
+                        && inside(mouseX, mouseY, left, top, DeathMarkerLayer.WIDTH, DeathMarkerLayer.HEIGHT)) {
+                    pendingTooltip = new Component[] {
+                            Component.translatable("gui.createcityexpansioncore.world_map.death"),
+                            Component.literal("X " + pos.getX() + " · Y " + pos.getY() + " · Z " + pos.getZ())
+                    };
+                    pendingTooltipX = mouseX;
+                    pendingTooltipY = mouseY;
+                    tooltipShown = true;
+                }
+            }
         }
         if (this.measuring && this.measureStart != null) {
             int x = worldToScreenX(this.measureStart.getX()), y = worldToScreenY(this.measureStart.getZ());

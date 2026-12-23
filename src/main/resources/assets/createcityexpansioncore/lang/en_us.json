@@ -2413,6 +2413,7 @@
   "tooltip.createcityexpansioncore.mine_controller.registered": "Project: Registered",
   "tooltip.createcityexpansioncore.mine_controller.resource": "Resource: %s",
   "tooltip.createcityexpansioncore.mine_controller.unconfigured": "Unconfigured",
+  "gui.createcityexpansioncore.world_map.death": "Death location",
   "gui.createcityexpansioncore.world_map.pin": "Pin %s",
   "gui.createcityexpansioncore.world_map.pin.local": "Personal pin: stored only on your client.",
   "gui.createcityexpansioncore.world_map.pin.remove": "Remove pin",

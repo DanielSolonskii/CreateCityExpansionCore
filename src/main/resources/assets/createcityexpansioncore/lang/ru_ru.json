@@ -2413,6 +2413,7 @@
   "tooltip.createcityexpansioncore.mine_controller.registered": "Проект: зарегистрирован",
   "tooltip.createcityexpansioncore.mine_controller.resource": "Ресурс: %s",
   "tooltip.createcityexpansioncore.mine_controller.unconfigured": "Не настроен",
+  "gui.createcityexpansioncore.world_map.death": "Место смерти",
   "gui.createcityexpansioncore.world_map.pin": "Отметка %s",
   "gui.createcityexpansioncore.world_map.pin.local": "Личная отметка: хранится только на вашем клиенте.",
   "gui.createcityexpansioncore.world_map.pin.remove": "Удалить отметку",

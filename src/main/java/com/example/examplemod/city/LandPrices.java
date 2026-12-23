@@ -37,4 +37,16 @@ public final class LandPrices {
         return List.copyOf(result);
     }
     public static long total(List<Band> bands) {return bands.stream().mapToLong(Band::subtotal).sum();}
+
+    public static List<Band> cityQuote(List<Integer> prices, int owned, java.util.Collection<CityPlot> plots,
+                                       java.util.Set<Long> freePlots) {
+        int free = 0;
+        for (var plot : plots) if (freePlots.contains(plot.packedXZ())) free++;
+        // Price neutral plots first so selection order cannot change the total.
+        var paid = breakdown(prices, owned, plots.size() - free);
+        if (free == 0) return paid;
+        var result = new ArrayList<>(paid);
+        result.add(new Band(free, 0));
+        return List.copyOf(result);
+    }
 }

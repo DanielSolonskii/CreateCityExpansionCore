@@ -201,6 +201,20 @@ public final class MorzhegradRailGameTest {
         var results = MasterStore.handle(actor, search).getList("Rows", Tag.TAG_COMPOUND);
         test.assertTrue(results.stream().map(CompoundTag.class::cast).anyMatch(row ->
                 "create:andesite_casing".equals(row.getString("Id"))), "Find a modded product by ID");
+        var localized = morzhegradRequest("STORE_VIEW");
+        localized.putString("Search", "Тестовый перевод кожуха");
+        var matches = new java.util.BitSet();
+        var registry = BuiltInRegistries.ITEM;
+        matches.set(registry.getId(registry.get(ResourceLocation.parse("create:andesite_casing"))));
+        localized.putLongArray("NameMatches", matches.toLongArray());
+        var view = MasterStore.handle(actor, localized);
+        test.assertTrue(view.getInt("Total") == 1 && "create:andesite_casing".equals(
+                view.getList("Rows", Tag.TAG_COMPOUND).getCompound(0).getString("Id")), "Client translation match");
+        var filtered = morzhegradRequest("STORE_VIEW");
+        filtered.putString("Search", localized.getString("Search"));
+        filtered.putLongArray("NameMatches", matches.toLongArray());
+        filtered.putString("Mod", "minecraft");
+        test.assertTrue(MasterStore.handle(actor, filtered).getInt("Total") == 0, "Translation respects mod filter");
         com.mojang.logging.LogUtils.getLogger().info("PASS Morzhegrad storefront: {} unique products on {} pages", seen.size(), page);
     }
 

@@ -8,7 +8,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.language.ClientLanguage;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.locale.Language;
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -39,6 +41,8 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
     private CompoundTag catalog = new CompoundTag(), item = new CompoundTag(), orders = new CompoundTag();
     private CompoundTag order, quote, pending;
     private String search = "", category = "", mod = "", amount = "1", status = "";
+    private Language indexedLanguage;
+    private final Map<Integer, String> searchNames = new HashMap<>();
     private boolean stars, editingLine, volume;
     private int catalogPage, orderPage, catalogOffset, offset, visible, rows;
     private int x, w, right, y, top, bottom, footer, chartY, chartH;
@@ -163,10 +167,48 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
         rebuildWidgets();
     }
 
+    private static String normalizeName(String value) {
+        return value.toLowerCase(Locale.ROOT).replace('ё', 'е').replaceAll("[\\s_\\-]+", " ").strip();
+    }
+
+    // Dedicated servers lack some translations. Send only matching synced registry IDs.
+    private void addNameMatches(CompoundTag request) {
+        String query = normalizeName(request.getString("Search"));
+        if (query.isEmpty() || request.contains("NameMatches")) return;
+        var active = Language.getInstance();
+        if (indexedLanguage != active) {
+            searchNames.clear();
+            var resources = minecraft.getResourceManager();
+            var locale = minecraft.getLanguageManager().getSelected();
+            var ru = locale.equals("ru_ru") ? active : ClientLanguage.loadFrom(resources, List.of("ru_ru"), false);
+            var en = locale.equals("en_us") ? active : ClientLanguage.loadFrom(resources, List.of("en_us"), false);
+            for (var product : BuiltInRegistries.ITEM) {
+                var stack = product.getDefaultInstance();
+                if (stack.isEmpty()) continue;
+                String key = stack.getDescriptionId();
+                String names = stack.getHoverName().getString() + " " + ru.getOrDefault(key, "")
+                        + " " + en.getOrDefault(key, "");
+                searchNames.put(BuiltInRegistries.ITEM.getId(product), normalizeName(names));
+            }
+            indexedLanguage = active;
+        }
+        String[] tokens = query.split(" ");
+        var matches = new BitSet();
+        searchNames.forEach((id, names) -> {
+            for (String token : tokens) if (!names.contains(token)) return;
+            matches.set(id);
+        });
+        if (!matches.isEmpty()) {
+            request.putLongArray("NameMatches", matches.toLongArray());
+            if (request.toString().length() > 16384) request.remove("NameMatches");
+        }
+    }
+
     @Override public void tick() {
         long now = Util.getMillis();
         if (pending != null) {
             if (sent == 0 && now >= sendAt && minecraft.getConnection() != null) {
+                if (action().equals("STORE_VIEW")) addNameMatches(pending);
                 if (pending.toString().length() > 16384) {
                     pending = null;
                     status = msg("oversize");

@@ -255,12 +255,12 @@ public class CityPylonMenu extends AbstractContainerMenu implements com.example.
         super.broadcastChanges();
         if (!(viewer instanceof net.minecraft.server.level.ServerPlayer server)
                 || (landMarket!=null && server.tickCount%20!=0)) return;
-        var city=com.example.examplemod.city.CityManager.get(server.serverLevel().getServer().overworld())
-                .getCityByPylon(getDimensionId(),getPylonPos());
+        var manager=com.example.examplemod.city.CityManager.get(server.serverLevel().getServer().overworld());
+        var city=manager.getCityByPylon(getDimensionId(),getPylonPos());
         if (city==null || !city.isAdmin(server.getUUID())) return;
         var quote=new com.example.examplemod.network.LandMarketPayload(containerId,city.getClaimedPlotCount(),city.plotLimit(),
                 com.example.examplemod.economy.EconomyManager.get(server.serverLevel()).treasury(city.getId()),
-                com.example.examplemod.city.LandPrices.active());
+                com.example.examplemod.city.LandPrices.active(),manager.stateLand().freeCityPlots(city));
         if (!quote.equals(landMarket)) {
             landMarket=quote;
             net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(server,quote);

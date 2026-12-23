@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "install": [
+    {
+      "name": "createframed-1.21.1-1.7.3.jar",
+      "source": "libs/createframed-1.21.1-1.7.3.jar",
+      "sha256": "36a529c807047a1365a57411328780a58c1889b0eb3b5b57af206dd8244c6da3",
+      "server": true
+    }
+  ],
+  "clientRemove": [],
+  "serverRemove": []
+}
