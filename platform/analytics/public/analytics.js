@@ -153,7 +153,11 @@ function table(title, data, columns, hint, parent = content) {
     body.replaceChildren();
     for (const row of filtered.slice(0, limit)) {
       const tr = body.insertRow();
-      for (const c of columns) tr.insertCell().textContent = display(row, c);
+      for (const c of columns) {
+        const cell = tr.insertCell();
+        if (c.action) cell.append(button(display(row,c), () => c.action(row)));
+        else cell.textContent = display(row,c);
+      }
     }
     if (!filtered.length) {
       const cell = body.insertRow().insertCell();
@@ -487,10 +491,95 @@ const players = ["players","Игроки"], active = ["activeSeconds","Акти�
   trades = ["trades","Сделки"], turnover = ["turnover","Оборот"], item = ["item","Предмет",label],
   action = ["actions","Действия"], count = ["count","Количество"], step = ["step","Этап",label],
   heap = ["heap","Память, МиБ"], p95 = ["p95","P95",ms], p99 = ["p99","P99",ms];
+function referralPanel(data) {
+  const block = card("Создать ссылку");
+  const pattern = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+  const storageKey = "recreated.analytics.sources";
+  const tags = new Set();
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (Array.isArray(saved)) for (const tag of saved) {
+      if (typeof tag === "string" && pattern.test(tag)) tags.add(tag);
+    }
+  } catch { /* The generator also works without storage. */ }
+  const tag = el("input");
+  tag.placeholder = "Например, telegram_june";
+  tag.setAttribute("aria-label","Метка источника");
+  tag.autocomplete = "off";
+  const output = el("input");
+  output.readOnly = true;
+  output.setAttribute("aria-label","Реферальная ссылка");
+  output.addEventListener("click", () => output.select());
+  const status = el("p","caption");
+  status.setAttribute("role","status");
+  const url = value => "https://recreated.ru/?ref=" + value;
+  const copy = button("Скопировать", async () => {
+    const value = output.value;
+    try {
+      await navigator.clipboard.writeText(value);
+      if (output.value === value) status.textContent = "Ссылка скопирована.";
+    } catch {
+      output.focus();
+      output.select();
+      status.textContent = "Скопируйте выделенную ссылку вручную.";
+    }
+  });
+  const result = el("div","ref-line");
+  result.append(output,copy);
+  result.hidden = true;
+  function show(value) {
+    output.value = url(value);
+    result.hidden = false;
+    status.textContent = "Ссылка готова к публикации.";
+  }
+  const list = el("div","ref-list");
+  function draw() {
+    list.replaceChildren();
+    const rows = new Map((data ?? []).map(row => [row.referral,row]));
+    for (const referral of tags) if (!rows.has(referral)) {
+      rows.set(referral,{referral,visits:0,started:0,confirmed:0});
+    }
+    if (!data) {
+      const warning = card("Статистика пока недоступна","",list);
+      note(warning,"Проверьте подключение источника реферальных данных и обновите отчёт после синхронизации.");
+    }
+    const link = ["referral","Ссылка",() => "Скопировать"];
+    link.action = row => { show(row.referral); copy.click(); };
+    const columns = [["referral","Источник",String],["visits","Переходы"],["started","Регистрации"],
+      ["confirmed","Подтвердили"],["rate","Подтверждено",pct],link];
+    table("Источники за период",Array.from(rows.values(), row => ({
+      ...row, rate:row.started ? 100 * row.confirmed / row.started : null
+    })),data ? columns : [columns[0],link],
+    "Учитываем первый переход за 30 дней в браузере. Регистрации и их подтверждения считаем по дате начала регистрации. Процент — доля подтверждённых среди начатых.",list);
+  }
+  const create = button("Создать ссылку", () => {
+    const value = tag.value.trim().toLowerCase();
+    if (!pattern.test(value)) {
+      result.hidden = true;
+      status.textContent = "Введите от 1 до 48 знаков. Начните с латинской буквы или цифры. Допустимы также дефис и подчёркивание.";
+      return;
+    }
+    show(value);
+    tags.add(value);
+    try { localStorage.setItem(storageKey,JSON.stringify([...tags])); }
+    catch { status.textContent += " Браузер не сохранил метку."; }
+    draw();
+  });
+  tag.addEventListener("keydown", event => { if (event.key === "Enter") create.click(); });
+  tag.addEventListener("input", () => { result.hidden = true; status.textContent = ""; });
+  const line = el("div","ref-line");
+  line.append(tag,create);
+  block.append(line,result,status);
+  note(block,"Используйте отдельную метку для каждого размещения. Созданные метки хранятся в этом браузере. После синхронизации все увидят источники с активностью за выбранный период.");
+  content.append(list);
+  draw();
+}
+
 const pages = [
   ["overview","Обзор","M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z","Аудитория"],
   ["players","Игровое время","M12 3a9 9 0 1 0 .1 0 M12 7v5l4 2"],
   ["path","Путь новичка","M3 5h18l-7 8v6l-4 2v-8z"],
+  ["referrals","Реферальные ссылки","M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"],
   ["cities","Города","M3 21V8h7v13m0-16V3h10v18H2m12-13h2m-2 4h2m-2 4h2M6 12h1m-1 4h1","Мир"],
   ["economy","Экономика","M3 8h17l-5-5m6 13H4l5 5"],
   ["mods","Механики","M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5m-9 5v10"],
@@ -515,6 +604,9 @@ function render(report, section) {
   }
   content.replaceChildren();
   switch (section) {
+    case "referrals":
+      referralPanel(report.tables.referrals);
+      break;
     case "overview":
       metrics([
         ["Сейчас в игре",number(report.online),"Последний замер"],

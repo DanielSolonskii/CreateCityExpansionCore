@@ -23,6 +23,10 @@ button:hover:not(:disabled), select:hover { background-color: var(--raised); bor
 button:disabled { cursor: progress; opacity: .63 }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }
 input { background-color: var(--bg) }
+.ref-line:not([hidden]) { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px }
+.ref-line input { flex:1 1 270px; min-width:0 }
+.ref-line button { color:var(--gold) }
+.ref-list { display:grid; gap:var(--gap); grid-template-columns:minmax(0,1fr) }
 svg { flex-shrink: 0; display: block }
 h1 { font-size: clamp(27px, 2.4vw, 38px); line-height: 1.17; letter-spacing: -.035em }
 h2 { font-size: 18px; font-weight: 650; letter-spacing: -.02em; line-height: 1.32 }

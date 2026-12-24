@@ -32,7 +32,7 @@ recreated.ru {
 
 	@signup {
 		method POST
-		path /api/registrations
+		path /api/registrations /api/website/referrals
 		header Origin https://recreated.ru
 		header Content-Type application/json
 	}

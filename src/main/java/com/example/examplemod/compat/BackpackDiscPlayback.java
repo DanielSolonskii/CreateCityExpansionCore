@@ -32,7 +32,7 @@ public final class BackpackDiscPlayback {
     private static Bridge bridge;
 
     public record Sound(int entity, String source, String stamp, String title) implements CustomPacketPayload {
-        static final Type<Sound> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("createcityexpansioncore", "backpack_disc"));
+        static final Type<Sound> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("createcityexpansioncore", "nearby_backpack_disc"));
         static final StreamCodec<RegistryFriendlyByteBuf, Sound> CODEC = StreamCodec.of(
                 (b, s) -> b.writeVarInt(s.entity).writeUtf(s.source).writeUtf(s.stamp).writeUtf(s.title),
                 b -> new Sound(b.readVarInt(), b.readUtf(), b.readUtf(), b.readUtf()));
@@ -67,7 +67,7 @@ public final class BackpackDiscPlayback {
             String title = (String) bridge.title.invoke(track);
             var sound = new Sound(player.getId(), source, (String) stamp.get(), title == null || title.length() > 512 ? "" : title);
             for (var listener : player.serverLevel().players()) {
-                if (listener.distanceToSqr(player) <= 25 * 25) PacketDistributor.sendToPlayer(listener, sound);
+                if (listener != player && listener.distanceToSqr(player) <= 25 * 25) PacketDistributor.sendToPlayer(listener, sound);
             }
         } catch (ReflectiveOperationException | LinkageError | ClassCastException e) {
             enabled = false;

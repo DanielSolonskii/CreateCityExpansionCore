@@ -31,6 +31,11 @@ public class AccountService {
 
     @Transactional
     public Started register(String username, String password) {
+        return register(username, password, null);
+    }
+
+    @Transactional
+    public Started register(String username, String password, String referral) {
         String login = normalize(username);
         validatePassword(password);
         String bot = settings.telegramBotUsername();
@@ -50,6 +55,7 @@ public class AccountService {
         RegistrationSession session = registrations.saveAndFlush(new RegistrationSession(
                 user.getId(), Secrets.hash(verification), Secrets.hash(polling), now,
                 now.plusSeconds(settings.registrationTtlSeconds())));
+        session.setReferral(ReferralSource.normalize(referral));
         session.setCodeHash(Secrets.keyedHash("registration-code-v1", Secrets.normalizeCode(code), settings.botBackendSecret()));
         return new Started(session.getId(), polling, "https://t.me/" + bot + "?start=" + verification,
                 session.getExpiresAt(), code);

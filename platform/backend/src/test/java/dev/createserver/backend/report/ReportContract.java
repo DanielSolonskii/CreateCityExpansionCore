@@ -16,6 +16,13 @@ abstract class ReportContract {
     static final String GAME="test-only-game-service-independent-secret-32",BOT="test-only-bot-service-secret-at-least-32";
     @Autowired ReportService service;@Autowired JdbcTemplate db;@LocalServerPort int port;
     @Autowired ReportTopicController topic;
+    @Autowired ReportThreads threads;
+
+    @Test void gameReportDestinations() {
+        assertThat(threads.resolve(99, "[Баг] Ошибка")).isEqualTo(829);
+        assertThat(threads.resolve(99, "[Жалоба на игрока] Нарушение")).isEqualTo(1647);
+        assertThat(threads.resolve(99, "[Другое] Помощь")).isEqualTo(1649);
+    }
     UUID user,mc;ReportService.Submission request;
     @BeforeEach void setup(){
         user=UUID.randomUUID();mc=UUID.randomUUID();Instant now=Instant.now();String username="r"+user.toString().substring(0,8);
@@ -44,7 +51,9 @@ abstract class ReportContract {
             assertThat(topic.submit(submission)).isEqualTo(receipt);
             assertThat(topic.head().reportId()).isEqualTo(game.id());
             assertThat(topic.claim(new ReportTopicController.Claim(830, game.id()))).isEmpty();
-            var claim = new ReportTopicController.Claim(829, game.id());
+            assertThat(topic.head().thread()).isEqualTo(1649);
+            assertThat(topic.claim(new ReportTopicController.Claim(829, game.id()))).isEmpty();
+            var claim = new ReportTopicController.Claim(1649, game.id());
             var delivery = topic.claim(claim).getFirst();
             assertThat(delivery.player()).isEqualTo(game.username());
             assertThat(topic.head().state()).isEqualTo("RECONCILE");

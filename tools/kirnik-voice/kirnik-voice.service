@@ -1,0 +1,13 @@
+[Unit]
+Description=Additional Simple Voice Chat UDP port for kirnik231
+After=network-online.target ufw.service
+Before=create-server-minecraft.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/iptables -w -t nat -A PREROUTING -i eth0 -d 72.56.39.98 -p udp --dport 24455 -j REDIRECT --to-ports 24454
+ExecStop=/usr/sbin/iptables -w -t nat -D PREROUTING -i eth0 -d 72.56.39.98 -p udp --dport 24455 -j REDIRECT --to-ports 24454
+
+[Install]
+WantedBy=multi-user.target

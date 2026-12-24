@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Реферальные ссылки · Recreated</title>
+<style>
+body { background:#162b2a; color:#fff6e2; font:17px/1.5 system-ui; margin:12vh auto; max-width:32rem; padding:1.5rem }
+h1 { line-height:1.1 }
+input,button { box-sizing:border-box; width:100%; padding:.8rem; border:0; border-radius:.5rem; font:inherit; margin:.5rem 0 }
+button { background:#f6bf72; cursor:pointer; font-weight:650 }
+button:disabled { opacity:.45 }
+small { display:block; color:#bad1ca; margin-bottom:2rem }
+</style>
+<b>RECREATED.RU</b>
+<h1>Реферальная ссылка</h1>
+<label>Источник<input id="tag" placeholder="telegram_december" maxlength="48" autocomplete="off"></label>
+<small>Начните с латинской буквы или цифры. Можно добавить дефис и подчёркивание. До 48 знаков. Для каждого размещения используйте свою метку.</small>
+<label>Ссылка для публикации<input id="url" readonly></label>
+<button disabled>Скопировать ссылку</button>
+<script>
+const tag = document.querySelector('#tag');
+const url = document.querySelector('#url');
+const button = document.querySelector('button');
+tag.oninput = () => {
+  const value = tag.value.trim();
+  url.value = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/.test(value)
+    ? 'https://recreated.ru/?ref=' + value.toLowerCase() : '';
+  button.disabled = !url.value;
+  button.textContent = 'Скопировать ссылку';
+};
+button.onclick = async () => {
+  url.select();
+  try {
+    await navigator.clipboard.writeText(url.value);
+    button.textContent = 'Скопировано';
+  } catch { button.textContent = 'Нажмите Ctrl+C или ⌘C'; }
+};
+tag.oninput();
+</script>
+</html>

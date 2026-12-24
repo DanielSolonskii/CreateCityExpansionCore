@@ -29,6 +29,8 @@ async function serveFixture(route, state) {
     return route.fulfill({ body: 'Mock download', headers: { 'Content-Disposition': 'attachment; filename="mock.txt"' } });
   }
   if (url.origin !== origin) throw Error('Unexpected origin ' + url.origin);
+  assert.doesNotMatch(name, /^\/(?:railway|city-story|community)\.(?:js|css)$/, 'Old demo requested');
+  assert.doesNotMatch(name, /^\/assets\/(?:viaduct|morning-train|opening-day|rail-yard|depot)\.jpg$/, 'Old artwork requested');
   if (name === '/api/website/players') {
     return route.fulfill({ json: { state: 'ONLINE', playersOnline: 2, playersMax: 100, names: ['Ana', 'Max'] } });
   }
@@ -39,8 +41,20 @@ async function serveFixture(route, state) {
     await state.manifest;
     return route.fulfill({ json: { manifest: { approved: true, version, installerUrl: mac } } });
   }
+  if (name === '/api/website/referrals') {
+    assert.equal(request.method(), 'POST');
+    const visit = request.postDataJSON();
+    assert.equal(visit.referral, 'landing');
+    assert.match(visit.visitId, /^[0-9a-f-]{36}$/);
+    if (state.visitId) assert.equal(visit.visitId, state.visitId);
+    state.visitId = visit.visitId;
+    return route.fulfill({ status: 503 });
+  }
   if (name === '/api/registrations') {
     assert.equal(request.method(), 'POST');
+    assert.ok(state.visitId);
+    assert.equal(request.postDataJSON().referral, 'landing');
+    assert.equal(request.postDataJSON().visitId, state.visitId);
     state.signups++;
     if (state.signups === 1) return route.fulfill({ status: 409, json: { code: 'USERNAME_UNAVAILABLE' } });
     return route.fulfill({ json: { ...registration, expiresAt: new Date(Date.now() + 900000).toISOString() } });
@@ -62,11 +76,12 @@ async function exerciseLayout(page) {
   const missing = await page.locator('a[href^="#"]').evaluateAll(anchors =>
     anchors.map(a => a.hash.slice(1)).filter(id => !document.getElementById(id)));
   assert.deepEqual(missing, [], 'Broken internal links');
+  assert.equal(await page.locator('#freight, #city-story, #routes').count(), 0);
   for (const [width, height] of [[320, 640], [768, 1024], [1024, 768], [1440, 900], [390, 844]]) {
     await page.setViewportSize({ width, height });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert(overflow <= 0, 'Horizontal overflow at ' + width + 'px');
-    for (const selector of ['.actions [data-play]', '.dispatch-action', '.ct-found .ct-action']) {
+    for (const selector of ['.actions [data-play]', '.actions [href="#launcher"]:not([data-play])', '.light-switch', '.motion-switch']) {
       const box = await page.locator(selector).boundingBox();
       assert(box && box.x >= -1 && box.x + box.width <= width + 1, selector + ' clipped at ' + width + 'px');
     }
@@ -74,6 +89,13 @@ async function exerciseLayout(page) {
   await page.click('.light-switch');
   assert(await page.locator('#recreated-opening.night').isVisible());
   await page.click('.light-switch');
+  assert.equal(await page.locator('#recreated-opening.night').count(), 0);
+  const motion = page.locator('.motion-switch');
+  assert.equal(await motion.getAttribute('aria-pressed'), 'false', 'Animation should respect reduced motion');
+  await motion.click();
+  assert.equal(await motion.getAttribute('aria-pressed'), 'true');
+  await motion.click();
+  assert.equal(await motion.getAttribute('aria-pressed'), 'false');
   await page.click('.menu-toggle');
   await page.click('#navigation [href="#bulletin"]');
   await page.waitForURL('**/#bulletin');
@@ -124,6 +146,9 @@ async function exerciseSignup(page, state) {
   assert.equal(state.signups, 2, 'Resuming should poll the original request');
   assert(await page.locator('.signup-link').isHidden());
   await page.click('.start-close');
+  await page.click('.actions [href="#launcher"]:not([data-play])');
+  await page.waitForURL('**/#launcher');
+  assert.equal(await page.locator('dialog[open]').count(), 0);
   for (const url of [windows, mac]) {
     const [download] = await Promise.all([
       page.waitForEvent('download'),
@@ -133,44 +158,32 @@ async function exerciseSignup(page, state) {
   }
 }
 
-async function exerciseDemos(page) {
-  await page.click('.actions [href="#routes"]');
-  await page.click('.route-links [href="#freight"]');
-  await page.waitForURL('**/#freight');
-  await page.waitForSelector('.demo-line [href="#freight"][aria-current="step"]');
-  await page.click('.cargo [data-line="coast"]');
-  assert.equal(await page.locator('.cargo [aria-pressed=true]').getAttribute('data-line'), 'coast');
-  await page.click('.dispatch-action');
-  await page.click('.dispatch-action');
-  await page.click('.dispatch.complete .dispatch-next');
-  await page.waitForURL('**/#community');
-  await page.waitForSelector('.demo-line [href="#community"][aria-current="step"]');
-  await page.click('[data-choice="lights"]');
-  await page.click('[data-step="city"]');
-  await page.click('[data-step="projects"]');
-  await page.click('#work-action');
-  await page.click('#work-action');
-  assert(await page.locator('.project-overview.approved').isVisible());
-  await page.click('.demo-line [href="#city-story"]');
-  await page.waitForURL('**/#city-story');
-  await page.waitForSelector('.demo-line [href="#city-story"][aria-current="step"]');
-  await page.fill('#ct-input', 'Рельсоград');
-  await page.click('.ct-found .ct-action');
-  for (let i = 0; i < 5; i++) await page.click('.ct-suggested');
-  await page.click('.ct-invite');
-  for (const role of ['Строитель', 'Заместитель']) {
-    await page.locator('.ct-roles button').filter({ hasText: role }).click();
-    await page.click('.ct-next');
+async function exerciseWorld(page) {
+  const tabs = page.locator('#world [role="tab"]');
+  const panels = page.locator('#world [role="tabpanel"]');
+  assert.equal(await tabs.count(), 5);
+  assert.equal(await panels.count(), 5);
+  const checkSelection = async index => {
+    const selected = tabs.nth(index);
+    assert.equal(await page.locator('#world [role="tab"][aria-selected="true"]').count(), 1);
+    assert.equal(await selected.getAttribute('aria-selected'), 'true');
+    const visible = page.locator('#world [role="tabpanel"]:not([hidden])');
+    assert.equal(await visible.count(), 1);
+    assert(await visible.isVisible());
+    const panelId = await selected.getAttribute('aria-controls');
+    assert(panelId && panelId === await visible.getAttribute('id'), 'Tab targets the wrong panel');
+    return panelId;
+  };
+  const visited = new Set();
+  for (let index = 0; index < 5; index++) {
+    await tabs.nth(index).click();
+    visited.add(await checkSelection(index));
   }
-  assert.equal(await page.locator('.ct-place .ct-name').innerText(), 'Рельсоград');
-  assert.equal(await page.locator('.demo-line .finished').count(), 3);
-  const [ticket] = await Promise.all([page.waitForEvent('download'), page.click('#save-ticket')]);
-  assert.match(ticket.suggestedFilename(), /\.png$/i);
-  await page.click('.demo-line [data-play]');
-  await page.waitForSelector('#start .account-ready');
-  await page.keyboard.press('Escape');
-  assert.equal(await page.locator('dialog[open]').count(), 0);
-  assert(await page.locator('.ct-finish').isVisible());
+  assert.equal(visited.size, 5);
+  await page.keyboard.press('ArrowLeft');
+  await checkSelection(3);
+  await page.keyboard.press('ArrowRight');
+  await checkSelection(4);
 }
 
 async function smoke() {
@@ -188,12 +201,13 @@ async function smoke() {
     const page = await context.newPage();
     page.setDefaultTimeout(6000);
     page.on('pageerror', error => failures.push(String(error)));
-    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/?ref=Landing', { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => history.replaceState(null, '', '/'));
     await exerciseLayout(page);
     await exerciseSignup(page, state);
-    await exerciseDemos(page);
+    await exerciseWorld(page);
     assert.deepEqual(failures, []);
-    console.log('Landing smoke passed: 5 viewports, menu, news, FAQ, signup, downloads, demos and navigation.');
+    console.log('Landing smoke passed: 5 viewports, scene controls, world tabs, menu, news, FAQ, referrals, signup and downloads.');
   } finally {
     state.release();
     await browser.close();

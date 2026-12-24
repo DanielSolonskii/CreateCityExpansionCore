@@ -202,6 +202,17 @@ class BotTest {
     }
 
     @Test
+    void guestRegistrationOffersWebsiteForMacAndLauncherForWindows() {
+        for (String action : List.of("home", "help", "help_access", "help_start", "code", "launcher_windows", "launcher_macos")) {
+            var page = BotPage.render(action, null, "https://example.com/win", "https://example.com/mac");
+            assertThat(page.toString().toLowerCase()).doesNotContain("альфа-ключ");
+            if (!action.equals("code") && !action.equals("help")) assertThat(page.text()).contains("https://recreated.ru/");
+            if (action.equals("home")) assertThat(page.text()).contains("в лаунчере для Windows", "На Mac используйте сайт");
+            if (action.equals("launcher_macos")) assertThat(page.text()).doesNotContain("или в лаунчере");
+        }
+    }
+
+    @Test
     void verificationUsesNumericUpdateAuthorAndNullableUsernameViaAuthenticatedBackendHttp() throws Exception {
         handler().handle(json.readTree(update("/start " + token, "private")));
         assertThat(backendBodies).hasSize(1);
@@ -209,7 +220,8 @@ class BotTest {
         assertThat(sent.path("telegramUserId").asLong()).isEqualTo(123456789012L);
         assertThat(sent.path("telegramUsername").isMissingNode()).isTrue();
         assertThat(sent.path("registrationToken").asText()).isEqualTo(token);
-        assertThat(messages.getFirst()).contains("Подтвердить регистрацию", "verify:", "engineer").doesNotContain("регистрация завершена");
+        assertThat(messages.getFirst()).contains("Подтвердить регистрацию", "verify:", "engineer", "на сайте или в лаунчере")
+                .doesNotContain("регистрация завершена");
     }
 
     @Test
@@ -224,7 +236,7 @@ class BotTest {
         assertThat(accepted.path("telegramUserId").asLong()).isEqualTo(123456789012L);
         assertThat(accepted.path("telegramUsername").isNull()).isTrue();
         assertThat(accepted.path("confirmationToken").asText()).isEqualTo(token);
-        assertThat(messages.getLast()).contains("Аккаунт подтверждён", "Вернитесь в лаунчер")
+        assertThat(messages.getLast()).contains("Аккаунт подтверждён", "Вернитесь в окно регистрации на сайте или в лаунчере")
                 .doesNotContain(token, "verify:", "ABCDE-FGHJK");
     }
 
@@ -249,7 +261,7 @@ class BotTest {
         handler().handle(json.readTree(callback));
         assertThat(messages.getLast()).contains("Подтверждение недоступно", "Проверьте состояние регистрации").doesNotContain(token);
         assertThat(messages).allSatisfy(message -> assertThat(message)
-                .doesNotContain("Аккаунт подтверждён", "Вернитесь в лаунчер", "verify:"));
+                .doesNotContain("Аккаунт подтверждён", "нажмите «Играть»", "verify:"));
     }
     @Test
     void forwardedMessagesAndMismatchedCallbackSenderCannotMutateAccount() throws Exception {
@@ -335,7 +347,7 @@ class BotTest {
         var handler = handler();
         handler.handle(json.readTree(update("/start", "private")));
         navigate(handler, "menu:v1:code", 1);
-        assertThat(edits.getLast()).contains("короткий код", "отсканируйте QR", "вернитесь к компьютеру");
+        assertThat(edits.getLast()).contains("короткий код", "отсканируйте QR", "вернитесь в окно регистрации");
         navigate(handler, "menu:v1:account", 1);
         assertThat(edits.getLast()).doesNotContain("Имя: engineer", "Аккаунт").contains("Создайте аккаунт");
         handler.handle(json.readTree(update("/unknown secret", "private")));
@@ -406,7 +418,7 @@ class BotTest {
         handler.handle(json.readTree(update("/start", "private")));
         handler.handle(json.readTree(update("/code ABCDE-FGHJK", "private")));
         navigate(handler, "verify:" + token, 2);
-        assertThat(edits.getLast()).contains("Аккаунт подтверждён", "Вернитесь в лаунчер").doesNotContain(token, "verify:");
+        assertThat(edits.getLast()).contains("Аккаунт подтверждён", "Вернитесь в окно регистрации").doesNotContain(token, "verify:");
         assertThat(json.readTree(edits.getLast()).path("message_id").asLong()).isEqualTo(1);
         handler.handle(json.readTree(update("/start", "private")));
         assertThat(json.readTree(edits.getLast()).path("message_id").asLong()).isEqualTo(1);
@@ -425,7 +437,7 @@ class BotTest {
         assertThat(json.readTree(edits.getLast()).path("text").asText()).doesNotContain(token, "fake-service-secret");
         acceptStatus = 200;
         navigate(handler, "verify:" + token, 3);
-        assertThat(edits.getLast()).contains("Аккаунт подтверждён", "Вернитесь в лаунчер")
+        assertThat(edits.getLast()).contains("Аккаунт подтверждён", "Вернитесь в окно регистрации")
                 .doesNotContain(token, "verify:", "Повторить подтверждение");
     }
 
@@ -529,7 +541,7 @@ class BotTest {
         assertThat(backendBodies).hasSize(1);
         navigate(handler, "verify:" + token, 2);
         assertThat(backendBodies).hasSize(2);
-        assertThat(edits.getLast()).contains("Аккаунт подтверждён", "Вернитесь в лаунчер").doesNotContain(token, "verify:");
+        assertThat(edits.getLast()).contains("Аккаунт подтверждён", "Вернитесь в окно регистрации").doesNotContain(token, "verify:");
         assertThat(messages).hasSize(2);
     }
     @Test void deviceProofMovesDownWithoutAutomaticApproval() throws Exception {

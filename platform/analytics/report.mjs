@@ -51,6 +51,18 @@ export async function overview(store,days,now=Date.now()) {
   const sync=await store.state('sync');
   const towns=await store.state('towns')??{};
   const tables={}, alerts=[];
+  const referrals=await store.state('referrals');
+  if (Array.isArray(referrals)) {
+    const sources=new Map();
+    for (const row of referrals) {
+      const ts=Date.parse(row.day);
+      if (!(ts>=from && ts<end) || !/^[a-z0-9][a-z0-9_-]{0,47}$/.test(row.referral)) continue;
+      const item=sources.get(row.referral)??{referral:row.referral,visits:0,started:0,confirmed:0};
+      for (const field of ['visits','started','confirmed']) item[field]+=Number(row[field]);
+      sources.set(row.referral,item);
+    }
+    tables.referrals=[...sources.values()].sort((a,b)=>b.confirmed-a.confirmed || b.visits-a.visits);
+  }
   const metrics={dau:0,wau:0,mau:0,sessions:0,players:0,newPlayers:0,returning:0,reactivated:0,churned:0,
     attempts:0,joins:0,failures:0,abnormal:0,activeSeconds:null,afkSeconds:null,passiveSeconds:null,unknownSeconds:null,
     onlineSeconds:0,coveredSeconds:null,medianSessionSeconds:null};

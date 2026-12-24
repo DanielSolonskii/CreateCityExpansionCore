@@ -14,7 +14,11 @@ it('loads real API data, navigates profile/server/news and never renders credent
 });
 it('unlinked profile explains existing registration and stale snapshot is not zero-online',async()=>{
   vi.mocked(fetch).mockResolvedValue({ok:true,status:200,json:async()=>({...demo,profile:null,server:{...demo.server,state:'UNKNOWN',playerCount:0,players:[]}})} as Response);
-  render(<App/>);await screen.findByText('Личный кабинет');fireEvent.click(screen.getByRole('button',{name:'Профиль'}));expect(screen.getByText(/Создай аккаунт в лаунчере для Windows или macOS/)).toBeTruthy();
+  render(<App/>);await screen.findByText('Личный кабинет');fireEvent.click(screen.getByRole('button',{name:'Профиль'}));
+  expect(screen.getByRole('link',{name:'recreated.ru'}).getAttribute('href')).toBe('https://recreated.ru/');
+  expect(screen.getByText(/в лаунчере для Windows. На Mac используй сайт/)).toBeTruthy();
+  expect(screen.getByText(/вернись в окно/)).toBeTruthy();
+  expect(screen.queryByText(/альфа-ключ/i)).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Сервер'}));expect(screen.getByText('Нет свежих данных')).toBeTruthy();expect(screen.queryByText('0 / 15')).toBeNull();
 });
 it('shows backend failure and retries; expired proof prompts reopening Telegram',async()=>{

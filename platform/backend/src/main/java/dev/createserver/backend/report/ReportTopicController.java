@@ -15,8 +15,10 @@ public class ReportTopicController {
     private final JdbcTemplate db;
     private final Clock clock;
     private final ReportSettings settings;
+    private final ReportThreads threads;
 
-    public ReportTopicController(JdbcTemplate db, Clock clock, ReportSettings settings) {
+    public ReportTopicController(JdbcTemplate db, Clock clock, ReportSettings settings, ReportThreads threads) {
+        this.threads = threads;
         this.db = db;
         this.clock = clock;
         this.settings = settings;
@@ -38,12 +40,12 @@ public class ReportTopicController {
     @GetMapping("/head")
     public Head head() {
         return db.queryForObject("""
-            SELECT d.thread_id, q.report_id, q.state, d.next_send_at
+            SELECT d.thread_id, q.report_id, q.state, d.next_send_at, game.text
             FROM report_topic_destination d LEFT JOIN report_topic_delivery q ON q.report_id = (
                 SELECT report_id FROM report_topic_delivery WHERE state <> 'DELIVERED'
                 ORDER BY created_at, report_id LIMIT 1
-            ) WHERE d.id=1
-            """, (r, n) -> new Head(r.getLong(1), r.getObject(2, UUID.class), r.getString(3),
+            ) LEFT JOIN player_report game ON game.id=q.report_id WHERE d.id=1
+            """, (r, n) -> new Head(threads.resolve(r.getLong(1), r.getString(5)), r.getObject(2, UUID.class), r.getString(3),
                 !r.getTimestamp(4).toInstant().isAfter(clock.instant())));
     }
 

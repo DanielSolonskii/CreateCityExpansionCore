@@ -18,6 +18,9 @@ public class RegistrationSession {
     @Column(name = "completed_at") private Instant completedAt;
     @Column(name = "code_hash", unique = true, length = 64) private String codeHash;
     @Column(name = "restart_count", nullable = false) private int restartCount;
+    @Column(length = 48) private String referral;
+    void setReferral(String referral) { this.referral = referral; }
+
     protected RegistrationSession() {}
     RegistrationSession(UUID userId, String verificationHash, String pollingHash, Instant now, Instant expiry) {
         id = UUID.randomUUID();

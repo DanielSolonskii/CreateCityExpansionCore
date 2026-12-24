@@ -1,0 +1,14 @@
+modLoader="javafml"
+loaderVersion="[4,5)"
+license="All rights reserved"
+[[mods]]
+modId="kirnikvoice"
+version="1.0.0"
+displayName="Kirnik Voice Route"
+displayTest="IGNORE_ALL_VERSION"
+[[dependencies.kirnikvoice]]
+modId="voicechat"
+type="required"
+versionRange="[1.21.1-2.6.24,)"
+ordering="AFTER"
+side="SERVER"

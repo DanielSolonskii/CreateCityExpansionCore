@@ -1,3 +1,6 @@
+import { captureReferral, pendingVisitId } from './referral.js?v=3';
+
+const referral = captureReferral(window);
 const dialog = document.getElementById('signup');
 const open = document.querySelector('.signup-link');
 const title = dialog.querySelector('h2');
@@ -180,7 +183,7 @@ async function submit(event) {
       ? await request(session.path + '/restart', { method: 'POST', headers: session.headers })
       : await request('', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: username.value.trim(), password })
+          body: JSON.stringify({ username: username.value.trim(), password, referral, visitId: pendingVisitId(referral) })
         });
     showProof(data);
   } catch (failure) {

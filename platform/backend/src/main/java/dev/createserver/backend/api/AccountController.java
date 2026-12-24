@@ -10,7 +10,10 @@ import org.springframework.web.bind.annotation.*;
 public class AccountController {
     private final AccountService accounts;
     private final PhoneVerificationService phone;
-    public AccountController(AccountService accounts, PhoneVerificationService phone) { this.accounts = accounts; this.phone = phone; }
+    private final ReferralVisits visits;
+    public AccountController(AccountService accounts, PhoneVerificationService phone, ReferralVisits visits) {
+        this.accounts = accounts; this.phone = phone; this.visits = visits;
+    }
 
     @PostMapping("/registrations/{registrationId}/restart")
     public ResponseEntity<AccountService.Started> restart(@PathVariable UUID registrationId,
@@ -35,8 +38,10 @@ public class AccountController {
 
     @PostMapping("/registrations")
     public ResponseEntity<AccountService.Started> register(@RequestBody Registration request) {
-        return ResponseEntity.status(201).cacheControl(CacheControl.noStore())
-                .body(accounts.register(request.username(), request.password()));
+        var started = accounts.register(request.username(), request.password(), request.referral());
+        // Keep the optional visit write outside the account transaction.
+        visits.recordPending(request.referral(), request.visitId());
+        return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(started);
     }
 
     @GetMapping("/registrations/{registrationId}")
@@ -68,7 +73,7 @@ public class AccountController {
     }
     // Older launchers can still send the retired field. Never forward it to the service.
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties("alphaKey")
-    public record Registration(String username, String password) {
+    public record Registration(String username, String password, String referral, Object visitId) {
         @Override public String toString() { return "Registration[redacted]"; }
     }
     public record TelegramConfirmation(String registrationToken, long telegramUserId, String telegramUsername) {

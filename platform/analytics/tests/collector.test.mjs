@@ -17,7 +17,8 @@ test('PostgreSQL v9/v14: backfill, restart, duplicate avoidance, late checkpoint
   t.after(async()=>{await db.query('DROP SCHEMA '+schema+' CASCADE');await db.end();});
   await db.query('SET search_path TO '+schema);
   await db.query('CREATE TABLE platform_infrastructure(id integer,schema_version integer);CREATE TABLE platform_user(id uuid PRIMARY KEY)');
-  for (const migration of ['V9__server_bridge_telemetry','V14__experience_telemetry'])
+  await db.query('CREATE TABLE registration_session(created_at timestamptz, state text)');
+  for (const migration of ['V9__server_bridge_telemetry','V14__experience_telemetry','V26__website_referrals','V27__referral_visit_id'])
     await db.query(await readFile(new URL('../../backend/src/main/resources/db/migration/'+migration+'.sql',import.meta.url),'utf8'));
   const [user,player,boot,id,attempt]=Array.from({length:5},()=>randomUUID());
   await db.query("CREATE TABLE companion_snapshot(payload text)");
@@ -25,6 +26,8 @@ test('PostgreSQL v9/v14: backfill, restart, duplicate avoidance, late checkpoint
   await db.query(permissions.replaceAll('public.',schema+'.').replace('SCHEMA public','SCHEMA '+schema)
     .replaceAll(':"reader"','CURRENT_USER'));
   await db.query('INSERT INTO platform_user VALUES ($1)',[user]);
+  await db.query(`INSERT INTO referral_visit(referral) VALUES ('post'),('post'),('blog');
+    INSERT INTO registration_session VALUES (now(),'PENDING','post'),(now(),'COMPLETED',NULL)`);
   await db.query(`INSERT INTO server_bridge_boot VALUES ($1,'main',now()-interval '1 hour',2,now(),now(),true,3600,$2,100,'test','test','test',0)`,[boot,player]);
   await db.query(`INSERT INTO telemetry_session VALUES($1,$2,$3,$4,now()-interval '20 minutes',NULL,300)`,[id,boot,user,player]);
   await db.query(`INSERT INTO launcher_telemetry_event VALUES ($1,$2,$3,$4,'LAUNCH_CLICK','OK',0,0,now()-interval '30 minutes',now(),'old','hash')`,[randomUUID(),user,randomUUID(),attempt]);
@@ -42,6 +45,13 @@ test('PostgreSQL v9/v14: backfill, restart, duplicate avoidance, late checkpoint
   assert.equal((await run()).full,false);
   assert.deepEqual((await run({verify:true})).changed,{boot:0,session:0,launcher:0,game:0});
   const old=await overview(store,0);
+  assert.deepEqual(old.tables.referrals,[
+    {referral:'post',visits:2,started:1,confirmed:0},
+    {referral:'blog',visits:1,started:0,confirmed:0}
+  ]);
+  await db.query("UPDATE registration_session SET state='COMPLETED' WHERE referral='post'");
+  await run();
+  assert.equal((await overview(store,1)).tables.referrals[0].confirmed,1);
   assert.equal(old.metrics.joins,1);
   assert.equal(old.metrics.onlineSeconds,300);
   assert.equal(old.metrics.activeSeconds,null);

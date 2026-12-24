@@ -18,4 +18,19 @@ CREATE OR REPLACE VIEW public.analytics_city_names AS
   SELECT city->>'id' AS id,city->>'name' AS name FROM public.companion_snapshot
   CROSS JOIN LATERAL jsonb_array_elements(payload::jsonb->'cities') AS city;
 GRANT SELECT ON public.analytics_city_names TO :"reader";
+-- Requires V26. Never grant access to registration secrets.
+CREATE OR REPLACE VIEW public.analytics_referrals AS
+  SELECT referral, (event_at AT TIME ZONE 'UTC')::date AS day,
+         COUNT(*) FILTER (WHERE visit) AS visits,
+         COUNT(*) FILTER (WHERE NOT visit) AS started,
+         COUNT(*) FILTER (WHERE confirmed) AS confirmed
+  FROM (
+    SELECT referral, visited_at AS event_at, true AS visit, false AS confirmed
+      FROM public.referral_visit
+    UNION ALL
+    SELECT referral, created_at, false, state = 'COMPLETED'
+      FROM public.registration_session WHERE referral IS NOT NULL
+  ) events
+  GROUP BY 1,2;
+GRANT SELECT ON public.analytics_referrals TO :"reader";
 COMMIT;

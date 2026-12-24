@@ -8,7 +8,7 @@ export interface Personal {
 }
 async function request(proof:string,path:string,method:string,body?:unknown,signal?:AbortSignal){
  const response=await fetch('/api/mini-app'+path,{method,headers:{Authorization:`tma ${proof}`,...(body!==undefined?{'Content-Type':'application/json'}:{})},body:body===undefined?undefined:JSON.stringify(body),signal,credentials:'omit',cache:'no-store',redirect:'error'});
- if(!response.ok)throw new Error(response.status===401?'Доступ истёк. Закройте приложение и откройте его снова из бота.':response.status===403?'Аккаунт недоступен. Зарегистрируйтесь через Launcher.':response.status===429?'Слишком много запросов. Подождите минуту.':'Не удалось выполнить действие. Обновите данные и попробуйте ещё раз.');
+ if(!response.ok)throw new Error(response.status===401?'Доступ истёк. Закройте приложение и откройте его снова из бота.':response.status===403?'Аккаунт недоступен. Проверьте привязку к Telegram в разделе «Профиль».':response.status===429?'Слишком много запросов. Подождите минуту.':'Не удалось выполнить действие. Обновите данные и попробуйте ещё раз.');
  return response.json();
 }
 export async function account(proof:string,signal:AbortSignal):Promise<Personal>{

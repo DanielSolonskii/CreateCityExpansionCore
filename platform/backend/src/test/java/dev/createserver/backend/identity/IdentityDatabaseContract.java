@@ -37,10 +37,10 @@ abstract class IdentityDatabaseContract {
 
     @Test
     void migrationV3AndJpaValidationComplete() {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("25");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("27");
         assertThat(jdbc.queryForObject(
                 "SELECT schema_version FROM platform_infrastructure WHERE id = 1", Integer.class))
-                .isEqualTo(25);
+                .isEqualTo(27);
     }
 
     @Test

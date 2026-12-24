@@ -94,6 +94,33 @@ test("login sends a header only, never persists the secret, and clears the repor
   assert.match($("#auth-status").textContent,/отклонён/);
 });
 
+test("referral generator validates, copies and merges existing sources", async t => {
+  const data = report();
+  data.tables.referrals = [{referral:"post",visits:7,started:4,confirmed:3}];
+  const {window, $, login, nav} = page(t,async () => response(data));
+  let copied;
+  window.navigator.clipboard = {writeText:async value => { copied = value; }};
+  await login();
+  nav("referrals");
+  const create = value => {
+    $(".ref-line input").value = value;
+    $(".ref-line button").click();
+  };
+  create("bad tag");
+  assert.ok($(".ref-line input[readonly]").parentNode.hidden);
+  create("POST");
+  assert.equal(window.document.querySelectorAll("tbody tr").length,1);
+  assert.match($("tbody").textContent,/75 %/);
+  create("Video_2");
+  $(".ref-line input[readonly]").parentNode.querySelector("button").click();
+  assert.equal(copied,"https://recreated.ru/?ref=video_2");
+  nav("overview");
+  nav("referrals");
+  assert.match($("tbody").textContent,/video_2/);
+  $("tbody button").click();
+  assert.equal(copied,"https://recreated.ru/?ref=post");
+});
+
 test("supports all report pages, missing values, safe DOM and interactive charts", async t => {
   const {window, $, login, nav, change} = page(t);
   await login();
@@ -106,7 +133,7 @@ test("supports all report pages, missing values, safe DOM and interactive charts
   $(".cursor").dispatchEvent(new window.Event("input"));
   assert.match($(".chart-label").textContent,/Сессии · 1/);
   const tabs = window.document.querySelectorAll("nav button");
-  assert.equal(tabs.length,12);
+  assert.equal(tabs.length,13);
   for (const btn of tabs) {
     btn.click();
     assert.equal($("#heading").textContent,btn.textContent);

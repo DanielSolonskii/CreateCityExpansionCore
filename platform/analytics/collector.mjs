@@ -108,11 +108,17 @@ export async function sync(db, store, {secret,full=false,verify=false,batch=2048
         towns[key]=name;
       }
     }
+    const {rows:[{enabled}]}=await db.query(
+      "SELECT to_regclass('analytics_referrals') IS NOT NULL AS enabled");
+    const referrals=enabled ? (await db.query(
+      "SELECT referral, to_char(day,'YYYY-MM-DD') AS day, visits, started, confirmed FROM analytics_referrals"
+    )).rows : null;
     await db.query('COMMIT');
     const result={full,counts,changed,rows:Object.values(counts).reduce((a,b)=>a+b,0),
       watermark:at.getTime(),fullAt:full?at.getTime():last.fullAt,lastSuccess:new Date().toISOString()};
     if (!verify) {
       if(available)await store.save('towns',towns);
+      if(enabled || await store.state('referrals') != null)await store.save('referrals',referrals);
       await store.save('sync',result);
     }
     return result;
