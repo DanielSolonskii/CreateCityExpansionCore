@@ -57,16 +57,16 @@ public final class CityPylonModels {
      */
 
     public static final double PIVOT_TOP_RING_X = 8.0D / 16.0D;
-    public static final double PIVOT_TOP_RING_Y = 14.3D / 16.0D;
-    public static final double PIVOT_TOP_RING_Z = 9.0D / 16.0D;
+    public static final double PIVOT_TOP_RING_Y = 13.75D / 16.0D;
+    public static final double PIVOT_TOP_RING_Z = 8.0D / 16.0D;
 
-    public static final double PIVOT_SMALL_GEAR_X = 10.6D / 16.0D;
-    public static final double PIVOT_SMALL_GEAR_Y = 4.8D / 16.0D;
-    public static final double PIVOT_SMALL_GEAR_Z = 3.6D / 16.0D;
+    public static final double PIVOT_SMALL_GEAR_X = 8.0D / 16.0D;
+    public static final double PIVOT_SMALL_GEAR_Y = 7.5D / 16.0D;
+    public static final double PIVOT_SMALL_GEAR_Z = 8.0D / 16.0D;
 
-    public static final double PIVOT_SELECTOR_KNOB_X = 6.1D / 16.0D;
-    public static final double PIVOT_SELECTOR_KNOB_Y = 7.25D / 16.0D;
-    public static final double PIVOT_SELECTOR_KNOB_Z = 2.6D / 16.0D;
+    public static final double PIVOT_SELECTOR_KNOB_X = 4.5D / 16.0D;
+    public static final double PIVOT_SELECTOR_KNOB_Y = 4.0D / 16.0D;
+    public static final double PIVOT_SELECTOR_KNOB_Z = 1.5D / 16.0D;
 
     private static BakedModel topRing;
     private static BakedModel smallGear;

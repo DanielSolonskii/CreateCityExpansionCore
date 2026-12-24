@@ -11,7 +11,11 @@ import java.util.Properties;
 public final class AtlasPreferences {
     public record Pin(int x, int z) {}
     public double centerX, centerZ, zoom = 1.25;
-    public int mode;
+    public int mode, openingPolicy;
+    public boolean panelHidden;
+    public Pin lastParcel;
+    public int politicalLayers=-1;
+    public String hiddenOres="";
     public int territoryMode;
     public boolean plotGrid;
     public boolean positioned, grid, minimap, reducedMotion;
@@ -51,7 +55,16 @@ public final class AtlasPreferences {
             result.centerZ = Double.parseDouble(values.getProperty(prefix + "z", "0"));
             result.zoom = Double.parseDouble(values.getProperty(prefix + "zoom", "1.25"));
             result.positioned = Boolean.parseBoolean(values.getProperty(prefix + "positioned", "false"));
-            result.mode = Math.max(0, Math.min(2, Integer.parseInt(values.getProperty(prefix + "mode", "0"))));
+            result.mode = Math.max(0, Math.min(3, Integer.parseInt(values.getProperty(prefix + "mode", "0"))));
+            result.openingPolicy = Math.clamp(Integer.parseInt(values.getProperty(prefix+"opening", "0")),0,4);
+            result.panelHidden = Boolean.parseBoolean(values.getProperty(prefix+"panelHidden","false"));
+            result.politicalLayers = Integer.parseInt(values.getProperty(prefix+"politicalLayers","-1"));
+            result.hiddenOres = values.getProperty(prefix+"hiddenOres","");
+            var parcel=values.getProperty(prefix+"lastParcel","").split(",");
+            if(parcel.length==2) {
+                try {result.lastParcel=new Pin(Integer.parseInt(parcel[0]),Integer.parseInt(parcel[1]));}
+                catch(NumberFormatException ignored) { /* Discard just the invalid bookmark. */ }
+            }
             result.reducedMotion=Boolean.parseBoolean(values.getProperty(prefix+"reducedMotion","false"));
             result.grid = Boolean.parseBoolean(values.getProperty(prefix + "grid", "false"));
             result.territoryMode=Math.clamp(Integer.parseInt(values.getProperty(prefix+"territoryMode","0")),0,2);
@@ -81,6 +94,11 @@ public final class AtlasPreferences {
         values.setProperty(prefix + "zoom", Double.toString(zoom));
         values.setProperty(prefix + "positioned", Boolean.toString(positioned));
         values.setProperty(prefix + "mode", Integer.toString(mode));
+        values.setProperty(prefix+"opening",Integer.toString(openingPolicy));
+        values.setProperty(prefix+"panelHidden",Boolean.toString(panelHidden));
+        values.setProperty(prefix+"politicalLayers",Integer.toString(politicalLayers));
+        values.setProperty(prefix+"hiddenOres",hiddenOres);
+        if(lastParcel!=null)values.setProperty(prefix+"lastParcel",lastParcel.x()+","+lastParcel.z());
         values.setProperty(prefix+"reducedMotion",Boolean.toString(reducedMotion));
         values.setProperty(prefix + "grid", Boolean.toString(grid));
         values.setProperty(prefix+"territoryMode",Integer.toString(territoryMode));

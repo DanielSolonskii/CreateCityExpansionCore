@@ -13,7 +13,12 @@ public final class WarCampaign {
                           int stops,int saves,int assists,int kills,int losses,int artillery) {}
     public record Day(long date,UUID state,int captures,int repelled) {}
     public record Page(long start,long end,int captures,int returned,int repelled,int pages,int index,
-                       List<Log> events,List<Soldier> soldiers,List<Day> days) {
+                       List<Log> events,List<Soldier> soldiers,List<Day> days,List<Log> moments) {
+        public Page(long start,long end,int captures,int returned,int repelled,int pages,int index,
+                    List<Log> events,List<Soldier> soldiers,List<Day> days) {
+            this(start,end,captures,returned,repelled,pages,index,events,soldiers,days,
+                    end>0?WarEpilogue.moments(events.reversed()):List.of());
+        }
         public Page(long start,long end,int captures,int returned,int repelled,int pages,int index,
                     List<Log> events,List<Soldier> soldiers) {
             this(start,end,captures,returned,repelled,pages,index,events,soldiers,totals(events,events));
@@ -61,6 +66,62 @@ public final class WarCampaign {
         }
     }
     private final Map<UUID,Fighter> players=new LinkedHashMap<>();
+    private final Map<UUID,Integer> support=new HashMap<>();
+    private final Map<UUID,Set<net.minecraft.core.BlockPos>> works=new HashMap<>();
+
+    private boolean serving(UUID player,UUID side,CityPlot point,long now) {
+        var f=players.get(player);
+        return f!=null && f.side.equals(side) && f.credit>=MIN_CREDIT && f.nearby(point,now)
+                && now-f.last<=1000 && ended==0;
+    }
+    boolean supplied(UUID sender,UUID receiver,UUID side,CityPlot point,long now) {
+        int bit=WarChronicle.Medal.SUPPLY.bit;
+        if(sender.equals(receiver) || !serving(sender,side,point,now) || !serving(receiver,side,point,now)
+                || (support.getOrDefault(sender,0)&bit)!=0)return false;
+        support.merge(sender,bit,(a,b)->a|b);
+        return true;
+    }
+    boolean fortified(UUID builder,UUID side,CityPlot point,long now,net.minecraft.core.BlockPos placed,
+                      java.util.function.Predicate<net.minecraft.core.BlockPos> intact) {
+        int bit=WarChronicle.Medal.ENGINEER.bit;
+        if(!serving(builder,side,point,now) || (support.getOrDefault(builder,0)&bit)!=0
+                || !CityPlot.at(point.dimension(),placed).equals(point))return false;
+        var line=works.computeIfAbsent(builder,id->new LinkedHashSet<>());
+        line.removeIf(p->!intact.test(p));
+        if(!intact.test(placed))return false;
+        line.add(placed.immutable());
+        if(line.size()>24)line.remove(line.iterator().next());
+        var connected=new HashSet<net.minecraft.core.BlockPos>();
+        var queue=new ArrayDeque<net.minecraft.core.BlockPos>();
+        queue.add(placed);
+        while(!queue.isEmpty()){
+            var pos=queue.remove();
+            if(!line.contains(pos) || !connected.add(pos))continue;
+            for(var dir:net.minecraft.core.Direction.Plane.HORIZONTAL)queue.add(pos.relative(dir));
+        }
+        if(connected.size()<4)return false;
+        support.merge(builder,bit,(a,b)->a|b);
+        works.remove(builder);
+        return true;
+    }
+    WarChronicle.Issue edition(UUID war,UUID a,UUID b,String first,String second,int plots,UUID from) {
+        if(journal.isEmpty())return null;
+        var events=new ArrayList<WarChronicle.Entry>();
+        var start=journal.getFirst();
+        if(start.kind().equals("DECLARE"))events.add(new WarChronicle.Entry(start.time(),"DECLARE",a));
+        for(var e:WarEpilogue.moments(journal))events.add(new WarChronicle.Entry(e.time(),e.kind(),e.state()));
+        if(events.isEmpty() || ended>0 && events.stream().noneMatch(e->WarEpilogue.decision(e.kind())))return null;
+        var roll=new ArrayList<WarChronicle.Member>();
+        if(ended>0)for(var f:players.values()){
+            if(!a.equals(f.side) && !b.equals(f.side))continue;
+            var member=WarChronicle.contribution(f.summary(""),support.getOrDefault(f.id,0));
+            if(member!=null)roll.add(member);
+        }
+        return new WarChronicle.Issue(war,a,b,first,second,ended,captures,repelled,
+                plots,from,List.copyOf(events),List.copyOf(roll));
+    }
+    private record PositionCredit(UUID side,CityPlot plot) {}
+    private final Map<PositionCredit,Long> lastCapture=new HashMap<>();
     private final List<Log> journal=new ArrayList<>();
     private long started,ended;
     private int captures,returned,repelled;
@@ -104,13 +165,21 @@ public final class WarCampaign {
         long now=item.time();
         var kind=item.kind();
         if (started==0 || kind.equals("ACCEPT")) started=now;
-        if (Set.of("TRIUMPH","VICTORY","PEACE","END_ABSENCE","CANCELLED","EXPIRED","WITHDRAW","DECLINE").contains(kind))
+        if (Set.of("TRIUMPH","VICTORY","SUPREMACY","BLOCKADE","PEACE","END_ABSENCE","CANCELLED","EXPIRED","WITHDRAW","DECLINE").contains(kind))
             ended=now;
         if (kind.equals("CLEAR") || kind.equals("CONTEST") || kind.equals("READY")) return;
         boolean capture=kind.equals("CAPTURE");
         boolean reset=kind.equals("RESET");
+        if(capture || reset || kind.equals("TARGET"))works.clear();
         if (capture || reset) {
             var plot=item.plot();
+            // Keep the entire front history. Trading a position back and forth shouldn't
+            // award the same side another round of personal credits within ten minutes.
+            boolean fresh=true;
+            if (capture) {
+                var previous=lastCapture.put(new PositionCredit(item.state(),plot),now);
+                fresh=previous==null || now-previous>=600_000L;
+            }
             int participants=0;
             for (var f:players.values()) if (f.nearby(plot,now) && f.attacking==capture
                     && (f.credit>=MIN_CREDIT || !capture && held>=165_000)) participants++;
@@ -124,7 +193,7 @@ public final class WarCampaign {
             }
             for (var f:players.values()) {
                 if (f.nearby(plot,now) && f.attacking==capture) {
-                    if (capture && f.credit>=MIN_CREDIT) {
+                    if (capture && fresh && f.credit>=MIN_CREDIT) {
                         f.captures++;
                         if (home) f.returns++;
                         if (participants>1) f.assists++;
@@ -170,7 +239,8 @@ public final class WarCampaign {
         var scores=players.values().stream().filter(f->f.attack+f.defence>=1000 || f.kills+f.losses+f.saves>0)
                 .sorted(Comparator.comparingLong((Fighter f)->f.attack+f.defence).reversed())
                 .limit(256).map(f->f.summary(names.apply(f.id))).toList();
-        return new Page(started,ended,captures,returned,repelled,pages,index,entries,scores,totals(journal,entries));
+        return new Page(started,ended,captures,returned,repelled,pages,index,entries,scores,totals(journal,entries),
+                ended==0?List.of():WarEpilogue.moments(journal));
     }
 
     private static void putLog(CompoundTag t,List<Log> entries) {
@@ -220,6 +290,11 @@ public final class WarCampaign {
         out.putInt("Retaken",page.returned);out.putInt("Repelled",page.repelled);
         out.putInt("Pages",page.pages);out.putInt("Index",page.index);
         putLog(out,page.events);
+        if(!page.moments.isEmpty()) {
+            var highlights=new CompoundTag();
+            putLog(highlights,page.moments);
+            out.put("Highlights",highlights);
+        }
         var members=new ListTag();
         for (var s:page.soldiers) members.add(soldier(s));
         out.put("Members",members);
@@ -244,14 +319,18 @@ public final class WarCampaign {
             var r=(CompoundTag)entry;
             daily.add(new Day(r.getLong("Date"),r.getUUID("State"),r.getInt("Wins"),r.getInt("Stops")));
         }
+        var events=getLog(t);
+        var highlights=t.contains("Highlights")?List.copyOf(getLog(t.getCompound("Highlights"))):
+                t.getLong("End")>0?WarEpilogue.moments(events.reversed()):List.<Log>of();
         return new Page(t.getLong("Start"),t.getLong("End"),t.getInt("Captured"),t.getInt("Retaken"),
-                t.getInt("Repelled"),t.getInt("Pages"),t.getInt("Index"),getLog(t),soldiers,daily);
+                t.getInt("Repelled"),t.getInt("Pages"),t.getInt("Index"),events,soldiers,daily,highlights);
     }
     CompoundTag save() {
-        var result=write(new Page(started,ended,captures,returned,repelled,1,0,journal,List.of(),List.of()));
+        var result=write(new Page(started,ended,captures,returned,repelled,1,0,journal,List.of(),List.of(),List.of()));
         var rows=new ListTag();
         for (var f:players.values()) {
             var row=soldier(f.summary(""));
+            if(support.containsKey(f.id))row.putInt("Service",support.get(f.id));
             row.putLong("StopAt",f.stopAt);row.putLong("DeathAt",f.deathAt);
             var pairs=new ListTag();
             f.killsByVictim.forEach((id,time)->{
@@ -271,9 +350,13 @@ public final class WarCampaign {
         started=t.getLong("Start"); ended=t.getLong("End"); captures=t.getInt("Captured");
         returned=t.getInt("Retaken"); repelled=t.getInt("Repelled");
         journal.addAll(getLog(t));
+        for (var item:journal) if (item.kind().equals("CAPTURE") || item.kind().equals("LIBERATE"))
+            lastCapture.put(new PositionCredit(item.state(),item.plot()),item.time());
         for (var tag:t.getList("Members",Tag.TAG_COMPOUND)) {
             var row=(CompoundTag)tag;
             var f=fighter(row);
+            int bits=row.getInt("Service") & (WarChronicle.Medal.ENGINEER.bit|WarChronicle.Medal.SUPPLY.bit);
+            if(bits!=0)support.put(f.id,bits);
             f.stopAt=row.getLong("StopAt"); f.deathAt=row.getLong("DeathAt");
             for (var elem:row.getList("Pairs",Tag.TAG_COMPOUND)) {
                 var pair=(CompoundTag)elem;

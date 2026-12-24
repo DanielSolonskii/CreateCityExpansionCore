@@ -113,9 +113,16 @@ final class CargoPickupScreen extends Screen implements CenterResponseScreen {
             var stack = ItemStack.parseOptional(minecraft.player.registryAccess(), items.getCompound(0));
             int units = CenterPresentation.parcelUnits(items);
             g.renderItem(stack, left + 8, y + 8);
-            g.drawString(font, font.plainSubstrByWidth(stack.getHoverName().getString() + " ×" + units,
-                    Math.max(10, panelWidth - 160)), left + 31, y + 6, 0xffffffff);
-            g.drawString(font, Component.translatable("ccec.center.pickup.order", row.getUUID("Order").toString().substring(0, 8)), left + 31, y + 19, MUTED);
+            int room = Math.max(10, panelWidth - 160);
+            var shipment = Component.translatable("ccec.center.pickup.order", row.getUUID("Order").toString().substring(0, 8));
+            var order = row.hasUUID("StoreOrder")
+                    ? Component.translatable("ccec.center.pickup.store_order", row.getUUID("StoreOrder").toString().substring(0, 8)) : null;
+            boolean stacked = order != null && font.width(order) + 10 + font.width(shipment) > room;
+            g.drawString(font, font.plainSubstrByWidth(stack.getHoverName().getString() + " ×" + units,room),
+                    left + 31, y + (stacked ? 2 : 6), 0xffffffff);
+            if (order != null) g.drawString(font, order, left + 31, y + (stacked ? 12 : 19), BRASS, false);
+            int inset = stacked || order == null ? 0 : font.width(order) + 10;
+            g.drawString(font, shipment, left + 31 + inset, y + (stacked ? 22 : 19), MUTED, false);
         }
         if (!message.isBlank()) {
             int messageHeight = font.wordWrapHeight(Component.literal(message), panelWidth);

@@ -52,18 +52,35 @@ public final class WorldMapUiLayoutCheck {
         int[] globals = globalLabels();
         // RU and EN label budgets including a compact 1500x870 screen at GUI scale 3.
         for (int[] widths : new int[][]{modes, {32, 38, 44, 42}}) {
-            int politics = WorldMapUiLayout.MODE_POLITICS;
-            require(!WorldMapUiLayout.globalToolbarSecondRow(500, widths, globals),
-                    "the named Politics tab leaves room for the toolbar on a 500 px screen");
-            for (int width : new int[]{320, 426, 480, 500, 559, 560, 640, 854, 1280}) {
-                var tab = WorldMapUiLayout.modeTab(width, politics, widths);
-                require(WorldMapUiLayout.modeTabLabelled(width, politics)
-                                && tab.width() >= WorldMapUiLayout.labelledWidth(widths[politics]),
-                        "Politics keeps its full name at " + width);
-                require(WorldMapUiLayout.withinScreen(width, SCREEN_HEIGHT, tab)
-                                && tab.right() == WorldMapUiLayout.modeTabsRight(width, widths)
+            for (int w : new int[]{470,500,600,640,705,750}) {
+                require(!WorldMapUiLayout.globalToolbarSecondRow(w, widths, globals),
+                        "the standard game header stays on one row at " + w);
+            }
+            for (int width = 320; width <= 1280; width++) {
+                int right=WorldMapUiLayout.title(width).right();
+                for (int i=0;i<WorldMapUiLayout.MODE_COUNT;i++) {
+                    var tab = WorldMapUiLayout.modeTab(width,i,widths);
+                    require(tab.x()>right && WorldMapUiLayout.withinScreen(width, SCREEN_HEIGHT, tab),
+                            "each tab has its own hit target at " + width);
+                    if (i!=WorldMapUiLayout.MODE_ENERGY) {
+                        int minimum=WorldMapUiLayout.modeTabsLabelled(width)
+                                ? WorldMapUiLayout.labelledWidth(widths[i]) : widths[i]+10;
+                        require(WorldMapUiLayout.modeTabLabelled(width,i) && tab.width()>=minimum,
+                                "every available destination is named at " + width);
+                    }
+                    right=tab.right();
+                }
+                require(right == WorldMapUiLayout.modeTabsRight(width, widths)
                                 && !WorldMapUiLayout.globalToolbarOverlapsTabs(width, widths, globals),
-                        "the fourth tab stays clickable beside or above the toolbar at " + width);
+                        "the full tab strip remains clickable at " + width);
+                var toolbar = WorldMapUiLayout.globalToolbar(width,widths,globals);
+                require(toolbar.right()<=width-WorldMapUiLayout.EDGE,"utilities stay on screen at "+width);
+                int x=toolbar.x();
+                for(int i=0;i<WorldMapUiLayout.GLOBAL_ACTIONS;i++){
+                    var r=WorldMapUiLayout.globalButton(width,i,widths,globals);
+                    require(r.x()>=x && r.width()>=22 && r.right()<=toolbar.right(),"utility target at "+width);
+                    x=r.right();
+                }
             }
         }
         for (int width : new int[]{320, 427, 480, 640, 854, 960, 1280, 1920}) {
@@ -183,8 +200,8 @@ public final class WorldMapUiLayoutCheck {
                 "mode names stay readable at normal GUI sizes");
         require(WorldMapUiLayout.modeTabWidth(1280, cities, 75) > 75,
                 "a labelled mode tab actually reserves room for its label");
-        require(WorldMapUiLayout.modeTabWidth(426, cities, 75) == WorldMapUiLayout.TAB_HEIGHT,
-                "a compact mode tab is exactly its icon, never a truncated label");
+        require(WorldMapUiLayout.modeTabWidth(426, cities, 75) >= 75 + 10,
+                "compact names keep padding on both sides");
         // Per-item sizing: a short label does not inherit the widest label's padding.
         require(WorldMapUiLayout.modeTabWidth(1280, cities, 38) < WorldMapUiLayout.modeTabWidth(1280, cities, 75),
                 "a short mode name gets a narrower tab than a long one at 1280");

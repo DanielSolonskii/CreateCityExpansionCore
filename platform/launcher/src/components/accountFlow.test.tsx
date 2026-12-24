@@ -45,18 +45,48 @@ it("first login shows phone QR, clears password and waits for explicit device co
   expect((screen.getByPlaceholderText("••••••••") as HTMLInputElement).value).toBe("");
   expect(deviceGateway.cancel).not.toHaveBeenCalled();
 });
-it("expired device enrollment does not poll and cancel allows a fresh login", async()=>{
-  vi.spyOn(authGateway,"login").mockResolvedValue({telegramDeepLink:`https://t.me/recreating_bot?start=d_${"v".repeat(43)}`,expiresAt:"2000-01-01T00:00:00Z"});
-  const polling=vi.spyOn(authGateway,"finishDevice");
+it("keeps the device QR and polls at normal intervals when the PC clock is ahead", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-21T19:00:00Z"));
+  vi.spyOn(authGateway, "login").mockResolvedValue({
+    telegramDeepLink: `https://t.me/recreating_bot?start=d_${"v".repeat(43)}`,
+    expiresAt: "2026-12-21T16:15:00Z",
+  });
+  const poll = vi.spyOn(authGateway, "finishDevice").mockResolvedValueOnce(null)
+    .mockRejectedValueOnce(new AccountError("RATE_LIMITED", 429))
+    .mockResolvedValueOnce({status:"AUTHENTICATED",username:"engineer",platformUserId:registration.registrationId});
+  const success = vi.fn();
+  render(<LoginModal open initialUsername="engineer" onClose={vi.fn()} onRegister={vi.fn()} onSuccess={success} />);
+  fireEvent.change(screen.getByPlaceholderText("••••••••"), {target:{value:"test-password-123"}});
+  await act(async () => fireEvent.click(screen.getByText("Войти в аккаунт")));
+  expect(screen.getByRole("img", {name:"QR-код подтверждения устройства"})).toBeTruthy();
+  expect(screen.queryByText(/истёк/)).toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(2999));
+  expect(poll).toHaveBeenCalledTimes(1);
+  vi.setSystemTime(new Date("2026-12-22T19:00:00Z"));
+  await act(async () => vi.advanceTimersByTimeAsync(15000));
+  expect(poll).toHaveBeenCalledTimes(2);
+  expect(success).not.toHaveBeenCalled();
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  expect(success).toHaveBeenCalledTimes(1);
+  expect(poll).toHaveBeenCalledTimes(3);
+});
+it("server expiry removes the device QR, stops polling and allows a fresh login", async()=>{
+  vi.useFakeTimers();
+  vi.spyOn(authGateway,"login").mockResolvedValue({telegramDeepLink:`https://t.me/recreating_bot?start=d_${"v".repeat(43)}`,expiresAt:"2099-01-01T00:00:00Z"});
+  const polling=vi.spyOn(authGateway,"finishDevice").mockResolvedValueOnce(null)
+    .mockRejectedValueOnce(new AccountError("DEVICE_EXPIRED", 410));
   vi.spyOn(deviceGateway,"cancel").mockResolvedValue(undefined);
   render(<LoginModal open onClose={vi.fn()} onRegister={vi.fn()} onSuccess={vi.fn()} />);
   fireEvent.change(screen.getByPlaceholderText("Имя пользователя"),{target:{value:"engineer"}});
   fireEvent.change(screen.getByPlaceholderText("••••••••"),{target:{value:"test-password-123"}});
-  fireEvent.click(screen.getByText("Войти в аккаунт"));
-  await waitFor(()=>expect(screen.getByText(/Запрос устройства истёк/)).toBeTruthy());
-  expect(polling).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText("Отменить / войти заново"));
-  await waitFor(()=>expect(deviceGateway.cancel).toHaveBeenCalled());
+  await act(async () => fireEvent.click(screen.getByText("Войти в аккаунт")));
+  await act(async () => vi.advanceTimersByTimeAsync(30000));
+  expect(screen.getByText(/Запрос устройства истёк/)).toBeTruthy();
+  expect(screen.queryByRole("img", {name:"QR-код подтверждения устройства"})).toBeNull();
+  expect(polling).toHaveBeenCalledTimes(2);
+  await act(async () => fireEvent.click(screen.getByText("Отменить / войти заново")));
+  expect(deviceGateway.cancel).toHaveBeenCalled();
   expect(screen.getByPlaceholderText("Имя пользователя")).toBeTruthy();
 });
 function fillRegistration() {
@@ -94,6 +124,27 @@ it("expired verification is visible and stops polling", async () => {
   fillRegistration();
   await waitFor(() => expect(screen.getByText(/Срок подтверждения истёк/)).toBeTruthy());
   expect(screen.queryByText("Открыть Telegram")).toBeNull();
+});
+it.each([410, 409])("ends verification after HTTP %i without offering another code", async status => {
+  const login = vi.fn(), success = vi.fn();
+  vi.spyOn(accountApi, "register").mockResolvedValue(registration);
+  const poll = vi.spyOn(accountApi, "status");
+  const restart = vi.spyOn(accountApi, "restart");
+  if (status === 410) poll.mockRejectedValue(new AccountError("REGISTRATION_EXPIRED", 410));
+  else {
+    poll.mockResolvedValue({ state: "EXPIRED", expiresAt: registration.expiresAt });
+    restart.mockRejectedValue(new AccountError("REGISTRATION_UNAVAILABLE", 409));
+  }
+  render(<RegisterModal open onClose={vi.fn()} onLogin={login} onSuccess={success}/>);
+  fillRegistration();
+  if (status === 409) fireEvent.click(await screen.findByText("Получить новый QR/код"));
+  const signIn = await screen.findByText("Перейти ко входу");
+  expect(screen.queryByText("Получить новый QR/код")).toBeNull();
+  expect(screen.queryByText(/Запросите новый код/)).toBeNull();
+  expect(restart).toHaveBeenCalledTimes(status === 409 ? 1 : 0);
+  fireEvent.click(signIn);
+  expect(login).toHaveBeenCalledTimes(1);
+  expect(success).not.toHaveBeenCalled();
 });
 it("closing verification aborts polling and never completes a hidden modal", async () => {
   vi.spyOn(accountApi, "register").mockResolvedValue(registration);

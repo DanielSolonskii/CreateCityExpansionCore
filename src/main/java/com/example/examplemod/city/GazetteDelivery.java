@@ -23,6 +23,7 @@ public final class GazetteDelivery {
 
     @SubscribeEvent public static void tick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof FakePlayer || player.tickCount % 20 != 0) return;
+        NewsDelivery.sync(player);
         if (!(player.containerMenu instanceof CityPylonMenu menu) || !player.connection.hasChannel(GazetteEditionPayload.TYPE)) {
             delivered.remove(player);
             return;

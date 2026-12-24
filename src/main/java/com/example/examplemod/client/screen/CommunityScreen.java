@@ -280,7 +280,17 @@ public final class CommunityScreen extends Screen {
             button(g,layout.row(y,26),SocialHubScreen.tr("browse_cities"),()->ownCityMode=false,pending==null,true,mx,my);y+=34;button(g,layout.row(y,26),SocialHubScreen.tr("founding_help"),()->foundingHelp=!foundingHelp,true,false,mx,my);y+=34;button(g,layout.row(y,26),SocialHubScreen.tr("invitations"),()->section(0),true,false,mx,my);return;
         }
         if(city==null){for(Tag raw:state.getList("Cities",10)){var t=(CompoundTag)raw;row(g,y,SocialHubIcons.Icon.CITY,Component.literal(t.getString("Name")),tr("city_summary",t.getInt("Members"),t.getInt("Level")),()->{city=t.getUUID("Id");scroll=0;memberPage=0;request(CommunityRequestPayload.Action.VIEW,null,null,0);},mx,my);y+=49;}return;}
-        button(g,layout.row(y,25),AllianceScreen.tr("city_entry"),()->AllianceScreen.open(this,city),pending==null,false,mx,my);y+=33;
+        var actions = layout.row(y, 25);
+        if (WallScreen.enhanced()) {
+            UUID cityId = city;
+            String name = state.getString("Name");
+            var share = new CommunityLayout.Rect(actions.right() - 112, y, 112, actions.height());
+            button(g, share, CommunityPage.tr("wall.share"),
+                    () -> WallScreen.share(this, WallRequestPayload.LinkKind.CITY, cityId, name), true, false, mx, my);
+            actions = new CommunityLayout.Rect(actions.x(), y, actions.width() - share.width() - 8, actions.height());
+        }
+        button(g, actions, AllianceScreen.tr("city_entry"), () -> AllianceScreen.open(this, city), pending == null, false, mx, my);
+        y += 33;
         if(state.hasUUID("OwnCity")&&city.equals(state.getUUID("OwnCity"))){button(g,layout.row(y,25),SocialHubScreen.tr(relationsMode?"members_back":"city_relations"),()->{relationsMode=!relationsMode;relationsPage=0;scroll=0;request(CommunityRequestPayload.Action.RELATIONS,null,null,0);},pending==null,false,mx,my);y+=33;if(relationsMode){relations(g,y,mx,my);return;}}
         label(g,tr("residents",state.getInt("MemberTotal")),layout.body().x()+12,y+4,layout.body().width()-24,ACCENT);
         y+=22;

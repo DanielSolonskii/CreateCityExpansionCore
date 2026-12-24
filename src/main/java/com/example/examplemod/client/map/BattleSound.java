@@ -13,7 +13,9 @@ import java.util.Locale;
 
 /** Local map cues. All open maps share one mix so switching views cannot stack sounds. */
 public enum BattleSound {
-    VOLLEY(.42f,2350), ATTACK(.54f,1600), CONTEST(.50f,2400), CAPTURE(.64f,1250), RESET(.50f,1350);
+    VOLLEY(.42f,2350), ATTACK(.54f,1600), CONTEST(.50f,1800), CAPTURE(.64f,1250), RESET(.50f,1350),
+    JOIN(.28f,1600), RELEASE(.35f,1500), SIGHT(.24f,5500), EDICT(.54f,2500),
+    SEAL(.48f,1900), HONOR(.51f,1800), LOST(.54f,1500);
 
     private final SoundEvent event;
     private final float gain;
@@ -32,7 +34,8 @@ public enum BattleSound {
     /** Respect community event preferences without consuming the cooldown for social alerts. */
     public boolean play() {
         long now=Util.getMillis();
-        if (now<readyAt || now<quietUntil && this!=CAPTURE && this!=RESET) return false;
+        if (!MinimapClient.settings().battleSounds || now<readyAt ||
+                now<quietUntil && this!=CAPTURE && this!=RESET && this!=LOST && this!=HONOR && this!=SEAL) return false;
         CommunityFx.load();
         var prefs=CommunityFx.feedback;
         if (CommunityFx.volume<=0 || !prefs.enabled(Option.EVENTS)

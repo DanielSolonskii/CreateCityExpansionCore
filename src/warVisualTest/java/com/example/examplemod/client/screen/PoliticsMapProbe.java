@@ -6,6 +6,7 @@ import com.example.examplemod.city.CityPublicProfile;
 import com.example.examplemod.city.EstatePublicProfile;
 import com.example.examplemod.city.StateLand;
 import com.example.examplemod.city.WarView;
+import com.example.examplemod.city.WarDominance;
 import com.example.examplemod.city.WarView.*;
 import com.example.examplemod.client.CityPublicDirectory;
 import com.example.examplemod.client.CityWorldMapSession;
@@ -35,7 +36,10 @@ final class PoliticsMapProbe {
     private final List<Entry> states=new ArrayList<>();
     private final List<Peer> peers=new ArrayList<>();
     private long positionAt;
+    private long lastRender;
+    private int rendered;
     private boolean applied;
+    private boolean checkingOverview;
     private CityMapPanel activeMap;
     private Boolean priorMotion;
     private Object guidePanel;
@@ -136,9 +140,16 @@ final class PoliticsMapProbe {
         long heldTime=ready?0:id.equals("map-politics-clip") || id.equals("resumed")?179000:113000;
         if (!ready) log.add(new Log(now-heldTime-5000,"TARGET",COPPER,center));
         log.add(new Log(now-230000,"CAPTURE",COPPER,center.offset(0,-1)));
+        int losses=(int)cells.stream().filter(c->!c.owner().equals(c.controller())).count();
+        int points=cells.stream().filter(c->!c.owner().equals(c.controller())).mapToInt(c->WarDominance.points(c.kind(),false)).sum();
+        var balance=new WarDominance(
+                new WarDominance.Side(COPPER,held-losses,center.offset(-3,0),
+                        Set.of(center.offset(-3,0),center.offset(-9,-5)),0,0,0,false),
+                new WarDominance.Side(NORTH,cells.size()-held+losses,center.offset(3,1),
+                        Set.of(center.offset(3,1),center.offset(9,-4)),losses,points,0,false),null,0);
         return new Battle(new UUID(4,1),COPPER,NORTH,ready?Phase.READY:Phase.ATTACK,captured?6:5,COPPER,
                 ready?null:center,heldTime,captured?3:2,0,0,ready?0:2,contested?1:0,
-                log,null,null,held,cells.size()-held,cells,0,0,0,0);
+                log,null,null,held,cells.size()-held,cells,0,0,0,0,null,false,false,WarView.Field.NONE,balance);
     }
 
     static WarView captured(WarView view,long now) {
@@ -192,7 +203,8 @@ final class PoliticsMapProbe {
         directory("nextRequest",Util.getMillis()+30000);
         map.receivePublicCities(profiles);
         map.receivePeers(peers);
-        var snapshot=new StateLandSnapshotPayload(view.dimension(),view.landRevision(),view.own(),false,
+        var snapshot=new StateLandSnapshotPayload(view.dimension(),view.landRevision(),view.own(),
+                view.own()!=null && view.battles().isEmpty(),
                 StateLand.LIMIT,states,"view",areas);
         var receive=StateLandLayer.class.getDeclaredMethod("received",StateLandSnapshotPayload.class);
         receive.setAccessible(true);
@@ -205,6 +217,15 @@ final class PoliticsMapProbe {
 
     static void open(String id,WarView view) throws Exception {
         var mc=Minecraft.getInstance();
+        // Keep paired screenshots comparable when the desktop maximises a new QA window.
+        int width=Integer.getInteger("ccec.qa.atlas.width",0);
+        int height=Integer.getInteger("ccec.qa.atlas.height",0);
+        if(width>0 && height>0 && (mc.getWindow().getWidth()!=width || mc.getWindow().getHeight()!=height)) {
+            long window=mc.getWindow().getWindow();
+            if(org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(window,org.lwjgl.glfw.GLFW.GLFW_MAXIMIZED)!=0)
+                org.lwjgl.glfw.GLFW.glfwRestoreWindow(window);
+            org.lwjgl.glfw.GLFW.glfwSetWindowSize(window,width,height);
+        }
         if (battleScene(id)) {
             scene.priorMotion=MinimapClient.settings().reducedMotion;
             MinimapClient.settings().reducedMotion=id.equals("map-politics-calm");
@@ -218,6 +239,10 @@ final class PoliticsMapProbe {
             }
             var atlas=(PolishedWorldMapScreen)mc.screen;
             atlas.closeAtlasTool();
+            if(read(atlas,"quick")!=null || (boolean)read(atlas,"searchOpen") || (boolean)read(atlas,"canvasOnly")
+                    || (boolean)read(atlas,"layersOpen") || (boolean)read(atlas,"problemCenterOpen") || (boolean)read(atlas,"guideOpen"))
+                atlas.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE,0,0);
+            ((PoliticalAtlas)read(atlas,"politics")).clear();
             var mode=((Enum<?>)read(atlas,"mode")).getDeclaringClass();
             var politics=Arrays.stream(mode.getEnumConstants()).filter(m->((Enum<?>)m).name().equals("POLITICS"))
                     .findFirst().orElseThrow();
@@ -234,6 +259,11 @@ final class PoliticsMapProbe {
         var mc=Minecraft.getInstance();
         if (!(mc.screen instanceof PolishedWorldMapScreen atlas)) throw new AssertionError("Lost atlas for "+id);
         if (CityPublicDirectory.worldId(view.dimension())==null || CityPublicDirectory.loading()) return false;
+        if (scene.checkingOverview) {
+            if ((long)read(atlas,"controlFrame")==scene.lastRender) return false;
+            AtlasAcceptance.checkOverview(id,atlas,(CityMapPanel)read(atlas,"map"));
+            return true;
+        }
         if (!((Enum<?>)read(atlas,"mode")).name().equals("POLITICS") || atlas.activeAtlasTool()!=null)
             throw new AssertionError("Expected world atlas politics tab for "+id);
         var map=(CityMapPanel)read(atlas,"map");
@@ -256,11 +286,31 @@ final class PoliticsMapProbe {
             };
             if (battleScene(id)) map.restoreView(p.centerX(),p.centerZ(),1.70);
             else map.restoreView(p.minX(),p.centerZ()+(id.equals("map-politics-far")?180:0),zoom);
+            if (id.startsWith("map-politics-archive")) {
+                var archive=(HistoricAtlas)read(read(atlas,"politics"),"archive");
+                var donor=new ArrayList<CityPlot>();
+                var recipient=new ArrayList<CityPlot>();
+                scene.owners.forEach((site,owner)->{
+                    if(!owner.equals(LAKE) && !scene.claims.containsKey(site))
+                        (owner.equals(NORTH)?donor:recipient).add(site);
+                });
+                var moved=List.of(p,p.offset(0,1),p.offset(0,-1));
+                var event=new com.example.examplemod.city.WarSettlement.Change(new UUID(42,1),p,NORTH,COPPER,
+                        view.updated()-86400000L,true,"Северный союз","Медная республика",false,true);
+                var frame=new com.example.examplemod.city.WarHeritage.Frame(1,5,event,moved,donor,recipient,1);
+                archive.show(map.dimensionId(),frame);
+                archive.after=!id.endsWith("-before");
+            }
             scene.positionAt=Util.getMillis();
+            scene.lastRender=(long)read(atlas,"controlFrame");
             scene.applied=true;
             return false;
         }
-        if (Util.getMillis()-scene.positionAt<350) return false;
+        // restoreView changes the camera immediately. Projection and hit boxes follow on render,
+        // which need not have run between catch-up ticks during world creation.
+        long frame=(long)read(atlas,"controlFrame");
+        if(frame!=scene.lastRender){scene.rendered++;scene.lastRender=frame;}
+        if (scene.rendered<2 || Util.getMillis()-scene.positionAt<350) return false;
         if (id.equals("map-politics-peace")!=(front.mine()==null)) throw new AssertionError("Wrong war for "+id);
         if (battleScene(id)) {
             if (id.equals("map-politics-battle") || id.equals("map-politics-clip")) {
@@ -280,6 +330,16 @@ final class PoliticsMapProbe {
                 if (!(boolean)read(panel,"guide")) throw new AssertionError("Guide did not open");
             }
         }
+        if(id.startsWith("map-politics-qa-")) {
+            if (id.startsWith("map-politics-qa-overview-")) {
+                AtlasAcceptance.inspect("cities",atlas,map,scene.center);
+                scene.checkingOverview=true;
+                scene.lastRender=(long)read(atlas,"controlFrame");
+                return false;
+            }
+            AtlasAcceptance.inspect(id.substring("map-politics-qa-".length()),atlas,map,scene.center);
+            return true;
+        }
         CityPlot hover=switch (id) {
             case "map-politics-peace" -> scene.center.offset(-4,0);
             case "map-politics-mid" -> scene.center.offset(-6,0);
@@ -291,14 +351,17 @@ final class PoliticsMapProbe {
             if (!StateLandLayer.plot(map,x,y).equals(hover)) throw new AssertionError("Pointer outside "+hover);
             if (id.equals("map-politics-peace")) {
                 var politics=read(atlas,"politics");
-                if (!atlas.mouseClicked(x,y,0) || !atlas.mouseReleased(x,y,0)
-                        || !hover.equals(read(politics,"pinned"))) throw new AssertionError("Political plot not pinned");
+                boolean pressed=atlas.mouseClicked(x,y,0);
+                boolean released=atlas.mouseReleased(x,y,0);
+                if(!pressed || !released || !hover.equals(read(politics,"pinned")))
+                    throw new AssertionError("Political plot not pinned at "+x+","+y+" viewport "+read(atlas,"workspace")
+                            +" pressed="+pressed+" released="+released+" expected="+hover+" actual="+read(politics,"pinned"));
                 if (!atlas.mouseClicked(x,y,1) || read(politics,"pinned")!=null || map.hasPendingClaim())
                     throw new AssertionError("Political inspection tried to modify a plot");
                 var workspace=(WorldMapUiLayout.Workspace)read(atlas,"workspace");
                 var r=workspace.inspector();
                 for (int i=0;i<3;i++) {
-                    if (!atlas.mouseClicked(r.x()+7+(r.width()-14)*(2*i+1)/6,r.y()+15,0))
+                    if (!atlas.mouseClicked(r.x()+6+(r.width()-17)*(2*i+1)/8,r.y()+36,0))
                         throw new AssertionError("Missed political scale "+i);
                     double zoom=map.zoom();
                     if (i==0 && zoom>.15 || i==1 && (zoom<=.15 || zoom>=.45) || i==2 && zoom<.45)
@@ -310,6 +373,12 @@ final class PoliticsMapProbe {
                             || MinimapClient.settings().battleSounds!=(n==0?!enabled:enabled))
                         throw new AssertionError("Battle audio toggle did not respond");
                 }
+                var archive=(HistoricAtlas)read(politics,"archive");
+                if (!atlas.mouseClicked(r.x()+6+(r.width()-17)*7/8,r.y()+36,0) || !archive.open()
+                        || archive.filtered() || !archive.waiting())
+                    throw new AssertionError("Overview did not request the public history");
+                if (!((PoliticalAtlas)politics).dismissGuide() || archive.open() || archive.waiting())
+                    throw new AssertionError("Archive did not return to live politics");
                 map.restoreView(scene.center.minX(),scene.center.centerZ(),.60);
             }
             WarMapProbe.pointer(mc,x,y);

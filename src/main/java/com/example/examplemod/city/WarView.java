@@ -24,7 +24,8 @@ public record WarView(ResourceLocation dimension, UUID own, boolean commander,
 
     public enum Phase { OFFER, PREPARE, READY, ATTACK, PAUSED, FINISHED }
     public enum Action { VIEW, DECLARE, ACCEPT, DECLINE, WITHDRAW, SURRENDER,
-        PEACE_OFFER, PEACE_ACCEPT, PEACE_REJECT, PEACE_WITHDRAW, REPARATIONS, NEUTRALIZE, MOBILIZE, REQUEST_END, END_ABSENCE;
+        PEACE_OFFER, PEACE_ACCEPT, PEACE_REJECT, PEACE_WITHDRAW, REPARATIONS, NEUTRALIZE, MOBILIZE, REQUEST_END, END_ABSENCE,
+        ULTIMATUM;
         public boolean challenge() { return this==DECLARE || this==REPARATIONS; }
         public boolean policy() { return this==NEUTRALIZE || this==MOBILIZE; }
     }
@@ -32,7 +33,18 @@ public record WarView(ResourceLocation dimension, UUID own, boolean commander,
     public enum Kind { STATE, CITY, ESTATE }
     public record Cell(CityPlot plot, UUID owner, UUID controller, Kind kind, boolean eligible) {}
     public record Side(UUID id, String name, int color, int plots, int online, boolean neighbor, boolean busy,
-                       int marks,boolean neutral,int refusals,int received,long retryAt,long truceUntil,long recoveryUntil) {
+                       int marks,boolean neutral,int refusals,int received,long retryAt,long truceUntil,long recoveryUntil,
+                       boolean forcedCash,boolean city,UUID parent) {
+        public Side(UUID id,String name,int color,int plots,int online,boolean neighbor,boolean busy,
+                    int marks,boolean neutral,int refusals,int received,long retryAt,long truceUntil,long recoveryUntil,
+                    boolean forcedCash){
+            this(id,name,color,plots,online,neighbor,busy,marks,neutral,refusals,received,retryAt,truceUntil,recoveryUntil,
+                    forcedCash,false,null);
+        }
+        public Side(UUID id,String name,int color,int plots,int online,boolean neighbor,boolean busy,
+                    int marks,boolean neutral,int refusals,int received,long retryAt,long truceUntil,long recoveryUntil) {
+            this(id,name,color,plots,online,neighbor,busy,marks,neutral,refusals,received,retryAt,truceUntil,recoveryUntil,false);
+        }
         public Side(UUID id,String name,int color,int plots,int online,boolean neighbor,boolean busy,
                     int marks,boolean neutral,int refusals,int received,long retryAt) {
             this(id,name,color,plots,online,neighbor,busy,marks,neutral,refusals,received,retryAt,0,0);
@@ -61,7 +73,14 @@ public record WarView(ResourceLocation dimension, UUID own, boolean commander,
                          long heldMillis, int score, long deadline, long battleEnds, int attackers, int defenders,
                          List<Log> log, UUID winner, UUID peaceBy, int controlledA, int controlledB,
                          List<Cell> cells, long damages, long fine, long restoration, long debt,
-                         Quote quote, boolean negotiated, boolean reparations, Field field) {
+                         Quote quote, boolean negotiated, boolean reparations, Field field, WarDominance dominance) {
+        public Battle(UUID id,UUID a,UUID b,Phase phase,long revision,UUID turn,CityPlot target,
+                      long heldMillis,int score,long deadline,long battleEnds,int attackers,int defenders,
+                      List<Log> log,UUID winner,UUID peaceBy,int controlledA,int controlledB,List<Cell> cells,
+                      long damages,long fine,long restoration,long debt,Quote quote,boolean negotiated,boolean reparations,Field field) {
+            this(id,a,b,phase,revision,turn,target,heldMillis,score,deadline,battleEnds,attackers,defenders,
+                    log,winner,peaceBy,controlledA,controlledB,cells,damages,fine,restoration,debt,quote,negotiated,reparations,field,null);
+        }
         public Battle(UUID id,UUID a,UUID b,Phase phase,long revision,UUID turn,CityPlot target,
                       long heldMillis,int score,long deadline,long battleEnds,int attackers,int defenders,
                       List<Log> log,UUID winner,UUID peaceBy,int controlledA,int controlledB,List<Cell> cells,
@@ -86,7 +105,7 @@ public record WarView(ResourceLocation dimension, UUID own, boolean commander,
         }
         public Battle withQuote(Quote value,boolean hasTerms) {
             return new Battle(id,a,b,phase,revision,turn,target,heldMillis,score,deadline,battleEnds,attackers,defenders,
-                    log,winner,peaceBy,controlledA,controlledB,cells,damages,fine,restoration,debt,value,hasTerms,reparations,field);
+                    log,winner,peaceBy,controlledA,controlledB,cells,damages,fine,restoration,debt,value,hasTerms,reparations,field,dominance);
         }
         public Battle(UUID id, UUID a, UUID b, Phase phase, long revision, UUID turn, CityPlot target,
                       long heldMillis, int score, long deadline, long battleEnds, int attackers, int defenders,

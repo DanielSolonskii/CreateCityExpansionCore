@@ -28,7 +28,8 @@ record StateLandLayout(int split, Rect map, Rect list, Rect apply, int actionsTo
     }
 
     static Entries entries(Rect base) {
-        boolean stack=base.height()>=148;
+        // Compact shortcuts leave the inspector enough room for the first actions.
+        boolean stack=base.height()>=246;
         int right=stack ? base.width() : base.width()/2;
         return new Entries(new Rect(base.x(),base.y(),stack ? base.width() : base.width()-right-3,22),
                 new Rect(base.right()-right,base.y()+(stack?25:0),right,22),stack ? 51 : 26);

@@ -52,7 +52,7 @@ public final class MasterStoreProbe {
         try (var pixels = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
             pixels.writeToFile(root.resolve("screenshots/" + name + ".png"));
         }
-        note(name + " " + screen.width + "x" + screen.height);
+        note(name + " " + mc.getWindow().getGuiScaledWidth() + "x" + mc.getWindow().getGuiScaledHeight());
     }
 
     private static Object field(String name) throws Exception {
@@ -169,8 +169,26 @@ public final class MasterStoreProbe {
                     require(catalog().getInt("Total") >= 500, "Catalog missing " + field("status"));
                     note("Live server returned " + catalog().getInt("Total") + " products");
                     shot("catalog");
-                    ((EditBox)field("input")).setValue("белый бетон");
+                    click("Спрос");
+                    stage = 44;
+                    ticks = 0;
+                }
+                case 44 -> {
+                    var offers = catalog().getList("Rows",10);
+                    require(!offers.isEmpty(),"No contracts before first sale");
+                    for (int i=0;i<offers.size();i++) {
+                        var offer = offers.getCompound(i);
+                        require(offer.hasUUID("Contract") && offer.getLong("Bid")>0,"Invalid contract listing");
+                    }
+                    note("Open contracts before any sale: " + offers.size());
+                    shot("demand");
+                    click("Спрос");
                     next();
+                }
+                case 45 -> {
+                    ((EditBox)field("input")).setValue("белый бетон");
+                    stage = 4;
+                    ticks = 0;
                 }
                 case 4 -> {
                     shot("search");
@@ -201,8 +219,48 @@ public final class MasterStoreProbe {
                     var cart = (MasterStoreCart)field("cart");
                     require(cart.count(PRODUCT) == 64 && cart.favorite(PRODUCT), "Cart mismatch");
                     shot("cart");
-                    click("Заказы");
+                    click("+");
+                    require(cart.count(PRODUCT) == 65, "Increment");
+                    click("−");
+                    require(cart.count(PRODUCT) == 64, "Decrement");
+                    click("Очистить");
+                    require(cart.size() == 0, "Clear");
+                    click("Вернуть");
+                    stage = 40;
+                    ticks = 0;
+                }
+                case 40 -> {
+                    var cart = (MasterStoreCart)field("cart");
+                    require(cart.count(PRODUCT)==64, "Undo clear");
+                    for (String id : new String[]{"iron_ingot","copper_ingot","diamond","minecart","oak_log",
+                            "coal","bucket","wheat","redstone","gold_ingot","glass"})
+                        cart.set("minecraft:"+id,cart.size()*10,99999);
+                    click("↻");
                     next();
+                }
+                case 41 -> {
+                    var cart = (MasterStoreCart)field("cart");
+                    require(cart.lines().stream().noneMatch(line -> line.price()==99999), "Off-page repricing");
+                    shot("cart-full");
+                    mc.options.guiScale().set(4);
+                    mc.resizeDisplay();
+                    next();
+                }
+                case 42 -> {
+                    shot("cart-full-compact");
+                    click("›");
+                    require((int)field("offset")>0,"Cart paging");
+                    mc.options.guiScale().set(2);
+                    mc.resizeDisplay();
+                    var cart = (MasterStoreCart)field("cart");
+                    for (var line : cart.lines()) if (!PRODUCT.equals(line.id())) cart.remove(line.id());
+                    click("↻");
+                    next();
+                }
+                case 43 -> {
+                    click("Заказы");
+                    stage = 10;
+                    ticks = 0;
                 }
                 case 10 -> {
                     require(((CompoundTag)field("orders")).getList("Rows", 10).isEmpty(), "Unexpected order");
@@ -305,8 +363,17 @@ public final class MasterStoreProbe {
                 }
                 case 27 -> {
                     shot("delivered");
+                    var order = ((CompoundTag)field("orders")).getList("Rows",10).getCompound(0);
+                    click("#" + order.getUUID("Id").toString().substring(0,8));
+                    stage = 31;
+                    ticks = 0;
+                }
+                case 31 -> {
+                    require(field("page").toString().equals("ORDER"),"Order details missing");
+                    shot("order-detail");
                     mc.setScreen(null);
-                    next();
+                    stage = 28;
+                    ticks = 0;
                 }
                 case 28 -> {
                     shot("station");
@@ -320,9 +387,27 @@ public final class MasterStoreProbe {
                 case 29 -> {
                     if (!(mc.screen instanceof CargoPickupScreen) && ticks<60) return;
                     require(mc.screen instanceof CargoPickupScreen,"Pickup screen " + mc.screen);
+                    var data = CargoPickupScreen.class.getDeclaredField("data");
+                    data.setAccessible(true);
+                    var row = ((CompoundTag)data.get(mc.screen)).getList("Rows",10).getCompound(0);
+                    var order = (CompoundTag)field("order");
+                    require(row.hasUUID("StoreOrder") && row.getUUID("StoreOrder").equals(order.getUUID("Id")),
+                            "Pickup must carry the store order number");
+                    var shipments = order.getList("Cart",10).getCompound(0).getList("Shipments",Tag.TAG_INT_ARRAY);
+                    require(shipments.stream().map(NbtUtils::loadUUID).anyMatch(row.getUUID("Order")::equals),
+                            "Order details must include the pickup shipment");
+                    note("Verified store order " + row.getUUID("StoreOrder") + " and shipment " + row.getUUID("Order"));
                     shot("pickup");
+                    mc.options.guiScale().set(4);
+                    mc.resizeDisplay();
+                    stage = 32;
+                    ticks = 0;
+                }
+                case 32 -> {
+                    shot("pickup-compact");
                     click("Забрать");
-                    next();
+                    stage = 30;
+                    ticks = 0;
                 }
                 case 30 -> {
                     if (!MasterStoreWorld.collected && ticks<80) return;

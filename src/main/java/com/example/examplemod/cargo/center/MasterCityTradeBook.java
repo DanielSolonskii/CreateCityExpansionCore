@@ -47,6 +47,13 @@ public final class MasterCityTradeBook {
         else store.consume(period,id,units);
         changed();
     }
+    void releaseAirImport(long day,UUID policy,String item,int quantity) {
+        if (day!=period || quantity<=0) return;
+        if (policy!=null) quotas.computeIfPresent(period+"/"+policy,(key,used)->Math.max(0,used-quantity));
+        else store.consume(period,item,-Math.min(quantity,store.used(period,item)));
+        changed();
+    }
+
     private Binding binding;
     private UUID storefront;
     private final Map<UUID,Deque<Sample>> history = new HashMap<>();

@@ -81,7 +81,7 @@ public final class QuietPlayerTab {
                 int left=12+col*cellWidth;
                 if(col>0)g.fill(left-7,35,left-6,h-30,LINE);
                 g.drawString(font,Component.translatable("gui.createcityexpansioncore.tab.player"),left,37,MUTED,false);
-                g.drawString(font,Component.translatable("gui.createcityexpansioncore.tab.city"),left+34+nameWidth,37,MUTED,false);
+                g.drawString(font,Component.translatable("gui.createcityexpansioncore.tab.city_header"),left+34+nameWidth,37,MUTED,false);
             }
             g.fill(12,48,w-12,49,LINE);
             var self=mc.player==null?null:mc.player.getUUID();

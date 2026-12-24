@@ -57,22 +57,21 @@ public final class CityPylonWorkspaceLayoutCheck {
                     require(paper.y() == withPaper.frameY() && paper.height() == withPaper.frameHeight(),
                             "the newspaper shares the city frame's top and bottom edges");
                     int pageWidth = withPaper.virtualWidth(), pageHeight = withPaper.virtualHeight();
-                    var reference = CityPylonOverviewScreen.overviewTile(pageWidth,pageHeight,0,false);
-                    var map = CityPylonOverviewScreen.overviewTile(pageWidth,pageHeight,2,true);
-                    for (int col = 0; col < 3; col++) {
-                        var top = CityPylonOverviewScreen.overviewTile(pageWidth,pageHeight,col,false);
-                        var bottom = CityPylonOverviewScreen.overviewTile(pageWidth,pageHeight,col,true);
-                        require(top.x() == bottom.x() && top.width() == reference.width()
-                                        && bottom.width() == reference.width(),
-                                "overview cards share equal-width columns");
-                        require(top.bottom() < bottom.y() && top.right() <= pageWidth,
-                                "overview cards have gutters and fit within the page");
-                        if (col < 2) require(top.height() == reference.height()
-                                        && bottom.height() == reference.height(),
-                                "the four left overview cards share one height");
-                        else require(top.height() < reference.height() && bottom.height() > reference.height()
-                                        && bottom.bottom() == CityPylonOverviewScreen.overviewTile(pageWidth,pageHeight,0,true).bottom(),
-                                "compact community gives the map extra height and a shared bottom edge");
+                    var dashboard=new CityCenterLayout(pageWidth,pageHeight);
+                    var map=dashboard.map();
+                    var rating=dashboard.rating();
+                    var growth=dashboard.development();
+                    var details=dashboard.details();
+                    require(rating.x()>dashboard.side() && rating.right()<=pageWidth
+                            && rating.bottom()<growth.y() && rating.bottom()<map.y(),"rating above city actions");
+                    require(rating.contains(details.x(),details.y()) && rating.contains(details.right()-1,details.bottom()-1),
+                            "details stays inside the rating");
+                    require(growth.right()<map.x() && growth.bottom()==map.bottom() && map.bottom()<=pageHeight,
+                            "development and map share the available space");
+                    for(int i=0;i<8;i++) {
+                        var item=dashboard.nav(i);
+                        require(item.height()>=22 && item.right()<rating.x() &&
+                                item.bottom()<(i==7?dashboard.profile():dashboard.nav(i+1)).y(),"navigation fits");
                     }
                     double mapX = withPaper.originX() + ((map.x()+map.right())/2.0) * withPaper.scale();
                     double mapY = withPaper.originY() + ((map.y()+map.bottom())/2.0) * withPaper.scale();

@@ -28,92 +28,60 @@ def uid(name):
 def save(path, value):
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
-# Original pixel patterns using palettes studied in Create 6.0.10's brass_block,
-# railway_casing, industrial_iron_block and copper_casing. No copied texture pixels.
-MATERIALS = {
-    'steel': (63, 62, 66), 'brass': (206, 160, 90),
-    'edge': (103, 105, 101), 'dark': (30, 33, 38),
-    'copper': (178, 98, 71), 'ceramic': (170, 168, 140),
-    'screen': (10, 23, 25), 'green': (28, 63, 51),
-    'amber': (84, 49, 16), 'red': (67, 24, 23),
-    'indicator': (38, 54, 47), 'rubber': (23, 26, 25),
-    'panel': (48, 54, 57), 'gear': (191, 142, 85),
-    'shaft': (106, 115, 111), 'wood': (59, 43, 31),
-}
-GLOW = {'screen': (39, 106, 112), 'green': (78, 161, 115),
-        'amber': (219, 145, 48), 'red': (188, 57, 42),
-        'indicator': (104, 170, 147)}
+# Each 16px tile uses the block's texel scale. Frame bevels and metal wear
+# live on the atlas, leaving the raised parts for moving assemblies.
+IRON = '1c1c23 2a2931 38383f 46454c 53535b 62636a 757579 90918e b4b2a1'
+BRASS = '5b3325 85492f 9e613c bb7c43 d4954a e7aa56 f5c46b ffdb83 fff0a3'
+OAK = '1c1517 30201b 432a1f 573720 6a472b 7d5531 906338 a57949 ba905a'
+TEAL = '101e24 122c32 193d42 235057 317773 4cad98 6ed8b2 99f0c7 d8ffe0'
+GLASS = '10151c 161e24 1a272d 23363a 2a4143 334f4d 3e5955 496160 56716b'
+GLOW = {'screen', 'indicator', 'green', 'amber', 'red'}
 atlas = Image.new('RGBA', (64, 64))
 emissive = Image.new('RGBA', (64, 64))
 tiles = {}
-for i, (name, col) in enumerate(MATERIALS.items()):
-    tx, ty = (i % 4)*16, (i // 4)*16
+
+def tile(name, palette, rows, lit=None):
+    tx, ty = len(tiles) % 4 * 16, len(tiles) // 4 * 16
     tiles[name] = (tx, ty)
-    d = ImageDraw.Draw(atlas)
-    d.rectangle((tx, ty, tx+15, ty+15), fill=(*col, 255))
-    # Discrete colour clusters, stepped edge wear and tool marks; no random noise.
-    hi = tuple(min(255, c+15) for c in col)
-    lo = tuple(max(0, c-12) for c in col)
-    def rect(box, color):
-        x,y,X,Y=box
-        d.rectangle((tx+x,ty+y,tx+X,ty+Y),fill=(*color,255))
-    if name in ('brass','gear','copper'):
-        palette = ([(114,71,49),(158,105,71),(191,142,85),(215,170,94),(247,203,108),(255,235,140)]
-                   if name != 'copper' else
-                   [(99,54,44),(132,65,48),(154,80,56),(178,98,71),(214,123,91),(227,150,113)])
-        rect((0,0,15,0),palette[4]); rect((0,1,0,15),palette[3])
-        rect((1,1,15,1),palette[3]); rect((1,2,15,3),palette[2])
-        rect((2,5,8,6),palette[3]); rect((7,4,13,4),palette[2])
-        rect((5,8,14,9),palette[3]); rect((1,11,6,12),palette[2])
-        rect((9,12,15,13),palette[3]); rect((0,15,15,15),palette[0])
-        rect((15,2,15,14),palette[1])
-        for box in ((1,0,3,0),(8,0,10,0),(0,8,0,9)):
-            rect(box,palette[5])
-        rect((3,7,4,7),palette[1]); rect((4,6,5,6),palette[4])
-        rect((11,11,12,11),palette[1])
-    elif name in ('steel','edge','shaft','dark','rubber','wood'):
-        # Low-frequency rectangular clusters preserve the Minecraft texel scale.
-        shift = 8 if name not in ('rubber','dark') else 3
-        for row in range(0,16,3):
-            for column in range(0,16,4):
-                delta = (((row//3+column//4*2)%4)-1)*shift
-                c = tuple(max(0,min(255,v+delta)) for v in col)
-                rect((column,row,min(15,column+3),min(15,row+2)),c)
-        rect((0,0,15,0),hi); rect((0,1,0,15),hi)
-        rect((0,15,15,15),lo); rect((15,1,15,14),lo)
-        if name not in ('dark','rubber','wood'):
-            rect((3,4,5,4),hi);rect((10,10,12,10),lo)
-            rect((11,9,12,9),hi)
-    elif name == 'panel':
-        # Four reusable 8x8 panel patches; UVs select the entire framed patch.
-        for ox,oy in ((0,0),(8,0),(0,8),(8,8)):
-            rect((ox,oy,ox+7,oy+7),(30,33,38))
-            rect((ox+1,oy+1,ox+6,oy+6),(53,59,62))
-            rect((ox+2,oy+2,ox+5,oy+5),(48,54,57))
-            rect((ox+2,oy+4,ox+4,oy+5),(43,49,53))
-            rect((ox+1,oy+1,ox+6,oy+1),(77,81,80))
-            for px,py in ((1,1),(6,1),(1,6),(6,6)):
-                rect((ox+px,oy+py,ox+px,oy+py),(151,145,120))
-    elif name == 'ceramic':
-        rect((0,0,15,0),hi);rect((0,1,0,15),hi)
-        for y in (4,9,14): rect((1,y,15,y),lo)
-    else:
-        e = ImageDraw.Draw(emissive)
-        e.rectangle((tx, ty, tx+15, ty+15), fill=(*GLOW[name], 255))
-        if name == 'screen':
-            # Low contrast phosphor bands, not wide bright stripes.
-            for y in range(1, 16, 2):
-                d.line((tx, ty+y, tx+15, ty+y), fill=(13, 29, 31, 255))
-                e.line((tx, ty+y, tx+15, ty+y), fill=(34, 94, 99, 255))
-            rect((0,0,0,3),(23,40,41))
-        else:
-            # Reusable 4x4 glass lens, with a dark edge and a two-pixel reflection.
-            rect((0,0,3,3),tuple(max(0,c-14) for c in col))
-            rect((1,1,2,2),col);rect((1,0,2,0),hi);rect((0,1,0,1),hi)
-            lit=GLOW[name]
-            e.rectangle((tx,ty,tx+3,ty+3),fill=(*(int(c*.65) for c in lit),255))
-            e.rectangle((tx+1,ty+1,tx+2,ty+2),fill=(*lit,255))
-            e.point((tx+1,ty),fill=(*(min(255,c+35) for c in lit),255))
+    assert len(tiles) <= 16 and len(rows) <= 16 and max(map(len, rows)) <= 16
+    for target, ramp in ((atlas, palette), (emissive, lit)):
+        if not ramp:
+            continue
+        colors = [tuple(bytes.fromhex(c)) + (255,) for c in ramp.split()]
+        for y in range(16):
+            row = rows[y % len(rows)]
+            for x in range(16):
+                target.putpixel((tx+x, ty+y), colors[int(row[x % len(row)])])
+
+tile('steel', IRON, [
+    '55566654445565', '44334443334454', '43333454333434', '43344444334434',
+    '44433333334444', '45333444333434', '44333333333344', '44445544334444',
+    '43333444333334', '43444333344434', '44443334443334', '33334333333343',
+    '33223333322233', '22212222222122'])
+tile('brass', BRASS, ['5676655676','4544555445','3444445544','3233333433'])
+tile('post', IRON, ['22','57','35','34','44','35','34','34','46','12'])
+tile('dark', IRON, ['111121','011101','111111','211112'])
+tile('oak', OAK, [
+    '0111111110','1332232331','1243343431','1343243441','1333243431',
+    '1243343341','1344343441','1343243431','1332232331','0111111110'])
+tile('hatch', IRON, [
+    '3565555653','4733333374','4311111134','4355445534','4311111134',
+    '4344554434','4311111134','4333333334','3733333373','2333333332'])
+tile('gear', BRASS, ['5665','4234','3323','2332'])
+tile('shaft', '26282a 373a39 494d4b 5a5e5a 696f69 80877d 959a8b a9ada2 c2c3ad',
+     ['7665','6434','5333','4322'])
+# Crenellated city gate. The unpowered glass carries a faint etched silhouette.
+tile('screen', GLASS, ['0111111110','2832882381','3766776671','2666336661',
+                       '1552222551','0111111110'], TEAL)
+tile('indicator', GLASS, ['5665','7876','6554','3443'], TEAL)
+for name, dim, bright in (
+        ('green','19342b 26533e 396d50','27945e 5ede96 b1ffbe'),
+        ('amber','522d19 814420 ac6730','e28530 ffc552 fff199'),
+        ('red','421e21 692a28 9f4133','b63432 f36044 ffab6e')):
+    tile(name, dim, ['21','10'], bright)
+tile('foot', IRON, ['46755555555764','37433344333473','12211111111221'])
+tile('lip', BRASS, ['268765556872','145545545541','123332233321'])
+tile('rim', BRASS, ['67','56','45','55','44','32'])
 atlas.save(OUT / 'city_pylon.png')
 emissive.save(OUT / 'city_pylon_emissive.png')
 atlas.save(TEX / 'city_pylon.png')
@@ -133,115 +101,86 @@ group('city_pylon_root')
 for name in ('base', 'main_body', 'front_panel', 'top_module', 'mechanical_section', 'side_details', 'back_panel'):
     group(name, 'city_pylon_root')
 for name in ('screen_frame', 'screen_surface', 'status_lamp_green', 'status_lamp_amber', 'status_lamp_red', 'selector_knob'):
-    group(name, 'front_panel', (8, 9.5, 2.5) if name != 'selector_knob' else (6.1, 7.25, 2.6))
-group('top_ring', 'top_module', (8, 14.3, 9))
-group('top_indicator', 'top_module', (8, 14.3, 9))
-group('small_gear', 'mechanical_section', (10.6, 4.8, 3.6))
+    group(name, 'front_panel', (4.5,4,1.5) if name == 'selector_knob' else (8,9,2))
+group('top_ring', 'top_module', (8,13.75,8))
+group('top_indicator', 'top_module', (8,14.75,8))
+group('small_gear', 'mechanical_section', (8,7.5,8))
 
 FACES = ('north', 'east', 'south', 'west', 'up', 'down')
-def cube(g, name, a, b, mat, rotation=None, pivot=None):
+def cube(g, name, a, b, mat, rotation=None, *, surfaces=None):
     dx, dy, dz = [b[i]-a[i] for i in range(3)]
-    tx, ty = tiles[mat]
     faces = {}
     for face in FACES:
         w, h = (dx, dy) if face in ('north', 'south') else (dz, dy) if face in ('east', 'west') else (dx, dz)
+        tx, ty = tiles[(surfaces or {}).get(face, mat)]
         uv = [tx, ty, tx+max(w, 1), ty+max(h, 1)]
-        if mat == 'panel' and min(w,h)>3:
-            uv = [tx,ty,tx+8,ty+8]
-        if mat in ('green','amber','red','indicator'):
+        if mat in ('green','amber','red'):
+            uv = [tx,ty,tx+2,ty+2]
+        elif mat == 'indicator':
             uv = [tx,ty,tx+4,ty+4]
         faces[face] = {'uv': uv, 'texture': 0}
     el = {'name': name, 'type': 'cube', 'uuid': uid(name), 'from': list(a), 'to': list(b),
           'autouv': 0, 'box_uv': False, 'rescale': False, 'locked': False,
-          'rotation': rotation or [0, 0, 0], 'origin': list(pivot or groups[g]['origin']),
+          'rotation': rotation or [0, 0, 0], 'origin': list(groups[g]['origin']),
           'faces': faces, 'color': list(groups).index(g) % 8, 'visibility': True, 'export': True}
     elements.append(el)
     materials[el['uuid']] = mat
     nodes[g]['children'].append(el['uuid'])
     membership[g].append(el)
 
-cube('base','foundation',(1,0,1),(15,1,15),'dark')
-cube('base','cast_base',(1,1,1),(15,2,15),'steel')
-cube('base','plinth_lip',(1.5,2,1.5),(14.5,2.5,14.5),'edge')
-for x in (1.5, 12.5):
-    for z in (1.5, 12.5):
-        cube('base',f'anchor_{x}_{z}',(x,2.5,z),(x+2,2.85,z+2),'brass')
-cube('main_body','central_casting',(3,2.5,5),(13,12.1,13),'steel')
-cube('main_body','upper_shoulder',(2.8,11.8,4.5),(13.2,12.6,13.5),'edge')
-cube('main_body','top_cap',(3.5,12.6,5),(12.5,13,13),'steel')
-for x in (2.25,12.5):
-    for z in (4.3,12.3):
-        cube('main_body',f'upright_{x}_{z}',(x,2.5,z),(x+1.25,11.9,z+1.2),'brass')
-        cube('main_body',f'collar_{x}_{z}',(x-.15,3,z-.1),(x+1.4,4,z+1.3),'edge')
+# A single cast foot and a recessed timber core. The 10px bays leave room
+# for a full turn of both ends of the same horizontal axle.
+cube('base', 'cast_foot', (1,0,1), (15,3,15), 'foot', surfaces={'up':'steel'})
+cube('main_body', 'oak_core', (3.5,3,3), (12.5,12,13), 'oak')
+cube('main_body', 'cap', (2,12,2), (14,13,14), 'lip', surfaces={'up':'steel'})
+for x in (2,12):
+    for z in (2,12):
+        cube('main_body', f'post_{x}_{z}', (x,3,z), (x+2,12,z+2), 'post')
+        cube('side_details', f'shoe_{x}_{z}', (x-.125,3,z-.125), (x+2.125,4,z+2.125), 'steel')
+cube('back_panel', 'vent', (4,3,13), (12,12,13.75), 'hatch')
+cube('back_panel', 'hatch_lock', (6,4,13.75), (10,6,14), 'brass')
+cube('back_panel', 'latch', (7,4,14), (9,5,14.5), 'shaft')
 
-cube('front_panel','console_body',(3,7,3.1),(13,12,5.2),'steel')
-cube('front_panel','console_face',(3.35,7.2,2.8),(12.65,11.75,3.1),'panel')
-cube('front_panel','console_lower_lip',(3,6.7,2.5),(13,7.1,4.8),'brass')
-cube('front_panel','console_rain_hood',(2.8,11.95,2.6),(13.2,12.4,5.2),'brass')
-for x in (3.15,12.35):
-    cube('front_panel',f'console_cheek_{x}',(x,7,2.7),(x+.5,11.95,3.6),'edge')
-cube('screen_frame','screen_socket',(4,8.15,2.45),(10.45,11.6,2.85),'dark')
-for name,a,b in (
-    ('top',(3.9,11.45,2.2),(10.55,11.8,2.8)),
-    ('bottom',(3.9,8.05,2.2),(10.55,8.4,2.8)),
-    ('left',(3.9,8.4,2.2),(4.25,11.45,2.8)),
-    ('right',(10.2,8.4,2.2),(10.55,11.45,2.8))):
-    cube('screen_frame','bezel_'+name,a,b,'brass')
-cube('screen_surface','recessed_dark_glass',(4.25,8.4,2.39),(10.2,11.45,2.44),'screen')
-for name,y in (('green',10.75),('amber',9.5),('red',8.25)):
-    cube('front_panel','lamp_socket_'+name,(11, y-.1,2.45),(12.2,y+1,2.85),'dark')
-    cube('status_lamp_'+name,'lamp_lens_'+name,(11.15,y+.05,2.15),(12.05,y+.85,2.5),name)
-cube('front_panel','switch_plate',(5.2,7.05,2.35),(7.1,7.95,2.85),'dark')
-cube('selector_knob','selector_grip',(5.5,7.18,1.95),(6.7,7.6,2.5),'brass')
-cube('front_panel','gauge_backplate',(8.2,7.05,2.4),(9.9,7.95,2.8),'brass')
-cube('front_panel','gauge_face',(8.4,7.2,2.3),(9.7,7.8,2.45),'ceramic')
-cube('front_panel','gauge_pointer',(9.0,7.25,2.23),(9.2,7.7,2.32),'dark')
+# Recessed 10 x 6 glass, a cast brass bezel and a two-pixel switch panel.
+cube('front_panel', 'instrument_case', (4,3,2), (12,12,3), 'dark')
+cube('screen_frame', 'lintel', (2,12,1.5), (14,13,2), 'lip')
+cube('screen_frame', 'sill', (2,5,1.5), (14,6,2), 'gear', surfaces={'up':'brass'})
+for x in (2,13):
+    cube('screen_frame', f'jamb_{x}', (x,6,1.5), (x+1,12,2), 'rim')
+cube('screen_surface', 'gate_glass', (3,6,1.875), (13,12,2), 'screen')
+cube('front_panel', 'switch_plate', (3,3,1.625), (13,5,2), 'dark')
+cube('selector_knob', 'selector_axle', (3.75,3.25,1.375), (5.25,4.75,1.625), 'shaft')
+cube('selector_knob', 'brass_grip', (3.5,3.625,1), (5.5,4.375,1.375), 'brass')
+for name,x in (('green',10.25), ('amber',8.25), ('red',6.25)):
+    cube('status_lamp_'+name, 'lens_'+name, (x,3.25,1.375), (x+1.5,4.75,1.625), name)
 
-cube('mechanical_section','service_recess',(3.4,2.8,3.95),(12.6,6.8,5.1),'dark')
-for y in (3.1,4.05,5,5.95):
-    cube('mechanical_section',f'intake_louver_{y}',(3.8,y,3.45),(7.9,y+.45,4.5),'edge')
-cube('mechanical_section','gear_spindle',(10.35,4.55,3.05),(10.85,5.05,5.1),'shaft')
-cube('small_gear','gear_body',(9.65,3.85,3.4),(11.55,5.75,3.9),'gear')
-for i in range(4):
-    angle = i*45
-    # Two perpendicular beams, plus diagonals, make an eight-tooth cog.
-    if angle in (0,45):
-        # Slight recess differences prevent coplanar textured tooth faces fighting.
-        front_z = 3.35 if angle == 0 else 3.33
-        cube('small_gear',f'gear_bar_h_{angle}',(8.95,4.4,front_z),(12.25,5.2,3.85),'gear', [0,0,angle],(10.6,4.8,3.6))
-        cube('small_gear',f'gear_bar_v_{angle}',(10.2,3.15,front_z-.01),(11,6.45,3.85),'gear', [0,0,angle],(10.6,4.8,3.6))
-cube('small_gear','gear_hub',(10.15,4.35,3.15),(11.05,5.25,3.4),'steel')
-cube('mechanical_section','service_crossbar',(3.3,2.9,3.1),(12.7,3.35,4.5),'brass')
+# Local X is the shaft axis. Separate teeth meet the wheel at the rim;
+# the diagonal pair uses vanilla 45-degree element rotations.
+for side in ('west', 'east'):
+    def wheel_part(name, a, b, material, angle=0):
+        if side == 'west':
+            a,b = (16-b[0],a[1],a[2]), (16-a[0],b[1],b[2])
+        cube('small_gear', side+'_'+name, a, b, material, [angle,0,0])
 
-for x in (2.65,13):
-    cube('side_details',f'service_hatch_{x}',(x,5,6),(x+.35,10.7,11.7),'panel')
-    for z in (6.1,10.7):
-        cube('side_details',f'hatch_rib_{x}_{z}',(x-.15,5.3,z),(x+.5,10.4,z+.5),'edge')
-    cube('side_details',f'conduit_vertical_{x}',(x-.25,3.3,11.65),(x+.5,9.8,12.35),'copper')
-    cube('side_details',f'conduit_elbow_{x}',(x-.25,3.3,9.5),(x+.5,4,12.35),'copper')
-    for y in (4.4,8.7):
-        cube('side_details',f'conduit_clamp_{x}_{y}',(x-.35,y,11.5),(x+.6,y+.45,12.5),'dark')
-cube('back_panel','maintenance_hatch',(4,4,13),(12,10.9,13.35),'panel')
-for y in (7.5,8.5,9.5):
-    cube('back_panel',f'exhaust_{y}',(5,y,13.35),(11,y+.35,13.65),'dark')
-cube('back_panel','socket_plate',(6,4.5,13.35),(10,6.8,13.65),'brass')
-cube('back_panel','ceramic_connector',(7,5,13.65),(9,6.4,14.05),'ceramic')
-cube('back_panel','cable_entry',(7.4,5.25,14.05),(8.6,6.15,14.4),'rubber')
+    wheel_part('wheel', (12.5,5.625,6.125), (13.5,9.375,9.875), 'gear')
+    wheel_part('rim', (12.55,5.625,6.125), (13.45,9.375,9.875), 'gear', 45)
+    for angle in (0,45):
+        for i,(y,z,Y,Z) in enumerate(((9.25,7.25,11.125,8.75),(3.875,7.25,5.75,8.75),
+                                      (6.75,9.75,8.25,11.625),(6.75,4.375,8.25,6.25))):
+            wheel_part(f'tooth_{angle}_{i}', (12.625,y,z), (13.375,Y,Z), 'brass', angle)
+    wheel_part('boss', (13.5,6.125,6.625), (13.875,8.875,9.375), 'dark')
+    wheel_part('shaft', (13.875,6.5,7), (14.5,8.5,9), 'shaft')
 
-cube('top_module','beacon_mount',(5.7,13,6.7),(10.3,13.4,11.3),'brass')
-cube('top_module','beacon_bearing',(6.6,13.4,7.6),(9.4,13.8,10.4),'dark')
-cube('top_indicator','protected_lens',(7.25,13.8,8.25),(8.75,15.5,9.75),'indicator')
-cube('top_module','beacon_cap',(6.85,15.5,7.85),(9.15,15.9,10.15),'steel')
-for x in (6.65,9):
-    cube('top_module',f'lens_guard_{x}',(x,13.3,8.65),(x+.35,15.55,9.35),'brass')
-# An open annular mechanical crown with four chamfered corners.
-for name,a,b in (
-    ('north',(6,14,5.7),(10,14.65,6.3)),('south',(6,14,11.7),(10,14.65,12.3)),
-    ('west',(4.7,14,7),(5.3,14.65,11)),('east',(10.7,14,7),(11.3,14.65,11))):
-    cube('top_ring','crown_'+name,a,b,'brass')
-for x,z,angle in ((5.7,6.7,45),(10.3,6.7,-45),(5.7,11.3,-45),(10.3,11.3,45)):
-    cube('top_ring',f'crown_corner_{x}_{z}',(x-.3,14,z-1),(x+.3,14.65,z+1),'brass',[0,angle,0],(x,14.3,z))
-cube('top_ring','crown_index',(7.65,14.65,5.65),(8.35,14.95,6.35),'edge')
+# The ring turns on the roof around the stationary lantern. Its square
+# opening clears the lens corners even with the ring at 45 degrees.
+cube('top_module', 'thrust_plate', (4,13,4), (12,13.25,12), 'dark')
+cube('top_module', 'beacon_seat', (6,13.25,6), (10,14,10), 'shaft')
+cube('top_indicator', 'beacon_glass', (6.5,14,6.5), (9.5,15.5,9.5), 'indicator')
+cube('top_module', 'beacon_cap', (6,15.5,6), (10,16,10), 'steel')
+for name,x,z,X,Z in (('north',4,4,12,5),('south',4,11,12,12),
+                      ('west',4,5,5,11),('east',11,5,12,11)):
+    cube('top_ring', 'crown_'+name, (x,13.25,z), (X,14.25,Z), 'brass', surfaces={'up':'lip'})
+cube('top_ring', 'crown_index', (7,14.25,4), (9,14.75,5), 'shaft')
 
 texture = {'path':'city_pylon.png','name':'city_pylon.png','folder':'block','namespace':NS,
            'id':'0','uuid':uid('atlas'),'render_mode':'default','render_sides':'auto',
@@ -267,7 +206,7 @@ model = {'meta':{'format_version':'5.0','model_format':'free','box_uv':False},
          'animations':[
              animation('idle_mechanical_reference',60,'loop',{
                  'top_ring':[(0,[0,0,0]),(60,[0,360,0])],
-                 'small_gear':[(0,[0,0,0]),(60,[0,0,-720])]}),
+                 'small_gear':[(0,[0,0,0]),(60,[-720,0,0])]}),
              animation('open_mechanical_reference',1.5,'once',{
                  'selector_knob':[(0,[0,0,0]),(.4,[0,0,22.5]),(1.5,[0,0,0])],
                  'top_ring':[(0,[0,0,0]),(1.5,[0,24,0])]}),
@@ -278,7 +217,8 @@ save(OUT/'city_pylon.bbmodel', model)
 ANIMATED = ['screen_surface','status_lamp_green','status_lamp_amber','status_lamp_red',
             'top_ring','top_indicator','small_gear','selector_knob']
 def java_element(el):
-    result = {'from':el['from'],'to':el['to'],'faces':{
+    # Emissive offsets must not move the source, preview or inventory cuboids.
+    result = {'from':el['from'].copy(),'to':el['to'].copy(),'faces':{
         face:{'uv':[v/4 for v in data['uv']],'texture':'#atlas'} for face,data in el['faces'].items()}}
     for axis, angle in zip('xyz',el['rotation']):
         if angle:
@@ -286,18 +226,27 @@ def java_element(el):
     return result
 
 def java_model(els, emissive_texture=False):
+    parts = [java_element(e) for e in els]
+    if emissive_texture:
+        # Keep the cutout just in front of the solid glass. Block tessellation
+        # samples world lighting, so bake full brightness into these quads.
+        for part in parts:
+            part['shade'] = False
+            part['neoforge_data'] = {'block_light':15, 'sky_light':15, 'ambient_occlusion':False}
+            for axis in (0,2):
+                part['from'][axis] -= .01
+                part['to'][axis] += .01
     return {'ambientocclusion':not emissive_texture,
             'textures':{'atlas':NS+':block/city_pylon'+('_emissive' if emissive_texture else ''),
                         'particle':NS+':block/city_pylon'},
-            'elements':[java_element(e) for e in els]}
+            'elements':parts}
 
 static = [e for g, els in membership.items() if g not in ANIMATED for e in els]
 save(PARTS/'static_body.json',java_model(static))
 for g in ANIMATED:
     save(PARTS/(g+'.json'),java_model(membership[g]))
-    if g in GLOW or g.startswith('status_lamp') or g in ('screen_surface','top_indicator'):
-        if g != 'top_ring':
-            save(PARTS/(g+'_emissive.json'),java_model(membership[g],True))
+    if all(materials[e['uuid']] in GLOW for e in membership[g]):
+        save(PARTS/(g+'_emissive.json'),java_model(membership[g],True))
 # Complete inventory/off-state fallback; runtime world rendering must use the parts.
 inventory = java_model(elements)
 inventory['gui_light'] = 'side'
@@ -308,7 +257,7 @@ inventory['display'] = {
     'thirdperson_righthand':{'rotation':[75,45,0],'translation':[0,2.5,0],'scale':[.375]*3},
     'firstperson_righthand':{'rotation':[0,45,0],'translation':[0,0,0],'scale':[.4]*3}}
 save(PARTS/'inventory.json',inventory)
-manifest = {'units':'1/16 block', 'front':'north (-Z)', 'bounds':[[1,0,1],[15,15.9,15]],
+manifest = {'units':'1/16 block', 'front':'north (-Z)', 'bounds':[[1,0,1],[15,16,15]],
             'atlas_size':[64,64],'animated_groups':ANIMATED,
             'groups':{g:{'pivot':v['origin'],'cube_count':len(membership[g])} for g,v in groups.items()},
             'static_model':NS+':block/city_pylon/static_body',
@@ -336,10 +285,10 @@ def render(filename, azimuth, elevation, active=True):
     color = np.zeros((H,W,3),dtype=np.uint8); color[:]=(27,33,37)
     depth = np.full((H,W),-np.inf)
     a,e = math.radians(azimuth),math.radians(elevation)
-    right=np.array([math.cos(a),0,math.sin(a)])
-    toward=np.array([math.sin(a)*math.cos(e),math.sin(e),-math.cos(a)*math.cos(e)])
-    up=np.cross(right,toward)
-    center=np.array([8,7.5,8]); scale=37
+    right=np.array([-math.cos(a),0,math.sin(a)])
+    toward=np.array([-math.sin(a)*math.cos(e),math.sin(e),-math.cos(a)*math.cos(e)])
+    up=np.cross(toward,right)
+    center=np.array([8,7.5,8]); scale=34
     base_tex=np.array(atlas)[:,:,:3]; glow_tex=np.array(emissive)[:,:,:3]
     light=np.array([-.4,.85,-.6]); light/=np.linalg.norm(light)
     for el in elements:
@@ -358,6 +307,11 @@ def render(filename, azimuth, elevation, active=True):
             p=vs-center
             proj=np.stack([W/2+p@right*scale,H/2-p@up*scale,p@toward],axis=1)
             u,v,U,V=el['faces'][face]['uv']
+            # The north face of a Java block runs from +X to -X.
+            if face not in ('up','down'):
+                u,U=U,u
+            elif face == 'up':
+                v,V=V,v
             uv=np.array([[u,V],[U,V],[U,v],[u,v]])
             for inds in ([0,1,2],[0,2,3]):
                 tri=proj[inds]; tuv=uv[inds]
@@ -395,22 +349,37 @@ ids=[e['uuid'] for e in elements]
 assert len(ids)==len(set(ids))
 assert len(static)+sum(len(membership[g]) for g in ANIMATED)==len(elements)
 assert not set(e['uuid'] for e in static)&set(e['uuid'] for g in ANIMATED for e in membership[g])
+world_parts = [part for name in ['static_body', *ANIMATED]
+               for part in json.loads((PARTS/(name+'.json')).read_text(encoding='utf-8'))['elements']]
+assert sorted(map(json.dumps, world_parts)) == sorted(map(json.dumps, inventory['elements']))
 assert all(0<=v<=64 for el in elements for f in el['faces'].values() for v in f['uv'])
 for el in elements:
     a,b=el['from'],el['to']
     assert all(a[i]<b[i] for i in range(3))
     vs=rotate([[x,y,z] for x in (a[0],b[0]) for y in (a[1],b[1]) for z in (a[2],b[2])], np.array(el['origin']),el['rotation'])
     assert np.min(vs)>=0 and np.max(vs)<=16, el['name']
-for el in membership['top_ring']:
-    a,b=el['from'],el['to']
-    vs=rotate([[x,y,z] for x in (a[0],b[0]) for y in (a[1],b[1]) for z in (a[2],b[2])],np.array(el['origin']),el['rotation'])
-    for angle in range(0,360,5):
-        points=rotate(vs,np.array(groups['top_ring']['origin']),[0,angle,0])
-        assert points.min()>=0 and points.max()<=16
+for g,axis,angles in (('top_ring',1,range(360)), ('small_gear',0,range(360)),
+                      ('selector_knob',2,[-22.5,22.5,*range(-22,23)])):
+    pivot = np.array(groups[g]['origin'])
+    for el in membership[g]:
+        a,b = el['from'],el['to']
+        vs = rotate([[x,y,z] for x in (a[0],b[0]) for y in (a[1],b[1]) for z in (a[2],b[2])],
+                    np.array(el['origin']),el['rotation'])
+        for angle in angles:
+            rotation = [0,0,0]
+            rotation[axis] = angle
+            points = rotate(vs,pivot,rotation)
+            assert points.min()>=0 and points.max()<=16, el['name']
+            if g == 'small_gear':
+                assert points[:,2].min()>4.125 and points[:,2].max()<11.875
+                assert points[:,1].min()>3 and points[:,1].max()<12
+            if g == 'selector_knob':
+                assert points[:,1].min()>3 and points[:,1].max()<5
 report={'cube_count':len(elements),'groups':len(groups),'animated_groups':len(ANIMATED),
         'checks':['unique UUIDs','nondegenerate cuboids','all UVs inside 64x64 atlas',
-                  'static/dynamic partition without duplicates','rotated geometry inside block',
-                  'ring rotation remains inside block (5 degree samples)'],
-        'limitations':['Not verified in Minecraft','Runtime renderer and city event binding are not implemented']}
+                  'inventory matches all solid parts','static/dynamic partition without duplicates',
+                  'rotated geometry inside block',
+                  'ring and side wheels through 360 degrees, selector through +/-22.5 degrees'],
+        'limitations':['Offline geometry checks do not test the Minecraft renderer']}
 save(OUT/'validation.json',report)
 print(json.dumps(report,ensure_ascii=False,indent=2))

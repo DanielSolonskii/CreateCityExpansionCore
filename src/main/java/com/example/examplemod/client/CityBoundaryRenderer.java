@@ -2,6 +2,7 @@ package com.example.examplemod.client;
 
 import com.example.examplemod.city.*;
 import com.example.examplemod.client.screen.TerritoryArrivalHud;
+import com.example.examplemod.client.map.MinimapStateBorders;
 import com.example.examplemod.network.*;
 import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.*;
@@ -29,6 +30,9 @@ public final class CityBoundaryRenderer {
     private static boolean previewVisible,forcedVisible;
     private static final TerritoryArrival arrival = new TerritoryArrival();
     private static CityBoundariesPayload.CityView arrived;
+    private static Map<CityPlot, StateBoundaryPayload.Country> states = Map.of();
+    private static StateBoundaryPayload.Country arrivedState;
+    private static MinimapStateBorders stateBorders;
     private static BlockPos snapshotAnchor;
     private static Object world;
     private static UUID lastCity;
@@ -45,8 +49,20 @@ public final class CityBoundaryRenderer {
     public static void hide(){previewVisible=false;preview=null;}
     public static boolean isVisible(){return previewVisible||forcedVisible;}
     public static void accept(CityBoundariesPayload payload){
+        applySnapshot(payload, Map.of(), List.of());
+    }
+    public static void acceptStates(StateBoundaryPayload payload){
+        applySnapshot(payload.local(), payload.marks(), List.of());
+    }
+    public static void acceptMap(StateMapBoundariesPayload payload){
+        applySnapshot(payload.local().local(), payload.local().marks(), payload.regions());
+    }
+    private static void applySnapshot(CityBoundariesPayload payload, Map<CityPlot, StateBoundaryPayload.Country> marks,
+                                      List<StateMapBoundariesPayload.Region> regions){
         var mc=Minecraft.getInstance();if(mc.level==null||!mc.level.dimension().location().equals(payload.dimension()))return;
         ensureWorld();Map<UUID,Visual> old=new HashMap<>();for(var c:cities)old.put(c.city.id(),c);
+        states=marks;
+        stateBorders = regions.isEmpty() ? null : new MinimapStateBorders(CityPlot.at(payload.dimension(), payload.anchor()),regions);
         List<Visual> next=new ArrayList<>();
         for(var c:payload.cities()){
             var previous=old.get(c.id());next.add(new Visual(c,previous!=null&&previous.city.plots().equals(c.plots())?previous.geometry:new BoundaryGeometry(c.plots())));
@@ -58,6 +74,7 @@ public final class CityBoundaryRenderer {
         cities=List.of();ground=List.of();beacons=List.of();preview=null;previewVisible=false;forcedVisible=false;
         lastCity=null;nextRequest=lastSnapshot=pulseUntil=lastFrame=0;opacity=0;ticks=particleCursor=0;
         arrival.reset();arrived=null;snapshotAnchor=null;
+        states=Map.of();arrivedState=null;stateBorders=null;
     }
 
     /** A player can travel beyond the cached desk radius before the next regular refresh. */
@@ -86,12 +103,15 @@ public final class CityBoundaryRenderer {
         if(lastSnapshot!=0&&now-lastSnapshot>15000){
             cities=List.of();ground=List.of();beacons=List.of();lastSnapshot=0;snapshotAnchor=null;
             lastCity=null;arrival.reset();arrived=null;
+            states=Map.of();arrivedState=null;stateBorders=null;
         }
         Visual current=null;var plot=CityPlot.at(mc.level.dimension().location(),mc.player.blockPosition());
         for(var c:cities)if(c.city.plots().contains(plot)){current=c;break;}
         UUID id=current==null?null:current.city.id();
         if(lastSnapshot!=0){
-            if(arrival.observe(id,now))pulseUntil=now+2800;
+            arrivedState=current==null?states.get(plot):null;
+            UUID territory=arrivedState==null?id:arrivedState.id();
+            if(arrival.observe(territory,now) && arrivedState==null)pulseUntil=now+2800;
             lastCity=id;
             arrived=current==null?null:current.city;
         }
@@ -112,7 +132,7 @@ public final class CityBoundaryRenderer {
         var mc = Minecraft.getInstance();
         if (mc.level == null || mc.level != world || mc.player == null || mc.options.hideGui || mc.screen != null) return;
         double progress = arrival.visible(net.minecraft.Util.getMillis());
-        if (progress > 0) TerritoryArrivalHud.draw(event.getGuiGraphics(), mc.font, arrived, progress);
+        if (progress > 0) TerritoryArrivalHud.draw(event.getGuiGraphics(), mc.font, arrived, arrivedState, progress);
     }
 
     /** Draw only the public snapshot for the current level, inside the minimap scissor. */
@@ -149,6 +169,7 @@ public final class CityBoundaryRenderer {
                 }
             });
         }
+        if (settings.stateBorders && stateBorders != null) stateBorders.draw(g, map);
     }
 
     public static Component modeName(){return Component.translatable("gui.createcityexpansioncore.boundaries.mode."+(isVisible()?1:0));}

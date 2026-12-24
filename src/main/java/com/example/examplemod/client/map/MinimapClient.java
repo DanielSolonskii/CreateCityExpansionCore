@@ -3,6 +3,8 @@ import com.example.examplemod.network.*;
 import com.example.examplemod.citymap.CityMapNetwork;
 import com.example.examplemod.city.CityPublicProfile;
 import com.example.examplemod.client.CityPublicDirectory;
+import com.example.examplemod.client.KnockdownClient;
+import com.example.examplemod.client.hud.KnockdownLayout;
 import com.example.examplemod.client.ProjectClientState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -145,10 +147,12 @@ public final class MinimapClient {
   var mc=Minecraft.getInstance();var g=event.getGuiGraphics();var s=settings();
   var layout=MinimapLayout.view(mc.getWindow().getGuiScaledWidth(),mc.getWindow().getGuiScaledHeight(),s.size,s.corner);
   int size=layout.size(),x=layout.x(),y=layout.y();if(size<64)return;
+  // Keep the map subscription and player preferences intact while the HUD needs this space.
+  if(KnockdownClient.wounded(mc) && KnockdownLayout.at(g.guiWidth(),g.guiHeight()).overlaps(layout))return;
   MinimapInstrument.frame(g,layout);
   panel.renderMinimap(g,x,y,size,s.zoom);
   g.enableScissor(x,y,x+size,y+size);
-  if(s.cityBorders || s.estateBorders) com.example.examplemod.client.CityBoundaryRenderer.drawMinimap(g,panel,s);
+  if(s.cityBorders || s.estateBorders || s.stateBorders) com.example.examplemod.client.CityBoundaryRenderer.drawMinimap(g,panel,s);
   if(s.cities && featureScope!=null && featureScope.equals(MapViewBindings.binding(true,anchor,dimension)))
    CityCartographyLayer.drawMinimap(g,panel,x,y,size);
   if(s.cities)for(var city:cities){int cx=panel.worldToScreenX(city.pos().getX()),cy=panel.worldToScreenY(city.pos().getZ());
@@ -191,6 +195,7 @@ public final class MinimapClient {
     g.fill(px-2,py-2,px-1,py+3,c);
     g.fill(px-1,py-2,px+3,py+1,c);
    }
+   if(!wait)WarIntelArt.markers(g,panel,war.target(),com.example.examplemod.client.WarHud.intelligence(war),true,!s.reducedMotion);
   }
   FriendMinimapLayer.render(g,panel,layout);
   float partial=event.getPartialTick().getGameTimeDeltaPartialTick(false);

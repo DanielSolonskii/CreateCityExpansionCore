@@ -14,6 +14,20 @@ vi.mock("@tauri-apps/api/core", async original => ({ ...await original<typeof im
 beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.resetAllMocks(); Reflect.deleteProperty(window, "__TAURI_INTERNALS__"); });
 
+it("keeps EP1 selected and locks the test server without starting the game", () => {
+  const run = vi.fn();
+  render(<LaunchBar authenticated game={stopped} update={idleUpdate} required={false} lastAction="launch"
+    onDetails={vi.fn()} onAction={run}>{null}</LaunchBar>);
+  const button = screen.getByRole("button", {name:/Сервер.*EP1/});
+  fireEvent.click(button);
+  const locked = screen.getByRole("button", {name:/test, закрыт/}) as HTMLButtonElement;
+  expect(locked.disabled).toBe(true);
+  fireEvent.click(locked);
+  fireEvent.click(screen.getByRole("button", {pressed:true}));
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(run).not.toHaveBeenCalled();
+});
+
 it("retries a failed repair as a check and a failed launch as a launch", () => {
   const run = vi.fn();
   const props = { authenticated: true, game: { ...stopped, state: "FAILED" as const, message: "Нет связи" },
@@ -24,6 +38,17 @@ it("retries a failed repair as a check and a failed launch as a launch", () => {
   view.rerender(<LaunchBar {...props} lastAction="launch"/>);
   fireEvent.click(screen.getByRole("button", { name: "Повторить запуск" }));
   expect(run).toHaveBeenLastCalledWith("launch");
+});
+
+it("keeps file progress beside the mandatory launcher update without a duplicate game button", () => {
+  render(<LaunchBar authenticated required lastAction="check" onAction={vi.fn()} onDetails={vi.fn()}
+    game={{ ...stopped, state: "STARTING" }}
+    update={{ ...idleUpdate, phase: "CHECKING", checkedFiles: 12, totalFiles: 25 }}>
+    <button>Обновить лаунчер</button>
+  </LaunchBar>);
+  expect(screen.getByRole("status").textContent).toContain("48%");
+  expect(screen.getByRole("progressbar")).toBeTruthy();
+  expect(screen.getAllByRole("button").map(button => button.textContent)).toEqual(["Подробности", "Обновить лаунчер"]);
 });
 
 it("keeps idle details honest and restores focus after a StrictMode mount", async () => {

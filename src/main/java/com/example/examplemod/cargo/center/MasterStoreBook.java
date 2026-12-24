@@ -9,6 +9,7 @@ final class MasterStoreBook {
     static final int MAX_TRIPS = 32;
     final LinkedHashMap<UUID,CompoundTag> orders = new LinkedHashMap<>();
     final LinkedHashSet<UUID> active = new LinkedHashSet<>();
+    final Set<UUID> airborne = new LinkedHashSet<>();
     private final Map<String,CompoundTag> market = new HashMap<>();
     private final Map<String,Integer> imported = new HashMap<>();
     private long day = Long.MIN_VALUE;
@@ -34,17 +35,25 @@ final class MasterStoreBook {
     void add(CompoundTag order) {
         UUID id = order.getUUID("Id");
         if (orders.putIfAbsent(id, order) != null) throw new IllegalArgumentException("master_order_unknown");
-        if (!order.getBoolean("Closed")) active.add(id);
+        if (!order.getBoolean("Closed")) {
+            if (order.getBoolean("Air")) airborne.add(id);
+            else active.add(id);
+        }
     }
 
     void finish(UUID id) {
         active.remove(id);
+        airborne.remove(id);
         orders.get(id).remove("Problem");
         orders.get(id).putBoolean("Closed",true);
         // Keep all outstanding liabilities. Older closed trips retain their unique ID in CargoCommerceBook.
         if (orders.size() > 1024) {
             var it = orders.values().iterator();
-            while (orders.size() > 1024 && it.hasNext()) if (it.next().getBoolean("Closed")) it.remove();
+            while (orders.size() > 1024 && it.hasNext()) {
+                var row = it.next();
+                if (row.getBoolean("Closed") && (!row.getBoolean("Air")
+                        || System.currentTimeMillis()-row.getLong("Created")>=AirdropRules.COOLDOWN)) it.remove();
+            }
         }
     }
 
@@ -101,7 +110,7 @@ final class MasterStoreBook {
     }
 
     void load(CompoundTag root) {
-        orders.clear(); active.clear(); market.clear(); imported.clear();
+        orders.clear(); active.clear(); airborne.clear(); market.clear(); imported.clear();
         day = root.getLong("Day");
         demandCursor = Math.max(0,root.getInt("DemandCursor"));
         automatic.clear(); live.clear();
@@ -125,6 +134,15 @@ final class MasterStoreBook {
         var shipments = new HashSet<UUID>();
         for (Tag tag : root.getList("Orders",Tag.TAG_COMPOUND)) {
             var order = ((CompoundTag)tag).copy();
+            if (order.getBoolean("Air")) {
+                int size = order.getList("Cargo",Tag.TAG_COMPOUND).size();
+                if (!order.hasUUID("Buyer") || !order.contains("Origin",Tag.TAG_LONG)
+                        || net.minecraft.resources.ResourceLocation.tryParse(order.getString("Dimension"))==null
+                        || size>AirdropRules.CAPACITY || (size==0)!=order.getBoolean("Closed"))
+                    throw new IllegalArgumentException("Invalid airdrop");
+                add(order);
+                continue;
+            }
             if (!order.hasUUID("Buyer") || !order.hasUUID("Source") || !order.hasUUID("Target")
                     || legs(order).isEmpty() || legs(order).size() > MAX_TRIPS)
                 throw new IllegalArgumentException("Invalid city basket");

@@ -12,7 +12,8 @@ record WarCharge(long fine,long damages,Map<UUID,Long> cities,long tariff,long b
             var title=front.title(plot);
             if (!loser.equals(title.state())) continue;
             damage+=2000;
-            if (title.city()!=null) {
+            // The city is already its own reconstruction fund. A self-transfer would be circular.
+            if (title.city()!=null && !loser.equals(title.city())) {
                 local+=1000;
                 rebuild.merge(title.city(),1000L,Long::sum);
             }

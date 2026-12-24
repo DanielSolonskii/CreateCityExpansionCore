@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 16" shape-rendering="crispEdges">
+  <path fill="#0d1b25" d="M0 0h8v2h12v2h10v2h16v2h36V6h16V4h10V2h12V0h8v2h-7v2h-12v2H99v2H83v2H45V8H29V6H19V4H7V2H0z"/>
+  <defs><g id="bulb">
+    <path fill="#112936" d="M-1 0h2v3h-2z"/>
+    <path fill="currentColor" d="M-2 2h4v4H1v1h-2V6h-1z"/>
+    <path fill="#fff8d8" d="M-1 3h1v2h-1z"/>
+  </g></defs>
+  <use href="#bulb" x="12" y="3" color="#e96656"/>
+  <use href="#bulb" x="29" y="5" color="#ffce6c"/>
+  <use href="#bulb" x="46" y="8" color="#71cdb1"/>
+  <use href="#bulb" x="64" y="9" color="#f4886a"/>
+  <use href="#bulb" x="82" y="8" color="#a6d9fc"/>
+  <use href="#bulb" x="99" y="5" color="#ffce6c"/>
+  <use href="#bulb" x="116" y="3" color="#7bddaf"/>
+</svg>

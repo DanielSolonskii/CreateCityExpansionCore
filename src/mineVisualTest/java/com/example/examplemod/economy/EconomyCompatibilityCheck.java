@@ -1,5 +1,6 @@
 package com.example.examplemod.economy;
 
+import com.example.examplemod.cargo.center.OwnerRef;
 import net.minecraft.nbt.*;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.storage.DimensionDataStorage;
@@ -45,6 +46,7 @@ public final class EconomyCompatibilityCheck {
             require(restored.treasury(first)==150 && restored.treasury(second)==100 && restored.states().balance(state)==250
                     && !restored.states().transfer(receipt,state,first,1,true)
                     && restored.states().history(state).size()==2,"both accounts and replay guard survive disk round trip");
+            verifyLedgerCopies(file);
             verifyWarDebt(file);
             var previous=production.copy();previous.putInt("FormatVersion",16);previous.getCompound("CargoCommerce").putInt("Version",2);previous.remove("Companies");previous.remove("CompanyAccounts");previous.remove("RoadTolls");previous.remove("MasterCityTrade");write(file,previous);
             var v16=EconomyManager.fromStorage(new DimensionDataStorage(dir.toFile(),null,null),() -> file);require(v16.wallet(buyer)==880&&v16.cargo().order(order).orElseThrow().total()==120&&v16.companies().all().isEmpty(),"previous v16 world keeps wallets, escrow and empty additive books");
@@ -54,6 +56,10 @@ public final class EconomyCompatibilityCheck {
             require(rejected,"native storage rejects future financial data outside its catch-and-replace loader");
             var retained=storage.get(new SavedData.Factory<EconomyManager>(EconomyManager::new,(tag,registries)->{throw new AssertionError("must use retained native cache");}),"createcityexpansioncore_economy");
             require(retained!=null&&retained.save(new CompoundTag(),null).equals(future),"cache retains all original future financial NBT");
+            var rejectedSnapshot = retained.diskSnapshot(null).get();
+            require(rejectedSnapshot.equals(future), "future-format disk snapshot is untouched");
+            rejectedSnapshot.getCompound("RoadTolls").remove("Version");
+            require(retained.diskSnapshot(null).get().equals(future), "future-format snapshots are independent");
             Files.delete(file);retained.setDirty();storage.save();net.neoforged.neoforge.common.IOUtilities.waitUntilIOWorkerComplete();
             require(NbtIo.readCompressed(file,NbtAccounter.unlimitedHeap()).getCompound("data").equals(future),"forced native write cannot downgrade rejected data");
             rejected=false;try{EconomyManager.fromStorage(storage,() -> file);}catch(IllegalStateException expected){rejected=true;}
@@ -87,6 +93,54 @@ public final class EconomyCompatibilityCheck {
     private static EconomyManager restart(Path file, EconomyManager economy) throws Exception {
         write(file, economy.save(new CompoundTag(), null));
         return EconomyManager.fromStorage(new DimensionDataStorage(file.getParent().toFile(), null, null), () -> file);
+    }
+
+    private static void verifyLedgerCopies(Path file) throws Exception {
+        UUID payer = UUID.randomUUID(), trip = UUID.randomUUID();
+        var seed = new EconomyManager();
+        seed.setMasterCity(UUID.randomUUID());
+        require(seed.adminSetWallet(payer, 1_000), "fund active road trip");
+        var plan = new CompoundTag();
+        plan.putIntArray("Waypoints", new int[]{5, 6, 7});
+        seed.roadTolls().reserveTrip(trip, OwnerRef.player(payer), 150, plan);
+        var source = seed.save(new CompoundTag(), null);
+        var opaque = new CompoundTag();
+        opaque.putIntArray("Legacy", new int[]{11, 12});
+        source.put("ExtraLedger", opaque);
+        source.putByteArray("OpaqueBytes", new byte[]{1, 2, 3});
+        var original = source.copy();
+        var load = EconomyManager.class.getDeclaredMethod("load", CompoundTag.class, net.minecraft.core.HolderLookup.Provider.class);
+        load.setAccessible(true);
+        var economy = (EconomyManager) load.invoke(null, source, null);
+        require(source.equals(original), "loading does not consume caller-owned NBT");
+        var field = EconomyManager.class.getDeclaredField("retainedData");
+        field.setAccessible(true);
+        require(((CompoundTag)field.get(economy)).getAllKeys().equals(Set.of("ExtraLedger", "OpaqueBytes")),
+                "known books and trip geometry are not retained twice");
+        opaque.getIntArray("Legacy")[0] = 0;
+        source.getByteArray("OpaqueBytes")[1] = 0;
+        source.getCompound("RoadTolls").getList("Trips", Tag.TAG_COMPOUND).getCompound(0)
+                .getCompound("Plan").getIntArray("Waypoints")[0] = 0;
+        var snapshot = economy.diskSnapshot(null);
+        var saved = economy.save(new CompoundTag(), null);
+        require(saved.equals(original), "active reserves and opaque tags are isolated from the input");
+        saved.getCompound("ExtraLedger").getIntArray("Legacy")[0] = 0;
+        saved.getByteArray("OpaqueBytes")[0] = 0;
+        saved.getCompound("RoadTolls").getList("Trips", Tag.TAG_COMPOUND).getCompound(0).putLong("Remaining", 0);
+        require(economy.save(new CompoundTag(), null).equals(original), "returned NBT is independent of later saves");
+        economy.roadTolls().phase(trip, "RETURN");
+        require(economy.roadTolls().finishTrip(trip) && economy.wallet(payer) == 1_000, "refund trip after snapshot");
+        economy.setMasterCity(null);
+        var queued = snapshot.get();
+        require(queued.equals(original), "queued disk snapshot preserves the pre-refund wallet, active trip and master city");
+        queued.getCompound("ExtraLedger").getIntArray("Legacy")[0] = 0;
+        var restored = restart(file, economy);
+        var current = restored.save(new CompoundTag(), null);
+        require(!current.contains("MasterCity") && current.getCompound("ExtraLedger").equals(original.getCompound("ExtraLedger"))
+                && current.get("OpaqueBytes").equals(original.get("OpaqueBytes")), "unknown data remains intact after restart and master city removal");
+        require(restored.roadTolls().trip(trip).orElseThrow().getBoolean("Closed")
+                && restored.roadTolls().finishTrip(trip) && restored.wallet(payer) == 1_000,
+                "reloading the closed trip cannot restore stale funds or refund twice");
     }
 
     private static void verifyWarDebt(Path file) throws Exception {

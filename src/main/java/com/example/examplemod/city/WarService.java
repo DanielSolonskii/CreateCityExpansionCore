@@ -2,6 +2,8 @@ package com.example.examplemod.city;
 
 import com.example.examplemod.city.WarView.*;
 import com.example.examplemod.network.WarNetwork;
+import com.example.examplemod.network.CampaignNetwork;
+import net.minecraft.commands.arguments.UuidArgument;
 import com.example.examplemod.network.WarSignal;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -30,6 +32,7 @@ public final class WarService {
         long activeAt;
         float yaw,pitch,steps;
         WarSignal previous;
+        boolean civilian;
         String cue="";
         boolean greeting=true,warned;
 
@@ -86,7 +89,17 @@ public final class WarService {
             if (channel==null || channel.previous==null) handle(player,null);
             else PacketDistributor.sendToPlayer(player,WarSignal.end("OPEN"));
             return 1;
-        })).executes(context->{
+        })).then(Commands.literal("report").then(Commands.argument("war",UuidArgument.uuid()).executes(context->{
+            var player=context.getSource().getPlayerOrException();
+            if(player instanceof FakePlayer) return 0;
+            var war=UuidArgument.getUuid(context,"war");
+            if(book(player.serverLevel().getServer()).campaign(war)==null) {
+                player.sendSystemMessage(Component.translatable("gui.createcityexpansioncore.campaign.unavailable"));
+                return 0;
+            }
+            PacketDistributor.sendToPlayer(player,new CampaignNetwork.OpenReport(war));
+            return 1;
+        }))).executes(context->{
             handle(context.getSource().getPlayerOrException(),null);
             return 1;
         }));
@@ -114,12 +127,16 @@ public final class WarService {
             var pos=player.blockPosition();
             var channel=listeners.get(player.getUUID());
             entries.add(new WarBook.Position(player.getUUID(),CityPlot.at(player.level().dimension().location(),pos),
-                    pos,player.serverLevel(),player.isAlive(),channel!=null && channel.idle(player,Util.getMillis())
+                    pos,player.serverLevel(),player.isAlive() && !KnockdownService.downed(player),
+                    channel!=null && channel.idle(player,Util.getMillis())
                             || player.isFallFlying() || player.getAbilities().flying,player.isShiftKeyDown()));
         }
         return book.new Presence(entries);
     }
 
+    public static boolean canLocate(CityManager manager,UUID viewer,UUID subject) {
+        return manager.stateLand().wars().canLocate(viewer,subject);
+    }
     @SubscribeEvent public static void tick(ServerTickEvent.Post event) {
         var server=event.getServer();
         if (server.overworld()==null) return;
@@ -128,13 +145,14 @@ public final class WarService {
         if (!book.needsTick(now)) {
             for (var player:server.getPlayerList().getPlayers()) {
                 var channel=listeners.get(player.getUUID());
-                if (channel!=null && (channel.previous!=null || !channel.cue.isEmpty())) end(player,channel);
+                if (channel!=null && (channel.previous!=null || channel.civilian || !channel.cue.isEmpty())) end(player,channel);
             }
             return;
         }
         long before=book.updates();
         var online=presence(server,book);
         book.tick(online,now);
+        book.scout(online,now);
         if (before!=book.updates()) announce(server,book,online,now);
         if (before!=book.updates() || server.getTickCount()%5==0) broadcast(server,book,online,now);
     }
@@ -142,6 +160,7 @@ public final class WarService {
     private static void end(ServerPlayer player,Delivery channel) {
         PacketDistributor.sendToPlayer(player,WarSignal.end(channel.cue));
         channel.previous=null;
+        channel.civilian=false;
         channel.cue="";
     }
 
@@ -152,10 +171,18 @@ public final class WarService {
             if (channel==null) continue;
             int[] delta=channel.greeting && book.isWartime(id)?book.changes(id,channel.lastSeen):null;
             var next=book.signal(id,online,now,delta,channel.cue);
-            if (next==null) {
-                if (channel.previous!=null || !channel.cue.isEmpty()) end(player,channel);
+            if(next==null && book.civilian(id)){
+                if(!channel.civilian)PacketDistributor.sendToPlayer(player,WarSignal.end("CIVIL"));
+                channel.civilian=true;
+                channel.previous=null;
+                channel.cue="";
                 continue;
             }
+            if (next==null) {
+                if (channel.previous!=null || channel.civilian || !channel.cue.isEmpty()) end(player,channel);
+                continue;
+            }
+            channel.civilian=false;
             if (delta!=null) {
                 channel.greeting=false;
                 player.sendSystemMessage(link(Component.translatable("gui.createcityexpansioncore.war.hud.arrival",
@@ -165,7 +192,9 @@ public final class WarService {
                 if (now>=channel.heartbeat) seen(player,now);
                 PacketDistributor.sendToPlayer(player,next);
                 channel.previous=next;
-                channel.heartbeat=now+5_000;
+                // A steady sighting stays at age zero and otherwise compares equal
+                // throughout a contested capture. Keep the display clock in sync.
+                channel.heartbeat=now+(next.intel().empty()?5_000:1_000);
             }
             channel.cue="";
         }
@@ -178,6 +207,10 @@ public final class WarService {
     }
 
     public static void handle(ServerPlayer player, WarNetwork.Request request) {
+        handle(player,request,"");
+    }
+
+    public static void handle(ServerPlayer player, WarNetwork.Request request, String address) {
         if (player instanceof FakePlayer || player.getServer()==null) return;
         long second=Util.getMillis()/1000;
         var limit=player.getPersistentData();
@@ -201,7 +234,12 @@ public final class WarService {
                     request.opponent(),online,now,request.total(),request.available());
             dim=request.dimension();
         }
-        var view=book.view(player.getUUID(),dim,online,now,result);
+        var city=request!=null && (request.action()==Action.VIEW || request.action().challenge())?request.war():null;
+        var view=WarIntel.project(book.view(player.getUUID(),dim,online,now,result,city));
+        if ("ok".equals(result) && request != null && request.action().challenge()) {
+            CityGazette.get(server).manifesto(view,player.getUUID(),
+                    com.example.examplemod.auth.PlayerNames.name(player),address);
+        }
         PacketDistributor.sendToPlayer(player,new WarNetwork.State(request==null?0:request.token(),request==null,view));
         if (before!=book.updates()) announce(server,book,online,now);
     }
@@ -212,20 +250,41 @@ public final class WarService {
         if (notices.isEmpty()) return;
         for (ServerPlayer player:server.getPlayerList().getPlayers()) {
             if (player instanceof FakePlayer) continue;
-            UUID state=book.country(player.getUUID());
             var channel=listeners.get(player.getUUID());
             if (channel==null) continue;
             for (var b:notices) {
+                UUID state=book.represented(player.getUUID(),b.war());
                 var item=b.event();
                 boolean participant=b.a().equals(state) || b.b().equals(state);
-                boolean won=item.kind().equals("VICTORY") || item.kind().equals("TRIUMPH");
-                if (won || item.kind().equals("PEACE")) {
-                    if (participant) channel.cue=item.kind();
-                    boolean reverse=won && b.b().equals(item.state());
-                    var message=Component.translatable("gui.createcityexpansioncore.war.hud."+(won?"victory":"peace"),
-                            reverse?b.second():b.first(),reverse?b.first():b.second())
-                            .withStyle(net.minecraft.ChatFormatting.GOLD);
-                    player.sendSystemMessage(link(message,false));
+                boolean annex="ANNEX".equals(item.kind());
+                if (WarEpilogue.decision(item.kind()) || annex) {
+                    if(participant) channel.cue=""; // The ceremony owns the sound for both sides.
+                    boolean peace="PEACE".equals(item.kind());
+                    boolean reverse=!peace && b.b().equals(item.state());
+                    String first=reverse?b.second():b.first(),second=reverse?b.first():b.second();
+                    var tone=annex?WarEpilogue.Tone.BORDERS:
+                            WarEpilogue.perspective(b.a(),b.b(),peace?null:item.state(),state);
+                    int medals=annex?0:book.distinctions(b.war(),player.getUUID());
+                    PacketDistributor.sendToPlayer(player,new CampaignNetwork.Bulletin(
+                            b.war(),tone,first,second,b.transfers(),b.pending(),medals));
+                    String key=annex?"borders":peace?"peace":"END_ABSENCE".equals(item.kind())?"absence":"victory";
+                    var message=Component.translatable("gui.createcityexpansioncore.campaign.finale.news."+key,
+                            first,second,b.transfers()).withStyle(net.minecraft.ChatFormatting.GOLD);
+                    message.append(Component.translatable("gui.createcityexpansioncore.campaign.finale.read")
+                            .withStyle(net.minecraft.ChatFormatting.GREEN,net.minecraft.ChatFormatting.UNDERLINE));
+                    player.sendSystemMessage(message.withStyle(style->style.withClickEvent(new net.minecraft.network.chat.ClickEvent(
+                            net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND,"/war report "+b.war()))));
+                    if(!annex) {
+                        if(medals!=0) {
+                            var names=Component.empty();
+                            for(var medal:WarChronicle.Medal.values())if((medals&medal.bit)!=0) {
+                                if(!names.getSiblings().isEmpty())names.append(" · ");
+                                names.append(Component.translatable("gui.createcityexpansioncore.chronicle.medal."+medal.key()));
+                            }
+                            player.sendSystemMessage(Component.translatable("gui.createcityexpansioncore.chronicle.decorated",names)
+                                    .withStyle(net.minecraft.ChatFormatting.GOLD));
+                        }
+                    }
                     continue;
                 }
                 if (!participant) continue;
@@ -237,7 +296,7 @@ public final class WarService {
                 channel.cue=item.kind();
                 String owner=item.state()==null?"":b.a().equals(item.state())?b.first():b.second();
                 var target=item.plot()!=null?item.plot():b.target();
-                var anchor=target!=null && target.equals(b.target())?b.anchor():null;
+                var anchor=target!=null && target.equals(b.target())?WarIntel.marker(target,b.anchor()):null;
                 var text=Component.translatable("gui.createcityexpansioncore.war.server."+item.kind().toLowerCase(Locale.ROOT),
                         other,target==null?0:target.centerX(),target==null?0:target.centerZ(),owner);
                 if (item.kind().equals("PAUSE") && online.online(state)>0)

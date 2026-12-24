@@ -1,0 +1,158 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "#body",
+    "body": "minecraft:block/deepslate_tiles",
+    "metal": "minecraft:block/polished_deepslate",
+    "rim": "minecraft:block/cut_copper",
+    "light": "minecraft:block/sea_lantern",
+    "tip": "minecraft:block/black_concrete"
+  },
+  "elements": [
+    {
+      "from": [6, 0, 6.5],
+      "to": [10, 1, 9.5],
+      "faces": {
+        "down": { "texture": "#metal" },
+        "up": { "texture": "#metal" },
+        "north": { "texture": "#metal" },
+        "south": { "texture": "#metal" },
+        "west": { "texture": "#metal" },
+        "east": { "texture": "#metal" }
+      }
+    },
+    {
+      "from": [6, 1, 6.5],
+      "to": [10, 9, 9.5],
+      "faces": {
+        "down": { "texture": "#body" },
+        "up": { "texture": "#body" },
+        "north": { "texture": "#body" },
+        "south": { "texture": "#body" },
+        "west": { "texture": "#body" },
+        "east": { "texture": "#body" }
+      }
+    },
+    {
+      "from": [6, 9, 6.5],
+      "to": [10, 10, 9.5],
+      "faces": {
+        "down": { "texture": "#rim" },
+        "up": { "texture": "#rim" },
+        "north": { "texture": "#rim" },
+        "south": { "texture": "#rim" },
+        "west": { "texture": "#rim" },
+        "east": { "texture": "#rim" }
+      }
+    },
+    {
+      "from": [6.5, 10, 7],
+      "to": [9.5, 13, 9],
+      "faces": {
+        "down": { "texture": "#metal" },
+        "up": { "texture": "#metal" },
+        "north": { "texture": "#metal" },
+        "south": { "texture": "#metal" },
+        "west": { "texture": "#metal" },
+        "east": { "texture": "#metal" }
+      }
+    },
+    {
+      "from": [7, 10.25, 6.95],
+      "to": [9, 12.75, 9.05],
+      "faces": {
+        "down": { "texture": "#light" },
+        "up": { "texture": "#light" },
+        "north": { "texture": "#light" },
+        "south": { "texture": "#light" },
+        "west": { "texture": "#light" },
+        "east": { "texture": "#light" }
+      }
+    },
+    {
+      "from": [6.5, 13, 7],
+      "to": [9.5, 13.5, 9],
+      "faces": {
+        "down": { "texture": "#rim" },
+        "up": { "texture": "#rim" },
+        "north": { "texture": "#rim" },
+        "south": { "texture": "#rim" },
+        "west": { "texture": "#rim" },
+        "east": { "texture": "#rim" }
+      }
+    },
+    {
+      "from": [7, 13.5, 7.25],
+      "to": [9, 15, 8.75],
+      "faces": {
+        "down": { "texture": "#tip" },
+        "up": { "texture": "#tip" },
+        "north": { "texture": "#tip" },
+        "south": { "texture": "#tip" },
+        "west": { "texture": "#tip" },
+        "east": { "texture": "#tip" }
+      }
+    },
+    {
+      "from": [7.5, 2, 6.45],
+      "to": [8.5, 3, 9.55],
+      "faces": {
+        "down": { "texture": "#light" },
+        "up": { "texture": "#light" },
+        "north": { "texture": "#light" },
+        "south": { "texture": "#light" },
+        "west": { "texture": "#light" },
+        "east": { "texture": "#light" }
+      }
+    },
+    {
+      "from": [7.25, 6, 6.25],
+      "to": [8.75, 7.5, 9.75],
+      "faces": {
+        "down": { "texture": "#rim" },
+        "up": { "texture": "#rim" },
+        "north": { "texture": "#rim" },
+        "south": { "texture": "#rim" },
+        "west": { "texture": "#rim" },
+        "east": { "texture": "#rim" }
+      }
+    }
+  ],
+  "display": {
+    "gui": {
+      "rotation": [20, 35, -12],
+      "translation": [0, 0.5, 0],
+      "scale": [1, 1, 1]
+    },
+    "ground": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 3, 0],
+      "scale": [0.4, 0.4, 0.4]
+    },
+    "fixed": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 0, 0],
+      "scale": [0.85, 0.85, 0.85]
+    },
+    "firstperson_righthand": {
+      "rotation": [0, 25, 0],
+      "translation": [0, 1, 0],
+      "scale": [0.55, 0.55, 0.55]
+    },
+    "firstperson_lefthand": {
+      "rotation": [0, 25, 0],
+      "translation": [0, 1, 0],
+      "scale": [0.55, 0.55, 0.55]
+    },
+    "thirdperson_righthand": {
+      "rotation": [75, 0, 0],
+      "translation": [0, 2, 1],
+      "scale": [0.45, 0.45, 0.45]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [75, 0, 0],
+      "translation": [0, 2, 1],
+      "scale": [0.45, 0.45, 0.45]
+    }
+  }
+}

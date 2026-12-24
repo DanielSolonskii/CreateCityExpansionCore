@@ -1,5 +1,10 @@
 package com.example.examplemod.client.logistics;
 
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.resources.ResourceLocation;
+
 /** Pure presentation tests; no claim of Minecraft rendering or Create runtime acceptance. */
 public final class CenterUiCheck {
     private static int checks;
@@ -8,6 +13,7 @@ public final class CenterUiCheck {
         if (!value) throw new AssertionError(message);
     }
     public static void run() {
+        trainMarkers();
         var paper=new LogisticsMapOverlay.View(10,20,233,127);
         var corner=new LogisticsMapOverlay.View(230,140,22,23).clippedTo(paper);
         require(corner.contains(242.75,146.75),"the visible fraction of a clipped marker remains clickable");
@@ -36,6 +42,40 @@ public final class CenterUiCheck {
         System.out.println("PASS: " + checks + " logistics UI policy checks");
     }
     public static void main(String[] args) { run(); }
+
+    private static void trainMarkers() {
+        var dimension = ResourceLocation.parse("minecraft:overworld");
+        var location = new CompoundTag();
+        location.putString("Dimension",dimension.toString());
+        var train = new CompoundTag();
+        UUID id = UUID.randomUUID();
+        train.putUUID("Id",id);
+        train.putString("Kind","train");
+        train.put("Location",location);
+        train.putBoolean("CanOpen",false);
+        var station = train.copy();
+        station.putUUID("Id",UUID.randomUUID());
+        station.putString("Kind","station");
+        var markers = new ListTag();
+        markers.add(train);
+        markers.add(station);
+        var snapshot = new CompoundTag();
+        snapshot.put("Markers",markers);
+        for (boolean full : new boolean[]{false,true,false}) {
+            var index = LogisticsMapOverlay.indexMarkers(snapshot,dimension,full);
+            require(index.get(id)==train,"train selectable before search, in search, and after reopening");
+            require(index.containsKey(station.getUUID("Id"))==full,"short snapshot keeps non-train markers private");
+            require(!LogisticsMapOverlay.canOpenMarker(index.get(id)),"public position alone cannot open a private train");
+        }
+        require(LogisticsMapOverlay.indexMarkers(snapshot,ResourceLocation.parse("minecraft:the_nether"),false).isEmpty(),
+                "another dimension cannot keep an old train selection");
+        train.putBoolean("CanOpen",true);
+        require(LogisticsMapOverlay.canOpenMarker(LogisticsMapOverlay.indexMarkers(snapshot,dimension,false).get(id)),
+                "owner can open the same train ID from the short feed");
+        train.remove("CanOpen");
+        require(LogisticsMapOverlay.canOpenMarker(train),"older access-filtered train snapshots remain usable");
+        require(!LogisticsMapOverlay.canOpenMarker(station),"a station still requires an associated cargo point");
+    }
 
     private static void responsiveWorkspace() {
         for (int width : new int[]{320, 426, 500, 580, 640, 854, 1280}) {

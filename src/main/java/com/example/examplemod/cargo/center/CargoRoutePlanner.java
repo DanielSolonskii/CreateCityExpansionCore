@@ -1,6 +1,7 @@
 package com.example.examplemod.cargo.center;
 
 import com.example.examplemod.cargo.*;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import java.util.*;
 
@@ -8,7 +9,28 @@ import java.util.*;
 public final class CargoRoutePlanner {
     public enum Preference { CHEAPEST, FEWEST_TRANSFERS, NO_TOLLS, FASTEST }
     public record Leg(UUID line,UUID from,UUID next,UUID train,long tariff) {}
-    public record Route(List<Leg> legs,long price,net.minecraft.nbt.CompoundTag trip){public Route{legs=List.copyOf(legs);trip=trip.copy();}public Route(List<Leg> legs,long price){this(legs,price,new net.minecraft.nbt.CompoundTag());}@Override public net.minecraft.nbt.CompoundTag trip(){return trip.copy();}}
+    public record Route(List<Leg> legs, long price, CompoundTag trip) {
+        public Route {
+            legs = List.copyOf(legs);
+            trip = trip.copy();
+        }
+        public Route(List<Leg> legs, long price) { this(legs, price, new CompoundTag()); }
+        @Override public CompoundTag trip() { return trip.copy(); }
+
+        // Inspect the frozen quote without duplicating all rail segments or leaking a mutable tag.
+        boolean fleet() { return trip.getBoolean("Fleet"); }
+        OwnerRef fleetCarrier() { return OwnerRef.load(trip.getCompound("Carrier")); }
+        Preference preference() {
+            return trip.contains("Preference") ? Preference.valueOf(trip.getString("Preference")) : Preference.CHEAPEST;
+        }
+        Map<String, Long> carrierPhases() {
+            var phases = trip.getCompound("CarrierPhases");
+            if (phases.isEmpty()) return Map.of();
+            var amounts = new LinkedHashMap<String, Long>();
+            for (String phase : phases.getAllKeys()) amounts.put(phase, phases.getLong(phase));
+            return amounts;
+        }
+    }
     private CargoRoutePlanner() {}
     public static boolean equipment(MinecraftServer s,UUID point,UUID station){var p=CargoPointRegistry.find(s,point).orElse(null);var real=CargoRailConnections.station(s,station);if(p==null||real==null)return false;
         for(var ref:p.routers()){

@@ -70,6 +70,7 @@ def mix(seconds, *parts):
 
 
 def main():
+    import sys
     OUT.mkdir(parents=True, exist_ok=True)
     REPORT.mkdir(parents=True, exist_ok=True)
     # Open fifth for entry, a warning pair, a high consonant cadence and a falling reset.
@@ -85,6 +86,21 @@ def main():
         "reset": mix(.89, (0, .91, strike(329.63)), (.16, 1., drum(93)),
                      (.16, 1., strike(220)), (.25, .48, strike(146.83))),
     }
+    # Muted double latch, sighting chime, open fifth, turn of a seal, medal and retreat.
+    field = {
+        "join": mix(.23, (0, .6, drum(210)), (.012, .64, strike(660))),
+        "release": mix(.39, (0, .54, strike(392)), (.075, .70, strike(587.33))),
+        "sight": mix(.38, (0, .40, strike(880)), (.07, .52, strike(1174.66))),
+        "edict": mix(1.09, (0, .76, drum(100)), (.06, .65, strike(220)),
+                     (.24, .65, strike(329.63)), (.45, .90, strike(440)), (.46, .60, drum(147))),
+        "seal": mix(.68, (0, .72, drum(132)), (.035, .46, strike(440)), (.17, .50, strike(659.25))),
+        "honor": mix(.98, (0, .63, strike(587.33)), (.14, .56, strike(739.99)),
+                     (.31, .70, strike(880)), (.32, .25, strike(1174.66))),
+        "lost": mix(.85, (0, .55, strike(392)), (.20, .76, drum(110)), (.22, .58, strike(196))),
+    }
+    sounds.update(field)
+    if "--field-only" in sys.argv:
+        sounds = field
     for name, samples in sounds.items():
         path = OUT / (name + ".ogg")
         peak = .70 if name != "volley" else .56
@@ -100,11 +116,15 @@ def main():
               f"RMS {20*np.log10(rms):.1f} dBFS")
         sounds[name] = data
 
-    order = ("attack", "contest", "volley", "capture", "reset")
+    sf.write(REPORT / "field-signals.wav", mix(8.8, *((.12 + i*1.22, .9, sounds[k])
+             for i, k in enumerate(field))), RATE)
+    if "--field-only" in sys.argv:
+        return
+    order = ("attack", "contest", "release", "capture", "reset")
     demo = mix(7.5, *((.20 + i * 1.50, 1., sounds[key]) for i, key in enumerate(order)))
     sf.write(REPORT / "battle-sounds.wav", demo, RATE)
-    skirmish = mix(5.5, (0, .85, sounds["contest"]), (.90, .77, sounds["volley"]),
-                   (3.36, .65, sounds["volley"]), (4.30, .91, sounds["capture"]))
+    skirmish = mix(5.5, (0, .85, sounds["contest"]), (.90, .77, sounds["sight"]),
+                   (3.36, .65, sounds["release"]), (4.30, .91, sounds["capture"]))
     sf.write(REPORT / "skirmish.wav", skirmish, RATE)
 
 

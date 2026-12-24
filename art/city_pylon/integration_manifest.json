@@ -9,7 +9,7 @@
     ],
     [
       15,
-      15.9,
+      16,
       15
     ]
   ],
@@ -42,7 +42,7 @@
         0,
         8
       ],
-      "cube_count": 7
+      "cube_count": 1
     },
     "main_body": {
       "pivot": [
@@ -50,7 +50,7 @@
         0,
         8
       ],
-      "cube_count": 11
+      "cube_count": 6
     },
     "front_panel": {
       "pivot": [
@@ -58,7 +58,7 @@
         0,
         8
       ],
-      "cube_count": 13
+      "cube_count": 2
     },
     "top_module": {
       "pivot": [
@@ -66,7 +66,7 @@
         0,
         8
       ],
-      "cube_count": 5
+      "cube_count": 3
     },
     "mechanical_section": {
       "pivot": [
@@ -74,7 +74,7 @@
         0,
         8
       ],
-      "cube_count": 7
+      "cube_count": 0
     },
     "side_details": {
       "pivot": [
@@ -82,7 +82,7 @@
         0,
         8
       ],
-      "cube_count": 14
+      "cube_count": 4
     },
     "back_panel": {
       "pivot": [
@@ -90,79 +90,79 @@
         0,
         8
       ],
-      "cube_count": 7
+      "cube_count": 3
     },
     "screen_frame": {
       "pivot": [
         8,
-        9.5,
-        2.5
+        9,
+        2
       ],
-      "cube_count": 5
+      "cube_count": 4
     },
     "screen_surface": {
       "pivot": [
         8,
-        9.5,
-        2.5
+        9,
+        2
       ],
       "cube_count": 1
     },
     "status_lamp_green": {
       "pivot": [
         8,
-        9.5,
-        2.5
+        9,
+        2
       ],
       "cube_count": 1
     },
     "status_lamp_amber": {
       "pivot": [
         8,
-        9.5,
-        2.5
+        9,
+        2
       ],
       "cube_count": 1
     },
     "status_lamp_red": {
       "pivot": [
         8,
-        9.5,
-        2.5
+        9,
+        2
       ],
       "cube_count": 1
     },
     "selector_knob": {
       "pivot": [
-        6.1,
-        7.25,
-        2.6
+        4.5,
+        4,
+        1.5
       ],
-      "cube_count": 1
+      "cube_count": 2
     },
     "top_ring": {
       "pivot": [
         8,
-        14.3,
-        9
+        13.75,
+        8
       ],
-      "cube_count": 9
+      "cube_count": 5
     },
     "top_indicator": {
       "pivot": [
         8,
-        14.3,
-        9
+        14.75,
+        8
       ],
       "cube_count": 1
     },
     "small_gear": {
       "pivot": [
-        10.6,
-        4.8,
-        3.6
+        8,
+        7.5,
+        8
       ],
-      "cube_count": 6
+      "cube_count": 24
     }
   },
   "static_model": "createcityexpansioncore:block/city_pylon/static_body",

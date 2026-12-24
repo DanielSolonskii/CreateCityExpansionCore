@@ -20,7 +20,10 @@ public final class WarSettlement {
         public boolean white() { return amount==0 && plots.isEmpty(); }
     }
     public record Change(UUID war,CityPlot plot,UUID from,UUID to,long time,boolean peace,
-                         String fromName,String toName) {
+                         String fromName,String toName,boolean relinquished,boolean returned) {
+        public Change(UUID war,CityPlot plot,UUID from,UUID to,long time,boolean peace,String fromName,String toName) {
+            this(war,plot,from,to,time,peace,fromName,toName,false,false);
+        }
         public Change(UUID war,CityPlot plot,UUID from,UUID to,long time,boolean peace) {
             this(war,plot,from,to,time,peace,"","");
         }
@@ -34,8 +37,18 @@ public final class WarSettlement {
     /** Immutable pre-transfer titles, with military control as of the snapshot or the end of combat.
      * Limits apply to land ceded by that party. Only a commander's own available treasury is included. */
     public record View(UUID war,UUID a,UUID b,long revision,UUID winner,long until,UUID proposedBy,
-                       Terms terms,int limitA,int limitB,List<Cell> cells,long treasury,long surrender) {
-        public View { cells=List.copyOf(cells); }
+                       Terms terms,int limitA,int limitB,List<Cell> cells,long treasury,long surrender,
+                       Set<CityPlot> heritage) {
+        public View { cells=List.copyOf(cells); heritage=Set.copyOf(heritage); }
+        public View(UUID war,UUID a,UUID b,long revision,UUID winner,long until,UUID proposedBy,
+                    Terms terms,int limitA,int limitB,List<Cell> cells,long treasury,long surrender) {
+            this(war,a,b,revision,winner,until,proposedBy,terms,limitA,limitB,cells,treasury,surrender,Set.of());
+        }
+        /** A voluntary return is a single, free, bilateral peace term. No extra annexation quota. */
+        public boolean restitution(Terms choice) {
+            return winner==null && choice!=null && choice.amount()==0 && choice.plots().size()==1
+                    && heritage.contains(choice.plots().getFirst());
+        }
         public UUID other(UUID from) { return a.equals(from)?b:b.equals(from)?a:null; }
         public int limit(UUID from) { return a.equals(from)?limitA:b.equals(from)?limitB:0; }
 
@@ -104,7 +117,8 @@ public final class WarSettlement {
                 if (node==null) return "owner";
                 if (node.cell.kind()!=Kind.STATE) return "private";
                 if (!from.equals(node.cell.owner())) return "owner";
-                if (!to.equals(node.cell.controller())) return "control";
+                if (!to.equals(node.cell.controller()) && !(from.equals(node.cell.controller())
+                        && view.restitution(choice) && count(from)>2)) return "control";
                 give.add(node);
             }
             if (count(to)+give.size()>StateLand.LIMIT) return "capacity";
@@ -170,15 +184,22 @@ public final class WarSettlement {
         t.put("Cells",WarCodec.layer(view.cells()));
         t.putLong("Treasury",view.treasury());
         t.putLong("Surrender",view.surrender());
+        if (!view.heritage().isEmpty()) {
+            var sites=new ListTag();
+            view.heritage().forEach(p->sites.add(plot(p)));
+            t.put("Heritage",sites);
+        }
         return t;
     }
 
     public static View read(CompoundTag t) {
+        var sites=new HashSet<CityPlot>();
+        for(var site:t.getList("Heritage",Tag.TAG_COMPOUND)) sites.add(plot((CompoundTag)site));
         return new View(t.getUUID("War"),t.getUUID("A"),t.getUUID("B"),t.getLong("Revision"),
                 t.hasUUID("Winner")?t.getUUID("Winner"):null,t.getLong("Until"),
                 t.hasUUID("By")?t.getUUID("By"):null,t.contains("Terms")?readTerms(t.getCompound("Terms")):null,
                 t.getInt("LimitA"),t.getInt("LimitB"),WarCodec.layer(t.getList("Cells",Tag.TAG_COMPOUND)),
-                t.getLong("Treasury"),t.getLong("Surrender"));
+                t.getLong("Treasury"),t.getLong("Surrender"),sites);
     }
 
     private static CompoundTag plot(CityPlot plot) {
@@ -216,12 +237,14 @@ public final class WarSettlement {
         t.putUUID("To",change.to());
         t.putLong("Time",change.time());
         t.putBoolean("Peace",change.peace());
+        if(change.relinquished()) t.putBoolean("Released",true);
+        if(change.returned()) t.putBoolean("Reclaimed",true);
         t.putString("FromName",change.fromName());
         t.putString("ToName",change.toName());
         return t;
     }
     public static Change readChange(CompoundTag t) {
         return new Change(t.getUUID("War"),plot(t),t.getUUID("From"),t.getUUID("To"),t.getLong("Time"),t.getBoolean("Peace"),
-                t.getString("FromName"),t.getString("ToName"));
+                t.getString("FromName"),t.getString("ToName"),t.getBoolean("Released"),t.getBoolean("Reclaimed"));
     }
 }

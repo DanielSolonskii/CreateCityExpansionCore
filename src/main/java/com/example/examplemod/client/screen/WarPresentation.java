@@ -136,9 +136,14 @@ final class WarPresentation {
             return p!=null && p.mayor() && p.neutral()==(action==Action.MOBILIZE);
         }
         if (action.challenge()) return blocked(view,opponent).isEmpty() && (action==Action.REPARATIONS
-                || view.side(view.own()).marks()>2 && opponent.marks()>2);
+                || !opponent.forcedCash() && view.side(view.own()).marks()>2 && opponent.marks()>2);
         if (view==null || battle==null || view.own()==null || opponent==null
                 || !opponent.id().equals(battle.other(view.own()))) return false;
+        if (action==Action.ULTIMATUM) {
+            var d=battle.dominance();
+            return view.commander() && d!=null && d.canIssue(view.own(),battle.phase(),battle.turn())
+                    && battle.field().status().isEmpty();
+        }
         if (action==Action.REQUEST_END || action==Action.END_ABSENCE) {
             var f=battle.field();
             return view.commander() && live(battle) && f.canEnd(view.own(),view.updated())

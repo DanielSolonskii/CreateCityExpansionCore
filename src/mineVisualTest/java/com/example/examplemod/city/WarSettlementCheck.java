@@ -29,8 +29,8 @@ final class WarSettlementCheck {
     static void run() {
         int[][] examples={{0,0},{1,0},{2,1},{10,1},{30,1},{50,2},{80,4},{100,5},{300,5}};
         for (var pair:examples) expect(pair[1],WarSettlementRules.limit(pair[0],0,5,1,5));
-        expect(0,WarSettlementRules.limit(300,300,5,1,5));
-        expect(2,WarSettlementRules.limit(300,298,5,1,5));
+        expect(0,WarSettlementRules.limit(700,700,5,1,5));
+        expect(2,WarSettlementRules.limit(700,698,5,1,5));
         expect(0,WarSettlementRules.limit(20,0,5,1,0));
         expect(1,WarSettlementRules.limit(2,0,100,2,10));
         var home=new Cell(p(0,0),A,A,Kind.CITY,false);
@@ -74,13 +74,13 @@ final class WarSettlementCheck {
             ring.add(new Cell(gate,A,A,Kind.STATE,false));
         expect("split",check(ring,p(1,0))); // last open edge of an otherwise surrounded village
         var large=new ArrayList<Cell>();
-        for(int z=0;z<15;z++) for(int x=0;x<20;x++) {
+        for(int z=0;z<35;z++) for(int x=0;x<20;x++) {
             large.add(new Cell(p(-x-1,z),A,A,Kind.STATE,false));
             large.add(enemy(x,z));
         }
         var full=new View(UUID.randomUUID(),A,B,44,A,5000,null,null,5,5,large,0,0).prepare();
-        expect(300,full.count(A));
-        expect(300,full.count(B));
+        expect(700,full.count(A));
+        expect(700,full.count(B));
         for (var c:large) if (c.owner().equals(B))
             expect("capacity",full.check(new Terms(B,0,List.of(c.plot()))));
         large.removeIf(c->c.plot().plotX()==-20);

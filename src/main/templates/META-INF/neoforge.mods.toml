@@ -124,7 +124,8 @@ config="${mod_id}.powerbridge.mixins.json"
     type="required"
     versionRange="[1.2.3a-community]"
     reason="Industrial mine blueprints and the DC bridge require TFMG Community Edition for compatibility with Bits 'n' Bobs."
-    ordering="NONE"
+    # Load our polarizer recipe override after TFMG's original recipe.
+    ordering="AFTER"
     side="BOTH"
 
 # Features are specific properties of the game environment, that you may want to declare you require. This example declares

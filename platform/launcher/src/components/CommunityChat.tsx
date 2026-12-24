@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Ban, Check, ChevronLeft, ChevronRight, LogOut, MessageCircle, Search, Send, Shield, Smile, Users, X } from "lucide-react";
 import type { Social } from "./SocialPanel";
@@ -17,6 +17,16 @@ const labels = { direct:"Личный чат", group:"Группа", alliance:"�
 const key = (room: Pick<Room,"type"|"id">) => room.type + ":" + room.id;
 const clock = (time:number) => new Date(time).toLocaleTimeString("ru",{hour:"2-digit",minute:"2-digit"});
 const date = (time:number) => new Date(time).toLocaleDateString("ru",{day:"numeric",month:"long",year:"numeric"});
+
+type Drafts = Record<string, string>;
+const DraftContext = createContext<[Drafts, React.Dispatch<React.SetStateAction<Drafts>>] | null>(null);
+
+// The account-scoped provider survives page changes, without storing messages on disk.
+export function ChatDrafts({ children }: { children: ReactNode }) {
+  const state = useState<Drafts>({});
+  return <DraftContext.Provider value={state}>{children}</DraftContext.Provider>;
+}
+
 function Avatar({room}:{room:Room}) {
   return <span className={"cc-avatar "+room.type}>{room.type==="group"?<Users size={18}/>:room.type==="alliance"?
     <Shield size={18}/>:Array.from(room.name)[0]?.toUpperCase()}</span>;
@@ -29,7 +39,8 @@ export function CommunityChat({self, social, peer}:{self:string; social:Social; 
   const [title,rename] = useState("");
   const [people,choose] = useState<string[]>([]);
   const [page,setPage] = useState(0);
-  const [drafts,setDrafts] = useState<Record<string,string>>({});
+  const localDrafts = useState<Drafts>({});
+  const [drafts,setDrafts] = useContext(DraftContext) ?? localDrafts;
   const [picker,pick] = useState("");
   const [confirm,ask] = useState("");
   const [error,warn] = useState("");
@@ -43,12 +54,13 @@ export function CommunityChat({self, social, peer}:{self:string; social:Social; 
   const refreshing = useRef(false);
   const room = view?.rooms.find(r=>r.type===kind && r.id===view.selected);
   const current = room ? key(room) : "";
-  const draft = drafts[current] ?? "";
+  const draftKey = self + ":" + current;
+  const draft = drafts[draftKey] ?? "";
   const limit = kind==="direct"?500:256;
   const friends = social.snapshot?.contacts.filter(c=>c.relation==="FRIEND") ?? [];
   const rooms = view?.rooms.filter(r=>r.name.toLowerCase().includes(query.trim().toLowerCase())) ?? [];
   const last = view?.messages.at(-1);
-  function edit(value:string) { setDrafts(prev=>({...prev,[current]:value})); }
+  function edit(value:string) { setDrafts(prev=>({...prev,[draftKey]:value})); }
 
   // Serialise foreground actions behind an in-flight refresh. Ignore results from a closed panel.
   function request(cmd:Command, background=false) {
@@ -59,8 +71,17 @@ export function CommunityChat({self, social, peer}:{self:string; social:Social; 
       if (epoch!==generation.current) { if (background) refreshing.current=false; return; }
       try {
         const data = await invoke<Reply>("chat_request",{command:{...cmd,owner:social.owner}});
-        if (epoch!==generation.current) return;
         if (data?.actor!==self || !Array.isArray(data.rooms) || !Array.isArray(data.messages)) throw "INVALID";
+        // A send can finish after navigation. Never erase a newer draft in the same room.
+        if (cmd.op === "SEND" && data.result === "ok") {
+          setDrafts(previous => {
+            if (previous[draftKey] !== draft) return previous;
+            const next = { ...previous };
+            delete next[draftKey];
+            return next;
+          });
+        }
+        if (epoch!==generation.current) return;
         if (data.result!=="ok") {
           if (data.result==="permission" && (cmd.op==="LIST" || cmd.op==="READ")) { setView(undefined); setPage(0); }
           warn(data.result==="permission"?"Нет доступа к этому чату.":data.result==="full"?"Достигнут лимит.":"Сервер отклонил действие.");
@@ -68,7 +89,7 @@ export function CommunityChat({self, social, peer}:{self:string; social:Social; 
         }
         if (!background || cmd.op==="LIST" || cmd.op==="READ") warn("");
         if (!background && (cmd.op==="LIST" || cmd.op==="FIND" || cmd.op==="CREATE")) bottom.current=true;
-        if (cmd.op==="SEND") { edit(""); bottom.current=true; }
+        if (cmd.op==="SEND") bottom.current=true;
         if (cmd.op==="CREATE" || cmd.op==="FIND") { create(false); rename(""); choose([]); search(""); }
         setKind(cmd.type); setPage(cmd.page); setView(data);
       } catch (reason) {

@@ -49,6 +49,21 @@ final class WarInventoryCheck {
         h.assertTrue(replay.getInventory().isEmpty(),"old death receipt cannot be claimed twice");
     }
 
+    static void lull(GameTestHelper h,ServerLevel world,UUID id) {
+        var rule=world.getGameRules().getRule(GameRules.RULE_KEEPINVENTORY);
+        boolean initial=rule.get();
+        try {
+            rule.set(false,null);
+            var ordinary=new Soldier(world,id);
+            h.assertTrue(ordinary.testDrop().size()==3 && ordinary.getInventory().isEmpty(),
+                    "a long pause restores ordinary inventory drops");
+            rule.set(true,null);
+            var retained=new Soldier(world,id);
+            h.assertTrue(retained.testDrop().isEmpty() && retained.intact(),
+                    "a long pause never overrides the global keepInventory rule");
+        } finally { rule.set(initial,null); }
+    }
+
     static Runnable verify(GameTestHelper h,ServerLevel world,UUID first,UUID second) {
         var rule=world.getGameRules().getRule(GameRules.RULE_KEEPINVENTORY);
         boolean initial=rule.get();

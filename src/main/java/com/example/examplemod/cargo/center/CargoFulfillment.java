@@ -102,7 +102,12 @@ public final class CargoFulfillment {
             row.putString("Problem", Objects.toString(unavailable.getMessage(), "delivery_route_unavailable"));
         }
     }
-    public static CompoundTag quote(ServerPlayer actor,UUID selected,boolean purchase,CompoundTag values){Prepared p;try{p=prepare(actor,selected,purchase,values);}catch(IllegalArgumentException|NoSuchElementException|ArithmeticException invalid){QUOTES.remove(actor);return blockedQuote(actor,selected,purchase,values,Objects.toString(invalid.getMessage(),"delivery_route_unavailable"));}QUOTES.put(actor, Quote.capture(actor.getServer(), p));if(p.route().trip().getBoolean("Fleet"))return fleetQuote(actor,p,values);var t=new CompoundTag();if(p.route().trip().contains("Counter"))t.put("Counter",p.route().trip().getCompound("Counter"));t.putUUID("Token",p.token());t.putLong("Goods",p.goods());t.putLong("Transport",p.route().price());t.putLong("Total",Math.addExact(p.goods(),p.route().price()));t.putString("Source",p.source().name());t.putString("Destination",p.destination().name());t.putInt("Quantity",p.quantity());var route=new ListTag();for(var leg:p.route().legs()){var line=CargoLineRegistry.get(actor.getServer()).find(leg.line()).orElseThrow();var v=new CompoundTag();v.putString("Name",line.name());v.putLong("Price",leg.tariff());v.putString("Carrier",CargoLineRegistry.access(actor.getServer(),line).owner().name(actor.getServer()));v.putString("Terms",line.terms());route.add(v);}t.put("Route",route);if(p.source().point().equals(p.destination().point())){
+    public static CompoundTag quote(ServerPlayer actor,UUID selected,boolean purchase,CompoundTag values){Prepared p;try{p=prepare(actor,selected,purchase,values);}catch(IllegalArgumentException|NoSuchElementException|ArithmeticException invalid){QUOTES.remove(actor);return blockedQuote(actor,selected,purchase,values,Objects.toString(invalid.getMessage(),"delivery_route_unavailable"));}QUOTES.put(actor, Quote.capture(actor.getServer(), p));
+        if (p.route().fleet()) return fleetQuote(actor, p, values);
+        var trip = p.route().trip();
+        var t = new CompoundTag();
+        if (trip.contains("Counter")) t.put("Counter", trip.getCompound("Counter"));
+        t.putUUID("Token",p.token());t.putLong("Goods",p.goods());t.putLong("Transport",p.route().price());t.putLong("Total",Math.addExact(p.goods(),p.route().price()));t.putString("Source",p.source().name());t.putString("Destination",p.destination().name());t.putInt("Quantity",p.quantity());var route=new ListTag();for(var leg:p.route().legs()){var line=CargoLineRegistry.get(actor.getServer()).find(leg.line()).orElseThrow();var v=new CompoundTag();v.putString("Name",line.name());v.putLong("Price",leg.tariff());v.putString("Carrier",CargoLineRegistry.access(actor.getServer(),line).owner().name(actor.getServer()));v.putString("Terms",line.terms());route.add(v);}t.put("Route",route);if(p.source().point().equals(p.destination().point())){
             t.putBoolean("Local",true);
             t.put("MapValues",values.copy());
         } else {
@@ -117,7 +122,7 @@ public final class CargoFulfillment {
                 t.put("MapPreview",CargoMapView.snapshot(actor,mapRequest,points));
             }
             t.put("MapValues",routeValues);
-        }t.putLong("CarrierCost",p.route().price());t.putLong("Tolls",0);var checks=new ListTag();for(String code:List.of("permissions","stock","receiver","rail","train"))check(checks,code,"READY","");check(checks,"funds",EconomyManager.get(actor.serverLevel()).accounts().balance(p.payer())>=t.getLong("Total")?"READY":"BLOCKED","delivery_payer_denied");if(p.route().trip().getBoolean("RegularEtaUnknown"))check(checks,"regular_eta_unknown","WARNING","");t.put("Checks",checks);return t;}
+        }t.putLong("CarrierCost",p.route().price());t.putLong("Tolls",0);var checks=new ListTag();for(String code:List.of("permissions","stock","receiver","rail","train"))check(checks,code,"READY","");check(checks,"funds",EconomyManager.get(actor.serverLevel()).accounts().balance(p.payer())>=t.getLong("Total")?"READY":"BLOCKED","delivery_payer_denied");if(trip.getBoolean("RegularEtaUnknown"))check(checks,"regular_eta_unknown","WARNING","");t.put("Checks",checks);return t;}
     public static void confirm(ServerPlayer actor,CompoundTag request,boolean purchase){
         var economy = EconomyManager.get(actor.serverLevel());
         var book = economy.cargo();
@@ -152,7 +157,18 @@ public final class CargoFulfillment {
                 || !expected.fees().equals(current.fees()) || !expected.route().equals(current.route()))
             throw new IllegalArgumentException("delivery_quote_changed");
         book.reserve(orderId,expected.payer(),expected.seller(),orderId,expected.offer(),expected.quantity(),expected.goods(),expected.fees());
-        try{configureDispatch(actor.getServer(),orderId,expected.route());if(expected.route().trip().getBoolean("Fleet"))EconomyManager.get(actor.serverLevel()).roadTolls().reserveTrip(orderId,expected.payer(),expected.route().trip().getLong("Tolls"),expected.route().trip());CargoShipmentRegistry.get(actor.getServer()).create(actor.getServer(),orderId,actor.getUUID(),expected.payer(),expected.source(),expected.destination(),expected.item(),expected.quantity(),expected.route());prepareDispatch(actor.getServer(),CargoShipmentRegistry.get(actor.getServer()).find(orderId).orElseThrow());}
+        try {
+            var server = actor.getServer();
+            var route = expected.route();
+            configureDispatch(server, orderId, route);
+            if (route.fleet()) {
+                var trip = route.trip();
+                economy.roadTolls().reserveTrip(orderId, expected.payer(), trip.getLong("Tolls"), trip);
+            }
+            var shipment = CargoShipmentRegistry.get(server).create(server, orderId, actor.getUUID(),
+                    expected.payer(), expected.source(), expected.destination(), expected.item(), expected.quantity(), route);
+            prepareDispatch(server, shipment);
+        }
         catch(RuntimeException invalid){book.refundUnattempted(orderId);EconomyManager.get(actor.serverLevel()).roadTolls().finishTrip(orderId);throw invalid;}
         QUOTES.remove(actor);
     }
@@ -215,9 +231,26 @@ public final class CargoFulfillment {
         count -= MasterStoreDelivery.reserved(server,warehouse,item);
         return (int) Math.max(0, Math.min(Integer.MAX_VALUE, count));
     }
-    static List<CargoCommerceBook.Fee> fees(MinecraftServer s,CargoRoutePlanner.Route route){var fees=new ArrayList<CargoCommerceBook.Fee>();for(int i=0;i<route.legs().size();i++){var leg=route.legs().get(i);OwnerRef recipient=route.trip().getBoolean("Fleet")?OwnerRef.load(route.trip().getCompound("Carrier")):CargoLineRegistry.access(s,CargoLineRegistry.get(s).find(leg.line()).orElseThrow()).owner();fees.add(new CargoCommerceBook.Fee(leg.line(),i,recipient,leg.tariff()));}return List.copyOf(fees);}
-    static void prepareDispatch(MinecraftServer s,CargoShipmentRegistry.Shipment shipment){if(shipment.trip().getBoolean("Fleet"))PublicFleetRegistry.get(s).prepare(s,shipment);else CargoCharters.get(s).prepare(s,shipment);}
-    static void configureDispatch(MinecraftServer s,UUID order,CargoRoutePlanner.Route route){var phases=route.trip().getCompound("CarrierPhases");if(phases.isEmpty())return;var amounts=new LinkedHashMap<String,Long>();for(String phase:phases.getAllKeys())amounts.put(phase,phases.getLong(phase));EconomyManager.get(s.overworld()).cargo().configureCarrier(order,amounts);}
+    static List<CargoCommerceBook.Fee> fees(MinecraftServer server, CargoRoutePlanner.Route route) {
+        if (route.legs().isEmpty()) return List.of();
+        var carrier = route.fleet() ? route.fleetCarrier() : null;
+        var fees = new ArrayList<CargoCommerceBook.Fee>(route.legs().size());
+        for (int i = 0; i < route.legs().size(); i++) {
+            var leg = route.legs().get(i);
+            var recipient = carrier != null ? carrier : CargoLineRegistry.access(server,
+                    CargoLineRegistry.get(server).find(leg.line()).orElseThrow()).owner();
+            fees.add(new CargoCommerceBook.Fee(leg.line(), i, recipient, leg.tariff()));
+        }
+        return List.copyOf(fees);
+    }
+    static void prepareDispatch(MinecraftServer s,CargoShipmentRegistry.Shipment shipment) {
+        if (shipment.fleet()) PublicFleetRegistry.get(s).prepare(s,shipment);
+        else CargoCharters.get(s).prepare(s,shipment);
+    }
+    static void configureDispatch(MinecraftServer server, UUID order, CargoRoutePlanner.Route route) {
+        var amounts = route.carrierPhases();
+        if (!amounts.isEmpty()) EconomyManager.get(server.overworld()).cargo().configureCarrier(order, amounts);
+    }
     /** Trusted server caller authorizes payer; all offer/native stock/receiver/dispatch constraints remain live. */
     public static UUID purchase(MinecraftServer s,UUID requestId,OwnerRef payer,UUID offerId,UUID destinationWarehouse,int quantity){
         return purchase(s,requestId,payer,offerId,destinationWarehouse,quantity,null);
@@ -229,13 +262,22 @@ public final class CargoFulfillment {
         if (MasterCityCatalog.prohibited(item)) throw new IllegalArgumentException("master_item_forbidden");
         MasterStore.requireRail(s,source,destination,payer);
         if(!offer.active()||quantity<1||quantity>4096||quantity>offer.remaining()||item.isEmpty()||!offer.owner().equals(CargoWarehouseRegistry.access(s,source).owner())||!CargoOwners.permits(s,payer,CargoOwners.get(s).access("offer/"+offerId,offer.creator(),CargoTrainRegistry.AccessMode.PUBLIC))||CargoWarehouseRegistry.receivingInventory(s,destination)==null||CargoWarehouseRegistry.isPickup(s,CargoWarehouseRegistry.receivingInventory(s,destination))||available(s,source,item)<quantity)throw new IllegalArgumentException("delivery_stock_unavailable");
-        var preference=expectedRoute!=null&&expectedRoute.trip().contains("Preference")?CargoRoutePlanner.Preference.valueOf(expectedRoute.trip().getString("Preference")):CargoRoutePlanner.Preference.CHEAPEST;
+        var preference = expectedRoute == null ? CargoRoutePlanner.Preference.CHEAPEST : expectedRoute.preference();
         var route=CargoRoutePlanner.plan(s,payer,source.point(),destination.point(),preference,"ANY",quantity,item).orElseThrow(()->new IllegalArgumentException("delivery_route_unavailable"));if(expectedRoute!=null&&!expectedRoute.equals(route))throw new IllegalArgumentException("delivery_quote_changed");long goods=book.goodsPrice(offer,payer,quantity);
         book.reserve(requestId,payer,offer.owner(),requestId,offerId,quantity,goods,fees(s,route));
-        try{configureDispatch(s,requestId,route);if(route.trip().getBoolean("Fleet"))EconomyManager.get(s.overworld()).roadTolls().reserveTrip(requestId,payer,route.trip().getLong("Tolls"),route.trip());var shipment=CargoShipmentRegistry.get(s).create(s,requestId,offer.creator(),payer,source,destination,item,quantity,route);prepareDispatch(s,shipment);}
+        try {
+            configureDispatch(s, requestId, route);
+            if (route.fleet()) {
+                var trip = route.trip();
+                EconomyManager.get(s.overworld()).roadTolls().reserveTrip(requestId, payer, trip.getLong("Tolls"), trip);
+            }
+            var shipment = CargoShipmentRegistry.get(s).create(s, requestId, offer.creator(), payer, source, destination,
+                    item, quantity, route);
+            prepareDispatch(s, shipment);
+        }
         catch(RuntimeException invalid){book.refundUnattempted(requestId);EconomyManager.get(s.overworld()).roadTolls().finishTrip(requestId);throw invalid;}return requestId;
     }
-    public static CompoundTag routeQuote(ServerPlayer actor,OwnerRef payer,CargoWarehouseRegistry.Warehouse source,CargoWarehouseRegistry.Warehouse destination,ItemStack item,int quantity,long goods,CargoRoutePlanner.Route route){var prepared=new Prepared(UUID.randomUUID(),actor.serverLevel().getGameTime()+1200,payer,CargoWarehouseRegistry.access(actor.getServer(),source).owner(),null,source,destination,item,quantity,goods,route,fees(actor.getServer(),route));if(route.trip().getBoolean("Fleet"))return fleetQuote(actor,prepared,new CompoundTag());var result=new CompoundTag();result.putLong("Goods",goods);result.putLong("CarrierCost",route.price());result.putLong("Tolls",0);result.putLong("Transport",route.price());result.putLong("Total",Math.addExact(goods,route.price()));result.putString("Source",source.name());result.putString("Destination",destination.name());result.putInt("Quantity",quantity);
+    public static CompoundTag routeQuote(ServerPlayer actor,OwnerRef payer,CargoWarehouseRegistry.Warehouse source,CargoWarehouseRegistry.Warehouse destination,ItemStack item,int quantity,long goods,CargoRoutePlanner.Route route){var prepared=new Prepared(UUID.randomUUID(),actor.serverLevel().getGameTime()+1200,payer,CargoWarehouseRegistry.access(actor.getServer(),source).owner(),null,source,destination,item,quantity,goods,route,fees(actor.getServer(),route));if(route.fleet())return fleetQuote(actor,prepared,new CompoundTag());var result=new CompoundTag();result.putLong("Goods",goods);result.putLong("CarrierCost",route.price());result.putLong("Tolls",0);result.putLong("Transport",route.price());result.putLong("Total",Math.addExact(goods,route.price()));result.putString("Source",source.name());result.putString("Destination",destination.name());result.putInt("Quantity",quantity);
         if(source.point().equals(destination.point()))result.putBoolean("Local",true);
         else if(CenterView.visiblePoint(actor,source.point())&&CenterView.visiblePoint(actor,destination.point())){
             var map=new CompoundTag();var values=new CompoundTag();

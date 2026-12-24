@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.*;
@@ -82,6 +83,21 @@ public final class LogisticsMapOverlay {
     public static boolean hasDirectory(ResourceLocation dimension) {
         return directoryReady && hasSnapshot(dimension);
     }
+    // Both map feeds contain public trains. Only a complete directory can supply other objects.
+    static Map<UUID,CompoundTag> indexMarkers(CompoundTag snapshot, ResourceLocation dimension, boolean full) {
+        var markers = new LinkedHashMap<UUID,CompoundTag>();
+        for (Tag raw : snapshot.getList("Markers", Tag.TAG_COMPOUND)) {
+            var marker = (CompoundTag)raw;
+            if (!full && !"train".equals(marker.getString("Kind"))) continue;
+            if (marker.hasUUID("Id") && dimension.toString().equals(marker.getCompound("Location").getString("Dimension")))
+                markers.putIfAbsent(marker.getUUID("Id"),marker);
+        }
+        return markers;
+    }
+
+    private static CompoundTag marker(UUID id, ResourceLocation dimension) {
+        return hasSnapshot(dimension) ? directory.get(id) : null;
+    }
     public static void requestDirectoryForSearch() {
         if (!enabled || directoryRequested || session) return;
         directoryRequested = true;
@@ -106,23 +122,27 @@ public final class LogisticsMapOverlay {
     public static String markerKind(UUID id, ResourceLocation dimension) {
         var trade=AtlasTradeDirectory.row(id,dimension);
         if(trade!=null)return trade.kind();
-        var marker = hasDirectory(dimension) ? directory.get(id) : null;
+        var marker = marker(id,dimension);
         return marker == null ? "" : marker.getString("Kind");
     }
     public static String markerStatus(UUID id, ResourceLocation dimension) {
-        var marker = hasDirectory(dimension) ? directory.get(id) : null;
+        var marker = marker(id,dimension);
         return marker == null ? "" : marker.getString("Status");
     }
     public static CityMapPanel.Selection resolveMapSelection(UUID id, ResourceLocation dimension) {
         var trade=AtlasTradeDirectory.row(id,dimension);
         if (trade!=null)return trade.selection();
-        var marker = hasDirectory(dimension) ? directory.get(id) : null;
+        var marker = marker(id,dimension);
         if (marker == null) return null;
         var location = marker.getCompound("Location");
         var detail = marker.getString("Detail");
+        var details = new ArrayList<Component>();
+        if (!detail.isBlank()) details.add(Component.literal(detail));
+        if ("train".equals(marker.getString("Kind")) && !canOpenMarker(marker))
+            details.add(tr("map.train_view_only"));
         return new CityMapPanel.Selection(CityMapPanel.SelectionKind.LOGISTICS, id,
-                net.minecraft.network.chat.Component.literal(marker.getString("Name")), BlockPos.of(location.getLong("Pos")),
-                false, detail.isBlank() ? List.of() : List.of(net.minecraft.network.chat.Component.literal(detail)),
+                Component.literal(marker.getString("Name")), BlockPos.of(location.getLong("Pos")),
+                false, details,
                 new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.MINECART), false,
                 AtlasPlaceIcon.forTransport(marker.getString("Kind")));
     }
@@ -348,13 +368,6 @@ public final class LogisticsMapOverlay {
             state=fullState.getCompound("Map").copy();
             if (reviewed!=null) for (String key:List.of("Rails","RouteStops","RouteFound"))
                 if (reviewed.contains(key)) state.put(key,reviewed.get(key).copy());
-            directory.clear();
-            if (sentFullDirectory && (session || directoryRequested)) for (Tag raw : state.getList("Markers", Tag.TAG_COMPOUND)) {
-                var marker = (CompoundTag) raw;
-                if (marker.hasUUID("Id") && mapDimension.toString().equals(marker.getCompound("Location").getString("Dimension")))
-                    directory.putIfAbsent(marker.getUUID("Id"), marker);
-            }
-            directoryRevision++;
             UUID desired=selection!=null && selection.hasUUID("Id")?selection.getUUID("Id"):selectedMarker;
             selection=null;
             if (desired!=null || !trainMotion.isEmpty()) {
@@ -371,7 +384,13 @@ public final class LogisticsMapOverlay {
             selectedMarker=null;
         }
         received=net.minecraft.Util.getMillis();
-        directoryReady=sentFullDirectory && (session || directoryRequested) && fullState.contains("Map",Tag.TAG_COMPOUND);
+        boolean full = sentFullDirectory && (session || directoryRequested) && fullState.contains("Map",Tag.TAG_COMPOUND);
+        if (!response.getBoolean("Unchanged") || full != directoryReady) {
+            directory.clear();
+            directory.putAll(indexMarkers(state,mapDimension,full));
+            directoryRevision++;
+        }
+        directoryReady=full;
         if(directoryReady)directoryRetries=0;
         if(response.contains("Hash"))hash=response.getInt("Hash");
     }
@@ -384,12 +403,11 @@ public final class LogisticsMapOverlay {
     public static void render(GuiGraphics g,CityMapPanel map,ResourceLocation dimension,int left,int top,int width,int height,int mx,int my,boolean active){var viewport=new View(left,top,width,height);visible=enabled&&active;HITS.clear();panels.clear();if(!visible)return;if(net.minecraft.Util.getMillis()-sent>(session && pending==null ? 1000 : 15000))refresh();
         pickupHits.clear();
         if (pickupSelection != null) { renderPickup(g, map, dimension, viewport, mx, my); return; }
-        if (!hasDirectory(dimension)) return;
+        if (session ? !hasDirectory(dimension) : !hasSnapshot(dimension)) return;
         var pinned=map.getSelection();
         selection=pinned!=null && pinned.kind()==CityMapPanel.SelectionKind.LOGISTICS ? directory.get(pinned.id()) : null;
         var trade=pinned==null?null:AtlasTradeDirectory.row(pinned.id(),dimension);
         if(trade!=null && trade.pos()!=null)selection=trade.marker();
-        if (!session && selection==null) return;
         activeViewport=viewport;
         barX=viewport.x()+8;barY=viewport.y()+8;
         toolbar=session ? reservePanel(map,new View(barX,barY,Math.max(0,Math.min(220,width-16)),23)) : null;
@@ -416,8 +434,19 @@ public final class LogisticsMapOverlay {
         }
         renderRoute(g,map,dimension,viewport);
         int radius = map.markerRadius();
-        Iterable<CompoundTag> displayed=session ? directory.values() : List.of(selection);
-        if(session && trade!=null && selection!=null) displayed=com.google.common.collect.Iterables.concat(displayed,List.of(selection));
+        Iterable<CompoundTag> displayed = directory.values();
+        if (!session) {
+            var trains = new ArrayList<CompoundTag>();
+            for (var marker : directory.values()) {
+                if (!"train".equals(marker.getString("Kind"))) continue;
+                if (selection != null && selection.hasUUID("Id") && selection.getUUID("Id").equals(marker.getUUID("Id"))) continue;
+                trains.add(marker);
+            }
+            if (selection != null) trains.add(selection);
+            displayed = trains;
+        } else if (trade != null && selection != null) {
+            displayed = com.google.common.collect.Iterables.concat(displayed, List.of(selection));
+        }
         for(var marker:displayed){
             var location=marker.getCompound("Location");String kind=marker.getString("Kind");
             if(session && !LAYERS.contains(kind) && !(trade!=null && marker==selection))continue;
@@ -591,7 +620,7 @@ public final class LogisticsMapOverlay {
             }
             return false;
         }
-        if(!visible||!hasDirectory(mapDimension)||button!=0||activeViewport==null||!activeViewport.contains(x,y))return false;
+        if(!visible||!hasSnapshot(mapDimension)||button!=0||activeViewport==null||!activeViewport.contains(x,y))return false;
         var panel=topPanel(x,y);
         if(toolbar!=null && panel==toolbar && x<barX+KINDS.length*27) {
             String kind=KINDS[(int)((x-barX)/27)];
@@ -618,8 +647,17 @@ public final class LogisticsMapOverlay {
 
     public static boolean canOpenObject(UUID id, ResourceLocation dimension) {
         if(AtlasTradeDirectory.row(id,dimension)!=null)return true;
-        var marker=hasDirectory(dimension)?directory.get(id):null;
-        return marker!=null && (!"station".equals(marker.getString("Kind")) || marker.hasUUID("OpenId"));
+        return canOpenMarker(marker(id,dimension));
+    }
+
+    static boolean canOpenMarker(CompoundTag marker) {
+        if (marker == null) return false;
+        return switch (marker.getString("Kind")) {
+            // Legacy servers only sent trains the viewer could access.
+            case "train" -> !marker.contains("CanOpen") || marker.getBoolean("CanOpen");
+            case "station" -> marker.hasUUID("OpenId");
+            default -> true;
+        };
     }
 
     public static void openObject(UUID id, ResourceLocation dimension) {

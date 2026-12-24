@@ -221,6 +221,17 @@ public final class CampaignClientQA {
         note("respawn verified: hotbar, 19 copper, armor, offhand");
     }
 
+    private static void finishReport(MinecraftServer server) {
+        var book=WarService.book(server);
+        var online=WarService.presence(server,book);
+        long now=System.currentTimeMillis();
+        var war=book.view(eastOwner,DIM,online,now,"view").mine();
+        check(war!=null && war.id().equals(observed.mine().id()),"campaign changed during respawn");
+        var reply=book.action(WarView.Action.SURRENDER,eastOwner,DIM,war.id(),war.revision(),null,online,now);
+        check(reply.equals("ok"),"surrender failed "+reply);
+        WarService.announce(server,book,online,now);
+    }
+
     @SubscribeEvent public static void frame(RenderFrameEvent.Post event) { frames++; }
 
     @SubscribeEvent public static void playerTest(ClientTickEvent.Post event) {
@@ -370,6 +381,53 @@ public final class CampaignClientQA {
                     if (ticks<14) return;
                     snap(mc,"08-respawn");
                     mc.setScreen(null);
+                    execute(mc,CampaignClientQA::finishReport);
+                    enter(14);
+                }
+                case 14 -> {
+                    if(!ready || ticks<32 || frames<5)return;
+                    check(mc.screen==null,"the public bulletin took keyboard focus");
+                    snap(mc,"09-public-result");
+                    mc.player.connection.sendCommand("war report "+observed.mine().id());
+                    enter(15);
+                }
+                case 15 -> {
+                    if(!(mc.screen instanceof WarCampaignScreen screen)
+                            || field(WarCampaignScreen.class,"awaiting").getBoolean(screen))return;
+                    var target=WarCampaignScreen.class;
+                    var battle=(WarView.Battle)field(target,"battle").get(screen);
+                    check(battle!=null && battle.id().equals(observed.mine().id()) && battle.phase()==WarView.Phase.FINISHED
+                            && field(target,"finale").get(screen)!=null && field(target,"tab").getInt(screen)==0,
+                            "report did not open the signed campaign outcome");
+                    enter(16);
+                }
+                case 16 -> {
+                    if(ticks<20 || frames<5)return;
+                    snap(mc,"10-war-report");
+                    note("real public notification, /war report command, on-demand campaign and resident victory");
+                    int w=Math.min(815,mc.screen.width-12),h=Math.min(476,mc.screen.height-12);
+                    check(mc.screen.mouseClicked((mc.screen.width-w)/2+w-140,(mc.screen.height-h)/2+17,0)
+                            && mc.screen instanceof WarChronicleScreen,"report link to chronicle");
+                    enter(17);
+                }
+                case 17 -> {
+                    if(!(mc.screen instanceof WarChronicleScreen screen)
+                            || field(WarChronicleScreen.class,"awaiting").getBoolean(screen) || ticks<18 || frames<4)return;
+                    var edition=(WarChronicle.Page)field(WarChronicleScreen.class,"page").get(screen);
+                    check(edition!=null && edition.issue()!=null && edition.report() && edition.issue().war().equals(observed.mine().id())
+                            && edition.issue().end()>0 && edition.player().equals(mc.player.getUUID()),"wrong public edition");
+                    snap(mc,"11-gazette");
+                    int w=Math.min(screen.width-26,750),h=Math.min(screen.height-26,402);
+                    check(screen.mouseClicked((screen.width-w)/2+w-50,(screen.height-h)/2+9,0)
+                            && field(WarChronicleScreen.class,"shelf").getBoolean(screen),"award tab");
+                    enter(18);
+                }
+                case 18 -> {
+                    if(ticks<15 || frames<4)return;
+                    snap(mc,"12-medals");
+                    mc.screen.onClose();
+                    check(mc.screen instanceof WarCampaignScreen,"chronicle back navigation");
+                    note("PASS campaign report -> gazette via server -> player medal case -> report");
                     note("PASS");
                     stage=-1;
                     mc.stop();

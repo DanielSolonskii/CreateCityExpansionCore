@@ -27,10 +27,11 @@ public final class CenterDetailsScreen extends Screen implements CenterResponseS
         addRenderableWidget(new ActionButton(left,height-38,secondary,24,tr("back"),this::onClose).hint(tr("setup_route.back_hint")));
         addRenderableWidget(new ActionButton(left+secondary+8,height-38,secondary,24,tr(row.hasUUID("OpenId")?"ui.open_linked":"map"),()->{if(row.hasUUID("OpenId")&&!row.getString("OpenKind").isBlank()){parent.focusObject(row.getString("OpenKind"),row.getUUID("OpenId"));minecraft.setScreen(parent);}else LogisticsMapOverlay.open(parent,row);})).hint(tr(row.hasUUID("OpenId")?"ui.open_linked_hint":"map_hint"));
         int ax=left+secondary*2+16;
-        actions=addRenderableWidget(new ActionButton(ax,height-38,secondary,24,
+        int actionWidth=Math.max(secondary,Math.min(90,font.width(tr("actions"))+12));
+        actions=addRenderableWidget(new ActionButton(ax,height-38,actionWidth,24,
                 LogisticsCenterScreen.desk("more"),()->minecraft.setScreen(new CenterActionsScreen(parent,parent.snapshot())))
                 .hint(tr("home.actions_help")));
-        int sx=ax+secondary+6;
+        int sx=ax+actionWidth+6;
         shortcut=addRenderableWidget(new ActionButton(sx,height-38,left+panelWidth-sx,24,tr("actions"),()->{
             if(!parent.ready(id))return;
             var form=FreightDesk.form(parent.snapshot(),FreightDesk.next(row,parent.intent()));
@@ -80,7 +81,14 @@ public final class CenterDetailsScreen extends Screen implements CenterResponseS
                         && "postbox".equals(part.getString("Label")) && "MISSING".equals(part.getString("State")));
             }
             g.hLine(left+14,left+panelWidth-16,y+2,EDGE);y+=16;
+            if ("shipment".equals(row.getString("Kind"))) {
+                // The route diagram already presents both endpoints and the unit counters.
+                for (String key : java.util.List.of("SourceName","DestinationName","Packaged","Delivered"))
+                    details.remove(key);
+                if (details.getInt("Recovered")==0) details.remove("Recovered");
+            }
             for(var field:fields(details)){
+            if ("shipment".equals(row.getString("Kind")) && field.label().equals(text("state"))) continue;
             icon(g,left+14,y,field.icon(),MUTED);var label=Component.literal(field.label());g.drawWordWrap(font,label,left+33,y,panelWidth-49,MUTED);
             y+=font.wordWrapHeight(label,panelWidth-49)+6;y=wrapped(g,field.value(),y,TEXT)+12;
         }

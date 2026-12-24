@@ -91,6 +91,7 @@ public final class WarCodec {
         t.putLong("Restoration",b.restoration());
         t.putLong("Debt",b.debt());
         if (b.reparations()) t.putBoolean("Reparations",true);
+        if (b.dominance()!=null) t.put("Dominance",b.dominance().save());
         var f=b.field();
         if (!f.equals(Field.NONE)) {
             t.putString("FieldStatus",f.status());
@@ -134,7 +135,7 @@ public final class WarCodec {
                         t.contains("Tariff")?t.getLong("Tariff"):t.getLong("Cost")):null,
                 t.getBoolean("Negotiated"),t.getBoolean("Reparations"),
                 new Field(t.getString("FieldStatus"),t.getLong("FieldRemaining"),optional(t,"Absent"),
-                        t.getLong("AbsentSince"),t.getBoolean("EndRequested")));
+                        t.getLong("AbsentSince"),t.getBoolean("EndRequested")),WarDominance.load(t));
     }
 
     public static CompoundTag encode(WarView view) {
@@ -173,6 +174,9 @@ public final class WarCodec {
             t.putLong("Retry",s.retryAt());
             t.putLong("Truce",s.truceUntil());
             t.putLong("Recovery",s.recoveryUntil());
+            if (s.forcedCash()) t.putBoolean("ForcedCash",true);
+            if(s.city())t.putBoolean("CitySide",true);
+            if(s.parent()!=null)t.putUUID("ParentState",s.parent());
             sides.add(t);
         }
         data.put("Sides",sides);
@@ -189,7 +193,8 @@ public final class WarCodec {
             sides.add(new Side(t.getUUID("Id"),t.getString("Name"),t.getInt("Color"),t.getInt("Plots"),
                     t.getInt("Online"),t.getBoolean("Neighbour"),t.getBoolean("Busy"),
                     t.getInt("Marks"),t.getBoolean("Neutral"),t.getInt("Refused"),t.getInt("Received"),t.getLong("Retry"),
-                    t.getLong("Truce"),t.getLong("Recovery")));
+                    t.getLong("Truce"),t.getLong("Recovery"),t.getBoolean("ForcedCash"),
+                    t.getBoolean("CitySide"),optional(t,"ParentState")));
         }
         var wars=new ArrayList<Battle>();
         for (Tag entry:data.getList("Battles",Tag.TAG_COMPOUND)) wars.add(battle(dim,(CompoundTag)entry));

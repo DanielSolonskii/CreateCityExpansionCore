@@ -17,11 +17,8 @@ pub fn menu_action(app:&AppHandle,id:&str) {
 pub fn job_notice(app:&AppHandle,status:&crate::game::GameStatus){
     if let Some(w)=app.get_webview_window("main"){if w.is_focused().unwrap_or(false){return;}}
     use crate::game::Phase;
-    match status.state {
-        Phase::RUNNING => crate::windows_notice::show(app, "Minecraft запущен", "Приятной игры в Моржеграде!", false),
-        Phase::FAILED => crate::windows_notice::show(app, "Не удалось запустить игру", "Откройте лаунчер, чтобы узнать причину.", true),
-        Phase::STOPPED => crate::desktop::notify(app, crate::desktop::Notice::Ready),
-        _ => {}
+    if matches!(status.state, Phase::FAILED) {
+        crate::windows_notice::show(app, "Не удалось запустить Minecraft", "Подробности в лаунчере.", true);
     }
 }
 pub fn setup(app:&mut tauri::App)->Result<(),Box<dyn std::error::Error>> {

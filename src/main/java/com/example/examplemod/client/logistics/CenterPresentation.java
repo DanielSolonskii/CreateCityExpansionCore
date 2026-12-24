@@ -16,13 +16,7 @@ public final class CenterPresentation {
     public static boolean problem(String status) { return PROBLEMS.contains(status); }
     public static boolean timedOut(long sent, long now) { return now - sent >= RESPONSE_TIMEOUT_MS; }
     static int parcelUnits(ListTag items) {
-        int units = 0;
-        for (int i = 0; i < items.size(); i++) {
-            var item = items.getCompound(i);
-            // ItemStack's codec omits the default count of one.
-            if (!item.getString("id").isBlank()) units += item.contains("count", Tag.TAG_ANY_NUMERIC) ? item.getInt("count") : 1;
-        }
-        return units;
+        return com.example.examplemod.cargo.CargoDeliveryReceipts.parcelUnits(items);
     }
 
     static CompoundTag defaultDestination(String counter, List<CompoundTag> pickups, List<CompoundTag> warehouses) {

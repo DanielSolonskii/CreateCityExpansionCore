@@ -5,6 +5,10 @@ import com.example.examplemod.economy.EconomyManager;
 import com.simibubi.create.content.trains.RailwaySavedData;
 import com.simibubi.create.content.trains.entity.Train;
 import com.simibubi.create.content.trains.graph.DiscoveredPath;
+import com.simibubi.create.content.trains.graph.TrackGraph;
+import com.simibubi.create.content.trains.graph.TrackNode;
+import net.createmod.catnip.data.Couple;
+import net.createmod.catnip.data.Pair;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
@@ -78,6 +82,31 @@ public final class PublicFleetRegistry extends SavedData {
     }
     public void disable(ServerPlayer actor,UUID id){var old=services.get(id);var registration=CargoTrainRegistry.find(actor.getServer(),id).orElse(null);if(old==null||!(registration==null?old.owner():CargoOwners.get(actor.getServer()).owner("train/"+id,registration.ownerId())).manages(actor.getServer(),actor.getUUID()))throw new IllegalArgumentException("fleet_permission");services.put(id,new Service(id,old.owner(),old.home(),old.name(),old.rate(),old.dispatchFee(),false));setDirty();}
     public boolean hasJob(UUID id){var j=jobs.get(id);return j!=null&&!j.getString("Phase").equals("DONE");}
+
+    /** Create plans wheels from the rear towards the front. Check the leading wheel in the
+     * direction of the scheduled leg, before Create clears the derailed flag. */
+    public boolean canRerail(MinecraftServer server, UUID train, TrackGraph graph,
+                             List<Pair<Couple<TrackNode>,Double>> wheels) {
+        if (!hasJob(train)) return true;
+        if (wheels.isEmpty()) return false;
+        var job=jobs.get(train);
+        var order=job.getUUID("Shipment");
+        var phase=pathPhase(job);
+        var tolls=EconomyManager.get(server.overworld()).roadTolls();
+        var route=tolls.headPath(order,phase).orElseGet(()->path(job));
+        var destination=CargoRailConnections.station(server,route.destination());
+        if (destination==null || destination.graph()!=graph) return false;
+        if (route.segments().isEmpty()) return true;
+        var head=route.backwards()?wheels.getFirst():wheels.getLast();
+        var nodes=head.getFirst();
+        var a=route.backwards()?nodes.getSecond():nodes.getFirst();
+        var b=route.backwards()?nodes.getFirst():nodes.getSecond();
+        var edge=graph.getConnectionsFrom(a).get(b);
+        if (edge==null) return false;
+        double position=route.backwards()?edge.getLength()-head.getSecond():head.getSecond();
+        boolean operatorCost=job.getCompound("Trip").getCompound("Phases").getCompound(phase).getBoolean("OperatorCost");
+        return tolls.canRerail(order,phase,route,RailRoutes.Node.of(a),RailRoutes.Node.of(b),position,operatorCost);
+    }
     public Optional<UUID> shipment(UUID train){var job=jobs.get(train);return job==null||job.getString("Phase").equals("DONE")?Optional.empty():Optional.of(job.getUUID("Shipment"));}
     public String state(MinecraftServer s,Service service){
         return readiness(s,service,CargoShipmentRegistry.get(s).inUse("train",service.train())).status();
@@ -181,7 +210,13 @@ public final class PublicFleetRegistry extends SavedData {
         putPhase(phases,phase,path,meter,book,null);
     }
     private static void putPhase(CompoundTag phases,String phase,RailRoutes.Path path,RailRoutes.Path meter,RailTollBook book,OwnerRef payer){var t=new CompoundTag();t.put("Path",path.save());t.put("MeterPath",meter.save());var fees=new ListTag();for(int i=0;i<meter.segments().size();i++)for(var c:book.quotedCharges(meter.segments().get(i).span(),payer)){var v=new CompoundTag();v.putInt("Segment",i);v.putUUID("Road",c.road());v.put("Creditor",c.creditor().save());v.putLong("Revision",c.revision());v.putLong("Rate",c.rate());v.put("Span",c.span().save());fees.add(v);}t.put("Charges",fees);phases.put(phase,t);}
-    public void prepare(MinecraftServer s,CargoShipmentRegistry.Shipment shipment){var trip=shipment.trip();if(!trip.getBoolean("Fleet"))return;UUID train=trip.getUUID("Train");var old=jobs.get(train);if(old!=null&&MasterStoreConvoy.carries(old,shipment.id()))return;
+    public void prepare(MinecraftServer s,CargoShipmentRegistry.Shipment shipment) {
+        if (!shipment.fleet()) return;
+        UUID train=shipment.fleetTrain();
+        var old=jobs.get(train);
+        if (old!=null && MasterStoreConvoy.carries(old,shipment.id())) return;
+        // A new job needs its own mutable copy for replanning. Repeated dispatch checks do not.
+        var trip=shipment.trip();
         var manifest = trip.getList("BasketShipments", Tag.TAG_INT_ARRAY);
         if (!manifest.isEmpty() && !NbtUtils.loadUUID(manifest.getFirst()).equals(shipment.id())) {
             var leader = CargoShipmentRegistry.get(s).find(NbtUtils.loadUUID(manifest.getFirst())).orElseThrow();
@@ -196,14 +231,35 @@ public final class PublicFleetRegistry extends SavedData {
     private static boolean owned(MinecraftServer s,Train train,CompoundTag job){return train.runtime.getSchedule()!=null&&job.contains("Schedule")&&CargoSchedulePlan.shape(train.runtime.getSchedule().write(s.registryAccess())).equals(job.getCompound("Schedule"));}
     private static boolean authority(MinecraftServer s,Train train,CompoundTag job){var registration=CargoTrainRegistry.find(s,train.id).orElse(null);var owner=OwnerRef.load(job.getCompound("Trip").getCompound("Carrier"));return registration!=null&&CargoOwners.get(s).owner("train/"+train.id,registration.ownerId()).equals(owner)&&CargoPackageAssignment.mayAssignTrain(s,owner,train.id);}
     private static String pathPhase(CompoundTag job){String phase=job.getString("Phase");return phase.equals("LOADING")?"APPROACH":phase.equals("UNLOADING")?"DELIVERY"+job.getInt("Cycle"):phase.equals("DELIVERY")||phase.equals("REPOSITION")?phase+job.getInt("Cycle"):phase;}
-    private static RailRoutes.Path path(CompoundTag job){return RailRoutes.Path.load(job.getCompound("Trip").getCompound("Phases").getCompound(pathPhase(job)).getCompound("Path"));}
+    private static CompoundTag pathData(CompoundTag job) {
+        return job.getCompound("Trip").getCompound("Phases").getCompound(pathPhase(job)).getCompound("Path");
+    }
+    private static RailRoutes.Path path(CompoundTag job){return RailRoutes.Path.load(pathData(job));}
     public DiscoveredPath navigation(MinecraftServer s,Train train){var job=jobs.get(train.id);if(job==null||job.getString("Phase").equals("DONE")||train.manualTick||!owned(s,train,job)||!authority(s,train,job))return null;try{return RailRoutes.nativePath(s,train,EconomyManager.get(s.overworld()).roadTolls().headPath(job.getUUID("Shipment"),pathPhase(job)).orElseGet(()->path(job)));}catch(RuntimeException invalid){job.putString("Problem","rail_route_changed");setDirty();return null;}}
-    public com.simibubi.create.content.trains.entity.TravellingPoint proofHead(Train train){var job=jobs.get(train.id);if(job==null||job.getString("Phase").equals("DONE")||job.getString("Phase").equals("LOADING")||train.carriages.isEmpty())return null;return path(job).backwards()?train.carriages.getLast().getTrailingPoint():train.carriages.getFirst().getLeadingPoint();}
+    static boolean proofBackwards(CompoundTag job) {
+        // Called once per moving carriage. Dispatch and navigation still validate the full path.
+        var path=pathData(job);
+        if (!path.hasUUID("Destination")) throw new IllegalArgumentException("rail_path_invalid");
+        return path.getBoolean("Backwards");
+    }
+    public com.simibubi.create.content.trains.entity.TravellingPoint proofHead(Train train) {
+        var job=jobs.get(train.id);
+        if (job==null || job.getString("Phase").equals("DONE") || job.getString("Phase").equals("LOADING")
+                || train.carriages.isEmpty()) return null;
+        return proofBackwards(job) ? train.carriages.getLast().getTrailingPoint() : train.carriages.getFirst().getLeadingPoint();
+    }
     private void anchorHead(MinecraftServer s,Train train,CompoundTag job){String phase=pathPhase(job);var data=job.getCompound("Trip").getCompound("Phases").getCompound(phase);var book=EconomyManager.get(s.overworld()).roadTolls();if(data.getBoolean("OperatorCost")||book.headPath(job.getUUID("Shipment"),phase).isPresent())return;var approved=path(job);var station=train.getCurrentStation();UUID expected=phase.equals("APPROACH")?job.hasUUID("OriginStation")?job.getUUID("OriginStation"):null:phase.startsWith("DELIVERY")?job.getCompound("Trip").getUUID("SourceStation"):job.getCompound("Trip").getUUID("DestinationStation");if(station==null||expected!=null&&!station.id.equals(expected))throw new IllegalArgumentException("fleet_phase_start_changed");
         if(approved.segments().isEmpty()){if(!station.id.equals(approved.destination()))throw new IllegalArgumentException("fleet_phase_start_changed");book.anchorHead(job.getUUID("Shipment"),phase,approved);return;}var point=approved.backwards()?train.carriages.getLast().getTrailingPoint():train.carriages.getFirst().getLeadingPoint();var a=approved.backwards()?point.node2:point.node1;var b=approved.backwards()?point.node1:point.node2;var first=approved.segments().getFirst();if(!first.a().equals(RailRoutes.Node.of(a))||!first.b().equals(RailRoutes.Node.of(b)))throw new IllegalArgumentException("fleet_phase_start_changed");var edge=train.graph.getConnectionsFrom(a).get(b);double from=approved.backwards()?edge.getLength()-point.position:point.position;if(from<0||from>first.to())throw new IllegalArgumentException("fleet_phase_start_changed");var span=RailGeometry.span(train.graph,edge,from,first.to());var segments=new ArrayList<>(approved.segments());segments.set(0,new RailRoutes.Segment(first.a(),first.b(),from,first.to(),span));double distance=approved.distance()-(first.span().to()-first.span().from())+span.to()-span.from();book.anchorHead(job.getUUID("Shipment"),phase,new RailRoutes.Path(approved.destination(),approved.backwards(),segments,distance));
     }
     public void observeHead(MinecraftServer s,Train train,RailRoutes.Node a,RailRoutes.Node b,double from,double to,RailGeometry.Span actual){var job=jobs.get(train.id);if(job==null||train.manualTick||!authority(s,train,job)||!owned(s,train,job)||job.getString("Phase").equals("DONE")||job.getString("Phase").equals("LOADING"))return;String phase=pathPhase(job);if(job.getCompound("Trip").getCompound("Phases").getCompound(phase).getBoolean("OperatorCost"))return;var book=EconomyManager.get(s.overworld()).roadTolls();var approved=book.headPath(job.getUUID("Shipment"),phase).orElse(null);if(approved==null)return;var movementA=to>=from?a:b;var movementB=to>=from?b:a;for(int i=book.headCursor(job.getUUID("Shipment"),phase);i<approved.segments().size();i++){var segment=approved.segments().get(i);if(segment.a().equals(movementA)&&segment.b().equals(movementB)&&segment.span().overlap(actual)>=actual.to()-actual.from()-.00001){book.headTravel(job.getUUID("Shipment"),phase,i,actual);return;}}}
-    public boolean prepared(MinecraftServer s,CargoShipmentRegistry.Shipment shipment){var job=jobs.get(shipment.trip().getUUID("Train"));var train=job==null?null:RailwaySavedData.load(s).getTrains().get(shipment.trip().getUUID("Train"));return job!=null&&train!=null&&job.getString("Problem").isBlank()&&MasterStoreConvoy.carries(job,shipment.id())&&owned(s,train,job);}
+    public boolean prepared(MinecraftServer s,CargoShipmentRegistry.Shipment shipment) {
+        UUID trainId=shipment.fleetTrain();
+        var job=jobs.get(trainId);
+        if (job==null) return false;
+        var train=RailwaySavedData.load(s).getTrains().get(trainId);
+        return train!=null && job.getString("Problem").isBlank()
+                && MasterStoreConvoy.carries(job,shipment.id()) && owned(s,train,job);
+    }
     public boolean complete(UUID shipment){return completed.contains(shipment)||jobs.values().stream().anyMatch(j->MasterStoreConvoy.carries(j,shipment)&&j.getString("Phase").equals("DONE"));}
     public String progress(UUID shipment){return jobs.values().stream().filter(j->MasterStoreConvoy.carries(j,shipment)).map(j->j.getString("Problem").isBlank()?"CHARTER_"+j.getString("Phase"):j.getString("Problem")).findFirst().orElse("");}
     public String warning(UUID shipment){return jobs.values().stream().filter(j->MasterStoreConvoy.carries(j,shipment)).map(j->j.getString("Warning")).findFirst().orElse("");}
@@ -219,6 +275,19 @@ public final class PublicFleetRegistry extends SavedData {
         if (!"LOADING".equals(job.getString("Phase")) || !job.contains("Problem")) return false;
         job.remove("Problem");
         return true;
+    }
+
+    // A multi-item basket is packaged incrementally. The grace period is time
+    // without another boarding, not time since the locomotive reached the platform.
+    static boolean canDepartLoaded(CompoundTag job, MasterStoreConvoy.Load load, boolean space, long now) {
+        int boarded=load.boarded();
+        if(boarded<=load.unloaded())return false;
+        if(boarded>=load.total()||!space)return true;
+        if(boarded>job.getInt("LastBoarded")){
+            job.putInt("LastBoarded",boarded);
+            job.putLong("WaitSince",now);
+        }
+        return now-job.getLong("WaitSince")>=100;
     }
 
     private static void setPaused(MinecraftServer server, Train train, boolean paused) {
@@ -238,7 +307,12 @@ public final class PublicFleetRegistry extends SavedData {
             if(order.state()==CargoCommerceBook.State.REFUNDED){if(owned(s,train,job))setPaused(s,train,true);if(EconomyManager.get(s.overworld()).roadTolls().finishTrip(shipment.id()))phase(s,job,"DONE");continue;}
             if(order.state()==CargoCommerceBook.State.CANCELLED&&!job.getString("Phase").equals("RETURN"))phase(s,job,"RETURN");
             if(order.state()==CargoCommerceBook.State.CANCELLING&&shipment.cancellationResolved()&&!job.getString("Phase").equals("RETURN"))cancelReturn(s,train,job);
-            if(train.invalid||train.derailed||train.manualTick||!authority(s,train,job))throw new IllegalArgumentException("charter_not_ready");
+            if (train.derailed && !train.invalid) {
+                if (owned(s,train,job)) setPaused(s,train,true);
+                if (job.getString("Problem").isBlank()) reportProblem(job,"train_derailed");
+                continue;
+            }
+            if(train.invalid||train.manualTick||!authority(s,train,job))throw new IllegalArgumentException("charter_not_ready");
             if(order.state()!=CargoCommerceBook.State.CANCELLED&&!(order.state()==CargoCommerceBook.State.CANCELLING&&shipment.cancellationResolved())&&(shipment.stage()==CargoShipmentRegistry.Stage.BLOCKED||shipment.stage()==CargoShipmentRegistry.Stage.FAILED||shipment.cancellationRequested())){if(owned(s,train,job))setPaused(s,train,true);continue;}
             String phase=job.getString("Phase");var route=path(job);var station=CargoRailConnections.station(s,route.destination());if(station==null||!RailRoutes.valid(s,route))throw new IllegalArgumentException("rail_route_changed");
             if(!phase.equals("LOADING"))anchorHead(s,train,job);
@@ -246,15 +320,27 @@ public final class PublicFleetRegistry extends SavedData {
             var schedule=CargoSchedules.build(s.registryAccess(),List.of(station.station().name),86400);schedule.cyclic=false;var shape=CargoSchedulePlan.shape(schedule.write(s.registryAccess()));
             if(train.runtime.getSchedule()==null||!job.getCompound("Schedule").equals(shape)){job.put("Schedule",shape);train.runtime.setSchedule(schedule,true);RailwaySavedData.load(s).setDirty();setDirty();}
             boolean arrived = train.getCurrentStation()!=null && train.getCurrentStation().id.equals(route.destination());
+            // Old saves used charter_not_ready for a derailment. Clear it only after revalidating this job.
+            if (job.getString("Problem").equals("train_derailed") || job.getString("Problem").equals("charter_not_ready")) {
+                job.remove("Problem");
+                setDirty();
+            }
             setPaused(s, train, arrived);
             if (!arrived) continue;
             if (resumeLoading(job)) setDirty();
             if(phase.equals("APPROACH")||phase.equals("REPOSITION")){payPhase(s,job,pathPhase(job));if(phase.equals("REPOSITION"))job.putInt("Cycle",job.getInt("Cycle")+1);phase(s,job,"LOADING");job.putLong("WaitSince",s.overworld().getGameTime());continue;}
             if(phase.equals("LOADING")){
                 var load=MasterStoreConvoy.load(s,job,train.id);
-                int boarded=load.boarded();
-                if(boarded<=load.unloaded())continue;
-                if(boarded<load.total()&&packageSlots(train)>0&&s.overworld().getGameTime()-job.getLong("WaitSince")<100)continue;job.putInt("LoadTarget",boarded);phase(s,job,"DELIVERY");continue;}
+                int previous=job.getInt("LastBoarded");
+                if(!canDepartLoaded(job,load,packageSlots(train)>0,s.overworld().getGameTime())){
+                    if(previous!=job.getInt("LastBoarded"))setDirty();
+                    continue;
+                }
+                job.remove("LastBoarded");
+                job.putInt("LoadTarget",load.boarded());
+                phase(s,job,"DELIVERY");
+                continue;
+            }
             if(phase.equals("DELIVERY")){
                 var load=MasterStoreConvoy.load(s,job,train.id);
                 if(load.unloaded()<job.getInt("LoadTarget"))continue;

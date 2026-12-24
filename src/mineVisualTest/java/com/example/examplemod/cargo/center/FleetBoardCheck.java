@@ -65,8 +65,85 @@ public final class FleetBoardCheck {
         require(paid.complete(shipment) && !paid.acceptsCargo(shipment, train), "done charter settles and releases train");
     }
 
+    private static void verifyFleetDirection() {
+        var job = new CompoundTag();
+        var trip = new CompoundTag();
+        var phases = new CompoundTag();
+        job.put("Trip", trip);
+        trip.put("Phases", phases);
+        var forward = new RailRoutes.Path(UUID.randomUUID(), false, List.of(), 0).save();
+        var reverse = new RailRoutes.Path(UUID.randomUUID(), true, List.of(), 0).save();
+        for (String phase : List.of("APPROACH", "DELIVERY0", "DELIVERY1", "REPOSITION1", "RETURN")) {
+            var data = new CompoundTag();
+            boolean backwards = phase.equals("DELIVERY1") || phase.equals("RETURN");
+            data.put("Path", (backwards ? reverse : forward).copy());
+            data.put("MeterPath", (backwards ? forward : reverse).copy());
+            phases.put(phase, data);
+        }
+        job.putString("Phase", "DELIVERY");
+        require(!PublicFleetRegistry.proofBackwards(job), "first delivery follows the physical path, not the meter");
+        job.putInt("Cycle", 1);
+        require(PublicFleetRegistry.proofBackwards(job), "next delivery can reverse direction");
+        job.putString("Phase", "UNLOADING");
+        require(PublicFleetRegistry.proofBackwards(job.copy()), "reload keeps the current delivery direction");
+        job.putString("Phase", "REPOSITION");
+        require(!PublicFleetRegistry.proofBackwards(job), "reposition uses its own path");
+        job.putString("Phase", "RETURN");
+        var home = phases.getCompound("RETURN");
+        home.remove("MeterPath");
+        require(PublicFleetRegistry.proofBackwards(job), "legacy return path has no separate meter");
+        home.put("Path", forward.copy());
+        home.getCompound("Path").remove("Backwards");
+        require(!PublicFleetRegistry.proofBackwards(job), "replanning replaces the path, absent flag defaults to forward");
+        home.remove("Path");
+        boolean rejected = false;
+        try { PublicFleetRegistry.proofBackwards(job); }
+        catch (IllegalArgumentException invalid) { rejected = true; }
+        require(rejected, "a missing path must not silently switch to forward travel");
+    }
+
+    private static void verifyRouteMetadata() {
+        var empty = new CargoRoutePlanner.Route(List.of(), 0);
+        require(!empty.fleet() && empty.preference() == CargoRoutePlanner.Preference.CHEAPEST
+                && empty.carrierPhases().isEmpty() && CargoFulfillment.fees(null, empty).isEmpty(),
+                "local route has no carrier or phases");
+        var carrier = OwnerRef.player(UUID.randomUUID());
+        var phases = new CompoundTag();
+        phases.putLong("APPROACH", 7);
+        phases.putLong("RETURN", 5);
+        var plan = new CompoundTag();
+        plan.putBoolean("Fleet", true);
+        plan.putString("Preference", "FASTEST");
+        plan.put("Carrier", carrier.save());
+        plan.put("CarrierPhases", phases);
+        var train = UUID.randomUUID();
+        var a = new CargoRoutePlanner.Leg(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), train, 7);
+        var b = new CargoRoutePlanner.Leg(UUID.randomUUID(), a.next(), UUID.randomUUID(), train, 5);
+        var route = new CargoRoutePlanner.Route(List.of(a, b), 12, plan);
+        phases.putLong("APPROACH", 100);
+        plan.remove("Carrier");
+        route.trip().getCompound("CarrierPhases").remove("RETURN");
+        require(route.fleet() && route.fleetCarrier().equals(carrier)
+                && route.preference() == CargoRoutePlanner.Preference.FASTEST, "frozen route terms");
+        require(route.carrierPhases().equals(Map.of("APPROACH", 7L, "RETURN", 5L)), "frozen carrier payments");
+        require(CargoFulfillment.fees(null, route).equals(List.of(
+                new CargoCommerceBook.Fee(a.line(), 0, carrier, 7),
+                new CargoCommerceBook.Fee(b.line(), 1, carrier, 5))), "one carrier and distinct leg tariffs");
+    }
+
     public static void main(String[] args) {
+        verifyRouteMetadata();
         verifyCharterRecovery();
+        verifyFleetDirection();
+        var loadingJob=new CompoundTag();
+        require(!PublicFleetRegistry.canDepartLoaded(loadingJob,new MasterStoreConvoy.Load(0,0,19),false,100),"empty train stays at customs");
+        require(!PublicFleetRegistry.canDepartLoaded(loadingJob,new MasterStoreConvoy.Load(4,0,19),true,100),"wait for basket after first parcel");
+        require(!PublicFleetRegistry.canDepartLoaded(loadingJob,new MasterStoreConvoy.Load(16,0,19),true,200),"boarding at the old deadline extends the wait");
+        require(!PublicFleetRegistry.canDepartLoaded(loadingJob.copy(),new MasterStoreConvoy.Load(16,0,19),true,280),"a saved loading job waits through a packaging gap");
+        require(PublicFleetRegistry.canDepartLoaded(loadingJob.copy(),new MasterStoreConvoy.Load(16,0,19),true,300),"stalled partial load can still run another cycle");
+        require(PublicFleetRegistry.canDepartLoaded(loadingJob.copy(),new MasterStoreConvoy.Load(16,0,19),false,220),"a full train can leave");
+        require(PublicFleetRegistry.canDepartLoaded(loadingJob,new MasterStoreConvoy.Load(19,0,19),true,220),"all cargo on board permits immediate departure");
+        require(!PublicFleetRegistry.canDepartLoaded(loadingJob,new MasterStoreConvoy.Load(16,16,19),true,400),"previously unloaded cargo cannot dispatch an empty second cycle");
         var owner=OwnerRef.player(UUID.randomUUID());
         var buyer=OwnerRef.player(UUID.randomUUID());
         var stranger=OwnerRef.player(UUID.randomUUID());

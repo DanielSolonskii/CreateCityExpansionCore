@@ -173,9 +173,24 @@ public final class CargoWorkflowCheck {
         book.block(attempted, "Create request interrupted");
         book.requestCancellation(attempted);
         var ambiguous = loadShipment(attempted, lookup, item, "BLOCKED", "charter_dispatch_blocked", false, 0);
+        require(!ambiguous.resumeCharter(ambiguous.find(attempted).orElseThrow(), CargoCommerceBook.State.ATTEMPTED),
+                "repair cannot replay a native packaging request without evidence");
+        var damaged = loadShipment(attempted, lookup, item, "BLOCKED", "charter_dispatch_blocked", true, 1);
+        var freight = damaged.find(attempted).orElseThrow();
+        require(!damaged.resumeCharter(freight,CargoCommerceBook.State.CANCELLING)
+                && damaged.resumeCharter(freight,CargoCommerceBook.State.ATTEMPTED)
+                && !damaged.resumeCharter(freight,CargoCommerceBook.State.ATTEMPTED)
+                && freight.delivered()==1 && freight.packagingClaimed() && freight.problem().isEmpty(),
+                "repair preserves physical receipts and resumes once");
+        var waiting = loadShipment(attempted, lookup, item, "BLOCKED", "charter_dispatch_blocked", false, 0);
+        require(waiting.resumeCharter(waiting.find(attempted).orElseThrow(),CargoCommerceBook.State.HELD)
+                && waiting.find(attempted).orElseThrow().stage()==CargoShipmentRegistry.Stage.REQUESTED,
+                "a previously blocked pickup with no request is still awaiting dispatch");
         require(!CargoFulfillment.reconcileOrder(book, tolls, ambiguous, book.order(attempted).orElseThrow(), ambiguous.find(attempted).orElseThrow())
                 && accounts.balance(payer) == 990, "an untracked native request never authorizes a refund");
         var claimed = loadShipment(attempted, lookup, item, "BLOCKED", "master_buffer_unavailable", true, 0);
+        require(!claimed.resumeCharter(claimed.find(attempted).orElseThrow(), CargoCommerceBook.State.HELD),
+                "train repair cannot clear a warehouse fault");
         require(!book.refundRejectedShipment(claimed.find(attempted).orElseThrow()), "a packaging claim takes precedence over a legacy reason");
         var boxed = loadShipment(attempted, lookup, item, "BLOCKED", "master_buffer_unavailable", false, 1);
         require(!book.refundRejectedShipment(boxed.find(attempted).orElseThrow()), "physical parcels take precedence over a legacy reason");

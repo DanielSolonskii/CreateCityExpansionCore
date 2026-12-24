@@ -32,14 +32,9 @@ final class BattleTimelineCheck {
         require(BattleTimeline.disputed(disputed),"contested target");
         require(!BattleTimeline.disputed(battle(Phase.ATTACK,0)),"unopposed");
         require(!BattleTimeline.disputed(battle(Phase.PAUSED,1)),"paused");
-        require(!clock.volley(disputed,3000,true),"opening atlas cannot replay a volley");
-        require(clock.volley(disputed,6060,true),"impact on the next beat");
-        require(!clock.volley(disputed,6070,true),"no duplicate per frame");
-        require(!clock.volley(disputed,2999,true),"out-of-order server clock");
-        require(!clock.volley(disputed,9001,false),"muted, reduced motion or out of sight");
-        require(!clock.volley(disputed,9030,true),"no replay on unmute");
-        require(!clock.volley(disputed,21000,true),"skip missed beats");
-        require(!clock.volley(disputed,24400,true),"skip late frame");
+        // Neither the presence of defenders nor the passage of time is a shot.
+        for(long time:new long[]{3000,6060,6070,2999,9001,9030,21000,24400})
+            require(clock.consume(disputed,WORLD,time)==null,"no invented gunfire at "+time);
         var a=new Log(5500,"TARGET",A,P);
         var b=new Log(5500,"CONTEST",B,P);
         var combat=battle(Phase.ATTACK,1,b,a);
@@ -52,7 +47,7 @@ final class BattleTimelineCheck {
         require(new BattleTimeline().consume(triumph,WORLD,9000)==null,"no stale effects");
         require(new BattleTimeline().consume(combat,ResourceLocation.withDefaultNamespace("the_end"),5600)==null,"dimension filter");
         require(BattleTimeline.cue(new Log(7000,"RESET",A,P))==BattleTimeline.Cue.RESET,"lost hold");
-        require(BattleTimeline.cue(new Log(7010,"CLEAR",A,P))==BattleTimeline.Cue.ATTACK,"hold resumed");
+        require(BattleTimeline.cue(new Log(7010,"CLEAR",A,P))==BattleTimeline.Cue.RELEASE,"hold resumed");
         require(BattleTimeline.cue(new Log(7020,"PEACE",A,null))==null,"no battle sound for unrelated messages");
         for (int r:new int[]{6,10,24,44,75,160}) for (int y=0;y<240;y+=5) {
             int top=BattleTimeline.badgeTop(y,r,20,220);

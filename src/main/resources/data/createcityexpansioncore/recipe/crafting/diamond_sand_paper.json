@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    { "item": "minecraft:diamond" },
+    [
+      { "item": "create:sand_paper" },
+      { "item": "create:red_sand_paper" }
+    ]
+  ],
+  "result": { "id": "createcityexpansioncore:diamond_sand_paper" }
+}

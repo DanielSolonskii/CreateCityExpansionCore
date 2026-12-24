@@ -3,6 +3,7 @@ package com.example.examplemod.client;
 import com.example.examplemod.city.WarView;
 import com.example.examplemod.client.screen.WarScreen;
 import com.example.examplemod.network.WarNetwork;
+import com.example.examplemod.network.NewsNetwork;
 import java.util.UUID;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -18,6 +19,7 @@ public final class WarClient {
     private WarClient() {}
     private static WarView data;
     private static ResourceLocation dimension;
+    private static UUID requestedCity;
     private static long token, refresh, timeout, received;
     private static long acknowledged;
     private static String outcome;
@@ -31,6 +33,7 @@ public final class WarClient {
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         data=null;
         dimension=null;
+        requestedCity=null;
         token++;
         acknowledged=0;
         outcome=null;
@@ -39,17 +42,19 @@ public final class WarClient {
     }
 
     /** Polled only while a map or command screen is drawn. Shared by both views. */
-    public static void watch(ResourceLocation dim) {
+    public static void watch(ResourceLocation dim) { watch(dim,null); }
+    public static void watch(ResourceLocation dim,UUID city) {
         if (dim==null || Minecraft.getInstance().player==null) return;
         if (pending()) return;
-        if (!dim.equals(dimension)) {
+        if (!dim.equals(dimension) || !java.util.Objects.equals(requestedCity,city)) {
+            requestedCity=city;
             dimension=dim;
             data=null;
             changing=false;
             refresh=timeout=0;
         }
         long time=Util.getMillis();
-        if (time>=refresh && time>=timeout) send(WarView.Action.VIEW,null,0,null);
+        if (time>=refresh && time>=timeout) send(WarView.Action.VIEW,requestedCity,0,null);
     }
 
     public static long send(WarView.Action action,UUID war,long revision,UUID opponent) {
@@ -57,11 +62,23 @@ public final class WarClient {
     }
 
     public static long send(WarView.Action action,UUID war,long revision,UUID opponent,WarView.Quote quote) {
+        return send(action,war,revision,opponent,quote,"");
+    }
+
+    public static boolean canPublish() {
+        var link = Minecraft.getInstance().getConnection();
+        return link != null && link.hasChannel(NewsNetwork.Declaration.TYPE);
+    }
+
+    public static long send(WarView.Action action,UUID war,long revision,UUID opponent,WarView.Quote quote,String address) {
         if (dimension==null || Minecraft.getInstance().player==null || pending()) return 0;
+        if (!address.isBlank() && (!action.challenge() || !canPublish())) return 0;
         changing=action!=WarView.Action.VIEW;
         timeout=Util.getMillis()+(changing?7_000:3_000);
-        PacketDistributor.sendToServer(new WarNetwork.Request(++token,dimension,action,war,revision,opponent,
-                quote==null?-1:quote.total(),quote==null?-1:quote.available()));
+        var order = new WarNetwork.Request(++token,dimension,action,war,revision,opponent,
+                quote==null?-1:quote.total(),quote==null?-1:quote.available());
+        if (action.challenge() && canPublish()) PacketDistributor.sendToServer(new NewsNetwork.Declaration(order,address));
+        else PacketDistributor.sendToServer(order);
         return token;
     }
 
@@ -70,6 +87,7 @@ public final class WarClient {
         if (mc.player==null) return;
         if (!packet.open() && (packet.token()!=token || !packet.view().dimension().equals(dimension))) return;
         if (packet.open()) {
+            requestedCity=null;
             if (pending()) return;
             token++;
         } else if (changing) {

@@ -14,6 +14,7 @@ final class WarSettlementData {
     int limitA=-1,limitB=-1;
     long until;
     Terms terms;
+    UUID returnedFrom;
     List<Cell> closing=List.of();
 
     void begin(StateLand land,UUID a,UUID b) {
@@ -42,6 +43,7 @@ final class WarSettlementData {
         t.putInt("CedeB",limitB);
         if (until>0) t.putLong("SettleUntil",until);
         if (terms!=null) t.put("Terms",WarSettlement.write(terms));
+        if (returnedFrom!=null) t.putUUID("ReturnedFrom",returnedFrom);
         if (!closing.isEmpty()) t.put("Closing",WarCodec.layer(closing));
     }
 
@@ -52,6 +54,11 @@ final class WarSettlementData {
         limitB=t.getInt("CedeB");
         until=t.getLong("SettleUntil");
         if (t.contains("Terms")) terms=WarSettlement.readTerms(t.getCompound("Terms"));
+        if (t.contains("ReturnedFrom")) {
+            returnedFrom=t.getUUID("ReturnedFrom");
+            if (!finished || winner!=null || terms==null || terms.amount()!=0 || terms.plots().size()!=1)
+                throw new IllegalArgumentException("Invalid return agreement");
+        }
         closing=List.copyOf(WarCodec.layer(t.getList("Closing",Tag.TAG_COMPOUND)));
         if (!t.contains("CedeA",Tag.TAG_INT) || !t.contains("CedeB",Tag.TAG_INT)
                 || limitA<0 || limitB<0 || limitA>WarSettlement.MAX_PLOTS || limitB>WarSettlement.MAX_PLOTS
@@ -66,7 +73,8 @@ final class WarSettlementData {
                 || !(c.controller().equals(a) || c.controller().equals(b)))
             throw new IllegalArgumentException("Invalid closing map");
         if (finished && terms!=null && (closing.isEmpty() || !"ok".equals(
-                new View(null,a,b,0,winner,until,null,null,limitA,limitB,closing,0,0).check(terms))))
+                new View(null,a,b,0,winner,until,null,null,limitA,limitB,closing,0,0,
+                        returnedFrom==null?Set.of():Set.copyOf(terms.plots())).check(terms))))
             throw new IllegalArgumentException("Invalid final terms");
     }
 }

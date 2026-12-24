@@ -89,7 +89,50 @@ final class StateCheck {
         return data.book.get(a.id);
     }
 
+    private void stateNames() {
+        var a=project(north,east);
+        var id=a.id;
+        var draft=a.name;
+        var other=project(south,west);
+        for(String invalid:List.of(" ","x".repeat(49),"§name",other.name)){
+            var cmd=new Command(UUID.randomUUID(),FOUND,id,north.id(),a.revision,"Law",invalid,0,0);
+            send(north,north.owner(),cmd,invalid.equals(other.name)?"name_taken":"invalid");
+        }
+        var create=new Command(UUID.randomUUID(),FOUND,id,north.id(),a.revision,"Law","  Northern Isles  ",0,0);
+        send(north,north.owner(),create,"proposed");
+        a=reload(a);
+        check(a.name.equals(draft) && !a.founded && a.proposals.get(motion(a)).stateName.equals("Northern Isles"),
+                "draft stays unchanged until ratification");
+        vote(east,a);
+        a=reload(a);
+        check(a.id.equals(id) && a.projectName.equals(draft) && a.name.equals("Northern Isles"),"separate state and project names");
+        var summary=AllianceService.summary(a,cities);
+        check(summary.getString("Name").equals(a.name) && summary.getString("ProjectName").equals(draft),"public identity");
+        send(north,resident(north),command(a,RENAME,null,"Bad"),"council_only");
+        send(north,a,RENAME,null,a.name,"invalid");
+        send(north,a,RENAME,null,"Isles","proposed");
+        other=data.book.get(other.id);
+        send(south,other,RENAME,null,"Isles","proposed");
+        vote(west,other);
+        send(east,a,YES,motion(a),"","name_taken");
+        check(a.name.equals("Northern Isles") && a.proposals.get(motion(a)).yes()==1,"duplicate rechecked at final vote");
+        send(east,a,NO,motion(a),"","voted");
+        send(north,a,RENAME,null,"Harbour Republic","proposed");
+        a=reload(a);
+        vote(east,a);
+        a=reload(a);
+        check(a.name.equals("Harbour Republic") && a.projectName.equals(draft) && a.id.equals(id)
+                && a.capital.equals(north.id()) && a.charter.equals("Law"),"rename retains project and institutions");
+        var saved=data.save(new CompoundTag(),null);
+        for(var raw:saved.getList("Alliances",10)) ((CompoundTag)raw).remove("ProjectName");
+        var legacy=AllianceSavedData.load(saved,null).book.get(id);
+        check(legacy.name.equals(legacy.projectName),"legacy state fallback");
+    }
+
     private Alliance foundation() {
+        var names=new StateCheck();
+        names.stateNames();
+        checks+=names.checks;
         var a=project(north,east);
         send(north,a,CHAT,null,"legacy conversation","sent");
         var old=data.save(new CompoundTag(),null);
@@ -111,6 +154,9 @@ final class StateCheck {
         send(east,a,NO,motion(a),"","voted");
         check(!a.founded && a.proposals.isEmpty(),"founding veto leaves project intact");
         send(north,a,FOUND,north.id(),"Law","proposed");
+        var oldVote=data.save(new CompoundTag(),null);
+        oldVote.getList("Alliances",10).getCompound(0).getList("Proposals",10).getCompound(0).remove("StateName");
+        data=AllianceSavedData.load(oldVote,null);
         a=reload(a);
         vote(east,a);
         check(a.founded && a.chat.size()==1 && a.charter.equals("Law"),"pending ratification survives restart");
@@ -201,10 +247,13 @@ final class StateCheck {
         var vote=command(a,YES,motion(a),"");
         ledger.fail=true;
         send(east,east.owner(),vote,"insufficient");
+        check(a.history.stream().noneMatch(entry -> entry.id().equals(vote.target())), "failed payout has no verdict");
         check(ledger.balance==500 && a.proposals.get(vote.target()).votes.size()==1,"transfer failure rolls back deciding vote");
         ledger.fail=false;
         send(east,east.owner(),vote,"voted");
         send(east,east.owner(),vote,"duplicate");
+        check(a.history.stream().filter(entry -> entry.id().equals(vote.target())).count()==1
+                && a.history.getFirst().outcome()==CouncilMinutes.Outcome.PASSED,"retried payout has one verdict");
         check(ledger.balance==0 && ledger.transfers.size()==2 && east.id().equals(ledger.paidCity),"one credit to the selected city");
         send(north,a,CONTRIBUTE,null,"5","ok");
         send(north,a,PAYOUT,east.id(),"5","proposed");
@@ -305,13 +354,92 @@ final class StateCheck {
                 "ordinary proposals reach representatives");
     }
 
+    private void decisions() {
+        var a=project(north,east);
+        check(a.history.getFirst().kind()==INVITE && a.history.getFirst().yes()==1,"instant decision recorded");
+        send(north,a,RESOLUTION,null,"Railway","state_only");
+        send(north,a,INVITE,south.id(),"","proposed");
+        send(north,a,FOUND,north.id(),"Rules","proposed");
+        var founding=a.proposals.values().stream().filter(p -> p.kind==FOUND).findFirst().orElseThrow().id;
+        send(east,a,YES,founding,"","voted");
+        check(a.history.size()==3 && a.history.getFirst().kind()==FOUND
+                && a.history.stream().filter(d -> d.outcome()==CouncilMinutes.Outcome.CANCELLED).count()==1,
+                "founding retires competing invitations without cancelling itself");
+        var legacy=data.save(new CompoundTag(),null);
+        legacy.getList("Alliances",10).getCompound(0).remove("CouncilHistory");
+        check(AllianceSavedData.load(legacy,null).book.get(a.id).history.isEmpty(),"legacy states start with no minutes");
+        send(north,a,RESOLUTION,null,"   ","invalid");
+        send(north,a,RESOLUTION,null,"§test","invalid");
+        send(north,a,RESOLUTION,null,"x".repeat(257),"invalid");
+        send(north,resident(north),command(a,RESOLUTION,null,"Bridge"),"council_only");
+        send(north,a,RESOLUTION,null,"Bridge","proposed");
+        send(north,a,RESOLUTION,null,"Railway","pending");
+        send(east,a,RESOLUTION,null,"bridge","pending");
+        a=reload(a);
+        var id=motion(a);
+        var p=a.proposals.get(id);
+        var seats=CouncilMinutes.rollCall(p,cities);
+        check(north.id().equals(p.sponsor()) && seats.getFirst().vote()==1 && seats.getLast().vote()==0,
+                "live roll call and automatic sponsor vote survive save");
+        send(east,a,WITHDRAW,id,"","permission");
+        send(north,resident(north),command(a,WITHDRAW,id,""),"permission");
+        send(north,a,WITHDRAW,id,"","ok");
+        check(a.history.getFirst().outcome()==CouncilMinutes.Outcome.WITHDRAWN,"withdraw before a second vote");
+        send(east,a,YES,id,"","expired");
+        send(east,a,RESOLUTION,null,"Station","proposed");
+        send(north,a,NO,motion(a),"","voted");
+        var rejected=a.history.getFirst();
+        check(rejected.outcome()==CouncilMinutes.Outcome.REJECTED && rejected.no()==1
+                && rejected.sponsor().equals("East"),"rejection names the proposing city");
+        send(east,a,RESOLUTION,null,"Station","proposed");
+        now+=AllianceBook.EXPIRY+1000;
+        check(data.book.reconcile(cities,now,ledger) && a.history.getFirst().outcome()==CouncilMinutes.Outcome.EXPIRED
+                && a.history.getFirst().closed()==now-1000,"expiry at deadline");
+        send(north,a,INVITE,south.id(),"","proposed");
+        vote(east,a);
+        send(north,a,RESOLUTION,null,"Bridge","proposed");
+        send(south,a,ACCEPT,null,"","ok");
+        check(a.history.getFirst().outcome()==CouncilMinutes.Outcome.CANCELLED && a.history.getFirst().seats().size()==2,
+                "joining a state invalidates old ballots");
+        send(north,a,RESOLUTION,null,"Bridge","proposed");
+        id=motion(a);
+        var withdrawal=command(a,WITHDRAW,id,"");
+        send(south,a,NO,id,"","voted");
+        send(north,north.owner(),withdrawal,"stale");
+        send(north,a,WITHDRAW,id,"","permission");
+        vote(east,a);
+        var passed=a.history.getFirst();
+        check(passed.yes()==2 && passed.no()==1 && passed.needed()==2 && passed.outcome()==CouncilMinutes.Outcome.PASSED
+                && ledger.transfers.isEmpty() && a.charter.equals("Rules"),"unfunded agreement has no side effects");
+        send(north,a,RENAME,null,"New state","proposed");
+        vote(east,a);
+        check(a.history.getFirst().previousName().equals("North"),"old name recorded before the change");
+        send(north,a,RESOLUTION,null,"Square","proposed");
+        send(north,a,REPRESENTATIVE,resident(north),"","ok");
+        check(a.history.getFirst().outcome()==CouncilMinutes.Outcome.CANCELLED,"new delegate does not inherit ballot");
+        send(south,a,LEAVE,null,"","left");
+        a=reload(a);
+        check(a.history.contains(passed) && a.history.contains(rejected),"historical votes keep the original seats");
+        check(!AllianceService.summary(a,cities).contains("CouncilHistory"),"minutes excluded from public profile");
+        send(north,a,REPRESENTATIVE,north.owner(),"","ok");
+        for(int i=0;i<CouncilMinutes.LIMIT+1;i++){
+            send(north,a,RESOLUTION,null,"Resolution "+i,"proposed");
+            vote(east,a);
+        }
+        a=reload(a);
+        check(a.history.size()==CouncilMinutes.LIMIT && a.history.getLast().text().equals("Resolution 1"),
+                "archive drops oldest entries");
+    }
+
     static void run() {
         var test=new StateCheck();
         var projections=new StateCheck();
+        var decisions=new StateCheck();
+        decisions.decisions();
         projections.projections();
         test.treasury(test.diplomacy(test.council(test.foundation())));
         test.threeCities();
         try { test.storage(); } catch(IOException ex) { throw new AssertionError(ex); }
-        System.out.println("PASS: "+(test.checks+projections.checks)+" state founding, council, trust, government and treasury checks");
+        System.out.println("PASS: "+(test.checks+projections.checks+decisions.checks)+" state founding, council, trust, government and treasury checks");
     }
 }

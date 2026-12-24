@@ -1,7 +1,11 @@
 package com.example.examplemod.client.screen;
+import com.example.examplemod.client.WarIntelClient;
 
 import com.example.examplemod.city.CityPlot;
+import com.example.examplemod.city.CityGazette;
+import net.minecraft.client.gui.components.EditBox;
 import com.example.examplemod.city.WarView;
+import com.example.examplemod.city.WarDominance;
 import com.example.examplemod.city.WarView.*;
 import com.example.examplemod.client.CommunityFx;
 import com.example.examplemod.client.screen.WarMotion.Mark;
@@ -40,6 +44,7 @@ public final class WarScreen extends Screen {
             .withZone(ZoneId.systemDefault());
     private static final int WARN=0xfff0a884, OK=0xffb5d796;
     private static final String[] RULES={"budget","offline","return","quiet","armistice","start","refusals","policy","goals","time","cell","zone","hold","contest","safety","equipment","win",
+            "advantage","blockade","ultimatum",
             "peace","control","annex","cost","restore"};
     private final Screen parent;
     private final List<Hit> hits = new ArrayList<>();
@@ -49,10 +54,11 @@ public final class WarScreen extends Screen {
     private WarView view;
     private ResourceLocation dimension;
     private List<Side> sides=List.of();
-    private UUID selected, archive;
+    private UUID selected, archive,cityScope;
     private Battle battle;
     private Tab tab=Tab.FRONT;
     private Order order;
+    private EditBox address;
     private long opened, noticeUntil, now, sentAt, sentToken;
     private String notice="";
     private boolean sent, first=true;
@@ -129,18 +135,23 @@ public final class WarScreen extends Screen {
             sent=false;
             showNotice("timeout");
         }
-        WarClient.watch(dimension);
+        WarClient.watch(dimension,cityScope);
         var next=WarClient.view();
         if (next==null || !next.dimension().equals(dimension) || next==view) return;
         var previous=view;
         view=next;
         var mine=view.mine();
         var other=mine==null ? null : mine.other(own());
-        sides=view.sides().stream().filter(s->!s.id().equals(own())).sorted(
+        var me=side(own());
+        if(cityScope!=null && !cityScope.equals(own()))cityScope=null;
+        if(!live(mine) && previous!=null && !Objects.equals(previous.own(),own()))selected=null;
+        sides=view.sides().stream().filter(s->!s.id().equals(own()))
+                .filter(s->me==null || me.city()?me==null || s.city() || s.id().equals(other):
+                        !s.city() || !me.id().equals(s.parent()) || s.id().equals(other)).sorted(
                 Comparator.comparingInt((Side s)-> s.id().equals(other) && live(mine) ? 0
                         : s.neighbor() && !s.busy() ? 1 : s.busy() ? 2 : 3)
                         .thenComparing(Side::name,String.CASE_INSENSITIVE_ORDER)).toList();
-        if (side(selected)==null || Objects.equals(selected,own()))
+        if (side(selected)==null || Objects.equals(selected,own()) || live(mine) && !Objects.equals(previous==null?null:previous.own(),own()))
             selected=side(other)!=null ? other : sides.isEmpty()?null:sides.getFirst().id();
         if (first && !sides.isEmpty()) {
             int index=sides.indexOf(side(selected));
@@ -195,7 +206,15 @@ public final class WarScreen extends Screen {
         if (action==Action.PEACE_ACCEPT && battle.negotiated()) { campaign(true); return; }
         var p=view.policy();
         boolean offer=action.challenge();
-        order=new Order(action,action.policy()?p.city():offer?null:battle.id(),
+        address=null;
+        if (offer && WarClient.canPublish()) {
+            address=new EditBox(font,0,0,layout.body().width()-46,16,tr("manifest.title"));
+            address.setBordered(false);
+            address.setTextColor(TEXT);
+            address.setMaxLength(CityGazette.ADDRESS_LIMIT);
+            address.setHint(tr("manifest.hint").copy().withColor(MUTED));
+        }
+        order=new Order(action,action.policy()?p.city():offer?own():battle.id(),
                 action.policy()?p.until():offer?side(selected).refusals():battle.revision(),selected,Util.getMillis()+400,
                 action==Action.SURRENDER?battle.quote():null);
         scroll=0;
@@ -204,7 +223,7 @@ public final class WarScreen extends Screen {
     private boolean valid(Order o) {
         if (!Objects.equals(o.opponent(),selected) || !permitted(view,battle,side(selected),o.action())) return false;
         if (o.action().policy()) return view.policy().city().equals(o.war()) && view.policy().until()==o.revision();
-        if (o.action().challenge()) return side(selected).refusals()==o.revision();
+        if (o.action().challenge()) return Objects.equals(own(),o.war()) && side(selected).refusals()==o.revision();
         return matches(o.action(),battle,o.war(),o.revision(),o.quote());
     }
     private boolean policyReady() {
@@ -214,7 +233,8 @@ public final class WarScreen extends Screen {
         if (order==null || !valid(order) || !policyReady() || WarClient.pending() || Util.getMillis()<order.readyAt()) return;
         if (order.action()==Action.SURRENDER && order.quote()==null) return;
         sentToken=WarClient.send(order.action(),order.war(),order.revision(),
-                order.action().challenge()?order.opponent():null,order.quote());
+                order.action().challenge()?order.opponent():null,order.quote(),
+                writing()?address.getValue():"");
         if (sentToken==0) return;
         sent=true;
         sentAt=Util.getMillis();
@@ -341,9 +361,12 @@ public final class WarScreen extends Screen {
 
     private void sidebar(GuiGraphics g) {
         var area=layout.sidebar();
-        label(g,tr("states",sides.size()),area.x()+5,area.y()+8,area.width()-6,ACCENT);
+        var me=side(own());
+        label(g,WarFeedback.tr(me!=null && me.city()?"cityTargets":"targets",sides.size()),area.x()+5,area.y()+8,area.width()-6,ACCENT);
         boolean owing=view!=null && view.debt()>0;
-        var r=new Rect(area.x(),area.y()+26,area.width(),area.height()-(owing?59:26));
+        var r=new Rect(area.x(),area.y()+26,area.width(),area.height()-(owing?59:26)-27);
+        button(g,new Rect(area.x(),area.bottom()-23,area.width(),22),WarChronicleScreen.tr("title"),
+                order==null && !sent,false,()->WarChronicleScreen.open(this,null,null,false));
         if (owing) {
             label(g,tr("country_debt"),r.x()+5,r.bottom()+6,r.width()-8,MUTED);
             label(g,Component.literal(money(view.debt())),r.x()+5,r.bottom()+19,r.width()-8,WARN);
@@ -360,8 +383,9 @@ public final class WarScreen extends Screen {
                 boolean chosen=s.id().equals(selected);
                 box(g,row,chosen?CommunityPalette.SELECTED:hover(row)?RAISED:SURFACE);
                 g.fill(row.x()+5,y+7,row.x()+8,y+31,flag(s.id()));
-                label(g,name(s.id()),row.x()+14,y+7,row.width()-19,chosen?ACCENT:TEXT);
-                label(g,tr(s.neutral()?"neutral_badge":s.truceUntil()>now?"arm.truce":s.recoveryUntil()>now?"arm.heal":s.busy()?"engaged":s.neighbor()?"neighbor":"far",s.online()),row.x()+14,y+22,
+                WarMotion.draw(g,s.city()?Mark.SHIELD:Mark.FLAG,row.x()+19,y+11);
+                label(g,name(s.id()),row.x()+33,y+7,row.width()-37,chosen?ACCENT:TEXT);
+                label(g,tr(s.neutral()?"neutral_badge":s.truceUntil()>now?"arm.truce":s.recoveryUntil()>now?"arm.heal":s.busy()?"engaged":s.neighbor()?"neighbor":"far",WarIntelClient.roster(view,s)),row.x()+14,y+22,
                         row.width()-19,protectedPair(s)?OK:s.busy()?WARN:MUTED);
                 if (order==null) hits.add(new Hit(row,clip,()->select(s.id(),null)));
             }
@@ -370,12 +394,23 @@ public final class WarScreen extends Screen {
         end(g,sidebarScroll,sidebarLimit);
         var mine=view==null?null:view.mine();
         var footer=new Rect(area.x(),layout.footer().y(),area.width(),22);
-        button(g,footer,tr("my_front"),mine!=null && order==null,false,()->select(mine.other(own()),mine.id()));
+        var member=view==null?null:view.policy();
+        if(!live(mine) && member!=null && member.mayor() && !member.neutral() && me!=null
+                && (!me.city() || me.parent()!=null)){
+            button(g,footer,WarFeedback.tr(me.city()?"asState":"asCity"),order==null && !sent,true,()->{
+                cityScope=me.city()?null:member.city();
+                selected=archive=null;
+                sidebarScroll=scroll=0;first=true;
+                setTab(Tab.FRONT);
+                view=null;battle=null;sides=List.of();hits.clear();
+                WarClient.watch(dimension,cityScope);
+            });
+        }else button(g,footer,tr("my_front"),mine!=null && order==null,false,()->select(mine.other(own()),mine.id()));
     }
 
     private void tabs(GuiGraphics g) {
         if (order!=null) {
-            label(g,tr("review"),layout.body().x()+8,66,330,ACCENT);
+            label(g,tr(writing()?"manifest.review":"review"),layout.body().x()+8,66,330,ACCENT);
             return;
         }
         for (var t:Tab.values()) {
@@ -407,9 +442,11 @@ public final class WarScreen extends Screen {
         g.fill(row.x()+5,row.y(),row.right()-5,row.y()+2,color);
         WarMotion.banner(g,x+1,y+4,color,right);
         label(g,name(id),x+34,y,row.width()-47,TEXT);
-        label(g,tr(role),x+34,y+13,row.width()-47,ACCENT);
         Side s=side(id);
-        if(s!=null) label(g,tr("forces",s.online(),s.plots()),x,y+30,row.width()-16,s.online()>0?MUTED:WARN);
+        var badge=s!=null && s.city() && (role.equals("own") || role.equals("other"))?
+                WarFeedback.tr(role.equals("own")?"ourTown":"theirTown"):tr(role);
+        label(g,badge,x+34,y+13,row.width()-47,ACCENT);
+        if(s!=null) label(g,tr("forces",WarIntelClient.roster(view,s),s.plots()),x,y+30,row.width()-16,s.online()>0?MUTED:WARN);
     }
 
     private int matchup(GuiGraphics g,int y,UUID left,UUID right,String first,String second,Mark symbol) {
@@ -458,13 +495,19 @@ public final class WarScreen extends Screen {
     }
     private int choice(GuiGraphics g,int y,Side opponent) {
         if (opponent==null || side(own())==null) return y;
+        if(opponent.city() || side(own()).city()){
+            y=line(g,y,Mark.COINS,WarFeedback.tr(side(own()).city()?"duel":"raid"),tr("cash_only"),OK);
+            return wrap(g,WarFeedback.tr("localWar"),y+2,TEXT);
+        }
         boolean small=opponent.marks()<=2 || side(own()).marks()<=2;
-        if(small) return line(g,y,Mark.COINS,tr("cash_only"),tr("arm.small"),OK);
+        if(small) return line(g,y,Mark.COINS,tr("cash_only"),WarFeedback.tr("small",Math.min(opponent.marks(),side(own()).marks())),OK);
+        if(opponent.forcedCash()) return line(g,y,Mark.COINS,tr("cash_only"),tr("arm.cashRefused"),OK);
         return line(g,y,Mark.FLAG,tr("arm.land"),tr("arm.money"),ACCENT);
     }
 
     private int occupancy(GuiGraphics g,Battle b,int y) {
-        var row=layout.row(y,73);
+        boolean scouting=b.phase()==Phase.ATTACK && b.involves(own());
+        var row=layout.row(y,scouting?81:63);
         boolean contested=b.defenders()>0, paused=b.phase()==Phase.PAUSED || b.field().waiting();
         int color=paused ? MUTED : contested ? WARN : ACCENT;
         box(g,row,SURFACE);
@@ -480,14 +523,21 @@ public final class WarScreen extends Screen {
         center(g,tr(rally(b)?"muster":paused?"phase.paused":contested?"contested":"held"),
                 new Rect(row.right()-112,y+7,105,19),color);
         int progress=WarFrontGeometry.filled(b.heldMillis(),w);
-        box(g,new Rect(x,y+36,w,9),INSET);
-        if (progress>0) box(g,new Rect(x,y+36,progress,9),color);
-        if(!paused && !contested) WarMotion.march(g,x,y+40,progress,true,0x8643321e);
-        for (int i=1;i<3;i++) g.fill(x+w*i/3,y+35,x+w*i/3+1,y+46,EDGE);
-        label(g,tr("presence",b.attackers(),b.defenders()),x,y+54,w-119,TEXT);
+        box(g,new Rect(x,y+33,w,7),INSET);
+        int seconds=(int)(b.heldMillis()/1000);
+        if(paused)box(g,new Rect(x,y+34,progress,4),color);
+        else WarFeedback.bar(g,x,y+34,w,seconds,contested,!contested && seconds>=165 && seconds<180,
+                com.example.examplemod.client.WarHud.transitionAge());
+        for (int i=1;i<3;i++) g.fill(x+w*i/3,y+32,x+w*i/3+1,y+41,EDGE);
+        label(g,tr("presence",WarIntelClient.forces(view,b,true),WarIntelClient.forces(view,b,false)),x,y+47,w-119,TEXT);
         String elapsed=clock(Math.max(0,b.heldMillis())/1000*1000,0);
-        center(g,tr("stopwatch",elapsed),new Rect(row.right()-125,y+49,119,19),color);
-        return y+79;
+        center(g,tr("stopwatch",elapsed),new Rect(row.right()-125,y+42,119,19),color);
+        if(scouting){
+            var report=WarIntelClient.get(view,b);
+            WarMotion.draw(g,Mark.TARGET,x+7,y+69);
+            label(g,WarIntelClient.line(report),x+21,y+65,w-22,report.seen()?ACCENT:MUTED);
+        }
+        return row.bottom()+5;
     }
 
     private int territory(GuiGraphics g,Battle b,UUID left,int y) {
@@ -514,6 +564,57 @@ public final class WarScreen extends Screen {
         return y+29;
     }
 
+    static Component dominanceText(Battle b,UUID viewer) {
+        var d=b.dominance();
+        UUID side=b.b().equals(viewer)?b.b():b.a();
+        if(d.active()) {
+            boolean paused=b.phase()==Phase.PAUSED || !b.field().status().isEmpty();
+            String key=paused?"frozen":!b.involves(viewer)?"timer":side.equals(d.issuer())?"hold":"stop";
+            return tr("power."+key,clock(d.remaining(),0));
+        }
+        if(d.blockade(side)) return tr("power.blockade");
+        return tr("power.score",d.lead(side),d.enemy(side).threshold());
+    }
+
+    private int dominance(GuiGraphics g,Battle b,UUID left,int y) {
+        var d=b.dominance();
+        if(d==null) return y;
+        var row=layout.row(y,39);
+        box(g,row,SURFACE);
+        int x=row.x()+32,w=row.width()-42;
+        var side=d.active()?d.issuer():left;
+        var foe=d.enemy(side);
+        boolean threat=d.active()?!left.equals(side):d.qualifies(b.other(left));
+        int color=threat?WARN:d.qualifies(side)?OK:ACCENT;
+        WarMotion.draw(g,d.active()?Mark.TIMER:threat?Mark.SHIELD:Mark.MEDAL,row.x()+16,y+19);
+        var title=dominanceText(b,involved(b,own())?left:null);
+        var right=d.active()?name(side):tr("power.cells",foe.lost(),WarDominance.MIN_CELLS);
+        int rightWidth=Math.min(w/2,font.width(right));
+        label(g,title,x,y+5,w-rightWidth-4,color);
+        label(g,right,x+w-rightWidth,y+5,rightWidth,TEXT);
+        g.fill(x,y+17,x+w,y+20,EDGE);
+        int fill=d.active()?(int)(w*d.elapsed()/WarDominance.DURATION):
+                d.blockade(side)?w:Math.clamp(w*d.lead(side)/foe.threshold(),0,w);
+        if(fill>0) {
+            g.fill(x,y+17,x+fill,y+20,color);
+            if(d.active() && b.phase()!=Phase.PAUSED && b.field().status().isEmpty())
+                WarMotion.march(g,x,y+18,fill,true,0x88fff7da);
+        }
+        Component tip;
+        if(d.active() && d.blockade(side) && d.lead(side)>=foe.threshold())
+            tip=WarFeedback.tr("bothNeeded",d.lead(side),foe.threshold());
+        else if(d.active() && d.blockade(side) && d.lead(side)<foe.threshold())
+            tip=tr(threat?"power.freeCapital":"power.occupyCapital");
+        else if(d.active()) tip=tr(threat?"power.rescue":"power.defend",d.lead(side),foe.threshold());
+        else if(threat) tip=tr("power.danger",d.lead(b.other(left)),d.own(left).threshold());
+        else if(d.qualifies(side)) tip=tr(side.equals(b.turn()) && b.phase()==Phase.ATTACK?"power.finish":"power.ready");
+        else if(foe.capital()==null || foe.centers().size()<2 || d.own(side).capital()==null)
+            tip=tr("power.values");
+        else tip=tr("power.route",foe.capitalLost()?1:0,foe.lostCenters(),foe.lost(),WarDominance.BLOCKADE_CELLS);
+        label(g,tip,x,y+25,w,threat?WARN:MUTED);
+        return y+44;
+    }
+
     private Component summary(Battle b) {
         if(b.field().waiting())return Component.literal(clock(b.field().remaining()+view.updated(),now));
         if(b.field().quiet()) return name(b.field().absent());
@@ -523,6 +624,7 @@ public final class WarScreen extends Screen {
         if (b.peaceBy()!=null) return tr("peace_pending",name(b.peaceBy()));
         if (b.target()!=null) return b.defenders()>0 ? tr("blocked_clock")
                 : tr("remaining",clock(Math.max(0,180_000-b.heldMillis()),0));
+        if (b.dominance()!=null && b.dominance().active()) return tr("action.ultimatum");
         return tr("unlimited");
     }
 
@@ -545,7 +647,19 @@ public final class WarScreen extends Screen {
         y=line(g,y,Mark.SWORDS,tr("arm.attempt",opponent.refusals()+1),
                 tr(opponent.refusals()==2?"arm.automatic":"arm.reply"),opponent.refusals()==2?WARN:ACCENT);
         y=choice(g,y,opponent);
+        var seals=layout.row(y,20);
+        for(int i=0;i<2;i++){
+            int cx=seals.x()+14+i*18;
+            if(opponent.refusals()>i)WarFeedback.stamp(g,cx,y+9,Util.getMillis()-opened-i*95,WARN);
+            else g.renderOutline(cx-5,y+4,11,11,EDGE);
+        }
+        label(g,WarFeedback.tr("seals",opponent.refusals()),seals.x()+48,y+5,seals.width()-52,MUTED);
+        y+=22;
+        if(opponent.refusals()>0 && opponent.retryAt()>0)
+            y=wrap(g,WarFeedback.tr("window",DATE.format(Instant.ofEpochMilli(opponent.retryAt())),
+                    DATE.format(Instant.ofEpochMilli(opponent.retryAt()+86_400_000L))),y+2,TEXT);
         if(opponent.refusals()==2) return wrap(g,tr("arm.force"),y+2,WARN);
+        if(opponent.refusals()==1)return y;
         return wrap(g,tr("arm.after_refusal"),y+2,MUTED);
     }
 
@@ -578,6 +692,7 @@ public final class WarScreen extends Screen {
                 turn ? (right.equals(b.turn())?"offense":"defense") : (right.equals(b.a())?"initiator":"opponent_side"),emblem);
         if (b.phase()==Phase.OFFER) {
             y=goal(g,y,b.reparations());
+            y=declaration(g,y);
             y=line(g,y,Mark.TIMER,tr("waiting_for",name(b.b())),summary(b),ACCENT);
             if(!involved(b,own()) || side(selected)==null) return wrap(g,tr("observe"),y,MUTED);
             int leftCount=2-(b.a().equals(own())?side(selected).refusals():side(selected).received());
@@ -590,6 +705,9 @@ public final class WarScreen extends Screen {
             if (b.winner()!=null) {
                 y=line(g,y,Mark.MEDAL,tr("winner",name(b.winner())),
                         tr(b.reparations()?"action.reparations":"action.declare"),ACCENT);
+                var result=outcomeLog(b);
+                if(result!=null && Set.of("SUPREMACY","BLOCKADE").contains(result.kind()))
+                    y=wrap(g,outcome(b),y,OK);
                 y=paymentRows(g,y,b);
             } else y=wrap(g,outcome(b),y+3,ACCENT);
             if (mine && protectedPair(side(selected))) {
@@ -599,6 +717,7 @@ public final class WarScreen extends Screen {
             return mine?challengeInfo(g,y):y;
         }
         y=territory(g,b,left,y);
+        y=dominance(g,b,left,y);
         if(b.field().quiet()) {
             var f=b.field();
             y=line(g,y,Mark.MOON,tr("field.quiet"),name(f.absent()),ACCENT);
@@ -618,9 +737,19 @@ public final class WarScreen extends Screen {
         if (!b.field().status().isEmpty()) return wrap(g,tr("hud.do."+b.field().status()),y+2,ACCENT);
         if (!involved(b,own())) return wrap(g,tr("observe"),y,ACCENT);
         if (b.peaceBy()!=null) return wrap(g,tr(b.negotiated()?"terms_pending":b.peaceBy().equals(own())?"peace_sent":"peace_received"),y,OK);
+        if(b.phase()==Phase.READY && b.dominance()!=null && own().equals(b.dominance().issuer()))
+            return wrap(g,tr("power.guard"),y+2,ACCENT);
         String hint=b.phase()==Phase.PREPARE?"arm.gather":b.phase()==Phase.PAUSED?(rally(b)?"arm.rally":"arm.pause"):
                 b.target()==null?"arm.ready":b.defenders()>0?(own().equals(b.turn())?"arm.push":"arm.hold"):
                 own().equals(b.turn())?"arm.stay":"arm.stop";
+        if(b.phase()==Phase.PREPARE)return wrap(g,WarFeedback.tr("first"),y+2,TEXT);
+        var personal=com.example.examplemod.client.WarHud.current();
+        if(b.target()!=null && personal!=null && b.id().equals(personal.war()) && b.target().equals(personal.target())
+                && b.phase()==personal.phase() && b.phase()==Phase.ATTACK){
+            y=wrap(g,WarFeedback.instruction(personal),y+2,personal.status().counted()?OK:WARN);
+            if(personal.status().combat()>0)y=wrap(g,WarFeedback.tr("tag",personal.status().combat()),y,WARN);
+            return y;
+        }
         return wrap(g,tr(hint),y+2,b.defenders()>0?WARN:TEXT);
     }
 
@@ -628,8 +757,17 @@ public final class WarScreen extends Screen {
         var result=outcomeLog(b);
         return result==null?tr("complete"):tr("log."+result.kind().toLowerCase(Locale.ROOT));
     }
+    private int declaration(GuiGraphics g,int y) {
+        var article=ReleaseNewsClient.manifesto(battle.id());
+        if (article==null) return y;
+        y=line(g,y,Mark.FLAG,tr("manifest.review"),Component.literal(article.seal().signer()),ACCENT);
+        String message=article.story().detail();
+        return message.isBlank() ? y : wrap(g,tr("manifest.quote",message),y+2,TEXT);
+    }
+
     private int log(GuiGraphics g,int y) {
         if (battle==null || battle.log().isEmpty()) return wrap(g,tr("empty_log"),y+8,MUTED);
+        y=declaration(g,y);
         for (var entry:battle.log()) {
             CityPlot plot=entry.plot();
             var row=layout.row(y,plot==null ? 39 : 53);
@@ -695,16 +833,41 @@ public final class WarScreen extends Screen {
         return y+44;
     }
 
+    private boolean writing() { return order!=null && order.action().challenge() && address!=null; }
+
+    private int manifest(GuiGraphics g,int y) {
+        var r=layout.row(y,58);
+        box(g,r,CommunityPalette.SELECTED);
+        WarMotion.draw(g,Mark.FLAG,r.x()+17,y+14);
+        label(g,tr("manifest.title"),r.x()+34,y+10,r.width()-105,ACCENT);
+        label(g,Component.literal(address.getValue().length()+" / "+CityGazette.ADDRESS_LIMIT),
+                r.right()-60,y+10,58,MUTED);
+        rounded(g,r.x()+7,y+24,r.width()-14,26,4,address.isFocused()?ACCENT:EDGE);
+        rounded(g,r.x()+8,y+25,r.width()-16,24,3,INSET);
+        address.setPosition(r.x()+13,y+33);
+        address.render(g,(int)mx,(int)my,0);
+        var message=CityGazette.cleanAddress(address.getValue());
+        int next=r.bottom()+5;
+        if (!message.isEmpty()) next=wrap(g,tr("manifest.quote",message),next,TEXT);
+        return wrap(g,tr("manifest.public",name(own())),next,MUTED);
+    }
+
     private int review(GuiGraphics g,int y) {
         var action=order.action();
         boolean atWar=action.challenge() || action==Action.ACCEPT;
         var other=action.policy()?Component.literal(view.policy().name()):name(selected);
         y=line(g,y,action.policy()?Mark.SHIELD:atWar?Mark.SWORDS:Mark.FLAG,tr("action."+key(action)),other,ACCENT);
+        if(action==Action.ULTIMATUM) {
+            y=dominance(g,battle,own(),y);
+            y=line(g,y,Mark.TIMER,tr("topic.ultimatum"),Component.literal(clock(WarDominance.DURATION,0)),ACCENT);
+            return wrap(g,tr("confirm.ultimatum"),y+3,TEXT);
+        }
         if (action.policy()) {
             var p=view.policy();
             y=line(g,y,Mark.FLAG,tr("arm.cityStatus"),tr(p.neutral()?"arm.in":"arm.out"),ACCENT);
             y=line(g,y,Mark.SWORDS,tr("arm.command"),tr(p.neutral()?"arm.yes":"arm.no"),ACCENT);
             y=line(g,y,Mark.SHIELD,tr("arm.items"),tr(p.neutral()?"arm.keep":"arm.drop"),ACCENT);
+            y=wrap(g,WarFeedback.tr("policy"),y+3,TEXT);
             if(p.locked()) return wrap(g,tr("policy_locked"),y+4,WARN);
             if(p.until()>view.updated()) return wrap(g,tr("policy_date",DATE.format(Instant.ofEpochMilli(p.until()))),y+4,WARN);
             return wrap(g,tr("arm.week"),y+3,WARN);
@@ -717,10 +880,13 @@ public final class WarScreen extends Screen {
         boolean cash=action.challenge()?action==Action.REPARATIONS:battle.reparations();
         if (atWar) {
             if (action.challenge()) {
+                if (writing()) y=manifest(g,y);
                 y=line(g,y,Mark.TIMER,tr("arm.attempt",order.revision()+1),
                         tr(order.revision()==2?"arm.automatic":"arm.reply"),WARN);
             }
             y=goal(g,y,cash);
+            if(side(own())!=null && side(selected)!=null && (side(own()).city() || side(selected).city()))
+                y=wrap(g,WarFeedback.tr(side(own()).city()?"cityPays":"statePays"),y+2,WARN);
             y=paymentRows(g,y,null);
             y=wrap(g,tr(action==Action.ACCEPT?"arm.defence":"arm.attack"),y+2,action==Action.ACCEPT?OK:WARN);
             return wrap(g,tr(action==Action.ACCEPT?"arm.begin":order.revision()==2?"arm.force":"arm.after_refusal"),y,MUTED);
@@ -728,6 +894,8 @@ public final class WarScreen extends Screen {
         if (action==Action.DECLINE) {
             y=line(g,y,Mark.LOCK,tr("reserve.title"),tr("reserve.two"),ACCENT);
             y=line(g,y,Mark.SHIELD,tr("arm.leftAfter"),Component.literal(String.valueOf(1-side(selected).received())),WARN);
+            y=wrap(g,WarFeedback.tr("decline",DATE.format(Instant.ofEpochMilli(now+86_400_000L)),
+                    DATE.format(Instant.ofEpochMilli(now+172_800_000L))),y+2,TEXT);
             return wrap(g,tr(side(selected).received()==1?"arm.last":"arm.waitDay"),y+3,WARN);
         }
         if (action==Action.SURRENDER) {
@@ -773,7 +941,9 @@ public final class WarScreen extends Screen {
         if (order!=null) {
             button(g,foot(0,2),tr("back"),true,false,this::back);
             boolean read=scroll>=limit;
-            button(g,foot(1,2),tr(!policyReady()?"policy_unavailable":read?"confirm_button":"read"),read && policyReady() && Util.getMillis()>=order.readyAt()
+            Component action=order.action().challenge()?WarFeedback.tr(order.revision()==2?"start":"send"):
+                    order.action()==Action.ULTIMATUM?WarFeedback.tr("issue"):tr("action."+key(order.action()));
+            button(g,foot(1,2),!policyReady()?tr("policy_unavailable"):read?action:tr("read"),read && policyReady() && Util.getMillis()>=order.readyAt()
                     && valid(order) && (order.action()!=Action.SURRENDER || order.quote()!=null),true,this::submit);
         } else if (sent) {
             center(g,tr("sending"),rect,MUTED);
@@ -806,6 +976,8 @@ public final class WarScreen extends Screen {
                         orderButton(g,Action.REQUEST_END,foot(2,3),true);
                     else if(permitted(view,battle,side(selected),Action.END_ABSENCE))
                         orderButton(g,Action.END_ABSENCE,foot(2,3),true);
+                    else if(permitted(view,battle,side(selected),Action.ULTIMATUM))
+                        orderButton(g,Action.ULTIMATUM,foot(2,3),true);
                     else button(g,foot(2,3),tr("campaign"),true,battle.peaceBy()==null,()->campaign(false));
                 }
             }
@@ -843,6 +1015,15 @@ public final class WarScreen extends Screen {
     @Override public boolean mouseClicked(double x,double y,int button) {
         if (button!=0) return true;
         double px=layout.localX(x), py=layout.localY(y);
+        if (writing()) {
+            boolean inside=layout.body().contains(px,py) && px>=address.getX()-5 && px<address.getX()+address.getWidth()+5
+                    && py>=address.getY()-8 && py<address.getY()+16;
+            address.setFocused(inside);
+            if (inside) {
+                address.mouseClicked(Math.clamp(px,address.getX(),address.getX()+address.getWidth()-1),address.getY()+3,button);
+                return true;
+            }
+        }
         for (int i=hits.size()-1;i>=0;i--) {
             Hit hit=hits.get(i);
             if (!hit.rect().contains(px,py) || hit.clip()!=null && !hit.clip().contains(px,py)) continue;
@@ -858,7 +1039,14 @@ public final class WarScreen extends Screen {
         else scroll=Math.clamp(scroll-shift,0,limit);
         return true;
     }
+    @Override public boolean charTyped(char character,int mods) {
+        return writing() && address.isFocused() && address.charTyped(character,mods);
+    }
     @Override public boolean keyPressed(int code,int scan,int mods) {
+        if (writing() && address.isFocused()) {
+            if (code==256 || code==257 || code==335) {address.setFocused(false);return true;}
+            if (address.keyPressed(code,scan,mods)) return true;
+        }
         if (code==256) { back(); return true; }
         if (code==267 || code==264) { scroll=Math.min(limit,scroll+(code==267?160:28)); return true; }
         if (code==266 || code==265) { scroll=Math.max(0,scroll-(code==266?160:28)); return true; }

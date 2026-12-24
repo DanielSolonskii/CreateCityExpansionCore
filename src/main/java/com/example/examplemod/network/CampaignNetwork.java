@@ -79,8 +79,63 @@ public final class CampaignNetwork {
             return new Reply(token,result,view,p==null?null:WarCampaign.read(p),s==null?null:WarSettlement.read(s),log,pages);
         });
     }
+    public record AtlasRequest(long token,ResourceLocation dimension,CityPlot filter,int index)
+            implements CustomPacketPayload {
+        static final Type<AtlasRequest> TYPE=id("border_history_v1");
+        @Override public Type<AtlasRequest> type(){return TYPE;}
+        public static final StreamCodec<RegistryFriendlyByteBuf,AtlasRequest> CODEC=StreamCodec.of((buf,r)->{
+            buf.writeVarLong(r.token); buf.writeResourceLocation(r.dimension);
+            buf.writeBoolean(r.filter!=null);
+            if(r.filter!=null) writePlot(buf,r.filter);
+            buf.writeVarInt(r.index);
+        },buf->new AtlasRequest(buf.readVarLong(),buf.readResourceLocation(),
+                buf.readBoolean()?readPlot(buf):null,buf.readVarInt()));
+    }
+    public record AtlasReply(long token,ResourceLocation dimension,WarHeritage.Frame frame)
+            implements CustomPacketPayload {
+        static final Type<AtlasReply> TYPE=id("border_frame_v1");
+        @Override public Type<AtlasReply> type(){return TYPE;}
+        public static final StreamCodec<RegistryFriendlyByteBuf,AtlasReply> CODEC=StreamCodec.of((buf,r)->{
+            buf.writeVarLong(r.token);buf.writeResourceLocation(r.dimension);
+            buf.writeNbt(r.frame==null?null:r.frame.write());
+        },buf->{
+            long token=buf.readVarLong();
+            var dim=buf.readResourceLocation();
+            var body=buf.readNbt();
+            return new AtlasReply(token,dim,body==null?null:WarHeritage.Frame.read(body));
+        });
+    }
+    /** One small notice, even for a long campaign. The player explicitly requests the full report. */
+    public record Bulletin(UUID war,WarEpilogue.Tone tone,String first,String second,int plots,boolean pending,int honors)
+            implements CustomPacketPayload {
+        public Bulletin(UUID war,WarEpilogue.Tone tone,String first,String second,int plots,boolean pending){
+            this(war,tone,first,second,plots,pending,0);
+        }
+        static final Type<Bulletin> TYPE=id("war_bulletin_v2");
+        @Override public Type<Bulletin> type(){return TYPE;}
+        public static final StreamCodec<RegistryFriendlyByteBuf,Bulletin> CODEC=StreamCodec.of((buf,r)->{
+            buf.writeUUID(r.war());buf.writeEnum(r.tone());buf.writeUtf(r.first());buf.writeUtf(r.second());
+            buf.writeVarInt(r.plots());buf.writeBoolean(r.pending());buf.writeVarInt(r.honors());
+        },buf->new Bulletin(buf.readUUID(),buf.readEnum(WarEpilogue.Tone.class),buf.readUtf(),buf.readUtf(),
+                buf.readVarInt(),buf.readBoolean(),buf.readVarInt()));
+    }
+    public record OpenReport(UUID war) implements CustomPacketPayload {
+        static final Type<OpenReport> TYPE=id("war_report_v1");
+        @Override public Type<OpenReport> type(){return TYPE;}
+        public static final StreamCodec<RegistryFriendlyByteBuf,OpenReport> CODEC=StreamCodec.of(
+                (buf,r)->buf.writeUUID(r.war()),buf->new OpenReport(buf.readUUID()));
+    }
     @SubscribeEvent public static void register(RegisterPayloadHandlersEvent event) {
         var registrar=event.registrar("1");
+        registrar.playToClient(Bulletin.TYPE,Bulletin.CODEC,(p,c)->c.enqueueWork(()->
+                com.example.examplemod.client.screen.WarCeremony.accept(p)));
+        registrar.playToClient(OpenReport.TYPE,OpenReport.CODEC,(p,c)->c.enqueueWork(()->
+                com.example.examplemod.client.screen.WarCampaignScreen.showReport(p.war())));
+        registrar.playToServer(AtlasRequest.TYPE,AtlasRequest.CODEC,(p,c)->c.enqueueWork(()->{
+            if(c.player() instanceof ServerPlayer player) CampaignService.atlas(player,p);
+        }));
+        registrar.playToClient(AtlasReply.TYPE,AtlasReply.CODEC,(p,c)->c.enqueueWork(()->
+                com.example.examplemod.client.screen.HistoricAtlas.accept(p)));
         registrar.playToServer(Order.TYPE,Order.CODEC,(p,c)->c.enqueueWork(()->{
             if (c.player() instanceof ServerPlayer player) CampaignService.handle(player,p);
         }));

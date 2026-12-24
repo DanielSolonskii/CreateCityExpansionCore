@@ -30,11 +30,22 @@ function City({ town }: { town: Town }) {
     "#" + town.colorRgb.toString(16).padStart(6, "0") }} />{town.name}</span>;
 }
 
-export function PlayersPage({ authenticated, login, social, self }: { authenticated: boolean; login: () => void; social?: Social; self?: string | null }) {
-  const [tab, setTab] = useState<Tab>("online");
-  const [peer, setPeer] = useState<string | null>(null);
+export function PlayersPage({
+  authenticated, login, social, self, initialTab = "online", initialPeer = null, myCities = [],
+}: {
+  authenticated: boolean;
+  login: () => void;
+  social?: Social;
+  self?: string | null;
+  initialTab?: Tab;
+  initialPeer?: string | null;
+  myCities?: string[];
+}) {
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [peer, setPeer] = useState<string | null>(initialPeer);
   function write(id: string) { open(null); setPeer(id); setTab("chats"); }
   const [query, search] = useState("");
+  const [filter, setFilter] = useState("all");
   const [target, select] = useState<string | null>(null);
   const [attempt, retry] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -71,7 +82,21 @@ export function PlayersPage({ authenticated, login, social, self }: { authentica
 
   function open(id: string | null) { update(null); fail(""); select(id); }
   const players = data?.profile.players ?? [];
-  const visible = players.filter(p => p.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const term = query.trim().toLowerCase();
+  const matches = players.filter(p => p.name.toLowerCase().includes(term) ||
+    p.cities.some(city => city.name.toLowerCase().includes(term)));
+  const friends = new Set(social?.snapshot?.contacts.filter(c => c.relation === "FRIEND").map(c => c.id));
+  const cities = new Set(myCities.map(name => name.trim().toLowerCase()).filter(Boolean));
+  const sharedCity = (city: Town) => cities.has(city.name.trim().toLowerCase());
+  const filters = [{ id: "all", label: "Все", rows: matches }];
+  if (friends.size) filters.push({
+    id: "friends", label: "Друзья", rows: matches.filter(p => p.id !== self && friends.has(p.id)),
+  });
+  if (cities.size) filters.push({
+    id: "cities", label: "Мои города", rows: matches.filter(p => p.id !== self && p.cities.some(sharedCity)),
+  });
+  const selected = filters.find(f => f.id === filter) ?? filters[0];
+  const visible = selected.rows;
   const player = players[0];
   const state = data?.profile.state;
   const message = error || (!data ? "Загрузка…" : state === "OFFLINE" ? "Сервер выключен" :
@@ -105,13 +130,27 @@ export function PlayersPage({ authenticated, login, social, self }: { authentica
         {!player.cities.length && <p>Нет данных о городе</p>}
         </ProfileTabs>
       </article> : <>
-        <label><Search size={17}/><input aria-label="Поиск по нику" placeholder="Поиск по нику" type="search"
-          value={query} onChange={e => search(e.target.value)}/></label>
-        {visible.map(p => <button className="roster-row" key={p.id} onClick={() => open(p.id)}>
-          <b>{p.name.slice(0,2)}</b><strong>{p.name}</strong>
-          {p.cities.length > 0 && <City town={p.cities[0]}/>}<ChevronRight size={16}/>
-        </button>)}
-        {!visible.length && <p>Игроков с таким ником нет в сети</p>}
+        <div className="roster-toolbar">
+          <label><Search size={17}/><input aria-label="Поиск по нику или городу" placeholder="Ник или город" type="search"
+            value={query} onChange={e => search(e.target.value)}/></label>
+          {filters.length > 1 && <div className="roster-filters" role="group" aria-label="Фильтр игроков онлайн">
+            {filters.map(f => <button key={f.id} aria-pressed={selected.id === f.id} onClick={() => setFilter(f.id)}>
+              {f.label} <span>{f.rows.length}</span>
+            </button>)}
+          </div>}
+        </div>
+        {term ? <p role="status">{visible.length ? `Найдено игроков: ${visible.length} из ${players.length}` :
+          matches.length ? "В выбранной группе совпадений нет" : "Среди игроков онлайн совпадений нет"}</p> :
+          !visible.length && <p role="status">{selected.id === "friends" ?
+            "Сейчас никого из друзей нет в игре" : "Сейчас в игре нет других жителей ваших городов"}</p>}
+        {visible.map(p => {
+          const town = (term ? p.cities.find(city => city.name.toLowerCase().includes(term)) : undefined)
+            ?? (selected.id === "cities" ? p.cities.find(sharedCity) : undefined) ?? p.cities[0];
+          return <button className="roster-row" key={p.id} onClick={() => open(p.id)}>
+            <b>{p.name.slice(0,2)}</b><strong>{p.name}</strong>
+            {town && <City town={town}/>}<ChevronRight size={16}/>
+          </button>;
+        })}
       </>}
   </section>;
 }

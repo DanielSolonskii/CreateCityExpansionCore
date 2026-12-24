@@ -208,9 +208,9 @@ public final class CityPylonWorkspace extends Screen {
         int sidebar=geometry.sidebarWidth();
         // The world remains visible outside this bounded frame.
         boolean management = page == root && !root.workspaceProjects();
-        g.fill(0,0,width,height,management ? 0x99000000 : 0x68000000);
+        g.fill(0,0,width,height,page==overview?CommunityPalette.SCRIM:management ? 0x99000000 : 0x68000000);
         rounded(g,fx,fy,fw,fh,6,LINE);
-        rounded(g,fx+1,fy+1,fw-2,fh-2,5,BG);
+        rounded(g,fx+1,fy+1,fw-2,fh-2,5,page==overview?PANEL:BG);
         rounded(g,fx+1,fy+1,fw-2,29,5,METAL);
         g.fill(fx+1,fy+25,fx+fw-1,fy+30,METAL);
         g.fill(fx+1,fy+29,fx+fw-1,fy+30,LINE);
@@ -240,7 +240,7 @@ public final class CityPylonWorkspace extends Screen {
                 g.drawString(font,fit(font,Component.literal(root.getMenu().getCityName()),cityWidth),
                         fx+31,fy+11,MUTED,false);
                 if (estates != null) {
-                    SocialHubIcons.paintButton(g, font, estates, Component.literal("Владения"), SocialHubIcons.Icon.HOME,
+                    SocialHubIcons.paintButton(g, font, estates, Component.translatable("gui.createcityexpansioncore.land_office.estates"), SocialHubIcons.Icon.HOME,
                             chromeMotion, estates.contains(mx, my), true, false, true, true);
                 }
             }
@@ -299,7 +299,7 @@ public final class CityPylonWorkspace extends Screen {
         if (page == overview) newspaper.render(g,font,geometry,width,mx,my);
         if (canCollect()) renderCollect(g, mx, my);
         if (estates != null && estates.width() < 32 && estates.contains(mx, my))
-            g.renderTooltip(font, Component.literal("Владения"), mx, my);
+            g.renderTooltip(font, Component.translatable("gui.createcityexpansioncore.land_office.estates"), mx, my);
     }
     private boolean canOpenEstates() {
         return page == overview && valid() && root.getMenu().canManageTerritory();

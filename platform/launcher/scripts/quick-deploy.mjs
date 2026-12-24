@@ -9,7 +9,7 @@ import { canonicalBytes, digest, regularFile, verifiedEnvelope } from './release
 const scripts = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(scripts, '../../..');
 const deployRoot = path.join(repo, 'build/quick-deploy');
-const sshTarget = 'root@200.169.183.141';
+const sshTarget = 'root@72.56.39.98';
 const keyFile = path.join(scripts, '../src-tauri/release-public-key.hex');
 
 export function nextVersion(version) {

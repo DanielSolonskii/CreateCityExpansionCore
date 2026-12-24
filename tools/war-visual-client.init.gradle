@@ -1,8 +1,15 @@
 // Opt-in client acceptance. Test snapshots and the single-player save live under build/.
+gradle.beforeProject { p ->
+    // Keep the main classes, resources and test subscribers together, separate from other QA launches.
+    if (p == p.rootProject && p.findProperty('warHudCompact')?.toString()?.toBoolean()) {
+        p.layout.buildDirectory.set(p.layout.projectDirectory.dir("build/war-hud-client"))
+    }
+}
 gradle.projectsEvaluated {
     def p = gradle.rootProject
     def dir = p.file("build/checks/war-visual/${UUID.randomUUID()}")
     def player = p.findProperty('warPlayer')?.toString()?.toBoolean()
+    boolean hud = p.findProperty('warHudCompact')?.toString()?.toBoolean()
     def probe = p.sourceSets.create(player ? 'warPlayerTest' : 'warVisualTest') {
         resources.srcDirs = []
         compileClasspath += p.sourceSets.main.output + p.sourceSets.main.compileClasspath
@@ -13,7 +20,7 @@ gradle.projectsEvaluated {
     p.neoForge.runs.named('client').configure {
         gameDirectory = dir
         boolean compact = p.findProperty('warCompact')?.toString()?.toBoolean()
-        programArguments.addAll('--width',compact?'1410':'1500','--height',compact?'810':'870')
+        programArguments.addAll('--width',hud?'1280':compact?'1410':'1500','--height',hud?'960':compact?'810':'870')
         systemProperty 'ccec.telemetry.disabled', 'true'
         systemProperty(player ? 'ccec.qa.war.player' : 'ccec.qa.war', dir.canonicalPath)
         systemProperty 'ccec.qa.war.views', p.findProperty('warViews') ?: ''

@@ -41,14 +41,12 @@ public final class LogisticsSkin {
     public static boolean claimActivationKey(int key){return ActionButton.ACTIVATION.press(key);}
 
     public static void background(GuiGraphics g,int width,int height){
-        g.fillGradient(0,0,width,height,BG,SIDEBAR);
-        g.fillGradient(0,0,width,Math.min(height,112),0x25a07542,0x00a07542);
-        g.fill(0,0,width,1,EDGE);
+        g.fillGradient(0,0,width,height,SIDEBAR,BG);
     }
 
     /** Shared 44-pixel header. Text stays at native GUI size even in compact windows. */
     public static void header(GuiGraphics g,int x,int y,int w,Component title,Component subtitle,int symbol){
-        surface(g,x,y,w,44,RAISED);
+        surface(g,x,y,w,44,PANEL);
         badge(g,x+9,y+9,symbol,ACCENT);
         var font=Minecraft.getInstance().font;
         g.drawString(font,fit(title.getString(),w-56),x+46,y+10,TEXT,false);
@@ -56,7 +54,8 @@ public final class LogisticsSkin {
     }
 
     public static void surface(GuiGraphics g,int x,int y,int w,int h,int color){
-        LogisticsCommunityChrome.panel(g,x,y,w,h,color);
+        if (w >= 8 && h >= 8) LogisticsCommunityChrome.badge(g,x,y,w,h,color);
+        else if (w > 0 && h > 0) g.fill(x,y,x+w,y+h,color);
     }
 
     public static String fit(String text,int width){
@@ -87,6 +86,10 @@ public final class LogisticsSkin {
         private static long latchPolledAt=-1;
         private final Runnable action;
         private final int symbol;
+        private LogisticsGlyph decoration;
+        private boolean tab;
+        private float highlight;
+        private long updated, hoverStarted;
         private final LogisticsCommunityChrome.Control chrome = new LogisticsCommunityChrome.Control();
         private long pressedAt;
         private int cachedWidth=-1;
@@ -100,6 +103,20 @@ public final class LogisticsSkin {
             setTooltipDelay(Duration.ofMillis(280));
         }
         public ActionButton primary(){primary=true;return this;}
+        ActionButton tab(){tab=true;return this;}
+        ActionButton tab(LogisticsGlyph icon){decoration=icon;return tab();}
+
+        // Keep the hit box stationary, including for cards drawn by the parent screen.
+        float emphasis(boolean over, long now, boolean reduced) {
+            long elapsed = updated == 0 ? 0 : Math.clamp(now - updated, 0L, 50L);
+            updated = now;
+            if (!over) hoverStarted = 0;
+            else if (hoverStarted == 0) hoverStarted = now;
+            float target = active && over ? 1 : 0;
+            highlight = reduced ? target : highlight + (target - highlight) * (1 - (float)Math.exp(-elapsed / 55.0));
+            return highlight;
+        }
+        boolean showHint(long now){return hoverStarted != 0 && now - hoverStarted >= 320;}
         public ActionButton selected(boolean value){selected=value;return this;}
         public ActionButton hint(Component value){setTooltip(Tooltip.create(value));return this;}
         public ActionButton narration(Component value){narration=value;return this;}
@@ -109,29 +126,46 @@ public final class LogisticsSkin {
             if(latchPolledAt!=now){latchPolledAt=now;ACTIVATION.reconcile(ActionButton::physicallyDown);}
             boolean reduced=reducedMotion();
             String label=getMessage().getString();
-            LogisticsGlyph artwork=symbol>=0?LogisticsGlyph.of(symbol):LogisticsGlyph.forButton(getMessage());
+            LogisticsGlyph artwork=decoration!=null?decoration:symbol>=0?LogisticsGlyph.of(symbol):LogisticsGlyph.forButton(getMessage());
             boolean iconOnly=artwork!=null&&(label.isBlank()||label.length()==1);
-            boolean glyph=artwork!=null&&(width>=52||iconOnly);
-            boolean pressed=pressedAt!=0&&now-pressedAt<100;
-            float hover=chrome.draw(g,getX(),getY(),width,height,active,primary,artwork==LogisticsGlyph.REMOVE,
-                    selected,isHoveredOrFocused(),pressed,isFocused(),reduced);
             var font=Minecraft.getInstance().font;
-            int color=!active?MUTED:primary?0xfffff6e5:selected?ACCENT:TEXT;
+            int labelWidth=font.width(label);
+            boolean wrapWithIcon = !tab && labelWidth > width-10 && height >= 2*font.lineHeight+5
+                    && label.contains(" ");
+            boolean glyph=artwork!=null && (iconOnly || width>=52 && (labelWidth<=width-30 || wrapWithIcon));
+            boolean pressed=pressedAt!=0&&now-pressedAt<100;
+            float hover;
+            if (primary || artwork==LogisticsGlyph.REMOVE) {
+                hover=chrome.draw(g,getX(),getY(),width,height,active,primary,artwork==LogisticsGlyph.REMOVE,
+                        selected,isHoveredOrFocused(),pressed,isFocused(),reduced);
+            } else {
+                float amount=emphasis(isHoveredOrFocused(),now,reduced);
+                hover=reduced?0:amount;
+                int base=selected?blend(PANEL,ACCENT,.12f):active?RAISED:SIDEBAR;
+                if (!tab || selected || amount>.01f)
+                    surface(g,getX(),getY(),width,height,blend(base,ACCENT,amount*(pressed?.25f:.10f)));
+                if (selected || active && isFocused() || tab && amount>.01f) {
+                    int span=Math.max(1,(int)((width-8)*(selected||isFocused()?1:amount)));
+                    int start=getX()+(width-span)/2;
+                    g.fill(start,getY()+height-2,start+span,getY()+height,selected||isFocused()?ACCENT:MUTED);
+                }
+            }
+            int color=!active?MUTED:primary?0xfffff6e5:selected?ACCENT:tab&&!isHoveredOrFocused()?MUTED:TEXT;
             int dy=pressed&&!reduced?1:0;
-            int textWidth=Math.max(1,width-(glyph?36:12));
+            int textWidth=Math.max(1,width-(glyph?30:10));
             if(!label.equals(cachedLabel)||cachedWidth!=textWidth){
                 cachedLabel=label;cachedWidth=textWidth;
                 centerLabel=fit(label,textWidth);
                 labelLines=font.split(getMessage(),textWidth);
             }
             if(glyph){
-                int ix=iconOnly?getX()+(width-16)/2:getX()+9;
+                int ix=iconOnly?getX()+(width-16)/2:tab?getX()+(width-labelWidth-21)/2:getX()+5;
                 artwork.draw(g,ix,getY()+(height-16)/2+dy,hover);
                 if(!iconOnly){
                     int count=Math.min(labelLines.size(),Math.min(2,Math.max(1,(height-5)/font.lineHeight)));
                     int textY=getY()+(height-count*font.lineHeight)/2+dy;
-                    if(count==1)g.drawString(font,centerLabel,getX()+32,textY,color,false);
-                    else for(int i=0;i<count;i++)g.drawString(font,labelLines.get(i),getX()+32,textY+i*font.lineHeight,color,false);
+                    if(count==1)g.drawString(font,centerLabel,ix+21,textY,color,false);
+                    else for(int i=0;i<count;i++)g.drawString(font,labelLines.get(i),ix+21,textY+i*font.lineHeight,color,false);
                 }
             }else g.drawString(font,centerLabel,getX()+(width-font.width(centerLabel))/2,getY()+(height-font.lineHeight)/2+dy,color,false);
         }

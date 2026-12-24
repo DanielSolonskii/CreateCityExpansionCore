@@ -17,7 +17,7 @@ public final class CargoLoadCheck {
         if (!value) throw new AssertionError(reason);
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         if (net.neoforged.fml.loading.LoadingModList.get()==null) {
             net.neoforged.fml.loading.LoadingModList.of(List.of(),List.of(),List.of(),List.of(),Map.of());
         }
@@ -54,6 +54,7 @@ public final class CargoLoadCheck {
             });
             rows.add(entry);
         }
+        com.example.examplemod.city.SnapshotPersistenceCheck.run(lookup, rows.getCompound(4099).copy());
         var registry=CargoShipmentRegistry.load(root,lookup);
         require(registry.active().size()==4 && registry.all().size()==4100,"historical ledger remains accessible");
         require(!registry.inUse("warehouse",new UUID(1,1111)),"finished order does not lock the source");

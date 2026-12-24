@@ -9,6 +9,23 @@
 .roster button:disabled {opacity:.5}
 .roster label {margin-bottom:18px;color:#b6aea6;background:#171615}
 .roster input {background:transparent;color:white;outline:none;border:none;font:inherit;width:100%;min-width:0}
+.roster-toolbar {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.roster-toolbar label {
+  flex:1 1 210px;min-width:0;margin:0;border-color:transparent;border-radius:5px;
+  background:var(--ccec-inset);color:var(--ccec-muted)
+}
+.roster-toolbar label:focus-within {border-color:var(--ccec-accent);background:var(--ccec-inset)}
+.roster-filters {display:flex;flex-wrap:wrap;gap:5px}
+.roster-filters button {
+  gap:8px;white-space:nowrap;padding:9px 11px;font-size:15px;border-radius:4px;
+  border-color:var(--ccec-edge);background:var(--ccec-control);color:var(--ccec-text)
+}
+.roster-filters button span {color:var(--ccec-muted)}
+.roster-filters button:is(:hover,:focus-visible) {background:var(--ccec-raised);border-color:var(--ccec-accent)}
+.roster-filters button[aria-pressed=true] {
+  color:var(--ccec-accent);border-color:var(--ccec-accent);background:var(--ccec-selected)
+}
+.roster-filters button[aria-pressed=true] span {color:inherit}
 .roster-row {width:100%;margin:7px 0;text-align:left}
 .roster-row strong {margin-right:auto}
 .roster-city {gap:7px;color:#ddd4c9;font-size:14px;overflow-wrap:anywhere}

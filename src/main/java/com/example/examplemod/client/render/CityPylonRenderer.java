@@ -219,7 +219,7 @@ public class CityPylonRenderer implements BlockEntityRenderer<CityPylonBlockEnti
                 CityPylonModels.PIVOT_SMALL_GEAR_X,
                 CityPylonModels.PIVOT_SMALL_GEAR_Y,
                 CityPylonModels.PIVOT_SMALL_GEAR_Z,
-                Axis.ZP,
+                Axis.XP,
                 be.getGearPhase());
         render(be, state, pos, pose, solid, light, CityPylonModels.smallGear());
         pose.popPose();

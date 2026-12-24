@@ -12,7 +12,7 @@ import net.minecraft.world.level.storage.DimensionDataStorage;
 import java.util.*;
 
 /** Metadata/physical observations only. Request acceptance is never evidence of goods or delivery. */
-public final class CargoShipmentRegistry extends net.minecraft.world.level.saveddata.SavedData {
+public final class CargoShipmentRegistry extends com.example.examplemod.world.SnapshotSavedData {
     public static final String DATA_NAME = "ccec_cargo_shipments";
     public enum Stage { REQUESTED,PACKAGED,IN_TRANSIT,TRANSSHIPMENT,ARRIVED,DELIVERED,COMPLETED,BLOCKED,FAILED,CANCELLED }
     public static final class Shipment {
@@ -32,6 +32,7 @@ public final class CargoShipmentRegistry extends net.minecraft.world.level.saved
         private boolean cancellationRequested;
         private OwnerRef receiverOwner;
         private String problem="";
+        private Stage lastAlert;
         private Shipment(UUID id,UUID creator,OwnerRef owner,UUID sourceWarehouse,UUID destinationWarehouse,UUID source,UUID finalPoint,ItemStack type,int quantity,List<CargoRoutePlanner.Leg> route,CargoInfrastructure.Location receiver,CargoInfrastructure.Location inventory){
             this.id=id;this.creator=creator;this.owner=owner;this.sourceWarehouse=sourceWarehouse;this.destinationWarehouse=destinationWarehouse;this.source=source;this.finalPoint=finalPoint;this.type=type.copyWithCount(1);this.quantity=quantity;this.route=List.copyOf(route);this.receiver=receiver;this.inventory=inventory;
         }
@@ -294,6 +295,22 @@ public final class CargoShipmentRegistry extends net.minecraft.world.level.saved
         var value=new Shipment(id,creator,owner,source.id(),destination.id(),source.point(),destination.point(),type,count,route.legs(),destination.receiver(),inventory);value.trip=route.trip();value.receiverOwner=CargoWarehouseRegistry.access(server,destination).owner();entries.put(id,value);event(value,"REQUESTED");return value;
     }
     public void blocked(UUID id,String reason){var value=entries.get(id);if(value==null)return;value.stage=Stage.BLOCKED;value.problem=reason;event(value,"BLOCKED: "+reason);}
+    /** Older charter ticks recorded a wreck as a dispatch failure. Only a witnessed repair of
+     * the assigned train can reach here. Never retry a native request or release an escrow. */
+    boolean resumeCharter(Shipment shipment, CargoCommerceBook.State state) {
+        if (entries.get(shipment.id)!=shipment || shipment.stage!=Stage.BLOCKED || shipment.fleet()
+                || !"charter_dispatch_blocked".equals(shipment.problem) || shipment.rejectedBeforeDispatch
+                || shipment.cancellationRequested || shipment.pendingPhysicalEvidence()) return false;
+        if (state==CargoCommerceBook.State.HELD && !shipment.packagingClaimed && shipment.parcels.isEmpty()) {
+            shipment.stage=Stage.REQUESTED;
+        } else if (state==CargoCommerceBook.State.ATTEMPTED && !shipment.parcels.isEmpty()) {
+            shipment.stage=shipment.parcels.values().stream().anyMatch(p -> p.hasUUID("Train"))
+                    ? Stage.IN_TRANSIT : Stage.PACKAGED;
+        } else return false;
+        shipment.problem="";
+        event(shipment,"CHARTER_RERAILED");
+        return true;
+    }
     void rejectBeforeDispatch(Shipment shipment, String reason) {
         if (shipment.stage == Stage.REQUESTED && !shipment.packagingClaimed && shipment.parcels.isEmpty()) {
             shipment.rejectedBeforeDispatch = true;
@@ -302,8 +319,13 @@ public final class CargoShipmentRegistry extends net.minecraft.world.level.saved
     }
     public void failed(UUID id,String reason){var value=entries.get(id);if(value==null)return;value.stage=Stage.FAILED;value.problem=reason;event(value,"FAILED: "+reason);}
     public void completed(UUID id){var value=entries.get(id);if(value!=null&&value.physicalComplete()&&value.stage!=Stage.COMPLETED){value.stage=Stage.COMPLETED;event(value,"COMPLETED");}}
+    final CargoAlerts alerts = new CargoAlerts();
     private void event(Shipment value,String text){
         indexStage(value);
+        if (value.stage != Stage.COMPLETED && value.stage != value.lastAlert) {
+            value.lastAlert = value.stage;
+            alerts.changed(value);
+        }
         if(value.history.isEmpty()||!value.history.getLast().equals(text)){
             value.history.add(text);
             if(value.history.size()>64)value.history.removeFirst();
@@ -410,5 +432,62 @@ public final class CargoShipmentRegistry extends net.minecraft.world.level.saved
     }
     return data;
     }
-    @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider lookup){if(unavailableData!=null)return unavailableData.copy();root.putInt("Version",3);var list=new ListTag();for(var shipment:entries.values()){var t=new CompoundTag();t.putUUID("Id",shipment.id);t.putUUID("Creator",shipment.creator);t.put("Owner",shipment.owner.save());t.putUUID("SourceWarehouse",shipment.sourceWarehouse);t.putUUID("DestinationWarehouse",shipment.destinationWarehouse);t.putUUID("Source",shipment.source);t.putUUID("Final",shipment.finalPoint);t.put("Trip",shipment.trip.copy());t.put("Item",shipment.type.save(lookup));t.putInt("Quantity",shipment.quantity);t.put("Receiver",shipment.receiver.save());t.put("Inventory",shipment.inventory.save());if(shipment.receiverOwner!=null)t.put("ReceiverOwner",shipment.receiverOwner.save());t.putBoolean("PackagingClaimed",shipment.packagingClaimed);if(shipment.rejectedBeforeDispatch)t.putBoolean("RejectedBeforeDispatch",true);t.putBoolean("CancellationRequested",shipment.cancellationRequested);t.putString("Stage",shipment.stage.name());t.putString("Problem",shipment.problem);var history=new ListTag();for(String event:shipment.history)history.add(StringTag.valueOf(event));t.put("History",history);var parcels=new ListTag();for(var p:shipment.parcels.values())parcels.add(p.copy());t.put("Parcels",parcels);var route=new ListTag();for(var leg:shipment.route){var v=new CompoundTag();v.putUUID("Line",leg.line());v.putUUID("From",leg.from());v.putUUID("Next",leg.next());v.putUUID("Train",leg.train());v.putLong("Tariff",leg.tariff());route.add(v);}t.put("Route",route);list.add(t);}root.put("Entries",list);return root;}
+    @Override public CompoundTag save(CompoundTag root, HolderLookup.Provider lookup) {
+        return saveEntries(root, lookup, false);
+    }
+
+    @Override protected java.util.function.Supplier<CompoundTag> diskSnapshot(HolderLookup.Provider lookup) {
+        var data = saveEntries(new CompoundTag(), lookup, true);
+        return () -> data;
+    }
+
+    private CompoundTag saveEntries(CompoundTag root, HolderLookup.Provider lookup, boolean forDisk) {
+        if (unavailableData != null) return unavailableData.copy();
+        root.putInt("Version", 3);
+        var list = new ListTag(entries.size());
+        for (var shipment : entries.values()) {
+            var t = new CompoundTag();
+            t.putUUID("Id", shipment.id);
+            t.putUUID("Creator", shipment.creator);
+            t.put("Owner", shipment.owner.save());
+            t.putUUID("SourceWarehouse", shipment.sourceWarehouse);
+            t.putUUID("DestinationWarehouse", shipment.destinationWarehouse);
+            t.putUUID("Source", shipment.source);
+            t.putUUID("Final", shipment.finalPoint);
+            // Trip is privately owned and never edited after assignment. Public snapshots still
+            // copy it. Parcels, on the other hand, can change as soon as the checkpoint returns.
+            t.put("Trip", forDisk ? shipment.trip : shipment.trip.copy());
+            var item = shipment.type.save(lookup);
+            t.put("Item", forDisk ? item.copy() : item);
+            t.putInt("Quantity", shipment.quantity);
+            t.put("Receiver", shipment.receiver.save());
+            t.put("Inventory", shipment.inventory.save());
+            if (shipment.receiverOwner != null) t.put("ReceiverOwner", shipment.receiverOwner.save());
+            t.putBoolean("PackagingClaimed", shipment.packagingClaimed);
+            if (shipment.rejectedBeforeDispatch) t.putBoolean("RejectedBeforeDispatch", true);
+            t.putBoolean("CancellationRequested", shipment.cancellationRequested);
+            t.putString("Stage", shipment.stage.name());
+            t.putString("Problem", shipment.problem);
+            var history = new ListTag();
+            for (String event : shipment.history) history.add(StringTag.valueOf(event));
+            t.put("History", history);
+            var parcels = new ListTag();
+            for (var parcel : shipment.parcels.values()) parcels.add(parcel.copy());
+            t.put("Parcels", parcels);
+            var route = new ListTag();
+            for (var leg : shipment.route) {
+                var v = new CompoundTag();
+                v.putUUID("Line", leg.line());
+                v.putUUID("From", leg.from());
+                v.putUUID("Next", leg.next());
+                v.putUUID("Train", leg.train());
+                v.putLong("Tariff", leg.tariff());
+                route.add(v);
+            }
+            t.put("Route", route);
+            list.add(t);
+        }
+        root.put("Entries", list);
+        return root;
+    }
 }

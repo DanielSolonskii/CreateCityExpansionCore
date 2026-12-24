@@ -203,6 +203,10 @@ public final class PlayerProfileScreen extends Screen {
     }
 
     private final Map<PlayerProfileLayout.Rect,ProjectEntry> projectLinks=new HashMap<>();
+    private static PlayerProfileLayout.Rect shareButton(PlayerProfileLayout.Rect row) {
+        return new PlayerProfileLayout.Rect(row.right() - 102, row.y() + 5, 96, 26);
+    }
+
     private Component projectStatus(ProjectEntry entry){
         var status=tr(entry.active()?"building":"verified_project").copy();
         if(entry.active() && entry.progress()>=0)status.append(" · "+entry.progress()+"%");
@@ -279,6 +283,8 @@ public final class PlayerProfileScreen extends Screen {
         if (tooltip != null) g.renderTooltip(font, font.split(tooltip, 240), mouseX, mouseY);
     }
     private void header(GuiGraphics g,double mx,double my) {
+        if (SocialHubScreen.embedded(this) && profile != null && !editing && WallScreen.available())
+            button(g, layout.searchToggle(), CommunityPage.tr("wall"), SocialHubIcons.Icon.EDIT, false, false, true, mx, my);
         rounded(g, 14, 34, 52, 52, 6, INSET);
         g.renderOutline(17, 37, 46, 46, 0xFF806747);
         var info = minecraft.getConnection() == null ? null : minecraft.getConnection().getPlayerInfo(target);
@@ -378,12 +384,18 @@ public final class PlayerProfileScreen extends Screen {
     private void achievements(GuiGraphics g) {
         var body=layout.body();
         int y=body.y()-scroll;
+        var shelf=new PlayerProfileLayout.Rect(body.x(),y,body.width(),38);
+        plate(g,shelf,RAISED);
+        ChronicleArt.draw(g,com.example.examplemod.city.WarChronicle.Medal.VETERAN,body.x()+20,y+18,true,1);
+        text(g,WarChronicleScreen.tr("shelf"),body.x()+40,y+8,body.width()-54,ACCENT);
+        text(g,WarChronicleScreen.tr("open_case"),body.x()+40,y+22,body.width()-54,TEXT);
+        y+=44;
         if (awards==null || awards.isEmpty()) {
             boolean unavailable=awardsUnavailable || awards==null && net.minecraft.Util.getMillis()-refreshedAt>=8000;
             var message=tr(unavailable?"awards_unavailable":awards==null?"awards_loading":"awards_empty");
             plate(g,new PlayerProfileLayout.Rect(body.x(),y,body.width(),54),INSET);
             text(g,message,body.x()+14,y+23,body.width()-28,MUTED);
-            contentHeight=54;
+            contentHeight=98;
             return;
         }
         for (String id:awards) {
@@ -462,14 +474,17 @@ public final class PlayerProfileScreen extends Screen {
             g.fill(row.x() + 1, row.y() + 7, row.x() + 3, row.bottom() - 7, accent);
             Component role = roles(entry);
             boolean linked=!entry.dimension().isBlank();
+            boolean share = linked && WallScreen.enhanced();
+            int space = share ? 102 : 0;
             if(linked){
                 projectLinks.put(row,entry);
-                text(g,Component.translatable("board.ccec.locate"),row.right()-76,row.y()+7,68,accent);
-                text(g,entry.active()?projectStatus(entry):Component.translatable("board.ccec.done"),row.right()-106,row.y()+21,98,accent);
+                text(g,Component.translatable("board.ccec.locate"),row.right()-76-space,row.y()+7,68,accent);
+                text(g,entry.active()?projectStatus(entry):Component.translatable("board.ccec.done"),row.right()-106-space,row.y()+21,98,accent);
+                if (share) button(g, shareButton(row), CommunityPage.tr("wall.share"), false, false, pending == null, mx, my);
             }
-            text(g, Component.literal(entry.title()), row.x() + 12, row.y() + 7, row.width() - (linked?96:24), TEXT);
-            text(g, role, row.x() + 12, row.y() + 21, row.width() - (linked?124:24), MUTED);
-            if (hovered) {
+            text(g, Component.literal(entry.title()), row.x() + 12, row.y() + 7, row.width() - (linked?96:24) - space, TEXT);
+            text(g, role, row.x() + 12, row.y() + 21, row.width() - (linked?124:24) - space, MUTED);
+            if (hovered && !(share && shareButton(row).contains(mx, my))) {
                 tooltip = Component.literal(entry.title()).append("\n").append(role)
                         .append("\n").append(tr("participation_note"));
             }
@@ -593,6 +608,11 @@ public final class PlayerProfileScreen extends Screen {
         if (button != 0) return false;
         com.example.examplemod.client.CommunityFx.sound("click");
         if (!SocialHubScreen.embedded(this)&&layout.close().contains(mx, my)) { onClose(); return true; }
+        if (SocialHubScreen.embedded(this) && profile != null && !editing && !searching
+                && layout.searchToggle().contains(mx,my) && WallScreen.available()) {
+            WallScreen.openAuthor(this, target, ClientPlayerNames.display(target, profile.name()));
+            return true;
+        }
         if(!editing&&!searching&&!owner()&&profile!=null&&profile.city().isBlank()&&com.example.examplemod.client.CommunityClient.canInvite()&&layout.invite().contains(mx,my)){CommunityScreen.invite(this,target);return true;}
         if(!editing&&!searching&&layout.allianceBadge().contains(mx,my)){var alliance=com.example.examplemod.client.AllianceClient.forPlayer(target);if(alliance!=null){AllianceScreen.openAlliance(this,alliance.getUUID("Id"));return true;}}
         if (!SocialHubScreen.embedded(this)&&!editing && layout.socialToggle().contains(mx,my)) { SocialScreen.openFriends(this); return true; }
@@ -648,6 +668,10 @@ public final class PlayerProfileScreen extends Screen {
             }
             return super.mouseClicked(mx, my, button);
         }
+        if(profile!=null && tab==3 && layout.body().contains(mx,my) && my+scroll-layout.body().y()<38) {
+            WarChronicleScreen.open(minecraft.screen,target,null,true);
+            return true;
+        }
         if (pending == null && profile != null && owner() && layout.footerAction().contains(mx, my)) {
             editing = true; tab = 0; scroll = 0; result = "edit"; about.setValue(profile.settings().about()); showcase = new ArrayList<>(profile.settings().showcase());
             about.setVisible(true); setInitialFocus(about); return true;
@@ -655,6 +679,10 @@ public final class PlayerProfileScreen extends Screen {
         if(pending==null && profile!=null && (tab==0 || tab==2) && layout.body().contains(mx,my)){
             for(var link:projectLinks.entrySet())if(link.getKey().contains(mx,my)){
                 var entry=link.getValue();
+                if (tab == 2 && WallScreen.enhanced() && shareButton(link.getKey()).contains(mx, my)) {
+                    WallScreen.share(this, WallRequestPayload.LinkKind.BOARD, entry.id(), entry.title());
+                    return true;
+                }
                 var dimension=net.minecraft.resources.ResourceLocation.tryParse(entry.dimension());
                 if(dimension!=null)PolishedWorldMapScreen.showCommunityBoard(dimension,net.minecraft.core.BlockPos.of(entry.site()));
                 return true;

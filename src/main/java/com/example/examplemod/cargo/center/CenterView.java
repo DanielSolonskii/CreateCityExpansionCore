@@ -185,10 +185,10 @@ public final class CenterView {
                         row.putLong("GoodsHeld",order.goods()-paid-refunded);
                     }
                     if(shipment.trip().getBoolean("Fleet")){
-                        var trip=shipment.trip();var reserve=com.example.examplemod.economy.EconomyManager.get(actor.serverLevel()).roadTolls().trip(shipment.id()).orElse(new CompoundTag());
+                        var trip=shipment.trip();var reserve=com.example.examplemod.economy.EconomyManager.get(actor.serverLevel()).roadTolls().tripAmounts(shipment.id());
                         row.putLong("TotalCr",Math.addExact(order.total(),trip.getLong("Tolls")));var facts=new ListTag();
                         paymentFact(facts,"goods",order.goods());paymentFact(facts,"carrier",trip.getLong("CarrierCost"));paymentFact(facts,"carrier_paid",book.carrierEarned(order.id()));
-                        paymentFact(facts,"toll_reserve",reserve.getLong("Reserved"));paymentFact(facts,"toll_used",reserve.getLong("Reserved")-reserve.getLong("Remaining")-reserve.getLong("Refunded"));paymentFact(facts,"toll_refund",reserve.getLong("Refunded"));paymentFact(facts,"order_refund",book.refunded(order.id()));row.put("Facts",facts);
+                        paymentFact(facts,"toll_reserve",reserve.reserved());paymentFact(facts,"toll_used",reserve.reserved()-reserve.remaining()-reserve.refunded());paymentFact(facts,"toll_refund",reserve.refunded());paymentFact(facts,"order_refund",book.refunded(order.id()));row.put("Facts",facts);
                     }
                 }all.add(row);}}
         {

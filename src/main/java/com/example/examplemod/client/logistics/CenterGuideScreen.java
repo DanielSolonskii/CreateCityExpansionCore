@@ -72,7 +72,7 @@ public final class CenterGuideScreen extends Screen implements CenterResponseScr
             var caption = tr("journey.tab." + i);
             addRenderableWidget(new ActionButton(left + 10 + i * tab, top + 32, tab - 4, 23,
                     tab < 93 ? Component.empty() : caption, () -> move(chapter - step), SYMBOL[i])
-                    .selected(i == step).hint(chapter(i, "title")).narration(caption));
+                    .tab().selected(i == step).hint(chapter(i, "title")).narration(caption));
         }
         var motion = addRenderableWidget(new ActionButton(left + panelWidth - 36, top + 7, 26, 18,
                 Component.literal(reducedMotion() ? "=" : "≈"), () -> {

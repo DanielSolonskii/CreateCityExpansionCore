@@ -323,7 +323,9 @@ public final class BlueprintPlacement {
     private void updateAim(Minecraft minecraft) {
         HitResult hit = minecraft.player.pick(AIM_DISTANCE, 1.0F, false);
         if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) {
-            aimedBlock = block.getBlockPos().above().immutable();
+            // The crystallizer controller sits above its foundation.
+            int baseY = plan.structure() == Structure.CRYSTALLIZER ? bottomLayer : 0;
+            aimedBlock = block.getBlockPos().above(1 - baseY).immutable();
         }
     }
 

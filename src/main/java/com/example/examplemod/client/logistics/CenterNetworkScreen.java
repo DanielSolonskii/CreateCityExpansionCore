@@ -67,7 +67,14 @@ final class CenterNetworkScreen extends Screen implements CenterResponseScreen {
         content=end+scroll-top;g.disableScissor();scroll=Math.min(scroll,CenterPresentation.scrollLimit(content,bottom-top));
         if(content>bottom-top){int track=bottom-top,thumb=Math.max(14,track*track/content);int sy=top+(track-thumb)*scroll/Math.max(1,content-track);g.fill(left+panelWidth+5,sy,left+panelWidth+7,sy+thumb,TEAL);}
         super.render(g,mx,my,dt);
-        if(my>=top&&my<bottom)for(var box:cards){int y=top+box.top()-scroll;if(mx>=left&&mx<left+panelWidth&&my>=y&&my<y+box.height()){g.renderTooltip(font,tr("visual.open"),mx,my);break;}}
+        if(my>=top&&my<bottom)for(var box:cards){
+            int y=top+box.top()-scroll;
+            if(mx>=left&&mx<left+panelWidth&&my>=y&&my<y+box.height()){
+                if (my < y+25 && font.width(name(box.line())) > panelWidth-Math.min(112,panelWidth/3)-56)
+                    g.renderTooltip(font,Component.literal(name(box.line())),mx,my);
+                break;
+            }
+        }
     }
     @Override public boolean mouseClicked(double x,double y,int button){
         if(button==0&&x>=left&&x<left+panelWidth&&y>=top()&&y<height-48)for(var box:boxes()){

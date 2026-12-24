@@ -15,6 +15,27 @@ public final class MasterStore {
     record Quote(UUID token,long expires,CompoundTag basket,List<CargoRoutePlanner.Route> routes) {}
     private static final Map<ServerPlayer,Quote> quotes = new WeakHashMap<>();
 
+    /** Link only the buyer's visible counter rows. The legacy Order field identifies a shipment. */
+    public static void linkPickupOrders(ServerPlayer buyer, ListTag rows) {
+        linkPickupOrders(buyer.getUUID(), book(buyer.serverLevel().getServer()).store.orders.values(), rows);
+    }
+
+    static void linkPickupOrders(UUID buyer, Collection<CompoundTag> orders, ListTag rows) {
+        var parcels = new HashMap<UUID,List<CompoundTag>>();
+        for (int i = 0; i < rows.size(); i++) {
+            var row = rows.getCompound(i);
+            parcels.computeIfAbsent(row.getUUID("Order"), ignored -> new ArrayList<>()).add(row);
+        }
+        for (var order : orders) {
+            if (!order.getBoolean("Pickup") || !buyer.equals(order.getUUID("Buyer"))) continue;
+            for (Tag raw : legs(order)) {
+                var matching = parcels.remove(((CompoundTag)raw).getUUID("Shipment"));
+                if (matching != null) for (var row : matching) row.putUUID("StoreOrder", order.getUUID("Id"));
+            }
+            if (parcels.isEmpty()) break;
+        }
+    }
+
     public static CompoundTag handle(ServerPlayer actor,CompoundTag request) {
         var reply = new CompoundTag();
         reply.putString("Section","master_store");
@@ -98,6 +119,7 @@ public final class MasterStore {
         if (!b.enabled()) throw new IllegalArgumentException("master_paused");
         var lines = request.getList("Cart",Tag.TAG_COMPOUND);
         if (lines.isEmpty() || lines.size() > MAX_LINES) throw new IllegalArgumentException("master_cart_invalid");
+        if (request.getBoolean("Air")) return MasterAirdrop.quote(actor,lines,reply);
         var source = warehouse(s);
         buffer(s);
         var registry = CargoWarehouseRegistry.get(s);
@@ -189,7 +211,8 @@ public final class MasterStore {
         var old = book(s).store.orders.get(id);
         if (old != null) {
             if (!old.getUUID("Token").equals(request.getUUID("Token")) || !old.get("Requested").equals(request.get("Cart"))
-                    || !old.getUUID("Target").toString().equals(request.getString("Destination"))
+                    || old.getBoolean("Air") != request.getBoolean("Air")
+                    || (!old.getBoolean("Air") && !old.getUUID("Target").toString().equals(request.getString("Destination")))
                     || old.getBoolean("Pickup") != request.getBoolean("Pickup")) throw new IllegalArgumentException("delivery_quote_changed");
         } else {
             var quote = quotes.remove(actor);
@@ -201,7 +224,8 @@ public final class MasterStore {
             var order = quote.basket();
             order.putUUID("Id",id); order.putUUID("Token",quote.token()); order.putLong("Created",book(s).now());
             order.put("Requested",request.getList("Cart",Tag.TAG_COMPOUND).copy());
-            MasterStoreDelivery.reserve(s,order,quote.routes());
+            if (order.getBoolean("Air")) MasterAirdrop.reserve(s,order);
+            else MasterStoreDelivery.reserve(s,order,quote.routes());
         }
         reply.putUUID("OrderId",id);
     }

@@ -45,6 +45,19 @@ public final class WorldAffiliation {
         return result;
     }
 
+    public static final String ESTATE = "gui.createcityexpansioncore.territory.estate";
+    public static final String STATE_ESTATE = "gui.createcityexpansioncore.territory.state_estate";
+
+    /** Keep each name intact on the wire. Only the client knows the available pixel width. */
+    public static Component estateTerritory(String estate, String city, int rgb, String state, int stateColor) {
+        var land=Component.literal(estate).withColor(0xFFCE83);
+        var owner=Component.literal(city).withColor(rgb & 0xFFFFFF);
+        return (state.isEmpty()
+                ? Component.translatableWithFallback(ESTATE,"Estate %s  ·  City %s",land,owner)
+                : Component.translatableWithFallback(STATE_ESTATE,"Estate %s  ·  City %s  ·  State %s",
+                        land,owner,Component.literal(state).withColor(stateColor & 0xFFFFFF))).withColor(0xE2D9CA);
+    }
+
     public static Component territory(String city, int rgb, String alliance, int allianceColor) {
         var title = Component.literal(shorten(city,alliance.isEmpty()?32:20)).withColor(rgb);
         if (!alliance.isEmpty()) title.append(Component.literal("  ·  ").withColor(0xB9BDBE))

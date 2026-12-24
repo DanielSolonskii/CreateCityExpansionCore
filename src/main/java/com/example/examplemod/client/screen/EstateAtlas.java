@@ -139,11 +139,12 @@ final class EstateAtlas {
         var entries = StateLandLayout.entries(base);
         var a = entries.estates();
         var b = entries.borders();
-        entry = editable("entry",a.x(),a.y(),a.width(),a.height());
-        borderEntry = editable("borders",b.x(),b.y(),b.width(),b.height());
         int used = entries.reserved();
+        int offset = base.height() - used + 4;
+        entry = editable("entry",a.x(),a.y()+offset,a.width(),a.height());
+        borderEntry = editable("borders",b.x(),b.y()+offset,b.width(),b.height());
         return new WorldMapUiLayout.Workspace(layout.map(),
-                new Rect(base.x(), base.y() + used, base.width(), base.height() - used), layout.legend());
+                new Rect(base.x(), base.y(), base.width(), base.height() - used), layout.legend());
     }
 
     private static Rect editable(String key, int x, int y, int w, int h) {
@@ -332,22 +333,25 @@ final class EstateAtlas {
                     CityPublicDirectory.estateCity(target.id()) : null;
             var filter = city == null ? scope : Scope.CITY;
             var id = city == null ? cityId : city.id();
-            String title = city != null ? "Владения города" : hidden ? "Владения скрыты" :
+            boolean paired = entry.y() == borderEntry.y();
+            String title = paired ? PolishedWorldMapScreen.atlasText(hidden ? "land_off" : "land").getString()
+                    : city != null ? "Владения города" : hidden ? "Владения скрыты" :
                     scope == Scope.MINE ? "Мои земли" : scope == Scope.CITY ? "Земли города" : "Владения";
-            String count = "  ·  " + (city != null ? city.estates().size() : shown.size());
-            button(g, font, entry, entry.width()<100 ? null : Icon.HOME, title + count, !hidden, () -> filter(filter, id));
+            String count = " · " + (city != null ? city.estates().size() : shown.size());
+            boolean fits = font.width(title + count) <= entry.width() - (paired ? 8 : 32);
+            button(g, font, entry, paired ? null : Icon.HOME, fits ? title + count : title, false, () -> filter(filter, id));
             var borders = layer.borders();
-            String label = StateLandScreen.tr(borderEntry.width()<108 ? "short" : "title").getString();
+            String label = StateLandScreen.tr(paired ? "short" : "title").getString();
             var war=borders.front().mine();
             if (war!=null && !borders.hidden()) {
-                label=WarFrontPanel.tr("title").getString();
+                label=paired ? PolishedWorldMapScreen.atlasText("front_short").getString() : WarFrontPanel.tr("title").getString();
                 if (borderEntry.width()>=145) label += "  ·  "+(war.target()!=null
                         ? com.example.examplemod.client.map.WarFrontGeometry.held(war.heldMillis())+" / 3:00"
                         : WarFrontPanel.tr("control_pair",war.controlledA(),war.controlledB()).getString());
             } else if (borderEntry.width()>=180 && borders.own()!=null)
                 label += "  ·  " + borders.own().total() + "/" + borders.snapshot().limit();
-            button(g,font,borderEntry,borderEntry.width()<100 ? null : Icon.ALLIANCE,label,
-                    !borders.hidden(),map.hasPendingClaim() ? null : this::openBorders);
+            button(g,font,borderEntry,paired ? null : Icon.ALLIANCE,label,
+                    false,map.hasPendingClaim() ? null : this::openBorders);
             return;
         }
         if (panel == null || panel.height() < 24) return;

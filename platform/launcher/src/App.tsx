@@ -1,7 +1,10 @@
 import { OpeningCelebration } from "./components/OpeningCelebration";
 import { MilitaryPreview } from "./components/MilitaryPreview";
-import { useSocial } from "./components/SocialPanel";
+import { useSocial, type Tab } from "./components/SocialPanel";
 import { PlayersPage } from "./components/PlayersPage";
+import { FriendStrip } from "./components/FriendStrip";
+import { ChatDrafts } from "./components/CommunityChat";
+import { QuickSearch, SearchButton } from "./components/QuickSearch";
 import { WelcomeIntro } from "./components/WelcomeIntro";
 import { CommunityIcon } from "./components/CommunityIcon";
 import { TelemetrySurvey } from "./components/TelemetrySurvey";
@@ -13,12 +16,13 @@ import { LaunchBar } from "./components/LaunchBar";
 import {roleLabel,playtime} from "./services/profileGateway";
 import {usePlayerProfile} from "./services/usePlayerProfile";
 import {PlayerAvatar} from "./components/PlayerAvatar";
-import { ArrowUpRight, Users, UserRound } from "lucide-react";
 import { WindowControls } from "./components/WindowControls";
 import { LauncherUpdate } from "./LauncherUpdate";
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
-import cityArt from "./assets/industrial-city.jpg";
+import cityArt from "./assets/community-city.svg";
+import winterArt from "./assets/winter-city.svg";
+import { useNewYear } from "./services/useNewYear";
 import "./game.css";
 import "./profile-update.css";
 import { AboutPage } from "./components/AboutPage";
@@ -42,12 +46,21 @@ import { authGateway } from "./services/authGateway";
 
 import { gameGateway } from "./services/gameGateway";
 
-type Page = "home" | "news" | "profile" | "players" | "about";
+const pages = [
+  { id: "home", title: "Главная", icon: "home" },
+  { id: "news", title: "Новости", icon: "notifications" },
+  { id: "profile", title: "Профиль", icon: "profile" },
+  { id: "players", title: "Игроки", icon: "friends" },
+  { id: "about", title: "О сервере", icon: "city" },
+] as const;
+type Page = typeof pages[number]["id"];
 
 export default function App() {
+  const greeting = useNewYear();
   const { status: server, checking, refresh } = useServerStatus();
   const [loginName, setLoginName] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [accountName, setAccountName] = useState<string | null>(() => authGateway.getSessionUsername());
@@ -60,12 +73,21 @@ export default function App() {
   const { result: official, error: profileError, busy: refreshing, retry } = usePlayerProfile(owner);
   const [logoutError, setLogoutError] = useState("");
   const [page, setPage] = useState<Page>("home");
+  const [playersStart, setPlayersStart] = useState<{ tab: Tab; peer?: string; visit: number }>({tab: "online", visit: 0});
+  const currentPage = pages.find(item => item.id === page)!;
   const scrollPositions = useRef<Partial<Record<Page, number>>>({});
-  function navigate(next: Page) {
+  function navigate(next: Page, target?: { tab: Tab; peer?: string }) {
     const main = document.querySelector("main");
     scrollPositions.current[page] = main?.scrollTop ?? 0;
+    if (next === "players" && (target || page !== next)) {
+      setPlayersStart(previous => ({ tab: target?.tab ?? "online", peer: target?.peer, visit: previous.visit + 1 }));
+      if (target) scrollPositions.current.players = 0;
+    }
     setPage(next);
     requestAnimationFrame(() => { if (main) main.scrollTop = scrollPositions.current[next] ?? 0; });
+  }
+  function openPlayers(tab: Tab, peer?: string) {
+    navigate("players", { tab, peer });
   }
   useLayoutEffect(() => {
     function restoreAppearance() {
@@ -164,6 +186,8 @@ export default function App() {
 
   const character = official?.profile;
   const social = useSocial(character?.minecraftUuid ? owner : "");
+  const myCities = character?.cityState === "CURRENT"
+    ? [character.city, ...(character.cities ?? []).map(city => city.name)].filter(Boolean) : [];
   useTrayNotices(character?.minecraftUuid ? owner : "", server.state, social.snapshot?.contacts,
     lastAction === "check" ? update : undefined);
   const name = character?.username || accountName || "Гость";
@@ -185,61 +209,89 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell companion-shell" style={{ "--hero-image": `url(${cityArt})` } as React.CSSProperties}>
+    <div className="app-shell companion-shell" data-season={greeting ? "new-year" : undefined}
+      style={{ "--hero-image": `url(${greeting ? winterArt : cityArt})` } as React.CSSProperties}>
       {welcomeOpen && accountName && <WelcomeIntro username={official?.profile.username ?? accountName}
         skin={official?.skinData} onDismiss={setWelcomeOpen} />}
       <aside className="companion-sidebar">
-        <BrandMark />
-
-        <nav aria-label="Основная навигация" style={{ "--active-row": ["home", "news", "profile", "players", "about"].indexOf(page) } as React.CSSProperties}>
-          <button aria-label="Главная страница" aria-current={page==="home"?"page":undefined} className={page==="home"?"is-active":""} onClick={()=>navigate("home")}><CommunityIcon name="home"/><span>Главная</span></button>
-          <button aria-current={page==="news"?"page":undefined} className={page==="news"?"is-active":""} onClick={()=>navigate("news")}><CommunityIcon name="notifications"/><span>Новости</span></button>
-          <button aria-current={page==="profile"?"page":undefined} className={page==="profile"?"is-active":""} onClick={()=>navigate("profile")}><CommunityIcon name="profile"/><span>Профиль</span></button>
-          <button aria-current={page==="players"?"page":undefined} className={page==="players"?"is-active":""} onClick={()=>navigate("players")}><Users size={20}/><span>Игроки</span>{social.unread>0 && <b className="social-count">{social.unread}</b>}</button>
-          <button aria-current={page==="about"?"page":undefined} className={page==="about"?"is-active":""} onClick={()=>navigate("about")}><CommunityIcon name="city"/><span>О сервере</span></button>
+        <div className="launcher-brand" data-tauri-drag-region><BrandMark />RE:CREATED</div>
+        <button className="companion-account" disabled={!!sessionMessage}
+          onClick={() => authenticated ? navigate("profile") : setLoginOpen(true)}>
+          <span className="companion-account__avatar">
+            {authenticated ? <PlayerAvatar skin={activeProfile.skinData} initials={activeProfile.initials}/> : <CommunityIcon name="profile"/>}
+          </span>
+          <span><strong title={activeProfile.displayName}>{activeProfile.displayName}</strong>
+            <small title={authenticated ? activeProfile.city : undefined}>{authenticated ? activeProfile.city : "Войти"}</small>
+          </span>
+          <CommunityIcon name="next"/>
+        </button>
+        <nav aria-label="Основная навигация">
+          {pages.map(({ id, title, icon }) => (
+            <button key={id} aria-label={id === "home" ? "Главная страница" : undefined}
+              aria-current={page === id ? "page" : undefined} onClick={() => navigate(id)}>
+              <CommunityIcon name={icon}/><span>{title}</span>
+              {id === "players" && social.unread > 0 && <b className="social-count">{social.unread}</b>}
+            </button>
+          ))}
         </nav>
         <div className="companion-sidebar__bottom">
           <span className="companion-sidebar__caption">Сообщество</span><CommunityLinks/>
           <button className="companion-settings" onClick={()=>setSettingsOpen(true)}><CommunityIcon name="settings"/><span>Настройки</span></button>
-          {authenticated && <button className="companion-account" onClick={()=>authenticated?navigate("profile"):setLoginOpen(true)}>
-            <span className="companion-account__avatar">{authenticated?<PlayerAvatar skin={activeProfile.skinData} initials={activeProfile.initials}/>:<UserRound size={23}/>}</span>
-            <span><strong>{authenticated?activeProfile.displayName:"Войти в аккаунт"}</strong><small>{authenticated?"Профиль RE:CREATED":"Для запуска игры"}</small></span>
-          </button>}
         </div>
       </aside>
       <header className="titlebar" data-tauri-drag-region>
-        <div className="companion-breadcrumb"><span>RE:CREATED /</span><strong>{({home:"Главная",news:"Новости",profile:"Профиль",players:"Игроки",about:"О сервере"})[page]}</strong></div>
+        <div className="companion-breadcrumb" data-tauri-drag-region>
+          <CommunityIcon name={currentPage.icon}/>{currentPage.title}
+        </div>
+        <SearchButton onOpen={() => setSearchOpen(true)}/>
         <WindowControls />
       </header>
 
+      {searchOpen && <QuickSearch pages={pages.map(({id, icon, title}) => ({
+          icon, title, keywords: id === "players" ? "онлайн" : undefined,
+          open: () => id === "players" ? openPlayers("online") : navigate(id),
+        }))}
+        onSettings={() => setSettingsOpen(true)} onPlayers={openPlayers}
+        social={character?.minecraftUuid && !sessionMessage ? social : undefined}
+        posts={news} onPost={setChangelog} onClose={() => setSearchOpen(false)}/>}
 
       <main className={`companion-main ${page !== "home" ? "main--inner" : ""}`}>
+        <ChatDrafts key={`drafts-${owner}`}>
         <div className="page-transition" key={page}>
         {page === "home" ? <>
         <div className="world-home">
           <MilitaryPreview>
             <section className="world-cover">
+              {greeting && <div className="winter-snow" aria-hidden="true"/>}
               <div className="world-cover__copy">
-                <span>Minecraft 1.21.1 <i aria-hidden="true"/> Create</span>
-                <h1>RE:CREATED</h1>
-                {server.state === "online" ? <OpeningCelebration /> : <p>Стройте города, соединяйте их железными дорогами и развивайте производство.</p>}
+                {greeting ? (
+                  <h1 className="winter-greeting">
+                    {greeting}{authenticated ? <>, <span style={{ "--letters": name.length + 1 } as React.CSSProperties}>{name}!</span></> : "!"}
+                  </h1>
+                ) : <>
+                  <h1>RE:CREATED</h1>
+                  <p>Стройте города, соединяйте их железными дорогами и развивайте производство.</p>
+                </>}
+                {server.state === "online" && <OpeningCelebration />}
               </div>
             </section>
           </MilitaryPreview>
           <div className="world-overview">
-            <ServerCard status={server} checking={checking} onRefresh={refresh}/>
+            <ServerCard status={server} checking={checking} onRefresh={refresh}
+              onPlayers={authenticated && !sessionMessage ? () => openPlayers("online") : undefined}/>
             {authenticated ? <button className="world-identity" onClick={() => navigate("profile")}>
-              <PlayerAvatar skin={activeProfile.skinData} initials={activeProfile.initials}/>
-              <span><strong>{activeProfile.displayName}</strong><small>{activeProfile.city}</small></span>
-              <ArrowUpRight size={17} aria-hidden="true"/>
+              <CommunityIcon name="statistics"/>
+              <span><strong>Мой профиль</strong><small>Время в игре · {activeProfile.playtime}</small></span>
+              <CommunityIcon name="next"/>
             </button> : <section className="world-guest">
-              <strong>Первый раз здесь?</strong>
-              <p>Для регистрации понадобится Telegram.</p>
-              <button className="text-button register-link" disabled={restoring} onClick={() => setRegisterOpen(true)}>
-                Создать аккаунт <ArrowUpRight size={16} aria-hidden="true"/>
+              <CommunityIcon name="representative"/>
+              <div><strong>Нет аккаунта?</strong><p>Нужен Telegram</p></div>
+              <button className="register-link" disabled={restoring} onClick={() => setRegisterOpen(true)}>
+                Создать аккаунт
               </button>
             </section>}
           </div>
+          {!sessionMessage && <FriendStrip social={social} onPlayers={openPlayers}/>}
         </div>
         <NewsRail items={news} loading={newsLoading} error={newsError} onOpenPost={setChangelog}
             onOpenNews={() => navigate("news")} onRetry={() => setNewsAttempt(n => n + 1)}/>
@@ -248,11 +300,15 @@ export default function App() {
           {sessionMessage ? <p role="status">{sessionMessage}</p> : authenticated ? <CompanionProfile key={owner} profile={activeProfile} serverProfile={character}
             error={profileError} refreshing={refreshing} onRefresh={retry}
             onEdit={() => setEditProfileOpen(true)} onLogout={() => void handleLogout()}/>
-            : <section className="companion-guest"><UserRound size={32}/><h2>Личный кабинет</h2>
+            : <section className="companion-guest"><CommunityIcon name="profile"/><h2>Личный кабинет</h2>
               <p>Войдите, чтобы увидеть своего персонажа, города и игровую статистику.</p>
               <button onClick={() => setLoginOpen(true)}>Войти в аккаунт</button></section>}
-        </> : page==="players" ? sessionMessage ? <p role="status">{sessionMessage}</p> : <PlayersPage social={social} self={character?.minecraftUuid} key={owner} authenticated={authenticated} login={()=>setLoginOpen(true)} /> : <AboutPage onBack={() => navigate("home")} />}
+        </> : page==="players" ? sessionMessage ? <p role="status">{sessionMessage}</p> :
+          <PlayersPage key={`${owner}:${playersStart.visit}`} social={social} self={character?.minecraftUuid}
+            initialTab={playersStart.tab} initialPeer={playersStart.peer} myCities={myCities}
+            authenticated={authenticated} login={()=>setLoginOpen(true)} /> : <AboutPage onBack={() => navigate("home")} />}
         </div>
+        </ChatDrafts>
       </main>
       {updateOpen && <GameUpdatePanel progress={update} game={game}
         onCheck={authenticated && !sessionMessage ? () => handlePlay("check") : undefined}
@@ -280,7 +336,7 @@ export default function App() {
       <EditProfileModal key={owner} open={editProfileOpen && authenticated} account={owner}
         onClose={() => setEditProfileOpen(false)}/>
       <TelemetrySurvey key={`survey-${owner}`} enabled={authenticated && !sessionMessage && !welcomeOpen &&
-        !settingsOpen && !updateOpen && !changelog && !editProfileOpen && !gameBusy}/>
+        !settingsOpen && !searchOpen && !updateOpen && !changelog && !editProfileOpen && !gameBusy}/>
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} busy={!!sessionMessage || gameBusy} onRepair={()=>{
         setSettingsOpen(false);
         if (!authenticated) { setLoginOpen(true); return; }

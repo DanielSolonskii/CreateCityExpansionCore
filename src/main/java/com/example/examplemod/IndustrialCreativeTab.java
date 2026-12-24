@@ -36,12 +36,14 @@ public final class IndustrialCreativeTab {
 
     private static final List<ItemLike> TIER1_DERIVED = List.of(
             CreateCityExpansionCore.MAGNETIC_ANALYZER.get(),
+            CreateCityExpansionCore.DIAMOND_SAND_PAPER.get(),
             CreateCityExpansionCore.BLUEPRINT_TERMINAL.get(),
             com.example.examplemod.personnel.Personnel.TERMINAL.get(),
             CreateCityExpansionCore.PANEL_PAINTER.get(),
             CreateCityExpansionCore.RAILWAY_BINDER.get(),
             CreateCityExpansionCore.INCOMPLETE_ACCESS_CONTROL_REMOTE.get(),
-            CreateCityExpansionCore.ACCESS_CONTROL_REMOTE.get()
+            CreateCityExpansionCore.ACCESS_CONTROL_REMOTE.get(),
+            CreateCityExpansionCore.VAPE.get()
     );
 
     /*

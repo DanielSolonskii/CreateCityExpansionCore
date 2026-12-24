@@ -19,15 +19,25 @@ public final class StateLandGeometry {
 
     /** Refuse an oversized drag before allocating, including drags across the entire world. */
     public static List<CityPlot> rectangle(CityPlot a, CityPlot b) {
+        return rectangle(a,b,Set.of());
+    }
+
+    /** Existing national territory is transparent to a drag and never sent as a new claim. */
+    public static List<CityPlot> rectangle(CityPlot a, CityPlot b, Set<CityPlot> skip) {
         if (a == null || b == null || !a.isValid() || !b.isValid() || !a.dimension().equals(b.dimension()))
             return List.of();
         int x0 = Math.min(a.plotX(), b.plotX()), x1 = Math.max(a.plotX(), b.plotX());
         int z0 = Math.min(a.plotZ(), b.plotZ()), z1 = Math.max(a.plotZ(), b.plotZ());
         long count = (x1 - x0 + 1L) * (z1 - z0 + 1L);
-        if (count > StateLand.LIMIT) return List.of();
-        List<CityPlot> result = new ArrayList<>((int)count);
+        if (count > StateLand.LIMIT + (long)skip.size()) return List.of();
+        List<CityPlot> result = new ArrayList<>((int)Math.min(count,StateLand.LIMIT));
         for (int z = z0; z <= z1; z++)
-            for (int x = x0; x <= x1; x++) result.add(new CityPlot(a.dimension(), x, z));
+            for (int x = x0; x <= x1; x++) {
+                var cell=new CityPlot(a.dimension(),x,z);
+                if (skip.contains(cell)) continue;
+                if (result.size()==StateLand.LIMIT) return List.of();
+                result.add(cell);
+            }
         return List.copyOf(result);
     }
 

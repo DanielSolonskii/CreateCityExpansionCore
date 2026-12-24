@@ -57,7 +57,7 @@ public final class LandOfficeScreen extends Screen {
     private EstateGovernmentPage government;
     private int profileTab, detailStart;
     private boolean editingName, intro;
-    private static final String[] TABS = {"Обзор", "Земля", "Доступ", "Объекты", "Рост", "Финансы", "История"};
+    private static final String[] TABS = {"tab.overview", "tab.land", "tab.access", "tab.objects", "tab.growth", "tab.finance", "tab.history"};
     private static final Icon[] TAB_ICONS = {Icon.HOME, Icon.EDIT, Icon.FRIENDS, Icon.PROJECTS,
             Icon.STATISTICS, Icon.SAVINGS, Icon.RECEIPT};
     private UUID selectedResident = NONE;
@@ -97,10 +97,14 @@ public final class LandOfficeScreen extends Screen {
     }
 
     private LandOfficeScreen(Screen parent, AbstractContainerMenu menu, LandViewPayload view) {
-        super(Component.literal("Земли и владения"));
+        super(Component.translatable("gui.createcityexpansioncore.land_office.title"));
         this.parent = parent;
         this.menu = menu;
         refreshLand(view);
+    }
+
+    private static String officeText(String key, Object... args) {
+        return Component.translatable("gui.createcityexpansioncore.land_office." + key, args).getString();
     }
 
     private boolean isMode(String mode) { return view.mode().equals(mode); }
@@ -175,7 +179,7 @@ public final class LandOfficeScreen extends Screen {
             return;
         }
         if (waiting > 0 && --waiting == 0) {
-            error = "Сервер не ответил. Обновите данные.";
+            error = officeText("error.timeout");
             rebuildWidgets();
         }
     }
@@ -261,7 +265,7 @@ public final class LandOfficeScreen extends Screen {
                 x = Integer.parseInt(targetX);
                 z = Integer.parseInt(targetZ);
             } catch (NumberFormatException invalid) {
-                error = "Введите целые координаты X и Z в блоках.";
+                error = officeText("error.coordinates");
                 return;
             }
         }
@@ -310,7 +314,7 @@ public final class LandOfficeScreen extends Screen {
         int x = layout.sideX() + 12, w = layout.sideWidth() - 24, y = layout.footer();
         EditBox field = null;
         undo = submit = null;
-        officeButton(574, 24, 24, 24, "Закрыть", Icon.CLOSE, false, false, this::onClose);
+        officeButton(574, 24, 24, 24, officeText("action.close"), Icon.CLOSE, false, false, this::onClose);
         if (government != null) {
             government.init(layout, font, this::officeButton, this::addRenderableWidget,
                     () -> { error = ""; rebuildWidgets(); }, this::onClose, this::requestLand);
@@ -328,16 +332,16 @@ public final class LandOfficeScreen extends Screen {
             initList();
             return;
         }
-        officeButton(12, y, 112, 24, hasQuote() ? "Отмена" : parent instanceof PolishedWorldMapScreen ? "К атласу"
-                : isMode("MOVE") || view.desk() != null ? "Назад" : menu != null ? "К обзору" : "К списку",
+        officeButton(12, y, 112, 24, hasQuote() ? officeText("action.cancel") : parent instanceof PolishedWorldMapScreen ? officeText("action.atlas")
+                : isMode("MOVE") || view.desk() != null ? officeText("action.back") : menu != null ? officeText("action.overview") : officeText("action.list"),
                 Icon.CHAT_BACK, false, false, () -> {
             if (hasQuote() || parent instanceof PolishedWorldMapScreen || isMode("MOVE") || isMode("FOUND") && view.desk() != null) onClose();
             else if (view.desk() != null) deskAction("DESK", NONE);
             else if (menu != null && holding != null) openProfile(holding.id());
             else requestLand(new LandActionPayload("OPEN", view.cityId(), NONE, "", 0, 0, List.of(), NONE));
         });
-        String action = !hasQuote() ? "Предпросмотр" : isMode("MOVE") ? "Забрать пилон"
-                : isMode("CLOSE") ? "Закрыть владение" : release ? "Освободить" : "Подтвердить";
+        String action = !hasQuote() ? officeText("action.preview") : isMode("MOVE") ? officeText("action.take_pylon")
+                : isMode("CLOSE") ? officeText("action.close_estate") : release ? officeText("action.release") : officeText("action.confirm");
         Icon icon = !hasQuote() ? Icon.SEARCH : isMode("MOVE") ? Icon.TRANSFER : release ? Icon.DISSOLVE : Icon.CHECK;
         submit = officeButton(426, y, 182, 24, action, icon, true, release && hasQuote(), this::tryPreview);
         if (hasQuote()) {
@@ -345,19 +349,19 @@ public final class LandOfficeScreen extends Screen {
             return;
         }
         if (isMode("FOUND")) {
-            field = officeField(x, w, "Название владения", name, false);
+            field = officeField(x, w, officeText("estate_name"), name, false);
             field.setResponder(value -> name = value);
         } else if (isMode("MOVE")) {
             int half = (w - 8) / 2;
-            field = officeField(x, half, "X в блоках", targetX, true);
+            field = officeField(x, half, officeText("field.x"), targetX, true);
             field.setResponder(value -> targetX = value);
-            officeField(x + half + 8, half, "Z в блоках", targetZ, true).setResponder(value -> targetZ = value);
+            officeField(x + half + 8, half, officeText("field.z"), targetZ, true).setResponder(value -> targetZ = value);
         } else {
-            undo = officeButton(130, y, 117, 24, "Отменить", Icon.REFRESH, false, false, this::revertSelection);
+            undo = officeButton(130, y, 117, 24, officeText("action.undo"), Icon.REFRESH, false, false, this::revertSelection);
             if (view.owner() && area.size() == 1) {
-                officeButton(253, y, 167, 24, "Закрыть владение", Icon.DISSOLVE, false, false, this::requestClosure);
+                officeButton(253, y, 167, 24, officeText("action.close_estate"), Icon.DISSOLVE, false, false, this::requestClosure);
             } else if (view.owner() && area.size() > 1) {
-                officeButton(253, y, 167, 24, release ? "К расширению" : "Освободить участок",
+                officeButton(253, y, 167, 24, release ? officeText("action.expand") : officeText("action.release_plot"),
                         release ? Icon.EDIT : Icon.LEAVE, false, false, () -> {
                     release = !release;
                     error = "";
@@ -407,8 +411,8 @@ public final class LandOfficeScreen extends Screen {
 
     private void governmentButton(int x, int w) {
         var gov = view.government();
-        String label = gov.pending() ? "Моя заявка" : gov.canRequest() ? "Запросить доступ"
-                : !gov.requests().isEmpty() ? "Заявки · " + gov.requests().size() : "Управление";
+        String label = gov.pending() ? officeText("action.my_request") : gov.canRequest() ? officeText("action.request_access")
+                : !gov.requests().isEmpty() ? officeText("action.requests", gov.requests().size()) : officeText("management");
         officeButton(x, layout.footer(), w, 24, label, Icon.REPRESENTATIVE,
                 !gov.requests().isEmpty() || gov.canRequest(), false, () -> {
                     government = new EstateGovernmentPage(view);
@@ -422,17 +426,17 @@ public final class LandOfficeScreen extends Screen {
         int y = layout.footer();
         var desk = view.staff();
         if (!roster) {
-            officeButton(12, y, 112, 24, "Выйти", Icon.CHAT_BACK, false, false, this::onClose);
+            officeButton(12, y, 112, 24, officeText("action.exit"), Icon.CHAT_BACK, false, false, this::onClose);
             governmentButton(130, 164);
             if (!desk.residents().isEmpty() && view.government().staff()) {
-                officeButton(300, y, 148, 24, "Доступ жителей", Icon.FRIENDS,
+                officeButton(300, y, 148, 24, officeText("action.resident_access"), Icon.FRIENDS,
                         !desk.admin(), false, () -> {
                             roster = true;
                             error = "";
                             rebuildWidgets();
                         });
             }
-            if (view.government().expand()) officeButton(454, y, 154, 24, "Участки", Icon.EDIT, true, false,
+            if (view.government().expand()) officeButton(454, y, 154, 24, officeText("plots"), Icon.EDIT, true, false,
                     () -> chooseEstate(view.estateId()));
             return;
         }
@@ -456,33 +460,33 @@ public final class LandOfficeScreen extends Screen {
         selectedResident = person.id();
         rosterStart = selected / rows * rows;
         if (people.size() > rows) {
-            officeButton(x + 252, top + 2, 24, 24, "Предыдущие", Icon.COLLAPSE, false, false,
+            officeButton(x + 252, top + 2, 24, 24, officeText("action.previous"), Icon.COLLAPSE, false, false,
                     () -> deskPage(-1)).active = !pending && rosterStart > 0;
-            officeButton(x + 282, top + 2, 24, 24, "Следующие", Icon.EXPAND, false, false,
+            officeButton(x + 282, top + 2, 24, 24, officeText("action.next"), Icon.EXPAND, false, false,
                     () -> deskPage(1)).active = !pending && rosterStart + rows < people.size();
         }
         for (int i = 0; i < rows && rosterStart + i < people.size(); i++) {
             var row = people.get(rosterStart + i);
             boolean active = row.id().equals(selectedResident);
-            officeButton(x + 219, top + 37 + i * 34, 82, 22, active ? "Выбран" : "Выбрать",
+            officeButton(x + 219, top + 37 + i * 34, 82, 22, active ? officeText("action.selected") : officeText("action.select"),
                     active ? Icon.CHECK : Icon.CHEVRON, active, false, () -> chooseResident(row.id())).active = !pending;
         }
-        officeButton(12, y, 112, 24, pending ? "Отмена" : view.panel() != null ? "К списку" : "К карте",
+        officeButton(12, y, 112, 24, pending ? officeText("action.cancel") : view.panel() != null ? officeText("action.list") : officeText("action.map"),
                 Icon.CHAT_BACK, false, false, this::onClose);
         if (pending) {
             boolean revoke = pendingRole.equals("REVOKE") || pendingRole.equals("DISMISS");
-            submit = officeButton(406, y, 202, 24, "Подтвердить", Icon.CHECK, true, revoke,
+            submit = officeButton(406, y, 202, 24, officeText("action.confirm"), Icon.CHECK, true, revoke,
                     () -> deskAction(pendingRole, selectedResident));
             submit.active = confirmDelay == 0;
             return;
         }
         boolean steward = person.id().equals(desk.steward());
         if (desk.admin()) {
-            officeButton(144, y, 230, 24, steward ? "Снять управляющего" : "Назначить управляющим",
+            officeButton(144, y, 230, 24, steward ? officeText("action.dismiss") : officeText("action.appoint"),
                     Icon.REPRESENTATIVE, false, steward, () -> changeResident(steward ? "DISMISS" : "STEWARD"))
                     .active = steward || !person.admin();
         }
-        officeButton(382, y, 226, 24, person.builder() ? "Отозвать разрешение" : "Разрешить строительство",
+        officeButton(382, y, 226, 24, person.builder() ? officeText("action.revoke") : officeText("action.allow"),
                 Icon.ACCESS, true, person.builder(), () -> changeResident(person.builder() ? "REVOKE" : "BUILD"))
                 .active = person.builder() || !steward && !person.cityBuilder()
                         && !person.id().equals(view.government().governor());
@@ -670,9 +674,9 @@ public final class LandOfficeScreen extends Screen {
     }
 
     private void drawHeader(GuiGraphics g) {
-        String title = view.panel() != null ? holding.name() : isMode("DESK") ? "Контора владения" : isMode("MOVE") ? "Перенос города" : isMode("CLOSE") ? "Закрытие владения"
-                : isMode("LIST") ? "Владения города" : isMode("FOUND") ? "Новое владение"
-                : release ? "Освобождение участка" : "Расширение владения";
+        String title = view.panel() != null ? holding.name() : isMode("DESK") ? officeText("title.desk") : isMode("MOVE") ? officeText("title.move") : isMode("CLOSE") ? officeText("title.close")
+                : isMode("LIST") ? officeText("title.list") : isMode("FOUND") ? officeText("title.found")
+                : release ? officeText("title.release") : officeText("title.expand");
         rounded(g, 12, 12, 596, 48, 6, RAISED);
         rounded(g, 20, 19, 34, 34, 5, INSET);
         Icon emblem = isMode("MOVE") ? Icon.TRANSFER : isMode("LIST") ? Icon.CITY : Icon.HOME;
@@ -683,26 +687,26 @@ public final class LandOfficeScreen extends Screen {
         g.pose().popPose();
         drawText(g, government == null ? title : holding.name(), 64, 23, 205, TEXT);
         boolean local = view.desk() != null && !view.desk().admin();
-        String role = view.owner() ? "Мэр" : !local ? "Администратор"
-                : view.government().governor().equals(minecraft.player.getUUID()) ? "Губернатор"
-                : view.desk().steward().equals(minecraft.player.getUUID()) ? "Управляющий" : "Житель";
+        String role = view.owner() ? officeText("role.mayor") : !local ? officeText("role.admin")
+                : view.government().governor().equals(minecraft.player.getUUID()) ? officeText("role.governor")
+                : view.desk().steward().equals(minecraft.player.getUUID()) ? officeText("role.steward") : officeText("role.resident");
         drawText(g, view.cityName() + "  ·  " + role, 64, 39, 205, MUTED);
         drawSkyline(g);
         g.fill(418, 21, 419, 51, EDGE);
         if (local && view.government().expand()) {
             Icon.SAVINGS.draw(g, 430, 28, true, 0);
-            drawText(g, "Лимит расходов", 452, 23, 114, MUTED);
+            drawText(g, officeText("spending_limit"), 452, 23, 114, MUTED);
             drawText(g, money(view.government().remaining()), 452, 39, 114, ACCENT);
             return;
         }
         if (local) {
             Icon.ACCESS.draw(g, 430, 28, true, 0);
-            drawText(g, "Ваш доступ", 452, 23, 114, MUTED);
-            drawText(g, view.desk().canBuild() ? "Строительство" : "Использование", 452, 39, 114, GREEN);
+            drawText(g, officeText("your_access"), 452, 23, 114, MUTED);
+            drawText(g, view.desk().canBuild() ? officeText("access.build") : officeText("access.use"), 452, 39, 114, GREEN);
             return;
         }
         Icon.SAVINGS.draw(g, 430, 28, true, 0);
-        drawText(g, "Казна города", 452, 23, 114, MUTED);
+        drawText(g, officeText("treasury"), 452, 23, 114, MUTED);
         drawText(g, money(view.balance()), 452, 39, 114, ACCENT);
     }
 
@@ -750,21 +754,21 @@ public final class LandOfficeScreen extends Screen {
         int top = layout.bodyTop(), y = layout.footer(), rows = layout.holdingRows();
         int size = view.holdings().size();
         first = holding == null ? 0 : Math.max(0, view.holdings().indexOf(holding)) / rows * rows;
-        officeButton(12, y, 112, 24, "Назад", Icon.CHAT_BACK, false, false, this::onClose);
+        officeButton(12, y, 112, 24, officeText("action.back"), Icon.CHAT_BACK, false, false, this::onClose);
         if (intro) return;
         if (size > rows) {
-            officeButton(552, top + 1, 24, 24, "Предыдущие", Icon.COLLAPSE, false, false,
+            officeButton(552, top + 1, 24, 24, officeText("action.previous"), Icon.COLLAPSE, false, false,
                     () -> listPage(-1)).active = first > 0;
-            officeButton(582, top + 1, 24, 24, "Следующие", Icon.EXPAND, false, false,
+            officeButton(582, top + 1, 24, 24, officeText("action.next"), Icon.EXPAND, false, false,
                     () -> listPage(1)).active = first + rows < size;
         }
         for (int i = 0; i < rows && first + i < size; i++) {
             var h = view.holdings().get(first + i);
-            officeButton(576, top + 48 + i * 60, 24, 24, "Открыть " + h.name(), Icon.CHEVRON,
+            officeButton(576, top + 48 + i * 60, 24, 24, officeText("action.open_named", h.name()), Icon.CHEVRON,
                     h.equals(holding), false, () -> openProfile(h.id()));
         }
         if (size < view.slots()) {
-            officeButton(size == 0 ? 406 : 197, y, 202, 24, menu == null ? "Основать здесь" : "Как основать",
+            officeButton(size == 0 ? 406 : 197, y, 202, 24, menu == null ? officeText("action.found") : officeText("action.how_to_found"),
                     Icon.HOME, size == 0, false, () -> {
                         if (menu == null) chooseEstate(NONE);
                         else {
@@ -775,16 +779,16 @@ public final class LandOfficeScreen extends Screen {
                     });
         }
         if (holding != null)
-            officeButton(407, y, 201, 24, menu == null ? "Управление землёй" : "Открыть владение",
+            officeButton(407, y, 201, 24, menu == null ? officeText("action.manage_land") : officeText("action.open_estate"),
                     Icon.CHEVRON, true, false, () -> openProfile(holding.id()));
     }
 
     private String distanceLabel(LandViewPayload.Holding h) {
-        if (!minecraft.level.dimension().location().equals(h.dimension())) return "Другой мир";
+        if (!minecraft.level.dimension().location().equals(h.dimension())) return officeText("distance.other_world");
         double dx = h.office().getX() + .5 - minecraft.player.getX();
         double dz = h.office().getZ() + .5 - minecraft.player.getZ();
         long distance = Math.round(Math.hypot(dx, dz));
-        return distance < 10000 ? distance + " м" : Math.round(distance / 1000.0) + " км";
+        return distance < 10000 ? officeText("distance.metres", distance) : officeText("distance.kilometres", Math.round(distance / 1000.0));
     }
 
     private void drawOfficeList(GuiGraphics g) {
@@ -794,9 +798,9 @@ public final class LandOfficeScreen extends Screen {
             return;
         }
         Icon.OWNERSHIP.draw(g, x + 5, y + 5, true, 0);
-        drawText(g, "Владения  " + size + " / " + view.slots(), x + 28, y + 9, 118, TEXT);
+        drawText(g, officeText("list.count", size, view.slots()), x + 28, y + 9, 118, TEXT);
         int plots = view.holdings().stream().mapToInt(LandViewPayload.Holding::size).sum();
-        drawText(g, plots * 2500L + " м²", x + 151, y + 9, 95, MUTED);
+        drawText(g, officeText("area", plots * 2500L), x + 151, y + 9, 95, MUTED);
         for (int i = 0; i < layout.holdingRows() && first + i < size; i++) {
             var h = view.holdings().get(first + i);
             int row = y + 32 + i * 60;
@@ -805,13 +809,13 @@ public final class LandOfficeScreen extends Screen {
             if (selected) g.fill(x + 1, row + 6, x + 3, row + 49, ACCENT);
             Icon.HOME.draw(g, x + 9, row + 4, selected, 0);
             drawText(g, h.name(), x + 30, row + 8, 177, selected ? ACCENT : TEXT);
-            drawText(g, "Ур. " + h.level(), x + 219, row + 8, 46, ACCENT);
-            drawText(g, "Участки  " + h.size() + " / " + h.capacity(), x + 12, row + 24, 126, MUTED);
-            drawText(g, h.size() * 2500L + " м²", x + 144, row + 24, 80, TEXT);
+            drawText(g, officeText("level", h.level()), x + 219, row + 8, 46, ACCENT);
+            drawText(g, officeText("plots.count", h.size(), h.capacity()), x + 12, row + 24, 126, MUTED);
+            drawText(g, officeText("area", h.size() * 2500L), x + 144, row + 24, 80, TEXT);
             drawText(g, distanceLabel(h), x + 225, row + 24, 48, MUTED);
             Icon.REPRESENTATIVE.draw(g, x + 10, row + 35, !h.steward().isBlank(), 0);
-            drawText(g, h.steward().isBlank() ? "Управляет город" : h.steward(), x + 30, row + 39, 130, MUTED);
-            drawText(g, h.canGrow() ? "Доступен рост" : "Приват города", x + 165, row + 39, 108, h.canGrow() ? ACCENT : GREEN);
+            drawText(g, h.steward().isBlank() ? officeText("list.city_managed") : h.steward(), x + 30, row + 39, 130, MUTED);
+            drawText(g, h.canGrow() ? officeText("list.can_grow") : officeText("city_protection"), x + 165, row + 39, 108, h.canGrow() ? ACCENT : GREEN);
         }
     }
 
@@ -825,13 +829,13 @@ public final class LandOfficeScreen extends Screen {
         g.pose().scale(3, 3, 1);
         g.renderItem(com.example.examplemod.CreateCityExpansionCore.ESTATE_OFFICE_ITEM.get().getDefaultInstance(), 0, 0);
         g.pose().popPose();
-        g.drawCenteredString(font, intro ? "Основание владения" : "У города пока нет владений", mid, y + 75, ACCENT);
+        g.drawCenteredString(font, intro ? officeText("intro.title") : officeText("intro.empty"), mid, y + 75, ACCENT);
         if (view.slots() == 0) return;
         int left = mid - 136;
-        drawWrapped(g, intro ? "Соберите контору из четырёх досок, латунного листа, пустой карты, пера и чернильного мешка."
-                : "Поставьте контору на свободной земле и нажмите ПКМ. Ввести команду /estate можно прямо на месте.", left, y + 98, 272, 4, TEXT);
-        drawWrapped(g, intro ? "Откройте стол на свободной земле. Проверьте карту и цену первого участка перед оплатой."
-                : "Покупка закрепит за городом участок 50 × 50 блоков. Городской приват включится сразу.", left, y + 148, 272, 4, MUTED);
+        drawWrapped(g, intro ? officeText("intro.recipe")
+                : officeText("intro.place"), left, y + 98, 272, 4, TEXT);
+        drawWrapped(g, intro ? officeText("intro.preview")
+                : officeText("intro.protection"), left, y + 148, 272, 4, MUTED);
     }
 
     private void setPage(int tab) {
@@ -859,26 +863,26 @@ public final class LandOfficeScreen extends Screen {
         int y = layout.footer();
         for (int i = 0; i < TABS.length; i++) {
             int tab = i;
-            officeButton(layout.tabX(i), 66, layout.tabWidth(i), 24, TABS[i], TAB_ICONS[i],
+            officeButton(layout.tabX(i), 66, layout.tabWidth(i), 24, officeText(TABS[i]), TAB_ICONS[i],
                     profileTab == i, false, () -> setPage(tab)).active = pendingRole.isEmpty() && !editingName;
         }
         if (roster) {
             initDesk();
             return;
         }
-        officeButton(12, y, 112, 24, editingName ? "Отмена" : "К списку", Icon.CHAT_BACK, false, false, this::onClose);
+        officeButton(12, y, 112, 24, editingName ? officeText("action.cancel") : officeText("action.list"), Icon.CHAT_BACK, false, false, this::onClose);
         if (editingName) {
-            var field = officeField(layout.sideX() + 12, layout.sideWidth() - 24, "Название владения", name, false);
+            var field = officeField(layout.sideX() + 12, layout.sideWidth() - 24, officeText("estate_name"), name, false);
             field.setResponder(value -> name = value);
             setInitialFocus(field);
-            submit = officeButton(412, y, 196, 24, "Сохранить", Icon.SAVE, true, false,
+            submit = officeButton(412, y, 196, 24, officeText("action.save"), Icon.SAVE, true, false,
                     () -> profileAction("RENAME", NONE, name.strip()));
             updateControls();
             return;
         }
         if (profileTab == 0) {
             governmentButton(130, 142);
-            officeButton(278, y, 160, 24, "Переименовать", Icon.EDIT, false, false, () -> {
+            officeButton(278, y, 160, 24, officeText("action.rename"), Icon.EDIT, false, false, () -> {
                 editingName = true;
                 error = "";
                 name = holding.name();
@@ -890,14 +894,14 @@ public final class LandOfficeScreen extends Screen {
             int rows = layout.panelRows();
             detailStart = Math.clamp(detailStart / rows, 0, Math.max(0, size - 1) / rows) * rows;
             if (size > rows) {
-                officeButton(552, layout.bodyTop(), 24, 24, "Предыдущие", Icon.COLLAPSE, false, false,
+                officeButton(552, layout.bodyTop(), 24, 24, officeText("action.previous"), Icon.COLLAPSE, false, false,
                         () -> changePage(-1)).active = detailStart > 0;
-                officeButton(582, layout.bodyTop(), 24, 24, "Следующие", Icon.EXPAND, false, false,
+                officeButton(582, layout.bodyTop(), 24, 24, officeText("action.next"), Icon.EXPAND, false, false,
                         () -> changePage(1)).active = detailStart + rows < size;
             }
-            officeButton(412, y, 196, 24, "Обновить", Icon.REFRESH, true, false, () -> openProfile(view.estateId()));
+            officeButton(412, y, 196, 24, officeText("action.refresh"), Icon.REFRESH, true, false, () -> openProfile(view.estateId()));
         } else {
-            officeButton(444, y, 164, 24, "Участки", Icon.EDIT, true, false, () -> chooseEstate(view.estateId()));
+            officeButton(444, y, 164, 24, officeText("plots"), Icon.EDIT, true, false, () -> chooseEstate(view.estateId()));
         }
     }
 
@@ -905,31 +909,31 @@ public final class LandOfficeScreen extends Screen {
         if (editingName) {
             int x = layout.sideX(), y = layout.bodyTop(), w = layout.sideWidth();
             rounded(g, x, y, w, layout.bodyHeight(), 6, INSET);
-            drawText(g, "Новое название", x + 12, y + 9, w - 24, ACCENT);
+            drawText(g, officeText("rename.title"), x + 12, y + 9, w - 24, ACCENT);
             drawField(g, x + 12, w - 24);
-            drawWrapped(g, "До 48 знаков. Название должно быть уникальным в этом городе.", x + 12, y + 61, w - 24, 3, TEXT);
-            drawWrapped(g, "Границы, контора, права жителей и история сохранятся.", x + 12, y + 105, w - 24, 3, MUTED);
+            drawWrapped(g, officeText("rename.requirements"), x + 12, y + 61, w - 24, 3, TEXT);
+            drawWrapped(g, officeText("rename.preserved"), x + 12, y + 105, w - 24, 3, MUTED);
             return;
         }
         new EstatePanelContent(g, font, layout, view, holding).render(profileTab, detailStart);
     }
 
     private String profileStatus() {
-        if (intro) return "При управлении несколькими городами используйте /estate <город> на месте основания.";
+        if (intro) return officeText("help.multiple_cities");
         if (isMode("LIST")) {
-            if (holding == null) return view.slots() == 0 ? "Для этого уровня города регистрация недоступна."
-                    : "После основания владение появится здесь. Отдельная плата за установку конторы не взимается.";
-            return (view.holdings().size() >= view.slots() ? "Лимит владений достигнут. " : "")
-                    + "Выберите карточку для просмотра карты. Стрелка открывает управление.";
+            if (holding == null) return view.slots() == 0 ? officeText("help.level")
+                    : officeText("help.first_estate");
+            return (view.holdings().size() >= view.slots() ? officeText("help.limit") + " " : "")
+                    + officeText("help.list");
         }
-        if (editingName) return "Название изменится для всех жителей после сохранения.";
+        if (editingName) return officeText("help.rename");
         if (roster) return deskStatus();
         return switch (profileTab) {
-            case 3 -> "Показаны зарегистрированные объекты, доступные вам в границах владения.";
+            case 3 -> officeText("help.objects");
             case 4 -> view.hint();
-            case 5 -> "Расширение оплачивается из казны города. Перед покупкой сервер повторно проверит цену.";
-            case 6 -> "Последние 20 изменений по местному времени. Наведите курсор на решение для подробностей.";
-            default -> "Для управления на месте поставьте контору на участке с флажком. Перенос стола не снимает защиту.";
+            case 5 -> officeText("help.finance");
+            case 6 -> officeText("help.history");
+            default -> officeText("help.office");
         };
     }
 
@@ -987,7 +991,7 @@ public final class LandOfficeScreen extends Screen {
         rounded(g, left, top, layout.mapWidth(), layout.bodyHeight(), 6, INSET);
         Icon.OWNERSHIP.draw(g, left + 10, top + 4, true, 0);
         drawText(g, dimensionName(), left + 32, top + 8, 136, TEXT);
-        drawText(g, "50 × 50 блоков", left + 180, top + 8, 92, MUTED);
+        drawText(g, officeText("map.scale"), left + 180, top + 8, 92, MUTED);
         int size = count * cell;
         boolean surveyed = drawTerrain(g, x0, y0, size, cell);
         int right = x0 + size, end = y0 + size;
@@ -1038,8 +1042,8 @@ public final class LandOfficeScreen extends Screen {
             }
         }
         if (!surveyed) {
-            String notice = CityPublicDirectory.failed() ? "Карта недоступна"
-                    : terrain == null ? "Загрузка карты…" : "Нет данных о рельефе";
+            String notice = CityPublicDirectory.failed() ? officeText("map.unavailable")
+                    : terrain == null ? officeText("map.loading") : officeText("map.no_terrain");
             int w = font.width(notice) + 12, mid = x0 + size / 2;
             rounded(g, mid - w / 2, y0 + 5, w, 16, 4, 0xe3191815);
             g.drawCenteredString(font, notice, mid, y0 + 9, TEXT);
@@ -1049,17 +1053,17 @@ public final class LandOfficeScreen extends Screen {
             label = "X " + over.centerX() + "   Z " + over.centerZ();
         }
         if (over != null && canEditPlots()) {
-            if (blocked.contains(over)) label = "Земля занята или за границей мира";
-            else if (available.contains(over)) label = "Можно присоединить  ·  " + over.centerX() + ", " + over.centerZ();
-            else if (release && over.equals(office)) label = "Участок конторы нельзя освободить";
+            if (blocked.contains(over)) label = officeText("map.blocked");
+            else if (available.contains(over)) label = officeText("map.available", over.centerX(), over.centerZ());
+            else if (release && over.equals(office)) label = officeText("map.office_locked");
             else if (!area.contains(over) && !active.contains(over) && !release && active.size() >= view.prices().size())
-                label = "Достигнут лимит участков";
+                label = officeText("map.limit");
         }
         g.drawCenteredString(font, label, left + layout.mapWidth() / 2, bottom - 33, over == null ? MUTED : TEXT);
-        drawKey(g, left + 25, bottom - 17, OWN, isMode("MOVE") && hasQuote() ? "План" : "Свои");
+        drawKey(g, left + 25, bottom - 17, OWN, isMode("MOVE") && hasQuote() ? officeText("legend.plan") : officeText("legend.owned"));
         drawKey(g, left + 108, bottom - 17, release ? TAKEN : ACCENT,
-                isMode("DESK") || isMode("LIST") || view.panel() != null ? "Контора" : release ? "Снятие" : "Выбор");
-        drawKey(g, left + 191, bottom - 17, TAKEN, "Занято");
+                isMode("DESK") || isMode("LIST") || view.panel() != null ? officeText("office") : release ? officeText("legend.release") : officeText("legend.selected"));
+        drawKey(g, left + 191, bottom - 17, TAKEN, officeText("legend.taken"));
     }
 
     private static void drawFrontier(GuiGraphics g, int x, int y, int cell) {
@@ -1083,9 +1087,9 @@ public final class LandOfficeScreen extends Screen {
 
     private String dimensionName() {
         return switch (view.dimension().toString()) {
-            case "minecraft:overworld" -> "Верхний мир";
-            case "minecraft:the_nether" -> "Нижний мир";
-            case "minecraft:the_end" -> "Край";
+            case "minecraft:overworld" -> officeText("dimension.overworld");
+            case "minecraft:the_nether" -> officeText("dimension.nether");
+            case "minecraft:the_end" -> officeText("dimension.end");
             default -> view.dimension().getPath().replace('_', ' ');
         };
     }
@@ -1120,32 +1124,32 @@ public final class LandOfficeScreen extends Screen {
         rounded(g, x, y, w, 54, 6, RAISED);
         if (hasQuote()) {
             Icon.CHECK.draw(g, x + 10, y + 6, true, 0);
-            drawText(g, "Участок для нового пилона", x + 32, y + 10, w - 44, TEXT);
+            drawText(g, officeText("move.destination"), x + 32, y + 10, w - 44, TEXT);
             drawText(g, rangeLabel(office), x + 12, y + 31, w - 24, ACCENT);
         } else {
             int half = (w - 32) / 2;
-            drawText(g, "Координата X", x + 13, y + 9, half, TEXT);
-            drawText(g, "Координата Z", x + 21 + half, y + 9, half, TEXT);
+            drawText(g, officeText("move.x"), x + 13, y + 9, half, TEXT);
+            drawText(g, officeText("move.z"), x + 21 + half, y + 9, half, TEXT);
             drawField(g, x + 12, half);
             drawField(g, x + 20 + half, half);
         }
         y += 62;
         rounded(g, x, y, w, 86, 6, INSET);
         Icon.CITY.draw(g, x + 10, y + 6, true, 0);
-        drawText(g, hasQuote() ? "Новая территория" : "Текущая территория", x + 32, y + 10, w - 44, TEXT);
-        drawRow(g, y + 30, "Участки города", Integer.toString(area.size()), ACCENT);
-        drawRow(g, y + 47, "Общая площадь", area.size() * 2500L + " м²", TEXT);
-        drawRow(g, y + 64, "Владения", "Останутся на месте", GREEN);
+        drawText(g, hasQuote() ? officeText("move.new_area") : officeText("move.current_area"), x + 32, y + 10, w - 44, TEXT);
+        drawRow(g, y + 30, officeText("move.city_plots"), Integer.toString(area.size()), ACCENT);
+        drawRow(g, y + 47, officeText("move.total_area"), officeText("area", area.size() * 2500L), TEXT);
+        drawRow(g, y + 64, officeText("estates"), officeText("move.unchanged"), GREEN);
         String note = hasQuote()
-                ? "Заберите пилон и поставьте его на участке с флажком. Установка в старом городе отменит перенос."
-                : "Введите X и Z в блоках в этом мире. На предпросмотре сервер проверит все участки города.";
-        drawMapGuide(g, hasQuote() ? "Установка пилона" : "Выбор нового места", note,
-                "До установки старая земля защищена. Новая земля не резервируется.");
+                ? officeText("move.place")
+                : officeText("move.preview");
+        drawMapGuide(g, hasQuote() ? officeText("move.install") : officeText("move.choose"), note,
+                officeText("move.protection"));
     }
 
     private void drawProtection(GuiGraphics g, int x, int y, boolean removing) {
         (removing ? Icon.NOTIFICATIONS : Icon.ACCESS).draw(g, x, y, true, 0);
-        drawText(g, removing ? "Снятие защиты" : "Приват города", x + 19, y + 4, 88, removing ? WARN : GREEN);
+        drawText(g, removing ? officeText("protection.removing") : officeText("city_protection"), x + 19, y + 4, 88, removing ? WARN : GREEN);
     }
 
     private void drawLandDetails(GuiGraphics g) {
@@ -1153,15 +1157,15 @@ public final class LandOfficeScreen extends Screen {
         int n = isMode("FOUND") ? 1 : selection.size();
         rounded(g, x, y, w, 54, 6, RAISED);
         if (isMode("FOUND") && !hasQuote()) {
-            drawText(g, "Название владения", x + 13, y + 9, w - 26, TEXT);
+            drawText(g, officeText("estate_name"), x + 13, y + 9, w - 26, TEXT);
             drawField(g, x + 12, w - 24);
         } else {
             Icon.HOME.draw(g, x + 10, y + 6, true, 0);
             drawText(g, holding == null ? name.strip() : holding.name(), x + 32, y + 10, w - 115, TEXT);
-            drawText(g, "Ур. " + (holding == null ? 1 : holding.level()), x + w - 49, y + 10, 40, ACCENT);
+            drawText(g, officeText("level", holding == null ? 1 : holding.level()), x + w - 49, y + 10, 40, ACCENT);
             int after = area.size() + (release ? -n : n);
             int capacity = holding == null ? 1 : holding.capacity();
-            drawText(g, "Участки   " + area.size() + (n > 0 ? " → " + after : "") + " / " + capacity,
+            drawText(g, officeText("plots.preview", area.size() + (n > 0 ? " → " + after : ""), capacity),
                     x + 12, y + 32, 153, MUTED);
             drawMeter(g, x + 170, y + 34, w - 182, after, capacity);
         }
@@ -1173,25 +1177,25 @@ public final class LandOfficeScreen extends Screen {
         long cost = hasQuote() ? view.cost() : release ? 0 : view.prices().stream().limit(n).mapToLong(Long::longValue).sum();
         rounded(g, x, y, w, 86, 6, INSET);
         Icon.RECEIPT.draw(g, x + 10, y + 6, true, 0);
-        drawText(g, hasQuote() ? "Подтверждение" : "Расчёт стоимости", x + 32, y + 10, w - 154, TEXT);
+        drawText(g, hasQuote() ? officeText("quote.confirm") : officeText("quote.estimate"), x + 32, y + 10, w - 154, TEXT);
         if (holding != null) drawProtection(g, x + w - 118, y + 6, release && hasQuote());
-        drawRow(g, y + 30, "Выбрано участков", n + "   ·   " + n * 2500L + " м²", TEXT);
-        drawRow(g, y + 47, release ? "Возврат в казну" : "К оплате", money(cost), release ? WARN : ACCENT);
+        drawRow(g, y + 30, officeText("quote.selected"), n + "   ·   " + officeText("area", n * 2500L), TEXT);
+        drawRow(g, y + 47, release ? officeText("quote.refund") : officeText("quote.total"), money(cost), release ? WARN : ACCENT);
         boolean localBudget = view.desk() != null && !view.desk().admin();
         long balance = localBudget ? view.government().remaining() : view.balance();
-        drawRow(g, y + 64, localBudget ? "Остаток лимита" : "Остаток в казне",
+        drawRow(g, y + 64, localBudget ? officeText("quote.limit_left") : officeText("quote.treasury_left"),
                 money(balance - cost), cost > balance ? WARN : GREEN);
 
-        String title = isMode("CLOSE") ? "Закрытие владения" : hasQuote() ? "Проверьте границы" : isMode("FOUND") ? "Первый участок"
-                : release ? "Освобождение земли" : view.prices().size() > n
-                ? "Следующий участок   " + money(view.prices().get(n))
-                : n > 0 ? "Выбраны все доступные участки" : "Лимит участков";
-        String note = hasQuote() && release ? "Постройки останутся на месте. После снятия привата другие игроки смогут изменять их."
-                : hasQuote() ? "Проверьте выделенные участки на карте. Нажмите «Отмена», чтобы изменить выбор."
-                : isMode("FOUND") && view.desk() != null ? "Флажок отмечает стол конторы. После покупки этот участок станет центром владения."
-                : isMode("FOUND") ? "Флажок отмечает ваше положение. Здесь появится центр владения размером 50 × 50 блоков."
-                : release ? "Выберите один крайний участок. Центр владения и связи между участками нужно сохранить."
-                : view.prices().isEmpty() ? view.hint() : "Выделите соседние участки ЛКМ или рамкой. Ctrl+Z отменяет последнее действие.";
+        String title = isMode("CLOSE") ? officeText("title.close") : hasQuote() ? officeText("quote.boundaries") : isMode("FOUND") ? officeText("quote.first_plot")
+                : release ? officeText("quote.release") : view.prices().size() > n
+                ? officeText("quote.next", money(view.prices().get(n)))
+                : n > 0 ? officeText("quote.all_selected") : officeText("quote.limit");
+        String note = hasQuote() && release ? officeText("help.release_confirm")
+                : hasQuote() ? officeText("help.confirm")
+                : isMode("FOUND") && view.desk() != null ? officeText("help.found_desk")
+                : isMode("FOUND") ? officeText("help.found")
+                : release ? officeText("help.release")
+                : view.prices().isEmpty() ? view.hint() : officeText("help.expand");
         drawMapGuide(g, title, note, view.prices().isEmpty() || release ? "" : view.hint());
     }
 
@@ -1204,10 +1208,10 @@ public final class LandOfficeScreen extends Screen {
         boolean showExtra = h >= 84 && !extra.isBlank();
         if (showExtra) drawWrapped(g, extra, x + 12, y + 58, w - 24, 2, MUTED);
         if (h >= (showExtra ? 102 : 80)) {
-            drawText(g, "Колесо — масштаб   ·   ПКМ — сдвиг", x + 12, y + h - 18, w - 24, MUTED);
+            drawText(g, officeText("map.controls"), x + 12, y + h - 18, w - 24, MUTED);
         }
         if (h >= (showExtra ? 118 : 96)) {
-            drawText(g, "СКМ — вернуть обзор", x + 12, y + h - 33, w - 24, MUTED);
+            drawText(g, officeText("map.reset"), x + 12, y + h - 33, w - 24, MUTED);
         }
     }
 
@@ -1221,7 +1225,7 @@ public final class LandOfficeScreen extends Screen {
             int n = Math.min(view.prices().size(), selection.size());
             for (int i = 0; i < n;) {
                 if (lines.size() >= 8) {
-                    lines.add(Component.literal("Ещё участков   " + (n - i)));
+                    lines.add(Component.literal(officeText("quote.more", n - i)));
                     break;
                 }
                 long price = view.prices().get(i);
@@ -1237,16 +1241,16 @@ public final class LandOfficeScreen extends Screen {
         var desk = view.desk();
         rounded(g, x, y, w, 86, 6, INSET);
         Icon.REPRESENTATIVE.draw(g, x + 10, y + 6, true, 0);
-        drawText(g, "Управление", x + 32, y + 10, w - 158, TEXT);
+        drawText(g, officeText("management"), x + 32, y + 10, w - 158, TEXT);
         drawProtection(g, x + w - 118, y + 6, false);
-        drawRow(g, y + 30, "Управляющий", desk.steward().equals(NONE) ? "Не назначен" :
+        drawRow(g, y + 30, officeText("role.steward"), desk.steward().equals(NONE) ? officeText("unassigned") :
                 WorldMapChrome.fit(font, Component.literal(desk.stewardName()), w - 125), ACCENT);
         var gov = view.government();
-        drawRow(g, y + 47, "Губернатор", gov.governor().equals(NONE) ? "Не назначен" :
+        drawRow(g, y + 47, officeText("role.governor"), gov.governor().equals(NONE) ? officeText("unassigned") :
                 WorldMapChrome.fit(font, Component.literal(gov.name()), w - 125), ACCENT);
-        drawRow(g, y + 64, "Контора", desk.pos().toShortString(), TEXT);
-        drawMapGuide(g, "Развитие владения", view.hint(),
-                "Флажок отмечает участок конторы. Стол можно переставить в пределах этой клетки.");
+        drawRow(g, y + 64, officeText("office"), desk.pos().toShortString(), TEXT);
+        drawMapGuide(g, officeText("desk.growth"), view.hint(),
+                officeText("desk.flag"));
     }
 
     private void drawRoster(GuiGraphics g) {
@@ -1254,7 +1258,7 @@ public final class LandOfficeScreen extends Screen {
         var people = desk.residents();
         int x = layout.sideX(), y = layout.bodyTop(), w = layout.sideWidth(), rows = layout.deskRows();
         Icon.FRIENDS.draw(g, x + 6, y + 6, true, 0);
-        drawText(g, "Жители города  ·  " + people.size(), x + 28, y + 10, 161, TEXT);
+        drawText(g, officeText("residents.count", people.size()), x + 28, y + 10, 161, TEXT);
         if (people.size() > rows)
             drawText(g, (rosterStart / rows + 1) + " / " + ((people.size() + rows - 1) / rows), x + 193, y + 10, 58, MUTED);
         for (int i = 0; i < rows && rosterStart + i < people.size(); i++) {
@@ -1266,40 +1270,40 @@ public final class LandOfficeScreen extends Screen {
             (steward ? Icon.REPRESENTATIVE : p.admin() ? Icon.OWNERSHIP : Icon.PROFILE)
                     .draw(g, x + 9, row + 7, chosen || steward, 0);
             drawText(g, p.name(), x + 32, row + 5, 181, chosen ? ACCENT : TEXT);
-            String role = p.id().equals(view.government().governor()) ? "Губернатор"
-                    : steward ? "Управляющий" : p.builder() ? "Строитель владения" :
-                    p.admin() ? "Администрация города" : p.cityBuilder() ? "Строительство от города" : "Житель";
+            String role = p.id().equals(view.government().governor()) ? officeText("role.governor")
+                    : steward ? officeText("role.steward") : p.builder() ? officeText("role.builder") :
+                    p.admin() ? officeText("role.city_admin") : p.cityBuilder() ? officeText("role.city_builder") : officeText("role.resident");
             drawText(g, role, x + 32, row + 17, 181, steward || p.builder() ? GREEN : MUTED);
         }
         int bottom = layout.bodyBottom();
         rounded(g, x, bottom - 36, w, 36, 5, RAISED);
         Icon.HOME.draw(g, x + 10, bottom - 26, true, 0);
         drawText(g, holding.name(), x + 33, bottom - 29, w - 43, TEXT);
-        drawText(g, "Местные права действуют только здесь", x + 33, bottom - 16, w - 43, MUTED);
+        drawText(g, officeText("residents.scope"), x + 33, bottom - 16, w - 43, MUTED);
     }
 
     private String deskStatus() {
-        if (!roster) return view.government().pending() ? "Ваша заявка на строительство ожидает решения."
-                : view.government().canRequest() ? "Чтобы строить здесь, отправьте заявку через кнопку «Запросить доступ»."
-                : view.desk().admin() ? "В управлении можно рассмотреть заявки, проверить полномочия губернатора и бюджет."
-                : view.government().governor().equals(minecraft.player.getUUID()) ? "Вы губернатор. В управлении указаны срок и полномочия."
-                : !view.desk().residents().isEmpty() ? "Вы управляете владением. Откройте доступ жителей, чтобы назначить строителей."
-                : view.desk().canBuild() ? "Здесь можно строить и пользоваться блоками."
-                : view.desk().steward().equals(NONE) ? "Здесь можно пользоваться блоками. За правом строительства обратитесь к мэру."
-                : "Здесь можно пользоваться блоками. За правом строительства обратитесь к управляющему.";
+        if (!roster) return view.government().pending() ? officeText("access.pending")
+                : view.government().canRequest() ? officeText("access.request")
+                : view.desk().admin() ? officeText("access.admin")
+                : view.government().governor().equals(minecraft.player.getUUID()) ? officeText("access.governor")
+                : !view.desk().residents().isEmpty() ? officeText("access.steward")
+                : view.desk().canBuild() ? officeText("access.builder")
+                : view.desk().steward().equals(NONE) ? officeText("access.ask_mayor")
+                : officeText("access.ask_steward");
         var person = view.staff().residents().stream().filter(p -> p.id().equals(selectedResident)).findFirst().orElseThrow();
         String who = WorldMapChrome.fit(font, Component.literal(person.name()), 140);
         return switch (pendingRole) {
-            case "STEWARD" -> "Назначить " + who + " управляющим? " + (view.staff().steward().equals(NONE)
-                    ? "Он сможет строить и выдавать разрешения жителям."
-                    : "Прежний управляющий потеряет местные полномочия.");
-            case "DISMISS" -> "Снять " + who + " с должности управляющего? Права от города сохранятся.";
-            case "BUILD" -> "Разрешить " + who + " ставить и ломать блоки в этом владении?";
-            case "REVOKE" -> "Отозвать у " + who + " разрешение на строительство в этом владении?";
+            case "STEWARD" -> officeText("confirm.appoint", who, view.staff().steward().equals(NONE)
+                    ? officeText("confirm.first_steward")
+                    : officeText("confirm.replace_steward"));
+            case "DISMISS" -> officeText("confirm.dismiss", who);
+            case "BUILD" -> officeText("confirm.allow", who);
+            case "REVOKE" -> officeText("confirm.revoke", who);
             default -> person.admin() || person.cityBuilder() && !person.builder()
-                    ? "Права на строительство выданы городом. Изменить городскую роль можно в пилоне."
-                    : person.id().equals(view.staff().steward()) ? "Управляющий строит и выдаёт разрешения. Доступа к казне эта должность не даёт."
-                    : "Выберите жителя и действие. Перед изменением прав потребуется подтверждение.";
+                    ? officeText("access.city")
+                    : person.id().equals(view.staff().steward()) ? officeText("access.steward_rights")
+                    : officeText("access.choose");
         };
     }
 
@@ -1308,15 +1312,15 @@ public final class LandOfficeScreen extends Screen {
         boolean protection = !isMode("LIST") && !isMode("MOVE") && !release && error.isBlank();
         String text = view.panel() != null || isMode("LIST") ? profileStatus()
                 : isMode("DESK") ? deskStatus()
-                : isMode("MOVE") ? "После установки старый приват исчезнет. Постройки останутся на прежнем месте."
-                : isMode("CLOSE") ? "После закрытия последний участок потеряет защиту города. Деньги не вернутся."
-                : release ? "После освобождения участка городской приват будет снят. Деньги не вернутся."
-                : purchase ? "Городской приват включится сразу после покупки. Доступ определяется правилами города."
-                : view.desk() == null ? "Владение защищено. Для местных разрешений поставьте контору на участке с флажком и нажмите ПКМ."
-                : "Владение защищено. Строительство и взаимодействие с блоками разрешены по правилам города.";
+                : isMode("MOVE") ? officeText("status.move")
+                : isMode("CLOSE") ? officeText("status.close")
+                : release ? officeText("status.release")
+                : purchase ? officeText("status.purchase")
+                : view.desk() == null ? officeText("status.office")
+                : officeText("status.protected");
         if (government != null) text = government.hint();
         if (!error.isBlank()) text = error;
-        if (waiting > 0) text = "Ожидаем ответ сервера…";
+        if (waiting > 0) text = officeText("status.waiting");
         int x = layout.left(), y = layout.statusY(), w = layout.right() - x;
         int color = waiting > 0 || isMode("LIST") && error.isBlank() ? MUTED
                 : protection ? purchase ? ACCENT : GREEN

@@ -1,6 +1,7 @@
 package com.example.examplemod.city;
 
 import com.example.examplemod.network.CityMapTilePayload;
+import com.example.examplemod.world.SnapshotSavedData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -14,22 +15,29 @@ import net.minecraft.world.level.biome.BiomeSpecialEffects;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.storage.DimensionDataStorage;
+import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** Persistent surveyed colours, heights and coverage for one ServerLevel.
  * Derived pyramid nodes and bounded per-view leases live only in memory. */
-public final class CityMapSavedData extends SavedData {
+public final class CityMapSavedData extends SnapshotSavedData {
     public static final int UNKNOWN_COLOR = 0xFF101719;
     /** Which biome colour family, if any, a block's colour is resolved through in vanilla. */
     enum TintFamily { NONE, GRASS, FOLIAGE, WATER }
@@ -53,6 +61,7 @@ public final class CityMapSavedData extends SavedData {
     static final int MIN_LUMINANCE = 24;
     /** One tile per this many blocks; also the size of one vanilla chunk in blocks. */
     private static final String DATA_NAME = "createcityexpansioncore_city_map";
+    private static final int TERRAIN_VERSION = 3;
     /** Pushes are throttled and budgeted so a burst of chunk loads cannot flood a client. */
     private static final int MAX_TILES_PER_PASS = 16;
     private static final boolean DIAGNOSTICS = Boolean.getBoolean("ccec.map.diagnostics");
@@ -66,6 +75,7 @@ public final class CityMapSavedData extends SavedData {
     public static final int CONTOUR_INTERVAL_BLOCKS = 4;
 
     private java.util.UUID worldId=java.util.UUID.randomUUID();
+    private boolean readOnly;
     private final TerrainPyramid pyramid=new TerrainPyramid();
     private final TerrainSurfaceQueue surfaces = new TerrainSurfaceQueue();
     private final TerrainInterest interest = new TerrainInterest();
@@ -120,20 +130,44 @@ public final class CityMapSavedData extends SavedData {
     public TerrainPyramid.Data terrain(TerrainPyramid.Key key){return pyramid.get(key);}
     public short[] terrainHeights(TerrainPyramid.Key key){return pyramid.halo(key);}
     private void index(long key,KnownTile tile) {
-        int[] colors=tile.colors().clone();
-        for(int i=0;i<colors.length;i++)if(!tile.known().get(i))colors[i]=0;
+        // TerrainPyramid.Data already clones both arrays. Only legacy tiles with nonzero
+        // unexplored pixels need a temporary array for masking.
+        int[] colors = tile.colors();
+        for (int i = tile.known().nextClearBit(0); i < colors.length; i = tile.known().nextClearBit(i + 1)) {
+            if (colors[i] == 0) continue;
+            if (colors == tile.colors()) colors = colors.clone();
+            colors[i] = 0;
+        }
         pyramid.put(ChunkPos.getX(key),ChunkPos.getZ(key),colors,tile.heights());
     }
     private final Map<Long, KnownTile> tiles = new HashMap<>();
     public static CityMapSavedData get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(
+        return fromStorage(level.getDataStorage(), () -> DimensionType.getStorageFolder(
+                level.dimension(), level.getServer().getWorldPath(LevelResource.ROOT))
+                .resolve("data").resolve(DATA_NAME + ".dat"));
+    }
+
+    static CityMapSavedData fromStorage(DimensionDataStorage storage, Supplier<Path> file) {
+        return storage.computeIfAbsent(
                 new SavedData.Factory<>(() -> {
                     CityMapSavedData data = new CityMapSavedData();
-                    data.setDirty(); // Persist the dimension identity even for a still-empty survey.
+                    // DimensionDataStorage also invokes the factory after a read/parse failure.
+                    Path path = file.get();
+                    if (Files.notExists(path)) {
+                        data.setDirty(); // Persist the dimension identity even for an empty survey.
+                    } else {
+                        data.readOnly = true;
+                        com.mojang.logging.LogUtils.getLogger().error(
+                                "Cannot load city map {}. Preserving the file and keeping new surveys in memory only.", path);
+                    }
                     return data;
                 }, CityMapSavedData::load, null),
                 DATA_NAME
         );
+    }
+
+    @Override public void setDirty(boolean dirty) {
+        super.setDirty(!readOnly && dirty);
     }
 
     @SubscribeEvent
@@ -221,20 +255,14 @@ public final class CityMapSavedData extends SavedData {
         int tileX = Math.floorDiv(chunkPos.getMinBlockX(), CityMapTilePayload.WORLD_SIZE);
         int tileZ = Math.floorDiv(chunkPos.getMinBlockZ(), CityMapTilePayload.WORLD_SIZE);
         long tileKey = ChunkPos.asLong(tileX, tileZ);
-        KnownTile tile = this.tiles.computeIfAbsent(tileKey, ignored -> new KnownTile(
-                new int[CityMapTilePayload.COLOR_COUNT],
-                new BitSet(CityMapTilePayload.COLOR_COUNT),
-                new BitSet(CityMapTilePayload.COLOR_COUNT), emptyHeights()));
-
         int tileOriginX = tileX * CityMapTilePayload.WORLD_SIZE;
         int tileOriginZ = tileZ * CityMapTilePayload.WORLD_SIZE;
         int firstSampleX = Math.floorDiv(chunkPos.getMinBlockX() - tileOriginX, CityMapTilePayload.SAMPLE_STEP);
         int firstSampleZ = Math.floorDiv(chunkPos.getMinBlockZ() - tileOriginZ, CityMapTilePayload.SAMPLE_STEP);
         int perChunk = 16 / CityMapTilePayload.SAMPLE_STEP;
 
-        boolean changed = false;
         int[] heights = new int[perChunk * perChunk];
-        int[] flat = new int[CityMapTilePayload.COLOR_COUNT];
+        int[] flat = new int[perChunk * perChunk];
         for (int localSampleZ = 0; localSampleZ < perChunk; localSampleZ++) {
             for (int localSampleX = 0; localSampleX < perChunk; localSampleX++) {
                 int localX = localSampleX * CityMapTilePayload.SAMPLE_STEP;
@@ -268,6 +296,15 @@ public final class CityMapSavedData extends SavedData {
         for (int localSample = 0; localSample < perChunk * perChunk; localSample++) {
             flat[localSample] |= 0xFF000000;
         }
+        applySamples(tileKey, firstSampleX, firstSampleZ, perChunk, heights, flat, chunkContours);
+    }
+
+    // Published tiles may belong to a queued save. Clone once on the first actual change,
+    // including changes to height or contours alone. An unchanged scan allocates no new tile.
+    void applySamples(long tileKey, int firstSampleX, int firstSampleZ, int perChunk,
+                      int[] heights, int[] flat, BitSet chunkContours) {
+        KnownTile previous = tiles.get(tileKey);
+        KnownTile tile = previous;
         for (int localSampleZ = 0; localSampleZ < perChunk; localSampleZ++) {
             for (int localSampleX = 0; localSampleX < perChunk; localSampleX++) {
                 int local = localSampleZ * perChunk + localSampleX;
@@ -276,28 +313,23 @@ public final class CityMapSavedData extends SavedData {
                 if (index < 0 || index >= CityMapTilePayload.COLOR_COUNT) {
                     continue;
                 }
-                if(tile.heights()[index]!=(short)heights[local]){tile.heights()[index]=(short)heights[local];changed=true;}
-                if (tile.colors()[index] != flat[local] || !tile.known().get(index)) {
-                    tile.colors()[index] = flat[local];
-                    tile.known().set(index);
-                    changed = true;
+                if (tile == previous) {
+                    if (previous != null && previous.known().get(index)
+                            && previous.heights()[index] == (short) heights[local]
+                            && previous.colors()[index] == flat[local]
+                            && previous.contours().get(index) == chunkContours.get(local)) continue;
+                    tile = previous == null
+                            ? new KnownTile(new int[CityMapTilePayload.COLOR_COUNT], new BitSet(), new BitSet(), emptyHeights())
+                            : previous.copyForWrite();
                 }
-                /*
-                 * Горизонталь обновляется независимо от цвета: пересобранный рельеф может
-                 * оставить цвет тем же и одновременно снять линию — и наоборот.
-                 */
-                if (chunkContours.get(local)) {
-                    if (!tile.contours().get(index)) {
-                        tile.contours().set(index);
-                        changed = true;
-                    }
-                } else if (tile.contours().get(index)) {
-                    tile.contours().clear(index);
-                    changed = true;
-                }
+                tile.heights()[index] = (short) heights[local];
+                tile.colors()[index] = flat[local];
+                tile.known().set(index);
+                tile.contours().set(index, chunkContours.get(local));
             }
         }
-        if (changed) {
+        if (tile != previous) {
+            tiles.put(tileKey, tile);
             index(tileKey,tile);
             setDirty();
         }
@@ -515,12 +547,27 @@ public final class CityMapSavedData extends SavedData {
     }
 
     private static CityMapSavedData load(CompoundTag tag, HolderLookup.Provider registries) {
+        if (!(tag.get("Tiles") instanceof ListTag entries)
+                || (!entries.isEmpty() && entries.getElementType() != Tag.TAG_COMPOUND)
+                || (tag.contains("WorldId") && !tag.hasUUID("WorldId"))
+                || (tag.contains("TerrainVersion") && !tag.contains("TerrainVersion", Tag.TAG_INT))
+                || tag.getInt("TerrainVersion") > TERRAIN_VERSION) {
+            throw new IllegalStateException("Unsupported or damaged city map");
+        }
         CityMapSavedData data = new CityMapSavedData();
         if(tag.hasUUID("WorldId"))data.worldId=tag.getUUID("WorldId");else data.setDirty();
-        for (Tag raw : tag.getList("Tiles", Tag.TAG_COMPOUND)) {
+        for (Tag raw : entries) {
             CompoundTag entry = (CompoundTag) raw;
+            // Private deserializer: storage discards the decoded root after this call. Take
+            // ownership of its color arrays. All subsequent changes go through copyForWrite.
             int[] colors = entry.getIntArray("Colors");
-            if (colors.length != CityMapTilePayload.COLOR_COUNT) continue;
+            if (!entry.contains("X", Tag.TAG_INT) || !entry.contains("Z", Tag.TAG_INT)
+                    || colors.length != CityMapTilePayload.COLOR_COUNT
+                    || !entry.contains("Known", Tag.TAG_LONG_ARRAY)
+                    || (entry.contains("Contours") && !entry.contains("Contours", Tag.TAG_LONG_ARRAY))
+                    || (entry.contains("Heights") && entry.getIntArray("Heights").length != CityMapTilePayload.COLOR_COUNT)) {
+                throw new IllegalStateException("Damaged city map tile");
+            }
             BitSet known = BitSet.valueOf(entry.getLongArray("Known"));
             /*
              * Горизонтали читаются как пустое множество, если их нет в файле. Старая карта
@@ -530,8 +577,10 @@ public final class CityMapSavedData extends SavedData {
             BitSet contours = entry.contains("Contours", Tag.TAG_LONG_ARRAY)
                     ? BitSet.valueOf(entry.getLongArray("Contours"))
                     : new BitSet(CityMapTilePayload.COLOR_COUNT);
-            data.tiles.put(ChunkPos.asLong(entry.getInt("X"), entry.getInt("Z")),
-                    new KnownTile(colors, known, contours,readHeights(entry)));
+            long key = ChunkPos.asLong(entry.getInt("X"), entry.getInt("Z"));
+            if (data.tiles.put(key, new KnownTile(colors, known, contours, readHeights(entry))) != null) {
+                throw new IllegalStateException("Duplicate city map tile");
+            }
         }
         data.tiles.forEach(data::index);
         return data;
@@ -539,19 +588,42 @@ public final class CityMapSavedData extends SavedData {
 
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
-        tag.putUUID("WorldId",worldId);tag.putInt("TerrainVersion",3);
-        ListTag list = new ListTag();
-        this.tiles.forEach((key, tile) -> {
-            CompoundTag entry = new CompoundTag();
-            entry.putInt("X", ChunkPos.getX(key));
-            entry.putInt("Z", ChunkPos.getZ(key));
-            entry.putIntArray("Colors", tile.colors());
-            int[] h=new int[1024];for(int i=0;i<h.length;i++)h[i]=tile.heights()[i];entry.putIntArray("Heights",h);
-            entry.putLongArray("Known", tile.known().toLongArray());
-            entry.putLongArray("Contours", tile.contours().toLongArray());
-            list.add(entry);
-        });
+        ListTag list = new ListTag(tiles.size());
+        tiles.forEach((key, tile) -> list.add(saveTile(key, tile, false)));
+        return saveHeader(tag, worldId, list);
+    }
+
+    private record SavedTile(long key, KnownTile tile) {}
+
+    @Override protected Supplier<CompoundTag> diskSnapshot(HolderLookup.Provider registries) {
+        if (readOnly) throw new IllegalStateException("Cannot overwrite unreadable city map");
+        UUID id = worldId;
+        var snapshot = new ArrayList<SavedTile>(tiles.size());
+        tiles.forEach((key, tile) -> snapshot.add(new SavedTile(key, tile)));
+        return () -> {
+            var list = new ListTag(snapshot.size());
+            for (var entry : snapshot) list.add(saveTile(entry.key(), entry.tile(), true));
+            return saveHeader(new CompoundTag(), id, list);
+        };
+    }
+
+    private static CompoundTag saveHeader(CompoundTag tag, UUID id, ListTag list) {
+        tag.putUUID("WorldId", id);
+        tag.putInt("TerrainVersion", TERRAIN_VERSION);
         tag.put("Tiles", list);
+        return tag;
+    }
+
+    private static CompoundTag saveTile(long key, KnownTile tile, boolean forDisk) {
+        var tag = new CompoundTag(6);
+        tag.putInt("X", ChunkPos.getX(key));
+        tag.putInt("Z", ChunkPos.getZ(key));
+        tag.putIntArray("Colors", forDisk ? tile.colors() : tile.colors().clone());
+        int[] heights = new int[tile.heights().length];
+        for (int i = 0; i < heights.length; i++) heights[i] = tile.heights()[i];
+        tag.putIntArray("Heights", heights);
+        tag.putLongArray("Known", tile.known().toLongArray());
+        tag.putLongArray("Contours", tile.contours().toLongArray());
         return tag;
     }
 
@@ -562,5 +634,9 @@ public final class CityMapSavedData extends SavedData {
 
     private static short[] emptyHeights(){short[] h=new short[1024];java.util.Arrays.fill(h,TerrainPyramid.NO_HEIGHT);return h;}
     private static short[] readHeights(CompoundTag tag){short[] h=emptyHeights();int[] saved=tag.getIntArray("Heights");if(saved.length==1024)for(int i=0;i<1024;i++)h[i]=(short)saved[i];return h;}
-    private record KnownTile(int[] colors, BitSet known, BitSet contours,short[] heights) {}
+    private record KnownTile(int[] colors, BitSet known, BitSet contours, short[] heights) {
+        KnownTile copyForWrite() {
+            return new KnownTile(colors.clone(), (BitSet) known.clone(), (BitSet) contours.clone(), heights.clone());
+        }
+    }
 }

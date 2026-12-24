@@ -3,6 +3,7 @@ package com.example.examplemod.client.screen;
 import com.example.examplemod.client.*;
 import com.example.examplemod.network.*;
 import com.example.examplemod.projects.*;
+import com.example.examplemod.social.WallLinks;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
@@ -52,8 +53,14 @@ public final class ProjectWorkspaceScreen extends CommunityPage {
                 g.drawCenteredString(font, complete + " / " + total, 557, 24, ACCENT);
             }
         }
-        text(g,project==null?tr("workspace"):Component.literal(project.title()),25,23,490,TEXT);
-        text(g,project==null?Component.translatable("gui.createcityexpansioncore.projects.result."+result):status().copy().append(" · ").append(Component.translatable("gui.createcityexpansioncore.projects.category."+project.category().name().toLowerCase(Locale.ROOT))),25,43,550,project!=null&&project.scope()==Project.Scope.SERVER?ACCENT:MUTED);
+        boolean share = WallLinks.shareable(project) && WallScreen.enhanced();
+        Component title = project == null ? tr("workspace") : Component.literal(project.title());
+        int titleWidth = share ? 365 : 490;
+        text(g, title, 25, 23, titleWidth, TEXT);
+        if (font.width(title) > titleWidth) hint(new SocialHubLayout.Rect(25, 20, titleWidth, 16), title);
+        text(g,project==null?Component.translatable("gui.createcityexpansioncore.projects.result."+result):status().copy().append(" · ").append(Component.translatable("gui.createcityexpansioncore.projects.category."+project.category().name().toLowerCase(Locale.ROOT))),25,43,share ? 365 : 550,project!=null&&project.scope()==Project.Scope.SERVER?ACCENT:MUTED);
+        if (share) button(g, new SocialHubLayout.Rect(398, 25, 112, 25), tr("wall.share"),
+                () -> WallScreen.share(this, WallRequestPayload.LinkKind.PROJECT, id, title.getString()), confirmation == null, false);
         String[] tabs={"overview","discussion","plan","passport"};for(int i=0;i<4;i++){int index=i;tabButton(g,i,4,tr(tabs[i]),new SocialHubScreen.Section[]{SocialHubScreen.Section.HOME,SocialHubScreen.Section.MESSAGES,SocialHubScreen.Section.CITY,SocialHubScreen.Section.PROFILE}[i],()->select(index),confirmation==null,tab==i);}
         boolean write=project!=null&&state.getBoolean("CanDiscuss")&&!project.status().terminal();boolean editor=tab==1&&write||tab==2&&write||tab==0&&state.getBoolean("CanReview");input.setVisible(editor);input.setEditable(pending==null&&confirmation==null);
         clip(g);int y=0;

@@ -1,6 +1,8 @@
 //! Signed release reconciliation. File ownership is explicit, never directory sweeping.
 mod cache;
 mod download;
+#[cfg(windows)]
+mod space;
 use ed25519_dalek::{Signature, VerifyingKey};
 use reqwest::{blocking::Client, redirect::Policy, Url};
 use serde::{Deserialize, Serialize};
@@ -232,6 +234,10 @@ fn reconcile_inner(root: &Path, settings: &Settings, progress: &SharedProgress, 
     phase(progress, "DOWNLOADING", "Загрузка файлов");
     let downloads=safe(root,".recreated/downloads")?;
     fs::create_dir_all(&downloads).map_err(|_|"Не удалось создать кэш докачки")?;
+    #[cfg(windows)]
+    if !pending.is_empty() || !stale.is_empty() {
+        space::check(root, &pending, &stale)?;
+    }
     if !pending.is_empty() {
         if let Some(a)=attempt { a.stage("DOWNLOAD_START"); }
         download::batch(root,&client,&pending,progress)?;

@@ -3,6 +3,8 @@ package com.example.examplemod.cargo.center;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import java.util.UUID;
 
@@ -19,7 +21,94 @@ public final class MasterStoreChecks {
         });
     }
 
+    private static void orderReferences() {
+        UUID buyer = UUID.randomUUID();
+        var orders = new java.util.ArrayList<CompoundTag>();
+        var parcels = new ListTag();
+        for (int i=0; i<3; i++) {
+            var order = new CompoundTag();
+            order.putUUID("Id",UUID.randomUUID());
+            order.putUUID("Buyer",i==2 ? UUID.randomUUID() : buyer);
+            order.putBoolean("Pickup",true);
+            var line = new CompoundTag();
+            line.putString("Id","minecraft:white_concrete");
+            line.putInt("Quantity",64);
+            var cart = new ListTag();
+            cart.add(line);
+            order.put("Cart",cart);
+            var trips = new ListTag();
+            for (int leg=0; leg<2; leg++) {
+                var part = line.copy();
+                part.putInt("Quantity",32);
+                part.putUUID("Shipment",UUID.randomUUID());
+                part.putBoolean("Done",true);
+                trips.add(part);
+                var row = new CompoundTag();
+                row.putUUID("Order",part.getUUID("Shipment"));
+                parcels.add(row);
+            }
+            order.put("Trips",trips);
+            orders.add(order);
+            var linked = MasterStoreDelivery.cartWithShipments(order).getCompound(0).getList("Shipments",Tag.TAG_INT_ARRAY);
+            check(linked.size()==2 && NbtUtils.loadUUID(linked.get(0)).equals(trips.getCompound(0).getUUID("Shipment"))
+                    && NbtUtils.loadUUID(linked.get(1)).equals(trips.getCompound(1).getUUID("Shipment")),
+                    "completed shipments remain visible in order details");
+            check(!line.contains("Shipments"),"presentation metadata stays out of stored carts");
+        }
+        parcels.add(parcels.getCompound(0).copy());
+        MasterStore.linkPickupOrders(buyer,orders,parcels);
+        for (int i=0; i<4; i++) check(parcels.getCompound(i).getUUID("StoreOrder").equals(orders.get(i/2).getUUID("Id")),
+                "identical goods are linked by shipment ID, not by product");
+        check(!parcels.getCompound(4).contains("StoreOrder"),"another buyer's orders are not exposed");
+        check(parcels.getCompound(6).getUUID("StoreOrder").equals(orders.getFirst().getUUID("Id")),
+                "all parcels from one shipment carry the same parent order");
+    }
+
+    private static void airdropChecks() {
+        var trade = fixture();
+        trade.time(1000,1);
+        trade.chargeImport(null,"minecraft:stone",64);
+        trade.releaseAirImport(1,null,"minecraft:stone",64);
+        check(trade.store.used(1,"minecraft:stone")==0,"Failed landing restores quota");
+        trade.time(2000,2);
+        trade.chargeImport(null,"minecraft:stone",32);
+        trade.releaseAirImport(1,null,"minecraft:stone",64);
+        check(trade.store.used(2,"minecraft:stone")==32,"Refund leaves next day intact");
+        check(AirdropRules.fee(1)==10 && AirdropRules.fee(100)==10
+                && AirdropRules.fee(101)==11 && AirdropRules.fee(1200)==120,"Airdrop commission");
+        check(AirdropRules.slots(256,64)==4 && AirdropRules.slots(257,64)>AirdropRules.CAPACITY
+                && AirdropRules.slots(17,16)+AirdropRules.slots(2,1)==4,"Airdrop capacity");
+        check(AirdropRules.COOLDOWN==600_000 && AirdropRules.ETA==60_000
+                && AirdropRules.altitude(10_000)==80 && AirdropRules.altitude(5000)==40
+                && AirdropRules.altitude(-1)==0,"Airdrop clock");
+        var store = new MasterStoreBook();
+        var order = new CompoundTag();
+        var id = UUID.randomUUID();
+        order.putUUID("Id",id);
+        order.putUUID("Buyer",UUID.randomUUID());
+        order.putBoolean("Air",true);
+        order.putString("Dimension","minecraft:overworld");
+        order.putLong("Origin",new BlockPos(10,70,-32).asLong());
+        order.putLong("Created",System.currentTimeMillis());
+        var cargo = new ListTag();
+        var stack = new CompoundTag();
+        stack.putString("id","minecraft:stone");
+        stack.putInt("count",12);
+        cargo.add(stack);
+        order.put("Cargo",cargo);
+        store.add(order);
+        store.load(store.save());
+        check(store.active.isEmpty() && store.airborne.contains(id) && order.equals(store.orders.get(id)),
+                "Airdrop restored outside the rail queue");
+        store.orders.get(id).remove("Cargo");
+        store.finish(id);
+        store.load(store.save());
+        check(store.airborne.isEmpty() && store.orders.get(id).getBoolean("Closed"),"No duplicate crate after restart");
+    }
+
     public static void main(String[] args) {
+        airdropChecks();
+        orderReferences();
         var b = fixture();
         var binding = new MasterCityTradeBook.Binding(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),
                 new CargoInfrastructure.Location(ResourceLocation.parse("minecraft:overworld"),BlockPos.ZERO),UUID.randomUUID());

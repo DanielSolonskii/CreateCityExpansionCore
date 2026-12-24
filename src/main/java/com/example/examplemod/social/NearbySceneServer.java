@@ -35,6 +35,7 @@ public final class NearbySceneServer {
             var friends=new ArrayList<NearbyScenePayload.Friend>();
             for(var id:social.book.contacts(viewer.getUUID())){
                 var friend=server.getPlayerList().getPlayer(id);if(friend==null||friend==viewer)continue;
+                if(!com.example.examplemod.city.WarService.canLocate(cities,viewer.getUUID(),id))continue;
                 double dx=friend.getX()-viewer.getX(),dz=friend.getZ()-viewer.getZ();
                 if(NearbyScenePolicy.friend(social.book.relation(viewer.getUUID(),id)==SocialBook.Relation.FRIEND,social.sharesNearby(id),friend.serverLevel()==viewer.serverLevel(),friend.isSpectator(),dx*dx+dz*dz))friends.add(new NearbyScenePayload.Friend(id,friend.getX(),friend.getZ()));
             }

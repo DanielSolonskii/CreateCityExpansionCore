@@ -25,9 +25,9 @@ public final class MineOutputMapping {
             resource("gold"), () -> Items.RAW_GOLD,
             resource("coal"), () -> Items.COAL,
             resource("limestone"), () -> Items.CALCITE,
-            resource("zinc"), () -> BuiltInRegistries.ITEM.get(
+            resource("zinc"), () -> BuiltInRegistries.ITEM.getOptional(
                     ResourceLocation.fromNamespaceAndPath("create", "raw_zinc")
-            )
+            ).orElse(null)
     );
 
     private MineOutputMapping() {

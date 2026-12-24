@@ -59,9 +59,9 @@ public final class MinimapSettingsScreen extends Screen {
         PoliticalSettings() { super(Component.translatable(KEY + "politics")); }
         @Override protected void init() {
             var s = MinimapClient.settings();
-            int w = Math.min(284, width - 36), x = (width - w) / 2, y = height / 2 - 36;
-            String[] keys = {"city_borders", "estate_borders", "arrival"};
-            boolean[] values = {s.cityBorders, s.estateBorders, s.arrivalNotices};
+            int w = Math.min(284, width - 36), x = (width - w) / 2, y = height / 2 - 48;
+            String[] keys = {"city_borders", "estate_borders", "state_borders", "arrival"};
+            boolean[] values = {s.cityBorders, s.estateBorders, s.stateBorders, s.arrivalNotices};
             for (int i = 0; i < keys.length; i++) {
                 final int index = i;
                 addRenderableWidget(new SettingButton(x, y + 23 * i, w,
@@ -69,19 +69,20 @@ public final class MinimapSettingsScreen extends Screen {
                     switch (index) {
                         case 0 -> s.cityBorders = !s.cityBorders;
                         case 1 -> s.estateBorders = !s.estateBorders;
-                        case 2 -> s.arrivalNotices = !s.arrivalNotices;
+                        case 2 -> s.stateBorders = !s.stateBorders;
+                        case 3 -> s.arrivalNotices = !s.arrivalNotices;
                     }
                     s.save();
                     rebuildWidgets();
                 }));
             }
-            addRenderableWidget(new SettingButton(x, y + 74, w, Component.translatable("gui.back"), b -> onClose()));
+            addRenderableWidget(new SettingButton(x, y + 97, w, Component.translatable("gui.back"), b -> onClose()));
         }
         @Override public void onClose() { minecraft.setScreen(MinimapSettingsScreen.this); }
         @Override public boolean isPauseScreen() { return false; }
         @Override public void render(GuiGraphics g, int mx, int my, float partial) {
-            int w = Math.min(304, width - 16), x = (width - w) / 2, y = height / 2 - 68;
-            WorldMapChrome.panel(g, x, y, w, 136);
+            int w = Math.min(304, width - 16), x = (width - w) / 2, y = height / 2 - 80;
+            WorldMapChrome.panel(g, x, y, w, 160);
             g.drawString(font, title, x + 12, y + 12, WorldMapChrome.ACCENT, false);
             super.render(g, mx, my, partial);
         }

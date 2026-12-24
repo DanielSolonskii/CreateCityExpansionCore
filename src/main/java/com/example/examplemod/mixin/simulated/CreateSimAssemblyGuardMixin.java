@@ -1,5 +1,6 @@
 package com.example.examplemod.mixin.simulated;
 
+import com.example.examplemod.city.CityManager;
 import com.example.examplemod.territory.CreateAction;
 import com.example.examplemod.territory.LandGuard;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -11,6 +12,7 @@ import dev.simulated_team.simulated.util.assembly.SimAssemblyContraption;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Rotation;
 import org.spongepowered.asm.mixin.Mixin;
@@ -45,6 +47,16 @@ public abstract class CreateSimAssemblyGuardMixin {
             var target = transform.apply(pos);
             if (CreateAction.active() ? !CreateAction.permits(level, target) : LandGuard.protectedAt(level, target)) {
                 ci.cancel();
+                var requester = CreateAction.operatorId();
+                if (requester != null && level instanceof ServerLevel server) {
+                    var player = server.getServer().getPlayerList().getPlayer(requester);
+                    if (player != null) {
+                        String land = CityManager.landAt(server, target).label();
+                        player.sendSystemMessage(Component.literal("Разборка отменена. Нельзя поставить блок в точке "
+                                + target.toShortString() + (land.isBlank() ? "" : " («" + land + "»)")
+                                + ". Переместите конструкцию или проверьте права на строительство."));
+                    }
+                }
                 return;
             }
         }

@@ -28,8 +28,15 @@ public final class WarHud {
     public static WarSignal current() {
         return Util.getMillis()<heartbeat?current:null;
     }
-    /** Let optional tips wait during close combat without counting them as read. */
+    /** Reports keep ageing between heartbeats, including while the map is open. */
+    public static com.example.examplemod.city.WarIntel intelligence(WarSignal signal){
+        if(signal==null || signal!=current() || signal.phase()!=Phase.ATTACK || signal.target()==null)
+            return com.example.examplemod.city.WarIntel.NONE;
+        return signal.intel().older((int)Math.clamp((Util.getMillis()+12_000-heartbeat)/1000,0,35));
+    }
+    /** Let optional tips wait during close combat or a result banner without counting them as read. */
     public static boolean deferTips() {
+        if (com.example.examplemod.client.screen.WarCeremony.deferTips()) return true;
         var mc=Minecraft.getInstance();
         if (!visible(mc)) return false;
         if (Util.getMillis()<briefUntil || Util.getMillis()<reminder) return true;
@@ -37,61 +44,110 @@ public final class WarHud {
                 || current.seconds()>=165 || current.target().dimension().equals(mc.level.dimension().location())
                 && mc.player.blockPosition().closerThan(current.anchor(),90));
     }
+    private static boolean civilian;
+    private static long changedAt;
+    private static String effect="";
+    private static int before;
+    public static long transitionAge(){return Util.getMillis()-changedAt;}
+    public static String transition(){return effect;}
+    public static int previousSeconds(){return before;}
+
     public static void clear() {
         current=null;
-        heartbeat=reminder=briefUntil=nextSound=0;
-        notice="";
+        civilian=false;
+        heartbeat=reminder=briefUntil=nextSound=changedAt=0;
+        notice=effect="";
+        before=0;
     }
-
-    private static boolean present(WarSignal signal) {
-        return switch (signal.directive()) {
-            case "defend","hold","last","fight" -> true;
-            default -> false;
-        };
+    private static void hint(String key){
+        var player=Minecraft.getInstance().player;
+        if(player!=null)player.displayClientMessage(com.example.examplemod.client.screen.WarFeedback.tr(key),true);
+    }
+    @SubscribeEvent public static void inventory(ScreenEvent.Render.Post e){
+        if(!(e.getScreen() instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen))return;
+        var s=current();
+        if(s==null && !civilian)return;
+        var g=e.getGuiGraphics();
+        if(g.guiHeight()<205)return;
+        var f=Minecraft.getInstance().font;
+        boolean covered=s!=null && s.status().insured();
+        var label=com.example.examplemod.client.screen.WarFeedback.tr(covered?"gear":"ordinary");
+        int x=(g.guiWidth()-f.width(label))/2;
+        if(x<8)return;
+        g.fill(x-6,1,g.guiWidth()-x+6,15,0xee25211d);
+        g.drawString(f,label,x,4,covered?0xff86d9b3:0xffffbf72,false);
     }
 
     public static void accept(WarSignal signal) {
         if (signal.cue().equals("OPEN")) {
-            if (current!=null) PolishedWorldMapScreen.showWarFront(null,current.war(),current.target());
+            var active=current();
+            if (active!=null) PolishedWorldMapScreen.showWarFront(null,active.war(),active.target());
             return;
         }
-        long now=Util.getMillis();
-        boolean same=current!=null && current.war().equals(signal.war());
-        boolean urgent=same && current.seconds()<165 && signal.seconds()>=165;
-        if (MinimapClient.settings().battleSounds && Minecraft.getInstance().screen==null) {
-            var sound=switch(signal.cue()) {
-                case "TRIUMPH","VICTORY","END_ABSENCE","CAPTURE","PEACE","ANNEX" -> BattleSound.CAPTURE;
-                case "TARGET","PREPARE","RALLY","RESUME","PEACE_OFFER","ACCEPT" -> BattleSound.ATTACK;
-                case "CONTEST","PAUSE" -> BattleSound.CONTEST;
-                case "RESET","CLEAR" -> BattleSound.RESET;
-                default -> urgent?BattleSound.CONTEST:null;
-            };
-            if (sound!=null && (sound==BattleSound.CAPTURE || now>=nextSound)) {
-                if (sound.play()) nextSound=now+3000;
-            }
+        if (signal.phase()==Phase.FINISHED) {
+            boolean neutral=signal.cue().equals("CIVIL");
+            if(neutral && !civilian)hint("civil");
+            else if(current()!=null && current.status().insured())hint("ordinary");
+            clear();
+            civilian=neutral;
+            return;
         }
-        if (signal.phase()==Phase.FINISHED) { clear(); return; }
-        if (!same) { notice=""; briefUntil=0; }
-        if (signal.gained()>=0) {
+        civilian=false;
+        long now=Util.getMillis();
+        var old=current();
+        boolean same=old!=null && old.war().equals(signal.war());
+        boolean here=signal.samePoint(old);
+        boolean urgent=here && signal.urgent() && old.seconds()<165;
+        if(!same){notice=effect="";briefUntil=reminder=0;before=0;}
+        if(!same || signal.status().insured()!=old.status().insured())
+            hint(signal.status().insured()?"gear":"ordinary");
+        if(signal.gained()>=0){
             gained=signal.gained();
             lost=signal.lost();
             briefUntil=now+12_000;
         }
-        if (same) {
-            boolean tactical=switch(signal.directive()) {
-                case "link","alone","return","combat","joining","quiet" -> true;
-                default -> false;
+        String change=signal.cue();
+        if("CAPTURE".equals(change) && same)change=old.attacking()?"CAPTURE":"LOST";
+        if(change.isEmpty() || "READY".equals(change)){
+            change=here && !old.disputed() && signal.disputed()?"CONTEST":
+                    here && old.disputed() && signal.running()?"CLEAR":
+                    signal.status().counted() && (!here || !old.status().counted())?"JOIN":
+                    here && old.status().counted() && !signal.status().counted() && !signal.status().delayed()?"LEFT":
+                    here && signal.allies()>1 && old.allies()<2?"SUPPORT":
+                    here && signal.intel().seen() && !old.intel().seen()?"SIGHT":urgent?"URGENT":"";
+        }
+        if(!change.isEmpty()){
+            before=same?old.seconds():0;
+            effect=change;
+            changedAt=now;
+            notice=switch(change){
+                case "JOIN" -> signal.attacking()?"joined":"stopped";
+                case "LEFT" -> "left";
+                case "SUPPORT" -> "support";
+                case "CONTEST" -> signal.attacking()?"contested":"stopped";
+                case "URGENT" -> "urgent";
+                case "RESET","CLEAR","CAPTURE","LOST","SIGHT","ULTIMATUM","REPULSE","PREPARE" ->
+                        change.toLowerCase(java.util.Locale.ROOT);
+                default -> "";
             };
-            boolean left=!tactical && present(current) && !present(signal) && (signal.target()!=null || signal.cue().equals("RESET"));
-            boolean joined=present(signal) && !present(current);
-            String change=urgent?"urgent":left?"left":joined?signal.attacking()?"joined":"stopped"
-                    :signal.allies()>current.allies() && signal.allies()>1?"support"
-                    :current.foes()==0 && signal.foes()>0 && signal.attacking()?"contested":"";
-            if (!change.isEmpty() && (urgent || now>=reminder)) {
-                notice=change;
-                reminder=now+2800;
+            reminder=now+2450;
+            if(Minecraft.getInstance().screen==null){
+                var sound=switch(change){
+                    case "CAPTURE" -> BattleSound.CAPTURE;
+                    case "LOST" -> BattleSound.LOST;
+                    case "TARGET","PREPARE","RALLY","RESUME","ACCEPT" -> BattleSound.ATTACK;
+                    case "ULTIMATUM" -> BattleSound.EDICT;
+                    case "CONTEST" -> BattleSound.CONTEST;
+                    case "CLEAR" -> BattleSound.RELEASE;
+                    case "JOIN","SUPPORT" -> BattleSound.JOIN;
+                    case "SIGHT" -> BattleSound.SIGHT;
+                    case "RESET","REPULSE" -> BattleSound.RESET;
+                    default -> null;
+                };
+                if(sound!=null) sound.play();
             }
         }
+        if(!signal.urgent() && notice.equals("urgent"))notice="";
         current=signal;
         heartbeat=now+12_000;
     }
@@ -117,9 +173,11 @@ public final class WarHud {
         if (!visible(mc)) return;
         var point=current.target();
         var origin=current.anchor();
-        if (point==null || !mc.level.dimension().location().equals(point.dimension())
-                || !mc.player.blockPosition().closerThan(origin,112)) return;
-        boolean gate=!point.contains(origin.getX(),origin.getZ());
+        boolean preview=point==null && current.status().task().equals("wall") && current.status().joining()==0;
+        if(preview)origin=mc.player.blockPosition();
+        else if(point==null || !mc.level.dimension().location().equals(point.dimension())
+                || !mc.player.blockPosition().closerThan(origin,112))return;
+        boolean gate=preview || !point.contains(origin.getX(),origin.getZ());
         int x=gate?origin.getX()-8:point.minX(),z=gate?origin.getZ()-8:point.minZ();
         int width=gate?17:CityPlot.PLOT_SIZE;
         int min=origin.getY()-6,max=origin.getY()+6;
@@ -135,7 +193,7 @@ public final class WarHud {
         for (int side=0;side<2;side++) {
             int edge=side*width;
             for (int i=0;i<width;i+=3) {
-                double d=Math.min(width,i+1.9);
+                double d=Math.min(width,i+(gate&&!preview?3:preview?1.2:1.9));
                 LevelRenderer.renderLineBox(pose,lines,x+i,y,z+edge,x+d,y+.05,z+edge+.03,1f,amber,.29f,alpha);
                 LevelRenderer.renderLineBox(pose,lines,x+edge,y,z+i,x+edge+.03,y+.05,z+d,1f,amber,.29f,alpha);
             }

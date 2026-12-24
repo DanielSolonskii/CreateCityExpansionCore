@@ -1,0 +1,69 @@
+{
+  "id": "city-land-framed-2026-12-24",
+  "title": {
+    "ru": "Расширение городов и личные метки",
+    "en": "City expansion and private markers"
+  },
+  "sections": [
+    {
+      "heading": {
+        "ru": "Земля для города",
+        "en": "City expansion"
+      },
+      "body": {
+        "ru": "Город может бесплатно присоединить свободные участки своего государства. Выберите их на карте у пилона. Если в заявке есть и обычные участки, заплатите только за них.",
+        "en": "Cities can claim eligible land in their own state for free. Select plots on the pylon map. If you also select regular plots, you pay only for those."
+      }
+    },
+    {
+      "heading": {
+        "ru": "Личные метки на карте",
+        "en": "Private map markers"
+      },
+      "body": {
+        "ru": "На карте видны ваши могилы, в которых остались вещи. Наведите курсор на метку, чтобы узнать координаты. Другие игроки этих меток не видят.",
+        "en": "Your map shows your own unclaimed graves with items left inside. Hover over a marker to see its coordinates. Only you can see these markers."
+      }
+    },
+    {
+      "heading": {
+        "ru": "Поиск в магазине Моржеграда",
+        "en": "Morzhegrad store search"
+      },
+      "body": {
+        "ru": "Ищите товары по русским и английским названиям на любом языке игры. Поиск работает вместе с фильтрами избранного и контрактов.",
+        "en": "Search by Russian or English item names in any game language. You can combine search with the favorites and contract filters."
+      }
+    },
+    {
+      "heading": {
+        "ru": "Строительство",
+        "en": "Building"
+      },
+      "body": {
+        "ru": "В сборку добавили Create: Framed для оформления построек. В чертеже амбара первого уровня убрали лишний блок травы.",
+        "en": "Create: Framed brings new decorative building options. We also removed a stray grass block from the tier 1 barn blueprint."
+      }
+    },
+    {
+      "heading": {
+        "ru": "Музыка для компании",
+        "en": "Shared music"
+      },
+      "body": {
+        "ru": "Включите пластинку в рюкзаке Traveler’s Backpack. Теперь в начале трека его услышат и игроки в радиусе 25 блоков.",
+        "en": "Play a disc in your Traveler’s Backpack. Players within 25 blocks when the track starts can hear it too."
+      }
+    },
+    {
+      "heading": {
+        "ru": "Лаунчер для Windows",
+        "en": "Windows launcher"
+      },
+      "body": {
+        "ru": "В версии 0.1.36 появилось зимнее оформление. Нажмите Ctrl + K, чтобы найти новость, открыть нужный раздел или перейти к чату с другом.",
+        "en": "Version 0.1.36 adds a winter theme. Press Ctrl + K to find a news post, open a page or jump to a chat with a friend."
+      }
+    }
+  ]
+}

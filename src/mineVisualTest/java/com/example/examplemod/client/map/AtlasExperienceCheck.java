@@ -94,6 +94,19 @@ public final class AtlasExperienceCheck {
         var a = new AtlasPreferences(); a.mode = 2; a.positioned = true; a.centerX = -150; a.centerZ = 203.5; a.zoom = 0.5;
         a.grid = true; a.minimap = true; a.overlays[2] = 77; a.pins.add(new AtlasPreferences.Pin(-50, 81));
         a.save(file, "server-a:city-a");
+        {
+            var politics=new AtlasPreferences();
+            politics.mode=3;
+            politics.openingPolicy=2;
+            politics.panelHidden=true;
+            politics.politicalLayers=new PoliticalLayers().mask();
+            politics.hiddenOres="createcityexpansioncore:iron";
+            politics.save(file,"server-a:politics");
+            var restored=AtlasPreferences.load(file,"server-a:politics");
+            require(restored.mode==3 && restored.panelHidden && restored.openingPolicy==2
+                    && restored.politicalLayers==politics.politicalLayers && restored.hiddenOres.equals(politics.hiddenOres),
+                    "politics mode, saved layers, launch policy and hidden ores round trip");
+        }
         var b = new AtlasPreferences(); b.centerX = 999; b.save(file, "server-b:city-b");
         var loaded = AtlasPreferences.load(file, "server-a:city-a");
         require(loaded.positioned && loaded.centerX == -150 && loaded.centerZ == 203.5 && loaded.zoom == 0.5, "negative coordinates/view survive reopen");

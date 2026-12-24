@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 336 100" shape-rendering="crispEdges">
+  <title>Вечерний поезд над городом</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#50433e"/>
+      <stop offset=".36" stop-color="#b97549"/>
+      <stop offset=".61" stop-color="#f8b96e"/>
+      <stop offset="1" stop-color="#874a35"/>
+    </linearGradient>
+    <pattern id="windows" width="12" height="10" patternUnits="userSpaceOnUse">
+      <path fill="#66543d" d="M1 1h2v3H1zM9 1h2v3H9zM5 6h2v3H5z"/>
+      <path fill="#ffbf69" d="M5 1h2v3H5zM1 6h2v3H1z"/>
+      <path fill="#91bfc0" d="M9 6h2v3H9z"/>
+    </pattern>
+    <g id="house">
+      <path fill="#241f1d" d="M0 0h16v38H0zM3-3h4v3H3z"/>
+      <path fill="#725541" d="M0 0h16v1H0zM15 1h1v37h-1z"/>
+      <path fill="url(#windows)" d="M2 3h12v31H2z"/>
+    </g>
+    <g id="stack">
+      <path fill="#312621" d="M0 0h8v3H7v24H1V3H0z"/>
+      <path fill="#82523b" d="M5 3h2v24H5zM1 6h4v2H1zM1 12h4v2H1z"/>
+      <path fill="#efab62" d="M0 0h8v1H0z"/>
+    </g>
+    <g id="car">
+      <path fill="#1b1916" d="M0 0h27v2h-1v6h-1v2h-4V8H6v2H2V8H1V2H0z"/>
+      <path fill="#7e4f33" d="M1 2h25v4H1z"/>
+      <path fill="#ffcd7d" d="M3 2h3v3H3zM7 2h3v3H7zM11 2h3v3h-3zM15 2h3v3h-3zM21 2h3v3h-3z"/>
+    </g>
+    <pattern id="viaduct" width="34" height="25" x="0" y="80" patternUnits="userSpaceOnUse">
+      <path fill="#191815" d="M0 0h34v25h-4V13h-2v-3h-3V8h-4V7h-8v1H9v2H6v3H4v12H0z"/>
+      <path fill="#4a3a2e" d="M0 2h34v1H0zM0 5h4v2H0zM30 5h4v2h-4zM1 12h1v13H1z"/>
+    </pattern>
+    <g id="pine" fill="#191815">
+      <path d="M0 0h2v4h2v4h2v3H4v2h3v3h2v3H6v2h3v3h2v4H-9v-4h2v-3h3v-2h-3v-3h2v-3h3v-2h-2V8h2V4h2z"/>
+    </g>
+  </defs>
+
+  <path fill="url(#sky)" d="M0 0h336v100H0z"/>
+  <path fill="#ffdb91" d="M242 14h10v1h3v2h3v2h2v3h2v3h1v10h-1v3h-2v3h-2v2h-3v2h-3v1h-10v-1h-3v-2h-3v-2h-2v-3h-2v-3h-1V25h1v-3h2v-3h2v-2h3v-2h3z"/>
+  <path fill="#f3b571" d="M202 32h20v-2h12v2h7v1h-39zM252 38h23v-2h16v3h-39zM114 24h24v1h-24zM173 14h14v1h-14zM281 18h25v1h-25z"/>
+  <path fill="#c38456" d="M0 21h136v-3h17v4h10v3h12v2h-54v3H0zM188 22h11v-2h14v2h7v1h-32zM273 29h15v-4h16v-3h32v8h-63z"/>
+  <path fill="#ffc375" d="M121 27h54v1h-54zM280 30h43v1h-43zM211 39h20v1h-20z"/>
+  <path fill="#f4cb90" d="M116 9h1v1h-1zM184 5h1v1h-1zM207 12h1v1h-1zM270 9h1v1h-1zM312 13h1v1h-1zM163 18h1v1h-1z"/>
+  <!-- Distant hills and rooftops -->
+  <path fill="#a96c48" d="M0 53h112v-5h10v-6h8v-4h11v4h9v4h7v5h15v4h26v-5h8v-4h6v-3h5v-3h8v4h6v4h6v3h11v-2h9v-3h8v-4h9v4h17v-6h7v-4h11v5h10v3h17v56H0z"/>
+  <path fill="#704b39" d="M0 54h133v-4h10v3h9v5h11v-3h10v5h9v-9h8v-2h7v7h6v-3h8v7h8v-4h5v-7h4v6h8v5h8v-3h9v-6h7v4h8v-5h6v-3h9v4h7v-6h8v-4h10v4h6v-9h22v64H0z"/>
+  <path fill="#42342b" d="M0 74h113V62h18v7h12V56h9v-2h4v6h22v13h14V58h8v7h11v10h4V61h10v8h6v-4h9v-4h8v9h8v-9h7v-3h6v-7h2v5h8v10h8v-8h8v-6h18v-4h23v52H0z"/>
+  <path fill="url(#windows)" d="M125 71h18v25h-18zM194 61h5v28h-5zM215 66h9v29h-9zM242 65h4v34h-4zM258 64h12v33h-12zM289 63h6v34h-6z"/>
+
+  <!-- Brick works and clock tower -->
+  <use href="#house" x="116" y="57"/>
+  <use href="#house" x="134" y="63"/>
+  <use href="#stack" x="155" y="31"/>
+  <use href="#stack" x="168" y="22"/>
+  <use href="#stack" x="181" y="36"/>
+  <path fill="#29231e" d="M148 55h5v-3h5v-3h5v6h5v-3h5v-3h5v6h5v-3h5v-3h5v51h-45z"/>
+  <path fill="#a37249" d="M148 55h45v1h-45zM148 64h45v1h-45z"/>
+  <path fill="url(#windows)" d="M151 57h38v6h-38zM151 66h38v29h-38z"/>
+  <use href="#house" x="194" y="68"/>
+  <use href="#house" x="269" y="61"/>
+  <use href="#house" x="284" y="53"/>
+  <path fill="#241f1d" d="M296 100V40h-2v-3h3v-4h3v-5h3v-7h2v7h3v5h3v4h3v3h-2v60z"/>
+  <path fill="#b7814c" d="M294 37h20v1h-20zM296 53h16v1h-16zM296 40h1v13h-1z"/>
+  <path fill="#ffd188" d="M301 41h6v2h2v6h-2v2h-6v-2h-2v-6h2zM303 21h2v1h-2z"/>
+  <path fill="#49382a" d="M303 42h1v4h3v1h-4z"/>
+  <path fill="url(#windows)" d="M298 56h12v36h-12z"/>
+  <use href="#house" x="312" y="49"/>
+  <use href="#house" x="324" y="61"/>
+
+  <!-- Locomotive, smoke and elevated track -->
+  <path fill="#ffcf88" d="M275 65h-5v-3h-8v-3h-7v-2h-11v-3h-6v-2h-9v-2h-4v-3h9v-1h7v3h7v2h9v3h6v2h4v3h5v2h3z"/>
+  <path fill="#e1a467" d="M191 46h13v-2h9v2h7v2h-29zM234 51h8v2h-8z"/>
+  <use href="#car" x="138" y="70"/>
+  <use href="#car" x="166" y="70"/>
+  <use href="#car" x="194" y="70"/>
+  <use href="#car" x="222" y="70"/>
+  <path fill="#191815" d="M120 77h161v2H120zM250 67h12v2h-1v2h3v-2h3v2h4v-4h-1v-2h6v2h-1v4h3v2h2v4h2v3h-31V69h-1z"/>
+  <path fill="#ffd484" d="M253 69h3v4h-3zM257 69h2v4h-2zM278 73h2v2h-2z"/>
+  <path fill="#8c6842" d="M262 75h14v1h-14zM250 67h12v1h-12z"/>
+  <path fill="url(#viaduct)" d="M0 80h336v20H0z"/>
+  <use href="#pine" x="99" y="55"/><use href="#pine" x="118" y="64"/>
+  <use href="#pine" x="132" y="76"/><use href="#pine" x="156" y="87"/>
+  <use href="#pine" x="312" y="79"/><use href="#pine" x="326" y="68"/>
+  <use href="#pine" x="336" y="57"/>
+  <path fill="#191815" d="M0 79h112v8h29v5h21v4h24v4H0zM336 82h-19v6h-13v5h-20v4h-17v3h69z"/>
+</svg>

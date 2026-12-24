@@ -415,15 +415,18 @@ public final class SocialScreen extends Screen {
         int requests = SocialHubScreen.friendRequests();
         if (state != null && filter == 1) requests = state.requests();
         int selected = chats() ? 0 : requestsView() ? 2 : blockedView() ? 3 : 1;
-        modeButton(g, layout.tab(0), tr("chats"), SocialHubIcons.Icon.MESSAGES, unread, selected == 0,
+        int tabs = WallScreen.available() ? 5 : 4;
+        modeButton(g, layout.tab(0, tabs), tr("chats"), SocialHubIcons.Icon.MESSAGES, unread, selected == 0,
                 () -> openDialogs(this), mx, my);
-        modeButton(g, layout.tab(1), tr("friends"), SocialHubIcons.Icon.FRIENDS, 0, selected == 1,
+        modeButton(g, layout.tab(1, tabs), tr("friends"), SocialHubIcons.Icon.FRIENDS, 0, selected == 1,
                 () -> openPeople(this, 0), mx, my);
-        modeButton(g, layout.tab(2), tr("requests"), SocialHubIcons.Icon.NOTIFICATIONS, requests, selected == 2,
+        modeButton(g, layout.tab(2, tabs), tr("requests"), SocialHubIcons.Icon.NOTIFICATIONS, requests, selected == 2,
                 () -> openRequests(this), mx, my);
-        modeButton(g, layout.tab(3), tr("blocked"), SocialHubIcons.Icon.CHAT_BLOCK, 0, selected == 3,
+        modeButton(g, layout.tab(3, tabs), tr("blocked"), SocialHubIcons.Icon.CHAT_BLOCK, 0, selected == 3,
                 () -> openBlocked(this), mx, my);
-        var current = layout.tab(selected);
+        if (tabs == 5) modeButton(g, layout.tab(4, tabs), CommunityPage.tr("wall"), SocialHubIcons.Icon.EDIT,
+                0, false, () -> WallScreen.open(this), mx, my);
+        var current = layout.tab(selected, tabs);
         modeLine.draw(g, current.x()+8, current.bottom()-1, current.width()-16);
     }
 

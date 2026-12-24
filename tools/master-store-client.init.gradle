@@ -4,7 +4,8 @@ gradle.projectsEvaluated {
     def dir = p.file("build/checks/master-store-client/${UUID.randomUUID()}")
     def probe = p.sourceSets.create('masterStoreClientTest') {
         java.srcDir('src/mineVisualTest/java')
-        java.include('**/MasterStoreProbe.java', '**/MasterStoreWorld.java',
+        if (p.hasProperty('airdropTest')) java.include('**/AirdropProbe.java')
+        else java.include('**/MasterStoreProbe.java', '**/MasterStoreWorld.java',
                      '**/CargoSetupGameTest.java', '**/MorzhegradRailGameTest.java')
         resources.srcDirs = []
         compileClasspath += p.sourceSets.main.output + p.sourceSets.main.compileClasspath

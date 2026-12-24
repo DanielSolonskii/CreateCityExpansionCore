@@ -49,6 +49,13 @@ public final class BoundaryPresentationCheck {
   require(a.observe(port,5300),"settled re-entry after cooldown");
   a.reset();
   require(a.visible(5500)==0&&!a.observe(null,6200)&&!a.observe(null,6500),"logout clears all arrival state");
+  UUID state=UUID.randomUUID(), neighbour=UUID.randomUUID();
+  require(!a.observe(state,6600)&&a.observe(state,6800),"wilderness to state");
+  require(!a.observe(state,8100)&&!a.observe(state,9700),"same state across plot seams");
+  require(!a.observe(city,9900)&&a.observe(city,10100),"marked land to city");
+  require(!a.observe(state,11200)&&a.observe(state,11400),"leaving city into state");
+  require(!a.observe(neighbour,12600)&&a.observe(neighbour,12800),"crossing a national border");
+  require(!a.observe(null,13900)&&a.observe(null,14100),"leaving marked land for wilderness");
  }
 
  private static void checkOfficeWire(){

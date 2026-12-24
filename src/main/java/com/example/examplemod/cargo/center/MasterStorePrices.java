@@ -56,6 +56,14 @@ final class MasterStorePrices {
         return new Sample(rate.time(),rate.stock(),rate.inbound(),rate.demand(),rate.supply(),bid,ask);
     }
 
+    private static CompoundTag listing(MasterCityCatalog.Entry e, Rate rate) {
+        var row = new CompoundTag();
+        row.putString("Id",e.id()); row.putString("Name",e.name()); row.putString("Category",e.category());
+        row.putLong("Price",rate.ask()); row.putLong("Base",rate.base()); row.putLong("Bid",rate.bid());
+        if (rate.contract() != null) row.putUUID("Contract",rate.contract());
+        return row;
+    }
+
     static void list(net.minecraft.server.MinecraftServer server, MasterCityTradeBook book,
                      CompoundTag request,CompoundTag reply) {
         var categories = new TreeSet<String>();
@@ -67,6 +75,8 @@ final class MasterStorePrices {
         if (search.length() > 128) throw new IllegalArgumentException("master_cart_invalid");
         var nameMatches = BitSet.valueOf(request.getLongArray("NameMatches"));
         var matched = new ArrayList<MasterCityCatalog.Entry>();
+        var rules = rules(book);
+        boolean wanted = request.getBoolean("Wanted");
         for (var e : MasterCityCatalog.entries(server)) {
             String namespace = e.id().substring(0,e.id().indexOf(':'));
             categories.add(e.category()); mods.add(namespace);
@@ -74,18 +84,24 @@ final class MasterStorePrices {
                     || (request.contains("Favorites") && !favorites.contains(e.id()))) continue;
             if (!e.matches(search) && (nameMatches.isEmpty()
                     || !nameMatches.get(BuiltInRegistries.ITEM.getId(e.stack().getItem())))) continue;
+            if (wanted && (!book.enabled() || !rules.containsKey(e.id())
+                    || quote(book,e,rules.get(e.id())).contract() == null)) continue;
             matched.add(e);
         }
-        var rules = rules(book);
         var rows = new ListTag();
         int page = Math.clamp(request.getInt("Page"),0,Math.max(0,(matched.size()-1)/24));
         for (var e : matched.subList(page*24,Math.min(matched.size(),page*24+24))) {
-            var rate = quote(book,e,rules.get(e.id()));
-            var row = new CompoundTag();
-            row.putString("Id",e.id()); row.putString("Name",e.name()); row.putString("Category",e.category());
-            row.putLong("Price",rate.ask()); row.putLong("Base",rate.base()); row.putLong("Bid",rate.bid());
-            if (rate.contract() != null) row.putUUID("Contract",rate.contract());
-            rows.add(row);
+            rows.add(listing(e,quote(book,e,rules.get(e.id()))));
+        }
+        if (request.contains("Cart")) {
+            var lines = request.getList("Cart",Tag.TAG_COMPOUND);
+            if (lines.size() > MasterStoreBook.MAX_LINES) throw new IllegalArgumentException("master_cart_invalid");
+            var prices = new ListTag();
+            for (int i=0; i<lines.size(); i++) {
+                var entry = MasterCityCatalog.find(server,lines.getCompound(i).getString("Id"));
+                if (entry != null) prices.add(listing(entry,quote(book,entry,rules.get(entry.id()))));
+            }
+            reply.put("CartPrices",prices);
         }
         reply.put("Rows",rows);
         reply.putInt("Total",matched.size()); reply.putInt("Page",page); reply.putBoolean("More",(page+1)*24<matched.size());
@@ -96,6 +112,7 @@ final class MasterStorePrices {
         if (product != null) {
             var series = book.store.history(product.id());
             var rate = quote(book,product,rules.get(product.id()));
+            reply.put("ProductRow",listing(product,rate));
             series.add(new LongArrayTag(new long[]{book.now(),rate.bid(),rate.ask(),0,0}));
             reply.put("History",series); reply.putString("Product",product.id());
         }

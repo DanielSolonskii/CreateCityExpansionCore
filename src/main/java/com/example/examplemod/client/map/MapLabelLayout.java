@@ -11,6 +11,9 @@ public final class MapLabelLayout {
     public enum Priority { SELECTED, TARGET, HOVER, NODE, NORMAL }
     private record Label(String id, String text, int color, int x, int y, int gap, int width, Priority priority) {}
     @FunctionalInterface interface Paint { void draw(String text, int color, int x, int y); }
+    @FunctionalInterface interface CityPaint {
+        void draw(String text, int color, int x, int y, int width, Priority priority);
+    }
 
     private static final int LIMIT = 256;
     private final TreeSet<Label> candidates = new TreeSet<>(Comparator.comparing(Label::priority).thenComparing(Label::id));
@@ -63,8 +66,15 @@ public final class MapLabelLayout {
     }
 
     void paint(Paint paint) {
+        paint(paint, null);
+    }
+
+    void paint(Paint paint, CityPaint cities) {
         next.clear();
         for (var label : candidates) {
+            // Reserve the entire nameplate, including one clear pixel around the ink.
+            boolean plate = cities != null && label.id.startsWith("city/");
+            int padX = plate ? 4 : 2, padY = plate ? 3 : 1;
             int remembered = previous.getOrDefault(label.id(), -1);
             for (int attempt = -1; attempt < 4; attempt++) {
                 int side = attempt == -1 ? remembered : attempt;
@@ -79,9 +89,10 @@ public final class MapLabelLayout {
                     case 3 -> label.y + label.gap;
                     default -> label.y - 4;
                 };
-                if (!fits(x-2, y-1, label.width+4, 11)) continue;
-                reserve(x-2, y-1, label.width+4, 11);
-                paint.draw(label.text, label.color, x, y);
+                if (!fits(x-padX, y-padY, label.width+2*padX, 9+2*padY)) continue;
+                reserve(x-padX, y-padY, label.width+2*padX, 9+2*padY);
+                if (plate) cities.draw(label.text, label.color, x, y, label.width, label.priority);
+                else paint.draw(label.text, label.color, x, y);
                 next.put(label.id, side);
                 missed.remove(label.id);
                 break;

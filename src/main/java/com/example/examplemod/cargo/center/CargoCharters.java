@@ -90,9 +90,17 @@ public final class CargoCharters extends SavedData {
         }
     }
     public boolean locks(MinecraftServer s,String kind,UUID id){for(var job:jobs.values())if(!job.getString("Phase").equals("DONE")){var shipment=CargoShipmentRegistry.get(s).find(job.getUUID("Shipment")).orElse(null);if(shipment!=null&&ShipmentLocks.blocks(CargoShipmentRegistry.Stage.REQUESTED,kind,id,new ShipmentLocks.References(shipment.sourceWarehouse(),shipment.destinationWarehouse(),shipment.source(),shipment.finalPoint(),shipment.route())))return true;}return false;}
-    public String progress(UUID shipment){for(var job:jobs.values())if(job.getUUID("Shipment").equals(shipment)&&!job.getString("Phase").equals("DONE"))return "CHARTER_"+job.getString("Phase");return "";}
+    public String progress(UUID shipment) {
+        String result="";
+        for (var job:jobs.values()) {
+            if (!job.getUUID("Shipment").equals(shipment) || job.getString("Phase").equals("DONE")) continue;
+            if (job.getBoolean("Derailed")) return "train_derailed";
+            if (result.isEmpty()) result="CHARTER_"+job.getString("Phase");
+        }
+        return result;
+    }
     public boolean prepared(MinecraftServer s,CargoShipmentRegistry.Shipment shipment){
-        for(var leg:shipment.route()){var line=CargoLineRegistry.get(s).find(leg.line()).orElse(null);if(line==null)return false;if(line.mode()!=CargoLineRegistry.Mode.CHARTER)continue;var job=jobs.get(leg.train());var train=RailwaySavedData.load(s).getTrains().get(leg.train());if(job==null||train==null||!job.getUUID("Shipment").equals(shipment.id())||!owned(s,train,job))return false;}return true;
+        for(var leg:shipment.route()){var line=CargoLineRegistry.get(s).find(leg.line()).orElse(null);if(line==null)return false;if(line.mode()!=CargoLineRegistry.Mode.CHARTER)continue;var job=jobs.get(leg.train());var train=RailwaySavedData.load(s).getTrains().get(leg.train());if(job==null||train==null||train.derailed||!job.getUUID("Shipment").equals(shipment.id())||!owned(s,train,job))return false;}return true;
     }
     static boolean loaded(int packaged,int quantity,int recovered,int boarded){return packaged==quantity&&boarded>=quantity-recovered;}
     public void tick(MinecraftServer s){
@@ -103,14 +111,35 @@ public final class CargoCharters extends SavedData {
                 var order=com.example.examplemod.economy.EconomyManager.get(s.overworld()).cargo().order(shipment.id()).orElse(null);
                 if(order==null)continue;
                 if(order.state()==CargoCommerceBook.State.REFUNDED||order.state()==CargoCommerceBook.State.CANCELLED){if(owned(s,train,job))train.runtime.paused=true;job.putString("Phase","DONE");setDirty();continue;}
-                if(train.invalid||train.derailed||train.manualTick)throw new IllegalArgumentException("charter_not_ready");
+                // A wreck is a temporary stop. Blocking the shipment here would also prevent its restart.
+                if (train.derailed && !train.invalid) {
+                    if (!job.getBoolean("Derailed")) {
+                        job.putBoolean("Derailed",true);
+                        setDirty();
+                    }
+                    if (owned(s,train,job) && !train.runtime.paused) {
+                        train.runtime.paused=true;
+                        RailwaySavedData.load(s).setDirty();
+                    }
+                    continue;
+                }
+                if(train.invalid||train.manualTick)throw new IllegalArgumentException("charter_not_ready");
                 if(shipment.stage()==CargoShipmentRegistry.Stage.CANCELLED||(shipment.stage()==CargoShipmentRegistry.Stage.COMPLETED&&!job.getBoolean("Return"))){if(owned(s,train,job)){train.runtime.paused=true;RailwaySavedData.load(s).setDirty();}job.putString("Phase","DONE");setDirty();continue;}
-                if(shipment.stage()==CargoShipmentRegistry.Stage.BLOCKED||shipment.stage()==CargoShipmentRegistry.Stage.FAILED)continue;
+                boolean repaired=job.getBoolean("Derailed");
+                if (repaired) {
+                    job.remove("Derailed");
+                    setDirty();
+                }
+                if (shipment.stage()==CargoShipmentRegistry.Stage.FAILED) continue;
+                if (shipment.stage()==CargoShipmentRegistry.Stage.BLOCKED && (!repaired
+                        || !"charter_dispatch_blocked".equals(shipment.problem()) || !owned(s,train,job))) continue;
                 int hop=job.getInt("Hop");var leg=shipment.route().get(hop);var line=CargoLineRegistry.get(s).find(leg.line()).orElseThrow();
                 if(!line.enabled()||!com.example.examplemod.cargo.CargoPackageAssignment.mayAssignTrain(s,CargoLineRegistry.access(s,line).owner(),train.id)||!permitted(s,line,train.id)||!line.trains().contains(train.id))throw new IllegalArgumentException("charter_permission");
                 var pair=stations(s,leg);String phase=job.getString("Phase");
                 UUID destination=phase.equals("RETURN")?job.getUUID("Home"):phase.equals("PICKUP")?pair[0]:pair[1];
                 if(!exactNames(s,destination,destination))throw new IllegalArgumentException("schedule_station_name");
+                if (shipment.stage()==CargoShipmentRegistry.Stage.BLOCKED &&
+                        !CargoShipmentRegistry.get(s).resumeCharter(shipment,order.state())) continue;
                 target(s,train,job,destination);
                 var current=train.getCurrentStation();boolean arrived=current!=null&&current.id.equals(destination);
                 if(train.runtime.paused!=arrived){train.runtime.paused=arrived;RailwaySavedData.load(s).setDirty();} // Hold at the station until native receipts prove loading/unloading.

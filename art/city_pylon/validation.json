@@ -1,17 +1,17 @@
 {
-  "cube_count": 90,
+  "cube_count": 59,
   "groups": 17,
   "animated_groups": 8,
   "checks": [
     "unique UUIDs",
     "nondegenerate cuboids",
     "all UVs inside 64x64 atlas",
+    "inventory matches all solid parts",
     "static/dynamic partition without duplicates",
     "rotated geometry inside block",
-    "ring rotation remains inside block (5 degree samples)"
+    "ring and side wheels through 360 degrees, selector through +/-22.5 degrees"
   ],
   "limitations": [
-    "Not verified in Minecraft",
-    "Runtime renderer and city event binding are not implemented"
+    "Offline geometry checks do not test the Minecraft renderer"
   ]
 }

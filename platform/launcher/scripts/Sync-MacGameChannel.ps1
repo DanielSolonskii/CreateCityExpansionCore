@@ -1,5 +1,5 @@
 param(
-  [ValidatePattern('^(?!-)[a-zA-Z0-9_.@:-]+$')][string]$SshTarget = 'root@200.169.183.141',
+  [ValidatePattern('^(?!-)[a-zA-Z0-9_.@:-]+$')][string]$SshTarget = 'root@72.56.39.98',
   [ValidatePattern('^alpha-\d+\.\d+\.\d+$')][string]$ExpectedVersion,
   [ValidatePattern('^[a-f0-9]{64}$')][string]$ExpectedManifest
 )

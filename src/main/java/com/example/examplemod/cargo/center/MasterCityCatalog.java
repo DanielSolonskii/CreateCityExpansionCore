@@ -164,7 +164,10 @@ public final class MasterCityCatalog {
             else {
                 result = BuiltInRegistries.ITEM.getKey(item).toString();
                 products.put(result, item);
-                aliases.computeIfAbsent(item, k -> new StringJoiner(" ")).add(key.toString());
+                var words = aliases.computeIfAbsent(item, k -> new StringJoiner(" "));
+                words.add(key.toString());
+                if (!result.equals(key.toString()))
+                    words.add(key.getPath().replace('_', ' ')).add(searchAliases(key));
             }
             coverage.put(key.toString(), result);
         }
@@ -184,7 +187,10 @@ public final class MasterCityCatalog {
             String english = new ItemStack(item).getHoverName().getString();
             String name = ru.getOrDefault(item.getDescriptionId(), english);
             String words = english + " " + Objects.toString(aliases.get(item), "") + " " + searchAliases(key);
-            entries.put(id, new Entry(item, name, MasterCityPricing.category(key), words, rates.get(id)));
+            String category = MasterCityPricing.category(key);
+            if (category.equals("Прочее") && new ItemStack(item).is(EXTRAS))
+                category = key.getPath().contains("minecart") ? "Логистика" : "Ресурсы";
+            entries.put(id, new Entry(item, name, category, words, rates.get(id)));
         });
         LOG.info("Моржеград: {} товаров, {} блоков в реестре, {} цен по рецептам",
                 entries.size(), coverage.size(), rates.values().stream().filter(p -> p.source().startsWith("recipe ")).count());
@@ -203,10 +209,29 @@ public final class MasterCityCatalog {
         String path = key.getPath();
         String mapped = switch (key.toString()) {
             case "minecraft:powder_snow" -> "powder_snow_bucket";
+            case "minecraft:attached_melon_stem" -> "melon_seeds";
+            case "minecraft:attached_pumpkin_stem" -> "pumpkin_seeds";
+            case "minecraft:bamboo_sapling" -> "bamboo";
+            case "minecraft:cave_vines_plant" -> "glow_berries";
+            case "minecraft:kelp_plant" -> "kelp";
+            case "minecraft:tall_seagrass" -> "seagrass";
+            case "minecraft:twisting_vines_plant" -> "twisting_vines";
+            case "minecraft:weeping_vines_plant" -> "weeping_vines";
+            case "minecraft:potted_azalea_bush" -> "azalea";
+            case "minecraft:potted_flowering_azalea_bush" -> "flowering_azalea";
+            case "create:glass_fluid_pipe", "create:encased_fluid_pipe" -> "fluid_pipe";
+            case "create:metal_girder_encased_shaft" -> "metal_girder";
+            case "bits_n_bobs:weathered_metal_girder_encased_shaft" -> "weathered_metal_girder";
+            case "tfmg:concrete_encased_cable_tube", "tfmg:concrete_encased_industrial_pipe",
+                    "tfmg:concrete_encased_electric_post" -> path.substring("concrete_encased_".length());
             case "create:belt" -> "belt_connector";
             case "create:andesite_belt_funnel" -> "andesite_funnel";
             case "create:brass_belt_funnel" -> "brass_funnel";
-            default -> path.endsWith("_large_nixie_tube") ? "large_nixie_tube"
+            default -> key.getNamespace().equals("minecraft") && path.startsWith("potted_") ? path.substring(7)
+                    : key.getNamespace().equals("minecraft") && path.endsWith("candle_cake") ? path.substring(0,path.length()-5)
+                    : key.getNamespace().equals("tfmg") && path.endsWith("_pipe")
+                       && (path.startsWith("glass_") || path.startsWith("encased_")) ? path.substring(path.indexOf('_')+1)
+                    : path.endsWith("_large_nixie_tube") ? "large_nixie_tube"
                     : path.endsWith("_nixie_tube") ? "nixie_tube" : path.endsWith("_nixie_board") ? "nixie_board" : path;
         };
         return BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath(key.getNamespace(), mapped))
@@ -263,6 +288,13 @@ public final class MasterCityCatalog {
             case "chest" -> "сундук"; case "barrel" -> "бочка"; case "furnace" -> "печь";
             case "crafting" -> "верстак"; case "beacon" -> "маяк"; case "torch" -> "факел";
             case "lantern" -> "фонарь"; case "water" -> "вода"; case "lava" -> "лава";
+            case "ingot" -> "слиток слитки"; case "sheet" -> "лист пластина";
+            case "steel" -> "сталь стальной стальная"; case "brass" -> "латунь латунный латунная";
+            case "zinc" -> "цинк цинковый"; case "wire" -> "провод проволока кабель";
+            case "pipe" -> "труба трубы"; case "alloy" -> "сплав";
+            case "shaft" -> "вал"; case "cogwheel" -> "шестерня шестерёнка";
+            case "mechanism" -> "механизм"; case "precision" -> "точный прецизионный";
+            case "candle" -> "свеча"; case "potted" -> "горшок в горшке";
             default -> "";
         });
         return words.toString();

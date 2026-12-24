@@ -3,7 +3,7 @@
 use reqwest::{redirect::Policy,Url};
 use std::time::Duration;
 
-const API_FALLBACK_ADDRESS: &str = "200.169.183.141:443";
+const API_FALLBACK_ADDRESS: &str = "72.56.39.98:443";
 
 fn production(url:&Url)->bool {
     url.scheme()=="https"&&url.host_str()==Some("api.recreated.ru")&&url.port_or_known_default()==Some(443)

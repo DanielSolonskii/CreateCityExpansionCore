@@ -26,9 +26,29 @@ public final class CargoMapView {
                 if (ShipmentInspection.permits(actor,selected))
                     parcelMarker(actor,markers,dimension,visible,selected,selected.navigationObservation(focus));
             }
+        }
+        // Train positions are public. Shipment visibility is checked separately below.
+        for (var registration : CargoTrainRegistry.get(s).registrations()) {
+            if (markers.size() >= 256) break;
+            var train = RailwaySavedData.load(s).getTrains().get(registration.trainId());
+            if (train == null) continue;
+            for (var trainDimension : train.getPresentDimensions()) {
+                if (!dimension.isEmpty() && !dimension.equals(trainDimension.location().toString())) continue;
+                var pos = train.getPositionInDimension(trainDimension);
+                if (pos.isEmpty()) continue;
+                marker(markers, train.id, "train", registration.displayName(),
+                        CargoOwners.get(s).owner("train/" + train.id, registration.ownerId()).name(s),
+                        train.carriageWaitingForChunks > 0 ? "UNLOADED" : "AVAILABLE",
+                        new CargoInfrastructure.Location(trainDimension.location(), pos.get()));
+                markers.getCompound(markers.size()-1).putBoolean("CanOpen", CargoOwners.train(s, requester, registration));
+                break;
+            }
+        }
+        if (!railsOnly) {
             var cargoStations=CargoLineRegistry.get(s).stations();
             var passengerStations=new HashSet<UUID>();
             for (var stop : com.example.examplemod.passenger.PassengerService.stops(actor)) {
+                if (markers.size() >= 256) break;
                 if (!dimension.isEmpty() && !dimension.equals(stop.dimension().toString())) continue;
                 marker(markers,stop.id(),"station",stop.name(),"","CONNECTED",
                         new CargoInfrastructure.Location(stop.dimension(),stop.stationPos()));
@@ -49,7 +69,6 @@ public final class CargoMapView {
                         new CargoInfrastructure.Location(station.station().getBlockEntityDimension().location(),station.station().getBlockEntityPos()));
                 markers.getCompound(markers.size()-1).putUUID("OpenId",ref.getValue());
             }
-            for(var registration:CargoTrainRegistry.get(s).registrations())if(markers.size()<256 && CargoOwners.train(s,requester,registration)){var train=RailwaySavedData.load(s).getTrains().get(registration.trainId());if(train==null)continue;for(var trainDimension:train.getPresentDimensions()){var pos=train.getPositionInDimension(trainDimension);if(pos.isPresent()){marker(markers,train.id,"train",registration.displayName(),CargoOwners.get(s).owner("train/"+train.id,registration.ownerId()).name(s),train.carriageWaitingForChunks>0?"UNLOADED":"AVAILABLE",new CargoInfrastructure.Location(trainDimension.location(),pos.get()));break;}}}
             int remainingParcels=512;
             var recent=shipments.recentMapShipments(512);
             parcelLimit=recent.size()==512;

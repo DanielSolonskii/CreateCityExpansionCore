@@ -334,10 +334,69 @@ private boolean showCities = true;
     public void deferLabels() { deferLabels = true; }
     public void drawLabels(GuiGraphics graphics) {
         var font = Minecraft.getInstance().font;
-        labels.paint((text,color,x,y) -> graphics.drawString(font,text,x,y,color,true));
+        // The world atlas defers captions until the other layers have reserved their footprints.
+        MapLabelLayout.CityPaint cities = !deferLabels || hud ? null : (text,color,x,y,width,priority) -> {
+            boolean selected = priority == MapLabelLayout.Priority.SELECTED;
+            int ink = selected ? MapPalette.SELECTED : priority == MapLabelLayout.Priority.NORMAL ? MapPalette.TEXT : color;
+            graphics.fill(x-3,y-2,x+width+3,y+10,selected ? MapPalette.PAPER_SUNK : MapPalette.PAPER_SUNK & 0xD9FFFFFF);
+            if (selected) graphics.fill(x-3,y-2,x-1,y+10,MapPalette.OWN);
+            graphics.drawString(font,text,x,y,ink,false);
+        };
+        labels.paint((text,color,x,y) -> graphics.drawString(font,text,x,y,color,true),cities);
         deferLabels = false;
     }
     private final Map<MarkerKey, ScreenPoint> markerPositions = new HashMap<>();
+    private final Map<UUID, CityCluster> cityClusters = new HashMap<>();
+    private final Set<UUID> groupedCities = new HashSet<>();
+    private int atlasPreset;
+
+    /** Additional object filters. The screen configures the overlay mask separately. */
+    public void atlasPreset(int id) {
+        atlasPreset=Math.clamp(id,0,6);
+        cityClusters.clear();
+        groupedCities.clear();
+        updateHover(null);
+    }
+
+    private boolean cityVisible(CityMapPeersPayload.Peer peer) {
+        return atlasPreset==0 || atlasPreset==2 || atlasPreset==1 && peer.own();
+    }
+
+    private boolean anchorVisible() {
+        if (!hasCityAnchor()) return false;
+        if (atlasPreset==1) {
+            var home=ownPeer();
+            return home!=null && atAnchor(home);
+        }
+        return atlasPreset==0 || atlasPreset==2;
+    }
+
+    private boolean placeVisible(Selection place) {
+        if (atlasPreset==0) return true;
+        if (atlasPreset==1) return place.own();
+        var icon=AtlasPlaceIcon.forSelection(place,dimensionId);
+        return switch(atlasPreset) {
+            case 3 -> icon==AtlasPlaceIcon.STATION;
+            case 4 -> icon==AtlasPlaceIcon.FACTORY || icon==AtlasPlaceIcon.MINE || icon==AtlasPlaceIcon.WAREHOUSE;
+            case 5 -> icon==AtlasPlaceIcon.SHOP;
+            default -> false;
+        };
+    }
+
+    private boolean pinsVisible() {
+        return atlasPreset==0 || atlasPreset==6 || placingPin || selection!=null && selection.kind()==SelectionKind.WAYPOINT;
+    }
+
+    private static final class CityCluster {
+        int count;
+        double x, z;
+
+        void add(MarkerEntry entry) {
+            count++;
+            x += (entry.worldX()-x)/count;
+            z += (entry.worldZ()-z)/count;
+        }
+    }
 
     private double centerX;
     private double centerZ;
@@ -1093,9 +1152,9 @@ for (int index = 0; index < this.personalPins.size(); index++) {
                     renderPersonalTools(guiGraphics,mouseX,mouseY);
                     return;
                 }
-                if(!hud && showCities) CityCartographyLayer.draw(guiGraphics,this,dimensionId,viewportX,viewportY,viewportWidth,viewportHeight);
+                if(!hud && atlasPreset==0 && showCities) CityCartographyLayer.draw(guiGraphics,this,dimensionId,viewportX,viewportY,viewportWidth,viewportHeight);
                 renderSnapshotNotice(guiGraphics);
-                boolean estates = estateLayer != null && !projectFocus && !projectPicking;
+                boolean estates = atlasPreset==0 && estateLayer != null && !projectFocus && !projectPicking;
                 if (estates) estateLayer.paintTerritories(guiGraphics, this);
                 if(motionEnabled&&!projectPicking)renderDispatchLayers(guiGraphics,mouseX,mouseY);
                 else {
@@ -1119,7 +1178,7 @@ for (int index = 0; index < this.personalPins.size(); index++) {
                 // Placement previews and project markers must stay visible over city/player icons.
                 if (this.visualOverlay != null) this.visualOverlay.accept(guiGraphics);
                 if (passengersVisible()) PassengerMapLayer.drawTrains(guiGraphics,this);
-                if (!hud && Minecraft.getInstance().level != null && dimensionId.equals(Minecraft.getInstance().level.dimension().location()) && !projectPicking)
+                if (atlasPreset==0 && !hud && Minecraft.getInstance().level != null && dimensionId.equals(Minecraft.getInstance().level.dimension().location()) && !projectPicking)
                     com.example.examplemod.client.screen.MapSocialLayer.render(guiGraphics, this, viewportX, viewportY, viewportWidth, viewportHeight, mouseX, mouseY);
                 else com.example.examplemod.client.screen.MapSocialLayer.clear(this);
                 renderPersonalTools(guiGraphics, mouseX, mouseY);
@@ -1146,7 +1205,7 @@ for (int index = 0; index < this.personalPins.size(); index++) {
                     }
                 }
             });
-            if (politicalPass==null && !projectPicking && !preciseTool())
+            if (atlasPreset==0 && politicalPass==null && !projectPicking && !preciseTool())
                 guiGraphics.drawManaged(() -> com.example.examplemod.client.journey.JourneyMapLayer.render(guiGraphics, this, dimensionId, viewportX, viewportY, viewportWidth, viewportHeight, mouseX, mouseY, hud));
             else com.example.examplemod.client.journey.JourneyMapLayer.clear(this);
             guiGraphics.drawManaged(() -> MapBorderLayer.render(guiGraphics, this, dimensionId, x, y, width, viewportHeight, mouseX, mouseY));
@@ -1248,10 +1307,10 @@ for (int index = 0; index < this.personalPins.size(); index++) {
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (insideViewport(mouseX,mouseY)) interruptCamera();
-        if (button == 0 && !projectPicking && !preciseTool() && pendingClaim == null && !placingPin && !measuring && insideViewport(mouseX,mouseY)
+        if (atlasPreset==0 && button == 0 && !projectPicking && !preciseTool() && pendingClaim == null && !placingPin && !measuring && insideViewport(mouseX,mouseY)
                 && com.example.examplemod.client.journey.JourneyMapLayer.click(this,mouseX,mouseY)) return true;
         if(button==1 && insideViewport(mouseX,mouseY) && !MapBorderLayer.available(dimensionId,screenToWorldX(mouseX),screenToWorldZ(mouseY))) return true;
-        if(button==0&&!preciseTool()&&insideViewport(mouseX,mouseY)&&com.example.examplemod.client.screen.MapSocialLayer.click(this,mouseX,mouseY))return true;
+        if(atlasPreset==0&&button==0&&!preciseTool()&&insideViewport(mouseX,mouseY)&&com.example.examplemod.client.screen.MapSocialLayer.click(this,mouseX,mouseY))return true;
         if (this.pendingClaim != null) {
             return handleClaimOverlayClick(mouseX, mouseY, button);
         }
@@ -1290,10 +1349,8 @@ for (int index = 0; index < this.personalPins.size(); index++) {
         if (insideViewport(mouseX, mouseY) && (this.placingPin || this.measuring)) {
             BlockPos point = BlockPos.containing(screenToWorldX(mouseX), 0, screenToWorldZ(mouseY));
             if (this.placingPin) {
-                if (this.personalPins.size() < AtlasPreferences.MAX_PINS) {
-                    this.personalPins.add(new AtlasPreferences.Pin(point.getX(), point.getZ()));
-                    setSelection(pinSelection(this.personalPins.size() - 1));
-                }
+                var pin=addLocalPin(point);
+                if (pin!=null) setSelection(pin);
                 this.placingPin = false;
             } else if (this.measureStart == null || this.measureEnd != null) {
                 this.measureStart = point;
@@ -1302,6 +1359,13 @@ for (int index = 0; index < this.personalPins.size(); index++) {
             return true;
         }
         Selection hit = findSelection(mouseX, mouseY);
+        if (hit != null && hit.kind()==SelectionKind.CITY && !preciseTool()) {
+            var group=cityClusters.get(hit.id());
+            if (group!=null) {
+                animateTo(group.x,group.z,Math.max(.32,zoom*2));
+                return true;
+            }
+        }
         if (hit!=null && hit.kind()==SelectionKind.PASSENGER_LINE && selection!=null
                 && selection.kind()==SelectionKind.PASSENGER_LINE) {
             hit=PassengerMapLayer.lineAt(this,mouseX,mouseY,selection.id());
@@ -1339,12 +1403,13 @@ if (insideViewport(mouseX, mouseY)) {
     private Selection findSelection(double mouseX, double mouseY) {
         if (!insideViewport(mouseX,mouseY)) return null;
         int markerRadius = markerRadius();
-        for (int i = personalPins.size() - 1; i >= 0; i--) {
+        if (pinsVisible()) for (int i = personalPins.size() - 1; i >= 0; i--) {
             var pin = personalPins.get(i);
             int x = worldToScreenX(pin.x() + .5), y = worldToScreenY(pin.z() + .5);
             if (insideViewport(x,y) && AtlasPlaceIcon.contains(mouseX,mouseY,x,y,markerRadius)) return pinSelection(i);
         }
         if(placesVisible())for(var place:com.example.examplemod.client.screen.AtlasPlaces.selections(dimensionId).reversed()){
+            if (!placeVisible(place)) continue;
             int x=worldToScreenX(place.pos().getX()+.5),y=worldToScreenY(place.pos().getZ()+.5);
             if(insideViewport(x,y) && AtlasPlaceIcon.contains(mouseX,mouseY,x,y,markerRadius))return place;
         }
@@ -1354,7 +1419,7 @@ if (insideViewport(mouseX, mouseY)) {
             if(train!=null)return train;
             passengerLine=PassengerMapLayer.lineAt(this,mouseX,mouseY,null);
         }
-        if (passengerLine==null && showCities && zoom>=1.75) {
+        if (atlasPreset==0 && passengerLine==null && showCities && zoom>=1.75) {
             var drawn = CityCartographyLayer.hit(this,mouseX,mouseY);
             if (drawn!=null) return drawn;
         }
@@ -1364,14 +1429,14 @@ if (insideViewport(mouseX, mouseY)) {
             if (inside(mouseX, mouseY, point.x() - 13, point.y() - 13, 26, 26)) return player;
         }
 
-        if (showProjects && zoom>=MIN_ZOOM) for (var project : projects.reversed()) {
+        if (showProjects && atlasPreset!=5 && zoom>=MIN_ZOOM) for (var project : projects.reversed()) {
             if (!dimensionId.equals(project.dimensionId())) continue;
             var point=markerPoint(SelectionKind.INDUSTRY,project.projectId(),project.controllerPos());
             if (AtlasPlaceIcon.contains(mouseX,mouseY,point.x(),point.y(),markerRadius)) return projectSelection(project);
         }
 
         ScreenPoint ownPoint = markerPoint(SelectionKind.CITY, null, this.pylonPos);
-        if (this.showCities && hasCityAnchor() && insideCityMarker(mouseX, mouseY, ownPoint.x(), ownPoint.y())) {
+        if (this.showCities && anchorVisible() && insideCityMarker(mouseX, mouseY, ownPoint.x(), ownPoint.y())) {
             for (var peer : this.peers) if (atAnchor(peer)) return peerSelection(peer);
             if (ownPeer() != null) return peerSelection(ownPeer());
             return new Selection(SelectionKind.CITY, null,
@@ -1379,13 +1444,17 @@ if (insideViewport(mouseX, mouseY)) {
                     List.of(ownTerritoryDetails()), this.cityIcon, false);
         }
         if (this.showCities) for (CityMapPeersPayload.Peer peer : this.peers.reversed()) {
-            if (atAnchor(peer)) continue;
+            if (!cityVisible(peer) || atAnchor(peer) || groupedCities.contains(peer.cityId())) continue;
             Selection candidate = peerSelection(peer);
             ScreenPoint point = markerPoint(candidate.kind(), candidate.id(), candidate.pos());
+            if (cityClusters.containsKey(peer.cityId())) {
+                if (inside(mouseX,mouseY,point.x()-10,point.y()-7,21,15)) return candidate;
+                continue;
+            }
             if (insideCityMarker(mouseX, mouseY, point.x(), point.y())) return candidate;
         }
         if(passengerLine!=null)return passengerLine;
-        return showCities && zoom<1.75 ? CityCartographyLayer.hit(this,mouseX,mouseY) : null;
+        return atlasPreset==0 && showCities && zoom<1.75 ? CityCartographyLayer.hit(this,mouseX,mouseY) : null;
     }
 
     /** Карточка своего города: участки и их площадь вместо старого размера квадрата. */
@@ -1399,17 +1468,46 @@ if (insideViewport(mouseX, mouseY)) {
     }
 
     /** Repositions only screen markers. Their world positions and all map data remain untouched. */
+    /** Use world-space buckets so panning alone never changes a group's membership. */
+    private void groupCities(List<MarkerEntry> entries) {
+        cityClusters.clear();
+        groupedCities.clear();
+        if (!showCities || hud || focus!=Focus.WORLD || projectFocus || preciseTool() || zoom>=.24
+                || !placesVisible() || entries.size()<2) return;
+        var cells=new HashMap<Long,MarkerEntry>();
+        double span=22 / zoom;
+        var home=ownPeer();
+        for (var entry:entries) {
+            var id=entry.key().id();
+            if (id==null || home!=null && home.cityId().equals(id)
+                    || matchesTarget(selection,SelectionKind.CITY,id,entry.key().pos())) continue;
+            // Half-cell offset groups neighbours straddling zero on either axis.
+            long cell=(Math.round(entry.worldX()/span)<<32) ^ (Math.round(entry.worldZ()/span)&0xffffffffL);
+            var first=cells.putIfAbsent(cell,entry);
+            if(first==null) continue;
+            var group=cityClusters.computeIfAbsent(first.key().id(),unused->{
+                var cluster=new CityCluster();
+                cluster.add(first);
+                return cluster;
+            });
+            group.add(entry);
+            groupedCities.add(id);
+        }
+        entries.removeIf(entry->groupedCities.contains(entry.key().id()));
+    }
+
     private void layoutMarkers() {
         List<MarkerEntry> entries = new ArrayList<>();
         if (this.showCities) {
-            if (hasCityAnchor()) addMarker(entries, SelectionKind.CITY, null, this.pylonPos,
+            if (anchorVisible()) addMarker(entries, SelectionKind.CITY, null, this.pylonPos,
                     this.pylonPos.getX() + 0.5, this.pylonPos.getZ() + 0.5, 80);
             for (CityMapPeersPayload.Peer peer : this.peers) {
-                if (!atAnchor(peer)) addMarker(entries, SelectionKind.CITY, peer.cityId(),
+                if (cityVisible(peer) && !atAnchor(peer)) addMarker(entries, SelectionKind.CITY, peer.cityId(),
                         new BlockPos(peer.pylonX(), this.pylonPos.getY(), peer.pylonZ()),
                         peer.pylonX() + 0.5, peer.pylonZ() + 0.5, 80);
             }
         }
+        groupCities(entries);
         Selection player = playerSelection();
         if (player != null) addMarker(entries, player.kind(), player.id(), player.pos(),
                 Minecraft.getInstance().player.getX(), Minecraft.getInstance().player.getZ(), 100);
@@ -1419,6 +1517,12 @@ if (insideViewport(mouseX, mouseY)) {
         for (MarkerEntry entry : entries) {
             int x = worldToScreenX(entry.worldX()), y = worldToScreenY(entry.worldZ());
             int radius = entry.key().kind() == SelectionKind.CITY ? TerritoryPresentation.cityRadius(zoom) + 1 : MARKER_SPACING / 2;
+            var group=cityClusters.get(entry.key().id());
+            if (group!=null) {
+                x=worldToScreenX(group.x);
+                y=worldToScreenY(group.z);
+                radius=11;
+            }
             var chosen = new ScreenPoint(x,y);
             for (int[] offset : MARKER_OFFSETS) {
                 int cx = x+offset[0], cy = y+offset[1];
@@ -1816,9 +1920,10 @@ if (insideViewport(mouseX, mouseY)) {
     private void renderPeers(GuiGraphics guiGraphics, int mouseX, int mouseY) {
         com.example.examplemod.client.AllianceClient.ensure();
         for (CityMapPeersPayload.Peer peer : this.peers) {
+            if (!cityVisible(peer) && !projectPicking) continue;
             // Свой город рисуется отдельно и ярче.
             if ((this.showTerritory || this.projectPicking) && !peer.own()) renderClaims(guiGraphics, peer, false);
-            if (atAnchor(peer)) {
+            if (atAnchor(peer) || groupedCities.contains(peer.cityId())) {
                 continue;
             }
 
@@ -1831,6 +1936,20 @@ if (insideViewport(mouseX, mouseY)) {
             ScreenPoint marker = markerPoint(SelectionKind.CITY, peer.cityId(), peerPos);
             int markerX = marker.x();
             int markerY = marker.y();
+            var group=cityClusters.get(peer.cityId());
+            if (group!=null) {
+                if (showCities) {
+                    boolean hover=inside(mouseX,mouseY,markerX-10,markerY-7,21,15);
+                    var font=Minecraft.getInstance().font;
+                    String count=group.count>99?"99+":Integer.toString(group.count);
+                    guiGraphics.fill(markerX-10,markerY-7,markerX+11,markerY+8,MapPalette.PAPER);
+                    guiGraphics.renderOutline(markerX-10,markerY-7,21,15,hover?MapPalette.TEXT:CommunityPalette.ACCENT);
+                    guiGraphics.drawString(font,count,markerX-font.width(count)/2,markerY-4,MapPalette.TEXT,false);
+                    if (hover) deferTooltip(mouseX,mouseY,Component.translatable(
+                            "gui.createcityexpansioncore.atlas_search.cluster",group.count));
+                }
+                continue;
+            }
 
             // Метка целиком за вьюпортом — ничего не рисуем.
             int radius = TerritoryPresentation.cityRadius(this.zoom);
@@ -2244,7 +2363,7 @@ if (insideViewport(mouseX, mouseY)) {
      * а вопрос «сколько у меня участков» всё равно задаётся.
      */
     private void renderCityTooltips(GuiGraphics guiGraphics, int mouseX, int mouseY) {
-        if (!this.showCities) {
+        if (!this.showCities || !anchorVisible()) {
             return;
         }
         ScreenPoint ownPoint = markerPoint(SelectionKind.CITY, null, this.pylonPos);
@@ -2385,7 +2504,7 @@ if (insideViewport(mouseX, mouseY)) {
         }
     }
     private void renderMarkers(GuiGraphics guiGraphics, int mouseX, int mouseY) {
-        if (hasCityAnchor() && this.showCities) {
+        if (anchorVisible() && this.showCities) {
         ScreenPoint ownMarker = markerPoint(SelectionKind.CITY, null, this.pylonPos);
         int markerX = ownMarker.x();
         int markerY = ownMarker.y();
@@ -2403,7 +2522,7 @@ if (insideViewport(mouseX, mouseY)) {
                         ? MapLabelLayout.Priority.SELECTED : MapLabelLayout.Priority.NODE);
         }
 
-        if (this.showProjects && this.zoom >= MIN_ZOOM) for (CityProjectSnapshot project : projects) {
+        if (this.showProjects && atlasPreset!=5 && this.zoom >= MIN_ZOOM) for (CityProjectSnapshot project : projects) {
             if (!dimensionId.equals(project.dimensionId())) {
                 continue;
             }
@@ -2761,6 +2880,23 @@ public void setPresentation(boolean grid, boolean overview) { this.showCoordinat
     }
     public void setPersonalPins(List<AtlasPreferences.Pin> pins) { this.personalPins.clear(); this.personalPins.addAll(pins.stream().limit(AtlasPreferences.MAX_PINS).toList()); }
     public List<AtlasPreferences.Pin> personalPins() { return List.copyOf(this.personalPins); }
+    public Selection addLocalPin(BlockPos pos) {
+        if (pos==null) return null;
+        var pin=new AtlasPreferences.Pin(pos.getX(),pos.getZ());
+        int index=personalPins.indexOf(pin);
+        if (index>=0) return pinSelection(index);
+        if (personalPins.size()>=AtlasPreferences.MAX_PINS) return null;
+        personalPins.add(pin);
+        return pinSelection(personalPins.size()-1);
+    }
+    public void measureFrom(BlockPos pos) {
+        if (pos==null) return;
+        interruptCamera();
+        placingPin=false;
+        measuring=true;
+        measureStart=new BlockPos(pos.getX(),0,pos.getZ());
+        measureEnd=null;
+    }
     public void togglePinTool() { interruptCamera(); this.placingPin = !this.placingPin; this.measuring = false; }
     public void toggleMeasureTool() { interruptCamera(); this.measuring = !this.measuring; this.placingPin = false; this.measureStart = null; this.measureEnd = null; }
     public boolean pinToolActive() { return this.placingPin; }
@@ -2786,6 +2922,7 @@ public void setPresentation(boolean grid, boolean overview) { this.showCoordinat
     private void renderPersonalTools(GuiGraphics graphics,int mouseX,int mouseY) {
         int markerRadius = markerRadius();
         if(placesVisible())for(var place:com.example.examplemod.client.screen.AtlasPlaces.selections(dimensionId)){
+            if (!placeVisible(place)) continue;
             int x=worldToScreenX(place.pos().getX()+.5),y=worldToScreenY(place.pos().getZ()+.5);
             if(!insideViewport(x,y))continue;
             boolean pinned=matchesTarget(selection,SelectionKind.PLACE,place.id());
@@ -2798,7 +2935,7 @@ public void setPresentation(boolean grid, boolean overview) { this.showCoordinat
             labels.offer("place:"+place.id(),label,pinned?DispatchPalette.SELECTED:MapPalette.TEXT,x,y,markerRadius+2,Minecraft.getInstance().font.width(label),
                     pinned?MapLabelLayout.Priority.SELECTED:hovered?MapLabelLayout.Priority.HOVER:MapLabelLayout.Priority.NORMAL);
         }
-        for (var pin : personalPins) {
+        if (pinsVisible()) for (var pin : personalPins) {
             int x = worldToScreenX(pin.x()+.5), y = worldToScreenY(pin.z()+.5);
             if (!insideViewport(x,y)) continue;
             AtlasPlaceIcon.PERSONAL.badge(graphics,x,y,markerRadius,

@@ -1,6 +1,8 @@
 package com.example.examplemod.network;
 
 import com.example.examplemod.city.CityPlot;
+import com.example.examplemod.city.WarIntel;
+import com.example.examplemod.city.WarStatus;
 import com.example.examplemod.city.WarView.Phase;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -16,10 +18,33 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 @EventBusSubscriber(modid="createcityexpansioncore",bus=EventBusSubscriber.Bus.MOD)
 public record WarSignal(UUID war, Phase phase, boolean attacking, String attackers, String defenders,
                         CityPlot target, BlockPos anchor, String locality, int allies, int foes,
-                        int seconds, int waitSeconds, String directive, int gained, int lost, String cue)
+                        int seconds, int waitSeconds, String directive, int gained, int lost, String cue, WarIntel intel,
+                        WarStatus status)
         implements CustomPacketPayload {
+    public WarSignal(UUID war, Phase phase, boolean attacking, String attackers, String defenders,
+                     CityPlot target, BlockPos anchor, String locality, int allies, int foes,
+                     int seconds, int waitSeconds,String directive,int gained,int lost,String cue,WarIntel intel){
+        this(war,phase,attacking,attackers,defenders,target,anchor,locality,allies,foes,seconds,waitSeconds,
+                directive,gained,lost,cue,intel,WarStatus.simple(directive,waitSeconds));
+    }
+    public boolean disputed(){return target!=null && phase==Phase.ATTACK && allies>0 && foes>0 && !status.delayed();}
+    public boolean running(){
+        return target!=null && phase==Phase.ATTACK && !status.delayed()
+                && (attacking?allies>0 && foes==0:foes>0 && allies==0);
+    }
+    public boolean urgent(){return running() && seconds>=165 && seconds<180;}
+    public boolean samePoint(WarSignal other){
+        return other!=null && war.equals(other.war()) && target!=null && target.equals(other.target())
+                && attacking==other.attacking() && anchor.equals(other.anchor());
+    }
+    public WarSignal(UUID war, Phase phase, boolean attacking, String attackers, String defenders,
+                     CityPlot target, BlockPos anchor, String locality, int allies, int foes,
+                     int seconds, int waitSeconds,String directive,int gained,int lost,String cue){
+        this(war,phase,attacking,attackers,defenders,target,anchor,locality,allies,foes,seconds,waitSeconds,
+                directive,gained,lost,cue,WarIntel.NONE);
+    }
     private static final Type<WarSignal> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(
-            "createcityexpansioncore","war_signal"));
+            "createcityexpansioncore","war_signal_v3"));
     @Override public Type<WarSignal> type() { return TYPE; }
     public static net.minecraft.network.chat.Component world(ResourceLocation id) {
         return switch (id.toString()) {
@@ -54,6 +79,8 @@ public record WarSignal(UUID war, Phase phase, boolean attacking, String attacke
         buf.writeVarInt(s.gained);
         buf.writeVarInt(s.lost);
         buf.writeUtf(s.cue);
+        s.intel.write(buf);
+        s.status.write(buf);
     },buf->{
         var id=buf.readUUID();
         var phase=buf.readEnum(Phase.class);
@@ -62,7 +89,7 @@ public record WarSignal(UUID war, Phase phase, boolean attacking, String attacke
         var plot=buf.readBoolean()?new CityPlot(buf.readResourceLocation(),buf.readVarInt(),buf.readVarInt()):null;
         var anchor=plot==null?null:buf.readBlockPos();
         return new WarSignal(id,phase,attacking,first,second,plot,anchor,buf.readUtf(),buf.readVarInt(),buf.readVarInt(),
-                buf.readVarInt(),buf.readVarInt(),buf.readUtf(),buf.readVarInt(),buf.readVarInt(),buf.readUtf());
+                buf.readVarInt(),buf.readVarInt(),buf.readUtf(),buf.readVarInt(),buf.readVarInt(),buf.readUtf(),WarIntel.read(buf),WarStatus.read(buf));
     });
 
     @SubscribeEvent public static void register(RegisterPayloadHandlersEvent event) {

@@ -1,6 +1,7 @@
 package com.example.examplemod.economy;
 import com.example.examplemod.Config;
 import com.example.examplemod.city.City;
+import com.example.examplemod.world.SnapshotSavedData;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.ServerLevel;
@@ -9,17 +10,23 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 
 /** Shared wallets, city treasuries, bank and project funding. Retired data is inert. */
-public final class EconomyManager extends SavedData {
+public final class EconomyManager extends SnapshotSavedData {
     public static final String DATA_NAME="createcityexpansioncore_economy";
     private static final int FORMAT_VERSION=17;
+    // Only keys unconditionally replaced or removed by save belong here.
+    // All other top-level tags (including retired ledgers) survive unchanged.
+    private static final Set<String> WRITTEN_KEYS = Set.of(
+            "FormatVersion", "MasterCity", "Wallets", "Treasuries", "TreasuryHistory",
+            "StateTreasuries", "Diplomacy", "CompanyAccounts", "Companies", "RoadTolls",
+            "MasterCityTrade", "PersonalBank", "CityProjects", "CargoCommerce");
     @Nullable private CompoundTag unavailableData;
     @Nullable private RuntimeException loadFailure;
-    private CompoundTag retainedData=new CompoundTag();
+    private final CompoundTag retainedData = new CompoundTag();
     private UUID masterCityId;
     private final com.example.examplemod.projects.ProjectManager projects = new com.example.examplemod.projects.ProjectManager(
             new com.example.examplemod.projects.ProjectManager.Accounts() {
                 public long balance(boolean city,UUID id){return (city?treasuries:wallets).getOrDefault(id,0L);}
-                public boolean debit(boolean city,UUID id,long amount){return EconomyManager.debit(city?treasuries:wallets,id,amount);}
+                public boolean debit(boolean city,UUID id,long amount){return EconomyManager.this.debit(city?treasuries:wallets,id,amount);}
                 public boolean canCredit(boolean city,UUID id,long amount){return EconomyManager.canCredit(city?treasuries:wallets,id,amount);}
                 public void credit(boolean city,UUID id,long amount){EconomyManager.credit(city?treasuries:wallets,id,amount);}
                 public long maximum(){return Config.ECONOMY_MAX_TRANSACTION.get();}
@@ -32,7 +39,7 @@ public final class EconomyManager extends SavedData {
     private boolean postingCityTransfer;
     private final BankBook bank = new BankBook(new BankBook.Wallet(){
         public long balance(UUID owner){return wallet(owner);}
-        public boolean debit(UUID owner,long amount){return EconomyManager.debit(wallets,owner,amount);}
+        public boolean debit(UUID owner,long amount){return EconomyManager.this.debit(wallets,owner,amount);}
         public boolean canCredit(UUID owner,long amount){return EconomyManager.canCredit(wallets,owner,amount);}
         public void credit(UUID owner,long amount){EconomyManager.credit(wallets,owner,amount);}
         public long maximum(){return Config.ECONOMY_MAX_TRANSACTION.get();}
@@ -54,7 +61,7 @@ public final class EconomyManager extends SavedData {
     // Both accounts and the signed revision live in this same SavedData.
     private boolean payTreaty(UUID guest, UUID owner, long fee) {
         if (guest.equals(owner) || fee<=0 || fee>Config.ECONOMY_MAX_TRANSACTION.get()
-                || treasury(guest)<fee || treasury(owner)>Long.MAX_VALUE-fee) return false;
+                || treasury(guest)-states.protectedCityFunds(guest)<fee || treasury(owner)>Long.MAX_VALUE-fee) return false;
         putBalance(treasuries,guest,treasury(guest)-fee);
         putBalance(treasuries,owner,treasury(owner)+fee);
         return true;
@@ -74,6 +81,7 @@ public final class EconomyManager extends SavedData {
             return before;
         }
         private void observe(UUID city, long delta) {
+            if(!loadingBalances && delta>0)states.income(city);
             if (!loadingBalances && !postingCityTransfer && delta != 0)
                 journal.record(city, UUID.randomUUID(), System.currentTimeMillis(), delta, null);
         }
@@ -85,7 +93,7 @@ public final class EconomyManager extends SavedData {
         private Map<UUID,Long> balances(com.example.examplemod.cargo.center.OwnerRef o){return switch(o.kind()){case PLAYER->wallets;case CITY->treasuries;case COMPANY->companyAccounts;case FOREIGN_TRADE->throw new IllegalArgumentException("Dedicated foreign trade account");};}
         private boolean foreign(com.example.examplemod.cargo.center.OwnerRef o){if(o.kind()!=com.example.examplemod.cargo.center.OwnerRef.Kind.FOREIGN_TRADE)return false;if(!com.example.examplemod.cargo.center.MasterCityTradeBook.ACCOUNT_ID.equals(o.id()))throw new IllegalArgumentException("Unknown foreign trade account");return true;}
         public long balance(com.example.examplemod.cargo.center.OwnerRef o){return foreign(o)?masterTrade.balance():balances(o).getOrDefault(o.id(),0L);}
-        public boolean debit(com.example.examplemod.cargo.center.OwnerRef o,long n){return n>=0&&(foreign(o)?masterTrade.debit(n):EconomyManager.debit(balances(o),o.id(),n));}
+        public boolean debit(com.example.examplemod.cargo.center.OwnerRef o,long n){return n>=0&&(foreign(o)?masterTrade.debit(n):EconomyManager.this.debit(balances(o),o.id(),n));}
         public boolean canCredit(com.example.examplemod.cargo.center.OwnerRef o,long n){return n>=0&&(foreign(o)?masterTrade.canCredit(n):EconomyManager.canCredit(balances(o),o.id(),n));}
         public void credit(com.example.examplemod.cargo.center.OwnerRef o,long n){if(n<0)throw new IllegalArgumentException("Negative credit");if(foreign(o))masterTrade.credit(n);else EconomyManager.credit(balances(o),o.id(),n);setDirty();}
         public boolean canReceiveRevenue(com.example.examplemod.cargo.center.OwnerRef o,long n){return switch(o.kind()){case COMPANY->companies.canReceiveRevenue(o.id(),n);case FOREIGN_TRADE->n>=0;default->canCredit(o,n);};}
@@ -217,6 +225,7 @@ public boolean adminSetWallet(UUID playerId, long amount) {
 
 public boolean adminSetTreasury(UUID cityId, long amount) {
         if (amount < 0L || amount > Config.ECONOMY_MAX_TRANSACTION.get()) return false;
+        if(amount<states.protectedCityFunds(cityId))return false;
         putBalance(treasuries, cityId, amount); setDirty(); return true;
     }
 
@@ -241,7 +250,7 @@ public boolean pay(UUID sender, UUID receiver, long amount) {
             UUID id = city.getId();
             long personal = wallet(player), publicFunds = treasury(id);
             if (publicFunds != c.goal()) return "stale";
-            if ((deposit ? personal : publicFunds) < c.amount()) return "funds";
+            if ((deposit ? personal : publicFunds-states.protectedCityFunds(id)) < c.amount()) return "funds";
             if ((deposit ? publicFunds : personal) > Long.MAX_VALUE - c.amount()) return "overflow";
             long delta = deposit ? c.amount() : -c.amount();
             // Write one matched receipt per side, without additional generic wallet events.
@@ -270,7 +279,12 @@ private boolean validMoney(long amount) { return amount > 0L && amount <= Config
 
 private static void putBalance(Map<UUID, Long> map, UUID id, long amount) { if (amount == 0L) map.remove(id); else map.put(id, amount); }
 
-private static boolean debit(Map<UUID, Long> map, UUID id, long amount) { long value=map.getOrDefault(id,0L);if(amount<0L||value<amount)return false;putBalance(map,id,value-amount);return true; }
+private boolean debit(Map<UUID, Long> map, UUID id, long amount) {
+    long value=map.getOrDefault(id,0L);
+    if(amount<0 || value<amount || map==treasuries && value-amount<states.protectedCityFunds(id))return false;
+    putBalance(map,id,value-amount);
+    return true;
+}
 
 private static boolean canCredit(Map<UUID,Long> map,UUID id,long amount){return amount<=0L||id!=null&&map.getOrDefault(id,0L)<=Long.MAX_VALUE-amount;}
 
@@ -289,7 +303,11 @@ private static void readUuidLongMap(CompoundTag root,String listKey,String idKey
     private static EconomyManager load(CompoundTag root,HolderLookup.Provider registries){
         int version=root.getInt("FormatVersion");
         if(version>FORMAT_VERSION)throw new IllegalStateException("Unsupported economy save format "+version);
-        var manager=new EconomyManager();manager.retainedData=root.copy();manager.loadingBalances=true;
+        var manager = new EconomyManager();
+        for (String key : root.getAllKeys()) {
+            if (!WRITTEN_KEYS.contains(key)) manager.retainedData.put(key, root.get(key).copy());
+        }
+        manager.loadingBalances=true;
         manager.masterCityId=root.hasUUID("MasterCity")?root.getUUID("MasterCity"):null;
         readUuidLongMap(root,"Wallets","Player",manager.wallets);
         readUuidLongMap(root,"Treasuries","City",manager.treasuries);
@@ -305,7 +323,8 @@ private static void readUuidLongMap(CompoundTag root,String listKey,String idKey
     }
     @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider registries){
         if(unavailableData!=null)return unavailableData.copy();
-        root.merge(retainedData.copy());root.putInt("FormatVersion",FORMAT_VERSION);
+        root.merge(retainedData); // CompoundTag.merge copies inserted tags.
+        root.putInt("FormatVersion",FORMAT_VERSION);
         root.remove("MasterCity");if(masterCityId!=null)root.putUUID("MasterCity",masterCityId);
         root.put("Wallets",writeUuidLongMap(wallets,"Player"));root.put("Treasuries",writeUuidLongMap(treasuries,"City"));
         root.put("TreasuryHistory", journal.save());
@@ -313,5 +332,18 @@ private static void readUuidLongMap(CompoundTag root,String listKey,String idKey
         treaties.save(root);
         root.put("CompanyAccounts",writeUuidLongMap(companyAccounts,"Company"));root.put("Companies",companies.save());root.put("RoadTolls",roadTolls.save());root.put("MasterCityTrade",masterTrade.save());
         root.put("PersonalBank",bank.save());root.put("CityProjects",projects.save());root.put("CargoCommerce",cargo.save());return root;
+    }
+
+    @Override
+    protected java.util.function.Supplier<CompoundTag> diskSnapshot(HolderLookup.Provider registries) {
+        var data = save(new CompoundTag(), registries);
+        if (unavailableData != null) return () -> data; // Already a full detached copy.
+        // RailTollBook.save builds fresh lists and copies all mutable trip records.
+        // Isolate other books as before without copying every route a second time.
+        var tolls = data.get("RoadTolls");
+        data.remove("RoadTolls");
+        var detached = data.copy();
+        detached.put("RoadTolls", tolls);
+        return () -> detached;
     }
 }

@@ -39,10 +39,11 @@ public final class CargoNavigatorScreen extends Screen implements CenterResponse
             roadQuote()?tr("navigator.register_road"):!quote.hasUUID("Token")?LogisticsCenterScreen.desk("blocked"):quote.getBoolean("ExternalPayer")?tr("navigator.supply"):Component.literal(text("navigator.order")+" "+quote.getLong("Total")+" CR"),form::confirmPrepared).primary().hint(tr(roadQuote()?"navigator.road_hint":quote.getBoolean("ExternalPayer")?"desk.sponsor":local()?"desk.local_note":"navigator.reserve_hint")));
         var summary=layout.summary();int gap=5,w=(summary.width()-20-gap*2)/3;
         String[] preferences={"CHEAPEST","NO_TOLLS","FASTEST"};
+        var symbols=new LogisticsGlyph[]{LogisticsGlyph.MARKET,LogisticsGlyph.RAIL,LogisticsGlyph.SCHEDULE};
         for(int i=0;!roadQuote()&&!local()&&i<preferences.length;i++){
             String preference=preferences[i];
             var button=new ActionButton(summary.x()+10+i*(w+gap),summary.y()+8,w,23,tr("navigator."+preference),()->form.requestPreference(preference));
-            button.hint(tr("navigator.hint."+preference));addRenderableWidget(button);alternatives.add(button);
+            button.tab(symbols[i]).hint(tr("navigator.hint."+preference));addRenderableWidget(button);alternatives.add(button);
         }
         updateControls();
     }
@@ -115,7 +116,7 @@ public final class CargoNavigatorScreen extends Screen implements CenterResponse
             surface(g,x-8,y-8,17,17,BG);g.drawCenteredString(font,Integer.toString(++index),x,y-4,TEXT);
         }
         if(rails.isEmpty())g.drawWordWrap(font,tr("navigator.no_geometry"),m.x()+12,m.y()+12,Math.max(10,m.width()-24),MUTED);
-        if(m.height()>70){surface(g,m.x()+8,m.bottom()-24,m.width()-16,18,BG);g.drawString(font,LogisticsSkin.fit(text("navigator.legend"),m.width()-28),m.x()+14,m.bottom()-19,MUTED,false);}
+        if(!rails.isEmpty()&&m.height()>70){surface(g,m.x()+8,m.bottom()-24,m.width()-16,18,BG);g.drawString(font,LogisticsSkin.fit(text("navigator.legend"),m.width()-28),m.x()+14,m.bottom()-19,MUTED,false);}
         g.disableScissor();
     }
     private void renderSummary(GuiGraphics g){

@@ -1,7 +1,9 @@
 package com.example.examplemod.hud;
 
 import com.example.examplemod.client.hud.QuietTabLayout;
+import com.example.examplemod.client.hud.EstateTitle;
 import com.google.gson.JsonParser;
+import com.google.gson.stream.JsonReader;
 import net.minecraft.network.chat.Component;
 import java.nio.file.*;
 import java.util.*;
@@ -22,6 +24,25 @@ public final class QuietTabCheck {
         require(WorldAffiliation.overhead(Component.empty(),tab,"Alex","Alex").getString().isBlank(),"hidden name remains hidden");
         require(TabCityLabel.playerName(tab,"").equals("Alex"),"affiliation excluded from identity");
         require(WorldAffiliation.territory("Port",0x2288dd,"",0).getString().equals("Port"),"independent territory");
+        var estate=WorldAffiliation.estateTerritory("Красная Поляна","Капибарск",0x2288dd,"Tortuga",0xdd9922);
+        require(EstateTitle.matches(estate) && estate.getString().contains("Красная Поляна")
+                && estate.getString().contains("Капибарск") && estate.getString().contains("Tortuga")
+                && !estate.getString().contains("…"),"each estate identity is sent in full");
+        java.util.function.ToIntFunction<Component> widthOf=c->c.getString().codePoints().map(cp->cp==' '?4:6).sum();
+        require(EstateTitle.fit(estate,600,widthOf)==estate,"wide screen keeps the complete title");
+        var compact=EstateTitle.fit(estate,240,widthOf);
+        require(compact.getString().equals("Красная Поляна · Капибарск · Tortuga"),"compact before shortening");
+        require(compact.getSiblings().get(2).getStyle().getColor().getValue()==0x2288dd
+                && compact.getSiblings().getLast().getStyle().getColor().getValue()==0xdd9922,"compact colours");
+        var independent=WorldAffiliation.estateTerritory("Дальний берег","Port",0x2288dd,"",0);
+        require(EstateTitle.matches(independent) && !independent.getString().contains("State"),"estate without a state");
+        var longName=WorldAffiliation.estateTerritory("А".repeat(48),"Б".repeat(40),1,"C",2);
+        for(int w=150;w<=640;w+=5) {
+            var line=EstateTitle.fit(longName,w,widthOf);
+            require(widthOf.applyAsInt(line)<=w && line.getString().contains("А") && line.getString().contains("Б")
+                    && line.getString().endsWith("C"),"narrow screen shares space with all names");
+        }
+        require(EstateTitle.fit(original,8,widthOf)==original,"other bosses are untouched");
         require(TabCityLabel.playerName(null,"Fallback").equals("Fallback"),"missing display name preserves profile fallback");
         require(TabCityLabel.playerName(Component.literal("RealNickname"),"cs0123456789abcd").equals("RealNickname"),"authenticated display name replaces technical join profile");
         require(TabCityLabel.playerName(Component.literal("cs0123456789abcd"),"Fallback").equals("Fallback"),"technical name is not mistaken for an account display name");
@@ -53,7 +74,32 @@ public final class QuietTabCheck {
                 if(bosses==1)require(l.y()>=39,"single raid title/bar clear of panel");
             }
         for(String locale:List.of("ru_ru","en_us")) {
-            var json=JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/createcityexpansioncore/lang/"+locale+".json"))).getAsJsonObject();
+            var file=Path.of("src/main/resources/assets/createcityexpansioncore/lang/"+locale+".json");
+            // JsonObject keeps only the last occurrence, hiding accidental key reuse.
+            try(var reader=new JsonReader(Files.newBufferedReader(file))) {
+                var keys=new HashSet<String>();
+                reader.beginObject();
+                while(reader.hasNext()) {
+                    var key=reader.nextName();
+                    require(keys.add(key),locale+" duplicate translation "+key);
+                    reader.skipValue();
+                }
+                reader.endObject();
+            }
+            var json=JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            require(json.get("gui.createcityexpansioncore.tab.city_header").getAsString()
+                    .equals(locale.equals("ru_ru") ? "Город" : "City"),"city column needs no arguments");
+            for(String suffix:List.of("title","giving_up","reviving","finishing","revive","finish","progress","distance","called","wait","keys")) {
+                String value=json.get("gui.createcityexpansioncore.knockdown."+suffix).getAsString();
+                require(!value.isBlank() && (!locale.equals("en_us") || !value.matches(".*[А-Яа-яЁё].*")),
+                        "localized knockdown label "+suffix);
+                if(suffix.equals("keys")) {
+                    String hint=value.formatted("F7","F8",3);
+                    require(hint.contains("F7") && hint.contains("F8") && hint.contains("3"),"remapped knockdown controls");
+                }
+            }
+            for(String key:List.of("help","give_up"))
+                require(json.has("key.createcityexpansioncore.knockdown."+key),"knockdown binding "+key);
             require(json.get(TabCityLabel.KEY).getAsString().equals("%2$s"),"only city label rendered, UUID hidden");
             for(String suffix:List.of("header","map","logistics","online"))require(json.has("gui.createcityexpansioncore.tab."+suffix),"tab labels translated");
         }

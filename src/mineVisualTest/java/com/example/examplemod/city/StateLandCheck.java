@@ -6,6 +6,9 @@ import com.example.examplemod.estate.Estate;
 import com.example.examplemod.estate.EstateManager;
 import com.example.examplemod.network.StateLandRequestPayload;
 import com.example.examplemod.network.StateLandSnapshotPayload;
+import com.example.examplemod.network.StateBoundaryPayload;
+import com.example.examplemod.network.StateMapBoundariesPayload;
+import com.example.examplemod.network.CityBoundariesPayload;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
@@ -89,14 +92,39 @@ final class StateLandCheck {
         return after;
     }
 
+    private void exclave(){
+        var distant=city("Island",WORLD,240);
+        cities.attachPolitics(book);
+        var home=found(port,distant);
+        var capital=port.getPylonPlot();
+        var seat=distant.getPylonPlot();
+        var a=capital.offset(0,1);
+        var b=seat.offset(1,0);
+        var outer=b.offset(1,0);
+        edit(port,CLAIM,"claimed",outer,a,b);
+        check(cities.stateLand().markedCount(home.id)==3,"two separate regions, one state quota");
+        edit(distant,CLAIM,"detached",seat.offset(20,0));
+        edit(distant,CLAIM,"occupied",seat);
+        var map=view(distant,WORLD);
+        check(map.cities().stream().anyMatch(c->home.id.equals(c.stateId()) && c.plots().contains(seat)),
+                "distant member included in political map");
+        var restored=CityManager.load(cities.save(new CompoundTag(),null),null);
+        restored.attachPolitics(book);
+        check(home.id.equals(restored.stateLand().owner(outer)) && restored.stateLand().owner(seat)==null
+                && restored.getClaimOwner(seat).getId().equals(distant.getId()),"exclave survives restart without replacing private title");
+    }
+
     private void test() {
+        var island=new StateLandCheck();
+        island.exclave();
+        checks+=island.checks;
         cities.attachPolitics(book);
         var home = found(port,mine);
         var foreign = found(hill,lake);
         act(draft,null,CREATE,null,"created");
         var view = view(port,WORLD);
         check(view.canEdit() && view.states().size()==2 && view.ownState().equals(home.id)
-                && view.limit()==300, "only founded countries");
+                && view.limit()==700, "only founded countries");
         check(!view(draft,WORLD).canEdit() && view(draft,WORLD).ownState()==null,"draft cannot mark land");
         var publicView = cities.stateLand().request(UUID.randomUUID(),StateLandRequestPayload.view(WORLD),q->true);
         check(!publicView.canEdit() && publicView.cities().equals(view.cities()),"public outlines without management");
@@ -154,6 +182,37 @@ final class StateLandCheck {
                 "reject remote reserve");
         var otherCell = p.offset(3,0);
         edit(hill,CLAIM,"claimed",otherCell);
+        var anchor = new BlockPos(second.centerX(), 70, second.centerZ());
+        var local = new CityBoundariesPayload(WORLD, anchor,
+                CityBoundaryNetwork.nearbyViews(cities, WORLD, anchor, UUID.randomUUID()));
+        var borders = CityBoundaryNetwork.withStates(cities, local);
+        var minimap = CityBoundaryNetwork.withMap(cities, local);
+        check(minimap.local().equals(borders) && minimap.regions().size()==2,"distinct countries on minimap");
+        var zone = minimap.regions().stream().filter(r -> r.cells().contains(near)).findFirst().orElseThrow();
+        check(zone.colour()==home.color && zone.cells().containsAll(List.of(p,near,second,remote))
+                && !zone.cells().contains(otherCell),"merge member cities, distant estates and unprotected state plots");
+        check(minimap.regions().stream().anyMatch(r->r.colour()==foreign.color && r.cells().contains(otherCell)
+                && r.cells().contains(hill.getPylonPlot())),"keep neighbour separate even with matching colour");
+        var label = borders.marks().get(near);
+        check(label != null && label.id().equals(home.id) && label.name().equals(home.name)
+                && label.colour() == home.color && label.title().getString().contains(home.name),
+                "public state identity without a city or membership");
+        check(label.equals(borders.marks().get(second)) && foreign.id.equals(borders.marks().get(otherCell).id()),
+                "same country across seams and distinct neighbouring country");
+        check(!borders.marks().containsKey(p) && !borders.marks().containsKey(remote)
+                && local.cities().stream().noneMatch(c -> c.plots().contains(near)),
+                "state marks and city or estate protection remain separate");
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        try {
+            StateBoundaryPayload.CODEC.encode(buffer, borders);
+            check(borders.equals(StateBoundaryPayload.CODEC.decode(buffer)) && !buffer.isReadable(),
+                    "state and local city boundaries round trip together");
+            StateMapBoundariesPayload.CODEC.encode(buffer, minimap);
+            check(minimap.equals(StateMapBoundariesPayload.CODEC.decode(buffer)) && !buffer.isReadable(),
+                    "national borders preserve negative offsets and local arrival snapshot");
+        } finally {
+            buffer.release();
+        }
         edit(hill,CLAIM,"occupied",second);
         edit(hill,RELEASE,"not_owned",otherCell,second);
         edit(port,CLAIM,"occupied",otherCell);
@@ -163,15 +222,26 @@ final class StateLandCheck {
         var own = cross.states().stream().filter(e -> home.id.equals(e.id())).findFirst().orElseThrow();
         check(own.total()==4 && own.plots().equals(List.of(otherDim)),"same XZ independent across dimensions");
         edit(mine,RELEASE,"released",otherDim);
+        check(CityBoundaryNetwork.countryAt(cities,otherDim)==null &&
+                label.equals(CityBoundaryNetwork.countryAt(cities,near)), "release is dimension specific");
         check(cities.isPlotFree(otherDim) && !cities.isPlotFree(near),"only chosen dimension released");
-        var fill = new CityPlot[297];
+        var fill = new CityPlot[StateLand.LIMIT-3];
         for (int i=0; i<fill.length;i++) fill[i]=p.offset(0,-i-1);
         var full = edit(port,CLAIM,"claimed",fill);
+        var expanded = CityBoundaryNetwork.withMap(cities,local).regions().stream()
+                .filter(r->r.cells().contains(near)).findFirst().orElseThrow();
+        check(expanded.cells().contains(p.offset(0,-13)) && !expanded.cells().contains(p.offset(0,-17)),
+                "cover widest minimap without sending entire country");
         edit(mine,CLAIM,"limit",otherDim);
         wire(claim,full);
         persistence(home.id,near,remote);
         act(port,home,DISSOLVE,null,"proposed");
         act(mine,home,YES,home.proposals.keySet().iterator().next(),"voted");
+        check(CityBoundaryNetwork.countryAt(cities,near)==null
+                && !CityBoundaryNetwork.withStates(cities,local).marks().containsKey(second),
+                "dissolved state disappears from both HUDs");
+        check(CityBoundaryNetwork.withMap(cities,local).regions().stream().noneMatch(r->r.cells().contains(p)
+                || r.cells().contains(near)), "remove dissolved country's city and land outlines");
         check(land.owner(near)==null && cities.isPlotFree(near) && foreign.id.equals(land.owner(otherCell)),
                 "dissolved state's land immediately reusable without affecting neighbours");
         check(city("Independent",WORLD,1)!=null,"found city on released land");

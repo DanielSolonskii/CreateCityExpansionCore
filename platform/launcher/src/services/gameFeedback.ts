@@ -4,6 +4,8 @@ import type { GameStatus, UpdateProgress } from "./gameGateway";
 // Only known messages or fixed guidance should reach player-facing surfaces.
 export function gameFailure(game: GameStatus, progress: UpdateProgress): string {
   const reason = game.state === "FAILED" ? game.message : progress.message;
+  const space = /^DISK_SPACE:(\d{1,15}):(\d{1,15})$/.exec(reason);
+  if (space) return `Недостаточно места для обновления. Нужно ${space[1]} МБ, свободно ${space[2]} МБ. Освободите место и повторите проверку.`;
   if (/^Недостаточно памяти\. (Выберите \d+(?:–\d+)? ГБ в настройках игры\.|Игре нужно не менее 4 ГБ\.)$/.test(reason)) return reason;
   if (/памяти/i.test(reason)) return "Проверьте объём памяти для игры в настройках.";
   if (/Сначала войдите|Аккаунт изменился|вход не разрешён|доверенн|авторизаци/i.test(reason))

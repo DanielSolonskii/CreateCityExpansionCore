@@ -76,13 +76,71 @@ public final class RailTollBook {
     public static long units(double metres,long rate){if(!Double.isFinite(metres)||metres<0||rate<0)throw new IllegalArgumentException("rail_distance_invalid");return BigDecimal.valueOf(metres).multiply(BigDecimal.valueOf(rate)).multiply(BigDecimal.valueOf(1000)).setScale(0,RoundingMode.HALF_UP).longValueExact();}
     public static long ceiling(long microCR){return Math.addExact(microCR/1_000_000,microCR%1_000_000==0?0:1);}
     public long estimate(List<RailGeometry.Span> spans,OwnerRef payer){var groups=new HashMap<String,Long>();for(var span:spans)for(var c:quotedCharges(span,payer))if(!payer.equals(c.creditor()) && c.rate()>0){String key=payer+"/"+c.creditor()+"/"+c.road();groups.merge(key,units(c.span().to()-c.span().from(),c.rate()),Math::addExact);}long total=0;for(var e:groups.entrySet())total=Math.addExact(total,ceiling(Math.addExact(e.getValue(),fractions.getOrDefault(e.getKey(),0L))));return total;}
+    // Only closed trips can be archived. Keep the financial record and replay key directly readable.
+    private static final String ARCHIVE = "ClosedRouteGzip";
+    private static final List<String> ROUTE_FIELDS = List.of("Plan", "HeadPaths", "Consumed", "HeadConsumed");
+
+    public record TripAmounts(long reserved, long remaining, long refunded) {}
+    public TripAmounts tripAmounts(UUID order) {
+        var t = trips.get(order);
+        return t == null ? new TripAmounts(0, 0, 0)
+                : new TripAmounts(t.getLong("Reserved"), t.getLong("Remaining"), t.getLong("Refunded"));
+    }
+
+    private static byte[] encodeRoute(CompoundTag trip) {
+        var route = new CompoundTag();
+        for (String key : ROUTE_FIELDS) if (trip.contains(key)) route.put(key, trip.get(key));
+        try (var bytes = new java.io.ByteArrayOutputStream()) {
+            NbtIo.writeCompressed(route, bytes);
+            return bytes.toByteArray();
+        } catch (java.io.IOException failure) {
+            throw new java.io.UncheckedIOException("Cannot archive rail trip", failure);
+        }
+    }
+
+    private static void archive(CompoundTag trip, byte[] bytes) {
+        trip.putByteArray(ARCHIVE, bytes);
+        ROUTE_FIELDS.forEach(trip::remove);
+    }
+
+    private static CompoundTag routeData(CompoundTag trip) {
+        if (trip == null || !trip.contains(ARCHIVE)) return trip;
+        if (!trip.getBoolean("Closed") || ROUTE_FIELDS.stream().anyMatch(trip::contains))
+            throw new IllegalArgumentException("Invalid archived rail trip");
+        try (var input = new java.io.ByteArrayInputStream(trip.getByteArray(ARCHIVE))) {
+            var route = NbtIo.readCompressed(input, NbtAccounter.create(256L << 20));
+            if (!route.contains("Plan", Tag.TAG_COMPOUND) || !ROUTE_FIELDS.containsAll(route.getAllKeys()))
+                throw new IllegalArgumentException("Invalid archived route");
+            return route;
+        } catch (java.io.IOException failure) {
+            throw new java.io.UncheckedIOException("Cannot read rail trip", failure);
+        }
+    }
+
+    private static CompoundTag tripCopy(CompoundTag trip) {
+        if (!trip.contains(ARCHIVE)) return trip.copy();
+        var result = routeData(trip);
+        for (String key : trip.getAllKeys()) if (!key.equals(ARCHIVE)) result.put(key, trip.get(key).copy());
+        return result;
+    }
+
+    private static CompoundTag loadTrip(CompoundTag stored) {
+        if (!stored.getBoolean("Closed") || stored.contains(ARCHIVE)) return stored.copy();
+        // Migrate old saves without first duplicating the entire route tree.
+        var trip = new CompoundTag();
+        for (String key : stored.getAllKeys())
+            if (!ROUTE_FIELDS.contains(key)) trip.put(key, stored.get(key).copy());
+        archive(trip, encodeRoute(stored));
+        return trip;
+    }
+
     public void reserveTrip(UUID order,OwnerRef payer,long amount,CompoundTag plan){
-        var existing=trips.get(order);if(existing!=null){if(!OwnerRef.load(existing.getCompound("Payer")).equals(payer)||existing.getLong("Reserved")!=amount||!existing.getCompound("Plan").equals(plan))throw new IllegalArgumentException("rail_trip_identity_conflict");return;}
+        var existing=trips.get(order);if(existing!=null){if(!OwnerRef.load(existing.getCompound("Payer")).equals(payer)||existing.getLong("Reserved")!=amount||!routeData(existing).getCompound("Plan").equals(plan))throw new IllegalArgumentException("rail_trip_identity_conflict");return;}
         if(amount<0||amount>accounts.maximum()||!accounts.debit(payer,amount))throw new IllegalArgumentException("rail_trip_insufficient_cr");
         var t=new CompoundTag();t.put("Payer",payer.save());t.putLong("Reserved",amount);t.putLong("Remaining",amount);t.put("Plan",plan.copy());t.putString("Phase","APPROACH");t.putInt("Cursor",0);trips.put(order,t);accounts.dirty();
     }
-    public Optional<CompoundTag> trip(UUID id){var t=trips.get(id);return t==null?Optional.empty():Optional.of(t.copy());}
-    public Optional<RailGeometry.Span> consumed(UUID order,String phase,int segment){var t=trips.get(order);String key=phase+"/"+segment;return t==null||!t.getCompound("Consumed").contains(key)?Optional.empty():Optional.of(RailGeometry.Span.load(t.getCompound("Consumed").getCompound(key)));}
+    public Optional<CompoundTag> trip(UUID id){var t=trips.get(id);return t==null?Optional.empty():Optional.of(tripCopy(t));}
+    public Optional<RailGeometry.Span> consumed(UUID order,String phase,int segment){var t=routeData(trips.get(order));String key=phase+"/"+segment;return t==null||!t.getCompound("Consumed").contains(key)?Optional.empty():Optional.of(RailGeometry.Span.load(t.getCompound("Consumed").getCompound(key)));}
     private static RailGeometry.Span unseen(RailGeometry.Span actual,RailGeometry.Span previous){if(previous==null)return actual;if(!previous.shape().equals(actual.shape()))return null;if(previous.overlap(actual)<=.00001)return Math.max(previous.from(),actual.from())-Math.min(previous.to(),actual.to())<=.00001?actual:null;if(actual.from()>=previous.from()-.00001&&actual.to()<=previous.to()+.00001)return null;if(actual.from()<previous.from()-.00001&&actual.to()>previous.to()+.00001)return null;return actual.to()>previous.to()?new RailGeometry.Span(actual.shape(),previous.to(),actual.to()):new RailGeometry.Span(actual.shape(),actual.from(),previous.from());}
     public void phase(UUID order,String phase){var t=trips.get(order);if(t!=null&&!phase.equals(t.getString("Phase"))){t.putString("Phase",phase);t.putInt("Cursor",0);accounts.dirty();}}
     /** Ordered coverage is consumed once. Repeated loops cannot spend a buyer's reserved funds. */
@@ -103,13 +161,34 @@ public final class RailTollBook {
         t.putLong("Remaining",t.getLong("Remaining")-micro);t.putInt("Cursor",segment);receipts.add(receipt);flushPayables(t);accounts.dirty();return true;
     }
     private boolean flushPayables(CompoundTag trip){var queue=trip.getList("Payables",10);if(queue.isEmpty())return true;var amounts=new HashMap<OwnerRef,Long>();for(var raw:queue){var p=(CompoundTag)raw;amounts.merge(OwnerRef.load(p.getCompound("Creditor")),p.getLong("Amount"),Math::addExact);}if(!accounts.canReceivePayments(amounts,Map.of()))return false;for(var raw:queue){var p=(CompoundTag)raw;accounts.revenue(p.getUUID("Id"),OwnerRef.load(p.getCompound("Creditor")),p.getLong("Amount"));paid(p.getUUID("Road"),p.getLong("Amount"));}trip.put("Payables",new ListTag());accounts.dirty();return true;}
-    public Optional<RailRoutes.Path> headPath(UUID order,String phase){var trip=trips.get(order);if(trip==null||!trip.getCompound("HeadPaths").contains(phase))return Optional.empty();return Optional.of(RailRoutes.Path.load(trip.getCompound("HeadPaths").getCompound(phase)));}
+    public Optional<RailRoutes.Path> headPath(UUID order,String phase){var trip=routeData(trips.get(order));if(trip==null||!trip.getCompound("HeadPaths").contains(phase))return Optional.empty();return Optional.of(RailRoutes.Path.load(trip.getCompound("HeadPaths").getCompound(phase)));}
     /** Anchor the actual departure wheel coordinate on the same approved first directed edge. */
     public void anchorHead(UUID order,String phase,RailRoutes.Path actual){var trip=trips.get(order);if(trip==null||trip.getBoolean("Closed"))throw new IllegalArgumentException("rail_trip_missing");var paths=trip.getCompound("HeadPaths");if(paths.contains(phase))return;var expected=RailRoutes.Path.load(trip.getCompound("Plan").getCompound("Phases").getCompound(phase).getCompound("Path"));if(!expected.destination().equals(actual.destination())||expected.backwards()!=actual.backwards()||expected.segments().size()!=actual.segments().size())throw new IllegalArgumentException("fleet_phase_start_changed");for(int i=0;i<expected.segments().size();i++){var a=expected.segments().get(i);var b=actual.segments().get(i);if(i==0){if(!a.a().equals(b.a())||!a.b().equals(b.b())||Math.abs(a.to()-b.to())>1e-7||!a.span().shape().equals(b.span().shape()))throw new IllegalArgumentException("fleet_phase_start_changed");}else if(!a.equals(b))throw new IllegalArgumentException("fleet_phase_start_changed");}paths.put(phase,actual.save());trip.put("HeadPaths",paths);accounts.dirty();}
     public int headCursor(UUID order,String phase){var trip=trips.get(order);return trip==null?0:trip.getCompound("HeadCursor").getInt(phase);}
+    // Rerailing never earns travel credit. The train can cover an already witnessed interval
+    // again, but a gap before its new head would permanently prevent phaseComplete().
+    boolean canRerail(UUID order, String phase, RailRoutes.Path route, RailRoutes.Node a,
+                      RailRoutes.Node b, double position, boolean operatorCost) {
+        var trip=trips.get(order);
+        if (trip==null || trip.getBoolean("Closed") || !Double.isFinite(position)) return false;
+        var consumed=trip.getCompound("HeadConsumed");
+        for (int i=0;i<route.segments().size();i++) {
+            var segment=route.segments().get(i);
+            if (!segment.a().equals(a) || !segment.b().equals(b)
+                    || position<segment.from()-1e-5 || position>segment.to()+1e-5) continue;
+            if (operatorCost) return true;
+            if (i>headCursor(order,phase)) return false;
+            var key=phase+"/"+i;
+            if (!consumed.contains(key)) return position<=segment.from()+1e-5;
+            var covered=RailGeometry.Span.load(consumed.getCompound(key));
+            return segment.span().shape().equals(covered.shape())
+                    && position<=segment.from()+covered.to()-covered.from()+1e-5;
+        }
+        return false;
+    }
     public boolean headTravel(UUID order,String phase,int segment,RailGeometry.Span actual){var trip=trips.get(order);if(trip==null||trip.getBoolean("Closed")||!phase.equals(trip.getString("Phase"))||segment<headCursor(order,phase))return false;var data=trip.getCompound("Plan").getCompound("Phases").getCompound(phase);if(!data.contains("Path"))return false;var path=headPath(order,phase).orElseGet(()->RailRoutes.Path.load(data.getCompound("Path")));if(segment<0||segment>=path.segments().size()||path.segments().get(segment).span().overlap(actual)<actual.to()-actual.from()-.00001)return false;var consumed=trip.getCompound("HeadConsumed");String key=phase+"/"+segment;var previous=consumed.contains(key)?RailGeometry.Span.load(consumed.getCompound(key)):null;actual=unseen(actual,previous);if(actual==null)return false;if(previous!=null)actual=new RailGeometry.Span(actual.shape(),Math.min(previous.from(),actual.from()),Math.max(previous.to(),actual.to()));consumed.put(key,actual.save());trip.put("HeadConsumed",consumed);var cursor=trip.getCompound("HeadCursor");cursor.putInt(phase,segment);trip.put("HeadCursor",cursor);accounts.dirty();return true;}
-    public boolean phaseComplete(UUID order,String phase){var trip=trips.get(order);if(trip==null)return false;var data=trip.getCompound("Plan").getCompound("Phases").getCompound(phase);if(!data.contains("Path"))return false;var path=headPath(order,phase).orElseGet(()->RailRoutes.Path.load(data.getCompound("Path")));var consumed=trip.getCompound("HeadConsumed");for(int i=0;i<path.segments().size();i++){var wanted=path.segments().get(i).span();if(wanted.to()-wanted.from()<1e-7)continue;String key=phase+"/"+i;if(!consumed.contains(key))return false;var actual=RailGeometry.Span.load(consumed.getCompound(key));if(!actual.shape().equals(wanted.shape())||actual.from()>wanted.from()+.00001||actual.to()<wanted.to()-.00001)return false;}return true;}
-    public boolean finishTrip(UUID order){var t=trips.get(order);if(t==null||t.getBoolean("Closed"))return true;if(!flushPayables(t))return false;var payer=OwnerRef.load(t.getCompound("Payer"));long refund=t.getLong("Remaining");if(!accounts.canCredit(payer,refund))return false;if(refund>0)accounts.credit(payer,refund);t.putLong("Refunded",refund);t.putLong("Remaining",0);t.putBoolean("Closed",true);accounts.dirty();return true;}
+    public boolean phaseComplete(UUID order,String phase){var trip=routeData(trips.get(order));if(trip==null)return false;var data=trip.getCompound("Plan").getCompound("Phases").getCompound(phase);if(!data.contains("Path"))return false;var path=headPath(order,phase).orElseGet(()->RailRoutes.Path.load(data.getCompound("Path")));var consumed=trip.getCompound("HeadConsumed");for(int i=0;i<path.segments().size();i++){var wanted=path.segments().get(i).span();if(wanted.to()-wanted.from()<1e-7)continue;String key=phase+"/"+i;if(!consumed.contains(key))return false;var actual=RailGeometry.Span.load(consumed.getCompound(key));if(!actual.shape().equals(wanted.shape())||actual.from()>wanted.from()+.00001||actual.to()<wanted.to()-.00001)return false;}return true;}
+    public boolean finishTrip(UUID order){var t=trips.get(order);if(t==null||t.getBoolean("Closed"))return true;if(!flushPayables(t))return false;var payer=OwnerRef.load(t.getCompound("Payer"));long refund=t.getLong("Remaining");if(!accounts.canCredit(payer,refund))return false;byte[] route=encodeRoute(t);if(refund>0)accounts.credit(payer,refund);t.putLong("Refunded",refund);t.putLong("Remaining",0);t.putBoolean("Closed",true);archive(t,route);accounts.dirty();return true;}
     public boolean tripClosed(UUID order){var t=trips.get(order);return t==null||t.getBoolean("Closed");}
     /** Assessed debt is not revenue. Only cash that actually leaves the debtor reaches the creditor. */
     public void travel(UUID receipt,OwnerRef debtor,List<Charge> charges){
@@ -151,7 +230,7 @@ public final class RailTollBook {
         for(var raw:root.getList("Roads",10)){var t=(CompoundTag)raw;var spans=new ArrayList<RailGeometry.Span>();for(var value:t.getList("Spans",10))spans.add(RailGeometry.Span.load((CompoundTag)value));var r=new Road(t.getUUID("Id"),OwnerRef.load(t.getCompound("Owner")),t.getString("Name"),t.getLong("Rate"),t.getLong("Revision"),t.getBoolean("Active"),spans);if(roads.putIfAbsent(r.id(),r)!=null)throw new IllegalArgumentException("Duplicate road");}
         for(var raw:root.getList("Debts",10)){var t=(CompoundTag)raw;var d=new Debt(t.getUUID("Id"),OwnerRef.load(t.getCompound("Debtor")),OwnerRef.load(t.getCompound("Creditor")),t.getUUID("Road"),t.getLong("Assessed"),t.getLong("Paid"));if(d.paid()<0||d.assessed()<d.paid()||debts.putIfAbsent(d.id(),d)!=null)throw new IllegalArgumentException("Invalid debt");}
         var fs=root.getCompound("Fractions");for(String key:fs.getAllKeys()){long value=fs.getLong(key);if(value<0||value>=1_000_000)throw new IllegalArgumentException("Invalid fractional toll");fractions.put(key,value);}
-        for(var raw:root.getList("Trips",10)){var t=((CompoundTag)raw).copy();OwnerRef.load(t.getCompound("Payer"));if(t.getLong("Reserved")<0||t.getLong("Remaining")<0||t.getLong("Remaining")>t.getLong("Reserved")||t.getLong("Refunded")<0||t.getLong("Refunded")>t.getLong("Reserved")||trips.putIfAbsent(t.getUUID("Id"),t)!=null)throw new IllegalArgumentException("Invalid trip reserve");long pending=0;var ids=new HashSet<UUID>();for(var value:t.getList("Payables",10)){var p=(CompoundTag)value;OwnerRef.load(p.getCompound("Creditor"));if(p.getLong("Amount")<=0||!p.hasUUID("Road")||!ids.add(p.getUUID("Id")))throw new IllegalArgumentException("Invalid funded road payable");pending=Math.addExact(pending,p.getLong("Amount"));}if(pending>t.getLong("Reserved")-t.getLong("Remaining")||t.getBoolean("Closed")&&(t.getLong("Remaining")!=0||pending!=0))throw new IllegalArgumentException("Unbalanced road reserve");var consumed=t.getCompound("Consumed");for(String key:consumed.getAllKeys())RailGeometry.Span.load(consumed.getCompound(key));}
+        for(var raw:root.getList("Trips",10)){var t=loadTrip((CompoundTag)raw);OwnerRef.load(t.getCompound("Payer"));if(t.getLong("Reserved")<0||t.getLong("Remaining")<0||t.getLong("Remaining")>t.getLong("Reserved")||t.getLong("Refunded")<0||t.getLong("Refunded")>t.getLong("Reserved")||trips.putIfAbsent(t.getUUID("Id"),t)!=null)throw new IllegalArgumentException("Invalid trip reserve");long pending=0;var ids=new HashSet<UUID>();for(var value:t.getList("Payables",10)){var p=(CompoundTag)value;OwnerRef.load(p.getCompound("Creditor"));if(p.getLong("Amount")<=0||!p.hasUUID("Road")||!ids.add(p.getUUID("Id")))throw new IllegalArgumentException("Invalid funded road payable");pending=Math.addExact(pending,p.getLong("Amount"));}if(pending>t.getLong("Reserved")-t.getLong("Remaining")||t.getBoolean("Closed")&&(t.getLong("Remaining")!=0||pending!=0))throw new IllegalArgumentException("Unbalanced road reserve");var consumed=routeData(t).getCompound("Consumed");for(String key:consumed.getAllKeys())RailGeometry.Span.load(consumed.getCompound(key));}
         for(var raw:root.getList("Receipts",11))if(!receipts.add(NbtUtils.loadUUID(raw)))throw new IllegalArgumentException("Duplicate toll receipt");passages.clear();var visits=root.getCompound("Passages");for(String key:visits.getAllKeys())passages.put(key,visits.getCompound(key).copy());legacyCaptured=root.getBoolean("LegacyCaptured");legacyOrders.clear();for(var raw:root.getList("LegacyOrders",11))legacyOrders.add(NbtUtils.loadUUID(raw));
         technical.clear();for(var raw:root.getList("TechnicalDebts",10)){var t=(CompoundTag)raw;var d=new TechnicalDebt(t.getUUID("Id"),t.getUUID("Train"),t.getString("Name"),OwnerRef.load(t.getCompound("Creditor")),t.getUUID("Road"),t.getLong("Assessed"),t.contains("Resolved")?OwnerRef.load(t.getCompound("Resolved")):null);if(d.assessed()<0||technical.putIfAbsent(d.id(),d)!=null)throw new IllegalArgumentException("Invalid technical debt");}technicalFractions.clear();var tf=root.getCompound("TechnicalFractions");for(String key:tf.getAllKeys())technicalFractions.put(key,tf.getCompound(key).copy());
         statistics.clear();for(var raw:root.getList("Statistics",10)){var t=((CompoundTag)raw).copy();if(!Double.isFinite(t.getDouble("Distance"))||t.getDouble("Distance")<0||t.getLong("Paid")<0||statistics.putIfAbsent(t.getUUID("Id"),t)!=null)throw new IllegalArgumentException("Invalid road statistics");}

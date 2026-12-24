@@ -3,7 +3,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { authGateway } from "../services/authGateway";
 import { AccountError, errorMessage } from "../services/accountApi";
 import { deviceGateway, type DeviceEnrollment } from "../services/deviceGateway";
-import { AccessSteps, CodeLifetime } from "./AccessSteps";
+import { AccessSteps } from "./AccessSteps";
 import { QRCodeSVG } from "qrcode.react";
 import "../phone-verification.css";
 import { useOverlay } from "./useOverlay";
@@ -55,11 +55,8 @@ export function LoginModal({
     let completed = false;
     let checking = false;
     async function poll() {
-      if (Date.now() >= Date.parse(enrollment!.expiresAt)) {
-        setEnrollmentEnded(true);
-        setError(new AccountError("DEVICE_EXPIRED").message);
-        return;
-      }
+      // Only the server can determine expiry. A fast PC clock must neither hide
+      // a fresh QR before the first poll nor turn the retry interval into zero.
       let delay = 3000;
       checking = true;
       try {
@@ -78,7 +75,7 @@ export function LoginModal({
           if (failure.status === 429) delay = 15000;
         }
       } finally { checking = false; }
-      timer = setTimeout(poll, Math.max(0, Math.min(delay, Date.parse(enrollment!.expiresAt) - Date.now())));
+      timer = setTimeout(poll, delay);
     }
     void poll();
     return () => {
@@ -150,7 +147,7 @@ export function LoginModal({
         </form>}
         {enrollment && <div>
           {!enrollmentEnded && <>
-            <CodeLifetime expiresAt={enrollment.expiresAt}/>
+            <p className="code-lifetime">Код действует 15 минут с момента запроса.</p>
             <div className="phone-verification-qr"><QRCodeSVG value={enrollment.telegramDeepLink} size={176} marginSize={4} role="img" aria-label="QR-код подтверждения устройства" /></div>
             <p>Отсканируйте QR-код телефоном и нажмите «Подтвердить устройство» в Telegram. Подтверждайте только свой запрос.</p>
           </>}

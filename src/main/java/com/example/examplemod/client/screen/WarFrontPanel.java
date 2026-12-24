@@ -1,4 +1,5 @@
 package com.example.examplemod.client.screen;
+import com.example.examplemod.client.WarIntelClient;
 
 import com.example.examplemod.city.CityPlot;
 import com.example.examplemod.city.WarView.Battle;
@@ -174,6 +175,8 @@ final class WarFrontPanel {
         if (spectator()) return tr("watch");
         if (b.phase()==Phase.PREPARE) return tr("prepare");
         if (b.phase()==Phase.READY) {
+            if (b.dominance()!=null && front.view().own().equals(b.dominance().issuer()))
+                return WarScreen.tr("power.guard");
             if (front.candidates(b).isEmpty()) return tr("full");
             return tr("choose");
         }
@@ -191,8 +194,8 @@ final class WarFrontPanel {
         var layout=StateLandLayout.front(host.width,host.height);
         var font=Minecraft.getInstance().font;
         long now=WarClient.now();
-        boolean paused=b.phase()==Phase.PAUSED;
-        boolean contested=b.phase()==Phase.ATTACK && b.defenders()>0;
+        boolean paused=b.phase()==Phase.PAUSED || b.field().waiting();
+        boolean contested=!paused && b.phase()==Phase.ATTACK && b.defenders()>0;
         int status=paused || contested ? ALERT : b.target()!=null ? READY : ACCENT;
         row(g,b,b.a(),x,29,w,b.controlledA());
         row(g,b,b.b(),x,46,w,b.controlledB());
@@ -207,7 +210,10 @@ final class WarFrontPanel {
         if (cell!=null) {
             g.fill(x,78,x+w,83,EDGE);
             int filled=WarFrontGeometry.filled(b.heldMillis(),w);
-            if (filled>0) g.fill(x,78,x+filled,83,status);
+            int seconds=(int)(b.heldMillis()/1000);
+            if(!paused)WarFeedback.bar(g,x,78,w,seconds,contested,!contested && seconds>=165 && seconds<180,
+                    com.example.examplemod.client.WarHud.transitionAge());
+            else if(filled>0)g.fill(x,78,x+filled,83,MUTED);
             for (int i=1;i<3;i++) g.fill(x+w*i/3,78,x+w*i/3+1,83,INSET);
         } else {
             long total=Math.max(1L,(long)b.controlledA()+b.controlledB());
@@ -217,8 +223,9 @@ final class WarFrontPanel {
             if (split>x && split<x+w) g.fill(split,78,split+1,83,INSET);
         }
         if (layout.details()) {
-            host.text(g,tr("world_control"),x,89,w,TEXT);
-            var people=cell==null ? tr("goal") : tr("people",b.attackers(),b.defenders());
+            host.text(g,b.dominance()==null?tr("world_control"):WarScreen.dominanceText(b,front.view().own()),
+                    x,89,w,b.dominance()!=null && b.dominance().active()?ACCENT:TEXT);
+            var people=cell==null ? tr("goal") : tr("people",WarIntelClient.forces(front.view(),b,true),WarIntelClient.forces(front.view(),b,false));
             host.text(g,people,x,102,w,MUTED);
         }
         int y=layout.targetLine();
@@ -226,8 +233,10 @@ final class WarFrontPanel {
         host.text(g,where,x,y,w,ACCENT);
         Rect hint=layout.hint();
         Component message=tip(b);
+        if(cell!=null && !spectator() && b.phase()==Phase.ATTACK)
+            message=WarIntelClient.line(WarIntelClient.get(front.view(),b)).copy().append(" ").append(message);
         if (!layout.details() && cell!=null) {
-            message=tr("compact",b.attackers(),b.defenders())
+            message=tr("compact",WarIntelClient.forces(front.view(),b,true),WarIntelClient.forces(front.view(),b,false))
                     .copy().append(" ").append(message);
         }
         if (b.peaceBy()!=null)

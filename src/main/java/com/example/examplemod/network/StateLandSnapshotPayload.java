@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** Public borders only. The city outline budget leaves room for 256 × 300 state cells in one packet. */
+/** Public borders only. City outlines have a separate budget from state territory. */
 public record StateLandSnapshotPayload(ResourceLocation dimension, long revision, UUID ownState,
                                        boolean canEdit, int limit, List<Entry> states, String result, List<CityArea> cities)
         implements CustomPacketPayload {

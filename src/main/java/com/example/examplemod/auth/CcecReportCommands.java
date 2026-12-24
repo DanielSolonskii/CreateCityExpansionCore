@@ -20,13 +20,21 @@ public final class CcecReportCommands {
     private static final Map<MinecraftServer,Worker> workers=new ConcurrentHashMap<>();
     private CcecReportCommands(){}
     @SubscribeEvent public static void commands(RegisterCommandsEvent event){
-        event.getDispatcher().register(Commands.literal("report").then(Commands.argument("text",StringArgumentType.greedyString()).executes(ctx->{
-            var player=ctx.getSource().getPlayerOrException();String text=StringArgumentType.getString(ctx,"text").strip();
-            if(player instanceof FakePlayer || !ReportLimits.valid(text)){player.sendSystemMessage(Component.literal("Репорт: от 5 до 1000 символов, без управляющих символов."));return 0;}
+        event.getDispatcher().register(Commands.literal("report").executes(ctx ->
+            ReportForm.open(ctx.getSource().getPlayerOrException()))
+            .then(Commands.argument("text",StringArgumentType.greedyString()).executes(ctx ->
+                submit(ctx.getSource().getPlayerOrException(), null, StringArgumentType.getString(ctx,"text").strip()))));
+    }
+
+    static int submit(net.minecraft.server.level.ServerPlayer player, ReportForm.Kind kind, String description) {
+            if(player instanceof FakePlayer || !(kind == null ? ReportLimits.valid(description) : kind.valid(description))){
+                player.sendSystemMessage(Component.literal("Проверьте длину и символы описания."));return 0;
+            }
+            String text = kind == null ? description : kind.prefix() + description;
             GameBackendClient backend;
             try {backend=new GameBackendClient(AuthenticationServerConfig.BACKEND.get(),System.getenv("CCEC_BACKEND_SECRET"));}
             catch(RuntimeException missing){player.sendSystemMessage(Component.literal("Репорты сейчас недоступны. Попробуйте позже."));return 0;}
-            var server=ctx.getSource().getServer();Worker worker=workers.computeIfAbsent(server,s->new Worker());
+            var server=player.serverLevel().getServer();Worker worker=workers.computeIfAbsent(server,s->new Worker());
             if(!worker.limits.allow(player.getUUID())){player.sendSystemMessage(Component.literal("Подождите минуту перед следующим репортом."));return 0;}
             UUID id=UUID.randomUUID();
             var body=Map.of("commandId",id,"minecraftUuid",player.getUUID(),"serverId",AuthenticationServerConfig.SERVER_ID.get(),
@@ -41,7 +49,6 @@ public final class CcecReportCommands {
                 server.execute(()->{if(player.connection!=null && player.connection.getConnection().isConnected())player.sendSystemMessage(Component.literal(accepted ? "Репорт принят. ID: "+id : "Не удалось подтвердить приём репорта. Попробуйте позже; сообщение могло быть сохранено."));});
             });}catch(RejectedExecutionException full){player.sendSystemMessage(Component.literal("Сервис репортов занят. Попробуйте позже."));return 0;}
             return 1;
-        })));
     }
     @SubscribeEvent public static void stopped(ServerStoppedEvent event){var worker=workers.remove(event.getServer());if(worker!=null)worker.pool.shutdownNow();}
     private static final class Worker {

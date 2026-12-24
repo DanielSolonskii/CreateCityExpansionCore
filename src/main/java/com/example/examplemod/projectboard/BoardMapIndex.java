@@ -26,6 +26,36 @@ public final class BoardMapIndex extends SavedData {
     }
     private record Participation(UUID id,Map<UUID,Integer> roles){}
     private final Map<Long,Participation> participants=new java.util.HashMap<>();
+    private Map<UUID, Long> projectPositions;
+
+    /** Public markers only. A link identifies the original project even if the site is reused. */
+    public record PublicProject(UUID id, String title, String dimension, long pos) {}
+
+    public static PublicProject publicProject(net.minecraft.server.MinecraftServer server, UUID id) {
+        for (var level : server.getAllLevels()) {
+            var project = get(level).publicProject(level.dimension().location().toString(), id);
+            if (project != null) return project;
+        }
+        return null;
+    }
+
+    PublicProject publicProject(String dimension, UUID id) {
+        if (projectPositions == null) {
+            projectPositions = new java.util.HashMap<>();
+            participants.forEach((pos, record) -> projectPositions.put(record.id(), pos));
+        }
+        Long pos = projectPositions.get(id);
+        var link = pos == null ? null : projectAt(dimension, pos);
+        return link != null && link.id().equals(id) ? link : null;
+    }
+
+    private PublicProject projectAt(String dimension, long pos) {
+        var record = participants.get(pos);
+        var pin = pins.get(pos);
+        if (record == null || pin == null || pin.scope() == BoardScope.PRIVATE || pin.title().isBlank()
+                || pin.plan() == null || !record.id().equals(pin.plan().project())) return null;
+        return new PublicProject(record.id(), pin.title(), dimension, pos);
+    }
 
     // Read the same public sites as the atlas, including sites in unloaded chunks.
     public static ArrayList<ProjectEntry> forProfile(net.minecraft.server.MinecraftServer server,UUID player){
@@ -69,10 +99,14 @@ public final class BoardMapIndex extends SavedData {
         if(board.scope!=BoardScope.PRIVATE && !board.ledgerConflict){
             var old=participants.get(key);
             if(old==null || !old.id().equals(board.accountId) || !old.roles().equals(board.orders.credits)){
+                if (old == null || !old.id().equals(board.accountId)) projectPositions = null;
                 participants.put(key,new Participation(board.accountId,Map.copyOf(board.orders.credits)));
                 setDirty();
             }
-        }else if(participants.remove(key)!=null)setDirty();
+        }else if(participants.remove(key)!=null){
+            projectPositions = null;
+            setDirty();
+        }
         var requests=board.orders.publicRequests();
         var previous=listings.get(key);
         if(requests.isEmpty() && (pin.scope()==BoardScope.PRIVATE || pin.completed() || !pin.facility().large() && pin.openings()==0)){
@@ -97,7 +131,7 @@ public final class BoardMapIndex extends SavedData {
     }
     private void listingChanged(){recent=null;payable=null;setDirty();}
     void remove(BlockPos pos){
-        participants.remove(pos.asLong());
+        if (participants.remove(pos.asLong()) != null) projectPositions = null;
         if(pins.remove(pos.asLong())!=null)changed();
         if(listings.remove(pos.asLong())!=null)listingChanged();
     }
@@ -113,9 +147,19 @@ public final class BoardMapIndex extends SavedData {
     }
     public static ListTag communityFeed(net.minecraft.server.MinecraftServer server,boolean funded){
         var candidates=new ArrayList<CompoundTag>();
-        server.getAllLevels().forEach(level->candidates.addAll(get(level).newest(funded)));
+        for (var level : server.getAllLevels()) {
+            var index = get(level);
+            String dimension = level.dimension().location().toString();
+            for (var listing : index.newest(funded)) {
+                var row = listing.copy();
+                var project = index.projectAt(dimension, row.getLong("Pos"));
+                if (project != null && dimension.equals(row.getString("Dimension"))) row.putUUID("ProjectId", project.id());
+                else row.remove("ProjectId");
+                candidates.add(row);
+            }
+        }
         var result=new ListTag();
-        candidates.stream().sorted(NEWEST).limit(3).forEach(t->result.add(t.copy()));
+        candidates.stream().sorted(NEWEST).limit(3).forEach(result::add);
         return result;
     }
     String edit(net.minecraft.server.level.ServerPlayer actor,BlockPos pos,BoardPlan draft){

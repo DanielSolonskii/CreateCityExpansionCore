@@ -31,6 +31,15 @@ final class WarMapProbe {
         var mc=Minecraft.getInstance();
         if (mc.level==null || mc.player==null || !view.dimension().equals(mc.level.dimension().location()))
             throw new IllegalStateException("War map fixture needs the active world");
+        if (!(mc.screen instanceof PolishedWorldMapScreen)) {
+            CityPublicDirectory.open(view.dimension());
+            mc.setScreen(new PolishedWorldMapScreen(com.example.examplemod.client.CityWorldMapSession.INSTANCE));
+            if (!(mc.screen instanceof PolishedWorldMapScreen)) throw new AssertionError("Atlas did not open for "+id);
+            if (!id.equals("map-train-selection")) {
+                pointer(mc,2,2);
+                return;
+            }
+        }
         if (mc.screen instanceof PolishedWorldMapScreen atlas) {
             // Retain warmed terrain tiles while the same front moves through several phases.
             field(atlas,"panelHidden").setBoolean(atlas,false);
@@ -41,11 +50,7 @@ final class WarMapProbe {
             var apply=PolishedWorldMapScreen.class.getDeclaredMethod("applyMode",mode);
             apply.setAccessible(true);
             apply.invoke(atlas,cities);
-        } else {
-            CityPublicDirectory.open(view.dimension());
-            mc.setScreen(new PolishedWorldMapScreen(com.example.examplemod.client.CityWorldMapSession.INSTANCE));
         }
-        if (!(mc.screen instanceof PolishedWorldMapScreen)) throw new AssertionError("Atlas did not open for "+id);
         pointer(mc,2,2);
     }
 
@@ -80,6 +85,12 @@ final class WarMapProbe {
         if (!(mc.screen instanceof PolishedWorldMapScreen atlas))
             throw new AssertionError("Lost atlas while loading "+id);
         if (CityPublicDirectory.worldId(view.dimension())==null) return false;
+        if (id.equals("map-train-selection")) {
+            // Train selection starts in Cities, without opening the military borders editor.
+            var cityMap=(CityMapPanel)field(atlas,"map").get(atlas);
+            return cityMap!=null && cityMap.viewportRight()>cityMap.viewportLeft()
+                    && !CityPublicDirectory.loading();
+        }
         // The war shortcut now lands on Politics. Keep the dedicated editor scenes as separate coverage.
         if (atlas.activeAtlasTool()==null) ((EstateAtlas)field(atlas,"estateAtlas").get(atlas)).openBorders();
         if (!(atlas.activeAtlasTool() instanceof StateLandScreen screen)) return false;

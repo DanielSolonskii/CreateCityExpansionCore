@@ -7,7 +7,7 @@ param(
   [string]$Output = (Join-Path (Split-Path $PSScriptRoot -Parent) 'releases\workflow'),
   [string]$Previous,
   [switch]$Offline,
-  [ValidatePattern('^(?!-)[a-zA-Z0-9_.@:-]+$')][string]$SshTarget = 'root@200.169.183.141',
+  [ValidatePattern('^(?!-)[a-zA-Z0-9_.@:-]+$')][string]$SshTarget = 'root@72.56.39.98',
   [ValidatePattern('^/opt/create-server/backups/server-deploy-[a-f0-9]{32}$')][string]$Backup,
   [switch]$ClientFirst,
   [switch]$RestoreWorld
@@ -78,7 +78,12 @@ try {
       $archive = Join-Path $prepared 'server.tar'
       Checked tar @('-cf',$archive,'-C',$prepared,'server')
       Checked scp @('-o','BatchMode=yes',$archive,"${SshTarget}:${remote}/server.tar")
-      $result = @(& ssh -o BatchMode=yes $SshTarget "python3 -B '$remote/server-release.py' deploy --archive '$remote/server.tar' --version '$Version' --expected-plan '$($inspection.planSha256)'")
+      $schedule = ''
+      if ($env:CCEC_RELEASE_START_AT) {
+        if ($env:CCEC_RELEASE_START_AT -notmatch '^[0-9]{10}$') { throw 'Invalid maintenance start deadline' }
+        $schedule = ' --start-at ' + $env:CCEC_RELEASE_START_AT
+      }
+      $result = @(& ssh -o BatchMode=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=9 $SshTarget "python3 -B '$remote/server-release.py' deploy --archive '$remote/server.tar' --version '$Version' --expected-plan '$($inspection.planSha256)'$schedule")
       $deployExit = $LASTEXITCODE
       $result | ForEach-Object { Write-Host $_ } # Preserve the failure/backup report before throwing.
       if ($deployExit -ne 0) { throw 'Server deployment failed or transport interrupted. Client channel unchanged; inspect the report/backups before retrying.' }

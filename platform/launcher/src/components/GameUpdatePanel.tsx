@@ -1,16 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useOverlay } from "./useOverlay";
+import { launcherSettings } from "../services/launcherSettings";
 import { updatePercent, type GameStatus, type UpdateProgress } from "../services/gameGateway";
 import { gameFailure, hasProgressTotal } from "../services/gameFeedback";
 const steps = ["Проверка сборки", "Загрузка", "Проверка файлов", "Установка", "Готово"];
 const phases = ["CHECKING", "DOWNLOADING", "VERIFYING", "APPLYING", "READY"];
-export const mb = (bytes: number) => `${(Math.max(0, bytes) / 1048576).toFixed(1)} МБ`;
+export const mb = (bytes: number) => bytes >= 1073741824
+  ? `${(bytes / 1073741824).toFixed(2)} ГБ`
+  : `${(Math.max(0, bytes) / 1048576).toFixed(1)} МБ`;
 export function GameUpdatePanel({ progress: p, game, onRetry, onClose, onCheck, retryLaunch = false }: {
   progress: UpdateProgress; game: GameStatus; retryLaunch?: boolean; onRetry: () => void; onClose: () => void; onCheck?: () => void;
 }) {
   const overlay = useOverlay<HTMLElement>(true, onClose);
   const sample = useRef({ bytes: p.downloadedBytes, at: performance.now() });
   const [speed, setSpeed] = useState(0);
+  const [folderError, setFolderError] = useState(false);
+  useEffect(() => setFolderError(false), [game.state, p.phase]);
   useEffect(() => {
     const now = performance.now(), elapsed = (now - sample.current.at) / 1000;
     const delta = p.downloadedBytes - sample.current.bytes;
@@ -43,6 +48,12 @@ export function GameUpdatePanel({ progress: p, game, onRetry, onClose, onCheck, 
       <span style={{ width: percent === undefined ? undefined : `${percent}%` }} />
     </div>}
     {failed && <p role="alert">{gameFailure(game, p)}</p>}
+    {failed && (game.state === "FAILED" ? game.message : p.message).startsWith("DISK_SPACE:") &&
+      <><button className="text-button game-check" onClick={() => {
+        setFolderError(false);
+        void launcherSettings.openFolder().catch(() => setFolderError(true));
+      }}>Открыть папку игры</button>
+      {folderError && <p role="alert">Не удалось открыть папку игры.</p>}</>}
     {running && <p>Чтобы обновить игру, закройте Minecraft.</p>}
     {idle && <p>Проверка начнётся при запуске игры.</p>}
     {busy && p.phase === "CHECKING" && <p>{p.totalFiles ? `Проверено ${p.checkedFiles} / ${p.totalFiles} файлов` : "Получаем список файлов…"}</p>}

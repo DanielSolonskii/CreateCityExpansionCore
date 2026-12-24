@@ -55,11 +55,13 @@ final class MarketPolicyScreen extends Screen implements CenterResponseScreen {
         y=Math.max(9,(height-322)/2);
         foot=Math.min(y+298,height-32);
         int part=(w-12)/4;
+        var symbols = new LogisticsGlyph[]{LogisticsGlyph.PARCEL, LogisticsGlyph.WAREHOUSE,
+                LogisticsGlyph.MARKET, LogisticsGlyph.SETTINGS};
         for(int i=0;i<4;i++){
             int index=i;
             var tabButton=new ActionButton(x+i*(part+4),y+22,part,21,label("group"+i),()->{
                 error="";tab=index;rebuildWidgets();
-            }).selected(i==tab);
+            }).tab(symbols[i]).selected(i==tab);
             addRenderableWidget(tabButton).active=!busy();
         }
         int cell=(w-12)/2;

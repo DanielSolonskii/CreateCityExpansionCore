@@ -142,8 +142,19 @@ public final class CommunityDashboard extends CommunityPage {
         var tasks = tr("tasks").copy();
         int due = summary.getInt("TaskCount") + (DailyRewardsClient.available() ? 1 : 0);
         if (due > 0) tasks.append(" · " + due);
-        tabButton(g, 0, 2, tasks, SocialHubIcons.Icon.HOME, () -> select(0), confirmation == null, tab == 0);
-        tabButton(g, 1, 2, tr("projects"), SocialHubIcons.Icon.PROJECTS, () -> select(1), confirmation == null, tab == 1);
+        boolean news = ReleaseNewsClient.available();
+        boolean wall = WallScreen.available();
+        int tabs = 2 + (news ? 1 : 0) + (wall ? 1 : 0);
+        tabButton(g, 0, tabs, tasks, SocialHubIcons.Icon.HOME, () -> select(0), confirmation == null, tab == 0);
+        tabButton(g, 1, tabs, tr("projects"), SocialHubIcons.Icon.PROJECTS, () -> select(1), confirmation == null, tab == 1);
+        if (news) {
+            int count=ReleaseNewsClient.unread();
+            var label=tr("news").copy();
+            if (count>0) label.append(" · "+count).withColor(ACCENT);
+            tabButton(g,2,tabs,label,SocialHubIcons.Icon.RECEIPT,SocialHubScreen::openNewspaper,confirmation==null,false);
+        }
+        if (wall) tabButton(g, tabs - 1, tabs, tr("wall"), SocialHubIcons.Icon.EDIT,
+                () -> WallScreen.open(this), confirmation == null, false);
         clip(g);
         if (tab == 0) drawTasks(g);
         else drawProjects(g);
@@ -290,8 +301,13 @@ public final class CommunityDashboard extends CommunityPage {
             card(g,r,project.getBoolean("Accepting")?ACCENT:MUTED);
             SocialHubIcons.Icon.PROJECTS.draw(g,r.x()+10,r.y()+7,false,0);
             var title=project.getString("Title");
-            text(g,title.isBlank()?Component.translatable("block.createcityexpansioncore.project_board"):Component.literal(title),
-                    r.x()+34,r.y()+10,r.width()-185,TEXT);
+            boolean share = project.hasUUID("ProjectId") && WallScreen.enhanced();
+            var caption = title.isBlank() ? Component.translatable("block.createcityexpansioncore.project_board") : Component.literal(title);
+            int titleWidth = r.width() - (share ? 291 : 185);
+            text(g, caption, r.x()+34, r.y()+10, titleWidth, TEXT);
+            if (font.width(caption) > titleWidth) hint(new SocialHubLayout.Rect(r.x()+34, r.y()+6, titleWidth, 18), caption);
+            if (share) button(g, new SocialHubLayout.Rect(r.right()-249, r.y()+4, 100, 22), tr("wall.share"),
+                    () -> WallScreen.share(this, WallRequestPayload.LinkKind.BOARD, project.getUUID("ProjectId"), title), true, false);
             var dim=net.minecraft.resources.ResourceLocation.tryParse(project.getString("Dimension"));
             if(detail!=0){
                 var info=Component.empty();

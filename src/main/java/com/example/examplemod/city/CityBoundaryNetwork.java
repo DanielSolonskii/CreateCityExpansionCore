@@ -3,6 +3,8 @@ package com.example.examplemod.city;
 import com.example.examplemod.hud.WorldAffiliation;
 import com.example.examplemod.estate.EstateOfficeBlock;
 import com.example.examplemod.network.CityBoundariesPayload;
+import com.example.examplemod.network.StateBoundaryPayload;
+import com.example.examplemod.network.StateMapBoundariesPayload;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,6 +13,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -30,9 +33,61 @@ public final class CityBoundaryNetwork {
         var dim = player.serverLevel().dimension().location();
         var anchor = player.blockPosition();
         var level = player.serverLevel();
-        PacketDistributor.sendToPlayer(player, new CityBoundariesPayload(dim, anchor,
+        var local = new CityBoundariesPayload(dim, anchor,
                 nearbyViews(manager, dim, anchor, player.getUUID(), pos -> level.hasChunkAt(pos)
-                        && level.getBlockState(pos).getBlock() instanceof EstateOfficeBlock)));
+                        && level.getBlockState(pos).getBlock() instanceof EstateOfficeBlock));
+        if (player.connection.hasChannel(StateMapBoundariesPayload.TYPE)) {
+            PacketDistributor.sendToPlayer(player, withMap(manager, local));
+        } else if (player.connection.hasChannel(StateBoundaryPayload.TYPE)) {
+            PacketDistributor.sendToPlayer(player, withStates(manager, local));
+        } else {
+            PacketDistributor.sendToPlayer(player, local);
+        }
+    }
+
+    public static StateBoundaryPayload.Country countryAt(CityManager manager, CityPlot plot) {
+        var land = manager.stateLand();
+        if (!land.available()) return null;
+        UUID id = land.owner(plot);
+        if (id == null) return null;
+        var country = land.politics().get(id);
+        return new StateBoundaryPayload.Country(id, WorldAffiliation.shorten(country.name, 32), country.color);
+    }
+
+    static StateBoundaryPayload withStates(CityManager manager, CityBoundariesPayload local) {
+        var centre = CityPlot.at(local.dimension(), local.anchor());
+        int radius = StateBoundaryPayload.RADIUS;
+        var marks = new HashMap<CityPlot, StateBoundaryPayload.Country>();
+        for (int z = -radius; z <= radius; z++) for (int x = -radius; x <= radius; x++) {
+            var plot = centre.offset(x, z);
+            var country = countryAt(manager, plot);
+            if (country != null) marks.put(plot, country);
+        }
+        return new StateBoundaryPayload(local, marks);
+    }
+
+    /** Match the atlas: the national outline includes member cities, their estates and unprotected marks. */
+    static StateMapBoundariesPayload withMap(CityManager manager, CityBoundariesPayload local) {
+        var nearby = withStates(manager, local);
+        var land = manager.stateLand();
+        if (!land.available()) return new StateMapBoundariesPayload(nearby, List.of());
+        var centre = CityPlot.at(local.dimension(), local.anchor());
+        int radius = StateMapBoundariesPayload.RADIUS;
+        var cells = new java.util.LinkedHashMap<UUID, List<CityPlot>>();
+        var members = new HashMap<UUID, UUID>();
+        for (var country : land.politics().all()) {
+            if (country.founded) for (var city : country.cities) members.put(city, country.id);
+        }
+        if (members.isEmpty()) return new StateMapBoundariesPayload(nearby, List.of());
+        for (int z = -radius; z <= radius; z++) for (int x = -radius; x <= radius; x++) {
+            var plot = centre.offset(x,z);
+            var city = manager.territoryAt(plot).city();
+            UUID id = city == null ? land.owner(plot) : members.get(city.getId());
+            if (id != null) cells.computeIfAbsent(id, ignored -> new ArrayList<>()).add(plot);
+        }
+        var regions = new ArrayList<StateMapBoundariesPayload.Region>();
+        cells.forEach((id, plots) -> regions.add(new StateMapBoundariesPayload.Region(land.politics().get(id).color, plots)));
+        return new StateMapBoundariesPayload(nearby, regions);
     }
 
     /** A distinct ID per holding keeps the boundary cache and the entry hint independent of the capital. */

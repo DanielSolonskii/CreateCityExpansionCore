@@ -76,8 +76,8 @@ final class MasterExchange {
             button(x+listW-half,end-22,half,20,Component.literal("›"),()->shift(visible)).active=start+visible<goods.size();
         }
         int tab=(right-4)/2;
-        button(left,top,tab,21,label("price"),()->setVolume(false)).selected(!volume).hint(label("hint"));
-        button(left+right-tab,top,tab,21,label(tab<120?"volumes":"balance"),()->setVolume(true)).selected(volume).hint(label("balance_hint"));
+        button(left,top,tab,21,label("price"),()->setVolume(false)).tab(LogisticsGlyph.MARKET).selected(!volume).hint(label("hint"));
+        button(left+right-tab,top,tab,21,label(tab<120?"volumes":"balance"),()->setVolume(true)).tab(LogisticsGlyph.LEDGER).selected(volume).hint(label("balance_hint"));
         if(admin){
             button(x,bottom-24,listW,23,label("new"),()->parent.exchangeEditor(false)).primary().active=state.contains("Held");
             instrumentAction=button(left,bottom-24,right,23,label("edit"),()->{

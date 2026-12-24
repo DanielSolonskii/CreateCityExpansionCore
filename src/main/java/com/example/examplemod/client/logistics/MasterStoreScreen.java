@@ -1,5 +1,7 @@
 package com.example.examplemod.client.logistics;
 
+import com.example.examplemod.cargo.center.AirdropRules;
+
 import com.example.examplemod.cargo.center.CenterRequest;
 import com.example.examplemod.client.screen.AtlasFormStyle;
 import com.example.examplemod.client.screen.PolishedWorldMapScreen;
@@ -34,6 +36,7 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
     private final MasterStoreCart cart;
     private final Map<String, ItemStack> icons = new HashMap<>();
     private final List<Card> cards = new ArrayList<>();
+    private final Map<ActionButton, CompoundTag> orderCards = new IdentityHashMap<>();
     private final List<Caption> captions = new ArrayList<>();
     private final List<Address> addresses = new ArrayList<>();
     private final List<CompoundTag> pickups = new ArrayList<>();
@@ -41,13 +44,17 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
     private CompoundTag catalog = new CompoundTag(), item = new CompoundTag(), orders = new CompoundTag();
     private CompoundTag order, quote, pending;
     private String search = "", category = "", mod = "", amount = "1", status = "";
+    private boolean stars, editingLine, volume, wanted;
+    private final Set<String> unavailable = new HashSet<>();
+    private List<MasterStoreCart.Line> undo = List.of();
+    private long shortfall;
     private Language indexedLanguage;
     private final Map<Integer, String> searchNames = new HashMap<>();
-    private boolean stars, editingLine, volume;
     private int catalogPage, orderPage, catalogOffset, offset, visible, rows;
     private int x, w, right, y, top, bottom, footer, chartY, chartH;
     private EditBox input;
     private ActionButton add;
+    private Caption catalogSummary;
     private MarketChart chart, trades;
     private long sendAt, sent, validUntil, refreshAt, lastSend;
     private int throttles;
@@ -80,6 +87,7 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
     }
 
     private static String issue(String code) {
+        if (code.startsWith("air_")) return msg(code);
         String fallback = result(code);
         return fallback.equals(text("error.action_unavailable")) ? code : fallback;
     }
@@ -133,6 +141,8 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
         q.putString("Mod", mod);
         q.putInt("Page", catalogPage);
         if (stars) q.put("Favorites", cart.favoriteIds());
+        if (wanted) q.putBoolean("Wanted",true);
+        if (page == Page.CART) q.put("Cart",cart.payload());
         if (page == Page.ITEM) q.putString("Product", item.getString("Id"));
         send(q, delay);
     }
@@ -144,12 +154,17 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
     }
 
     private void checkout(boolean confirm) {
-        if (pending != null || address() == null || cart.size() == 0) return;
+        checkout(confirm,confirm && quote != null && quote.getBoolean("Air"));
+    }
+
+    private void checkout(boolean confirm,boolean air) {
+        if (pending != null || (!air && address() == null) || cart.size() == 0) return;
         if (confirm && (quote == null || !quote.hasUUID("Token") || Util.getMillis() >= validUntil)) return;
         var q = packet(confirm ? "STORE_BUY" : "STORE_QUOTE");
         q.put("Cart", cart.payload());
-        q.putBoolean("Pickup", cart.pickup);
-        q.putString("Destination", cart.destination);
+        q.putBoolean("Air", air);
+        q.putBoolean("Pickup", !air && cart.pickup);
+        q.putString("Destination", air ? "" : cart.destination);
         if (confirm) {
             q.putBoolean("Confirmed", true);
             q.putUUID("Token", quote.getUUID("Token"));
@@ -275,8 +290,24 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
                     cart.destination = "";
                     status = text("market.address_lost");
                 }
+                if (page == Page.CART && data.contains("CartPrices")) {
+                    unavailable.clear();
+                    var prices = new HashMap<String,Long>();
+                    for (var row : rowsOf(data,"CartPrices")) prices.put(row.getString("Id"),row.getLong("Price"));
+                    boolean changed = false;
+                    for (var line : cart.lines()) {
+                        long price = prices.getOrDefault(line.id(),0L);
+                        if (price <= 0) unavailable.add(line.id());
+                        else if (price != line.price()) {
+                            cart.set(line.id(),line.quantity(),price);
+                            changed = true;
+                        }
+                    }
+                    if (changed && status.isEmpty()) status = msg("repriced");
+                }
                 if (page == Page.ITEM && data.getString("Product").equals(item.getString("Id"))) {
-                    for (var row : rowsOf(data,"Rows"))
+                    if (data.contains("ProductRow")) item = data.getCompound("ProductRow");
+                    else for (var row : rowsOf(data,"Rows"))
                         if (row.getString("Id").equals(item.getString("Id"))) item = row;
                     var history = new CompoundTag();
                     history.put("History", data.getList("History", Tag.TAG_LONG_ARRAY));
@@ -329,6 +360,10 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
     private void go(Page next) {
         if (committing()) return;
         if (page == Page.CATALOG) catalogOffset = offset;
+        if (next != Page.CART) {
+            undo = List.of();
+            unavailable.clear();
+        }
         if (next != Page.QUOTE) quote = null;
         status = "";
         pending = null;
@@ -436,10 +471,12 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
         right = x + w;
         y = Math.max(6, (height - 504) / 2);
         top = y + 49;
-        bottom = height - y - 33;
+        bottom = height - y - 37;
         footer = bottom + 3;
         cards.clear();
+        orderCards.clear();
         captions.clear();
+        catalogSummary = null;
         rows = visible = 0;
         input = null;
         add = null;
@@ -467,13 +504,18 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
         boolean compact = w < 410;
         int ty = y + 24;
         button(x, ty, unit - gap, msg("catalog"), () -> go(Page.CATALOG))
+                .tab(LogisticsGlyph.MARKET)
                 .selected(page == Page.CATALOG || page == Page.CATEGORY || page == Page.MOD || page == Page.ITEM);
         button(x + unit, ty, unit - gap, msg(compact ? "sell_short" : "sell"), () -> supply(null))
+                .tab(LogisticsGlyph.SEND)
                 .hint(Component.literal(msg("sell_hint")));
-        button(x + unit * 2, ty, unit - gap, msg("rates"), this::exchange).hint(tr("exchange.hint"));
+        button(x + unit * 2, ty, unit - gap, msg("rates"), this::exchange)
+                .tab(LogisticsGlyph.TRANSFER).hint(tr("exchange.hint"));
         button(x + unit * 3, ty, unit - gap, msg(compact ? "cart_short" : "cart",cart.size()), () -> go(Page.CART))
+                .tab(LogisticsGlyph.PARCEL)
                 .selected(page == Page.CART || page == Page.ADDRESS || page == Page.QUOTE);
         button(x + unit * 4, ty, w - unit * 4, msg("orders"), () -> { orderPage = 0; go(Page.ORDERS); })
+                .tab(LogisticsGlyph.LEDGER)
                 .selected(page == Page.ORDERS || page == Page.ORDER || page == Page.CANCEL || page == Page.REPEAT);
         switch (page) {
             case CATALOG -> catalog();
@@ -494,7 +536,7 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
         offset = Math.clamp(offset, 0, Math.max(0, rows - visible));
     }
 
-    private void pages(CompoundTag snapshot, String label) {
+    private Caption pages(CompoundTag snapshot, String label) {
         boolean more = snapshot.getBoolean("More");
         int index = snapshot.getInt("Page");
         int room = w;
@@ -507,14 +549,20 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
         if (rows > visible) {
             button(x, footer, 24, "↑", () -> scroll(-visible)).active = offset > 0;
             button(x + 28, footer, 24, "↓", () -> scroll(visible)).active = offset + visible < rows;
-            caption(x + 59, footer + 6, room - 60, label, MUTED);
-        } else caption(x, footer + 6, room, label, MUTED);
+        }
+        int inset = rows > visible ? 59 : 0;
+        var summary = new Caption(x + inset, footer + 6, room - inset, label, MUTED);
+        captions.add(summary);
+        return summary;
     }
 
     private void catalog() {
         int categoryW = Math.min(w / 4, 145);
         int modW = Math.min(w / 5, 120);
-        input = AtlasFormStyle.field(font, x + 1, top, w - categoryW - modW - 43, 20, tr("search"));
+        int inset = w >= 410 ? 22 : 1;
+        int demandW = w >= 460 ? 82 : 28;
+        int boundary = right - demandW - 4;
+        input = AtlasFormStyle.field(font, x + inset, top, boundary - x - categoryW - modW - 42 - inset, 20, tr("search"));
         input.setHint(Component.literal(msg("search")));
         input.setMaxLength(64);
         input.setValue(search);
@@ -525,34 +573,40 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
             for (var c : cards) c.target.active = false;
         });
         addRenderableWidget(input);
-        button(right - 35 - categoryW - modW, top, categoryW, category.isBlank() ? msg("category") : category,
+        button(boundary - 35 - categoryW - modW, top, categoryW, category.isBlank() ? msg("category") : category,
                 () -> go(Page.CATEGORY)).selected(!category.isEmpty());
-        button(right - 31 - modW, top, modW, mod.isBlank() ? msg("mod") : mod,
+        button(boundary - 31 - modW, top, modW, mod.isBlank() ? msg("mod") : mod,
                 () -> go(Page.MOD)).selected(!mod.isEmpty());
-        button(right - 27, top, 27, stars ? "★" : "☆", () -> { stars = !stars; filter(); })
+        button(boundary - 27, top, 27, stars ? "★" : "☆", () -> { stars = !stars; filter(); })
                 .selected(stars).hint(Component.literal(msg("favorites")));
+        button(right - demandW, top, demandW, demandW > 28 ? msg("wanted") : "⇄",
+                () -> { wanted = !wanted; filter(); }).selected(wanted).hint(Component.literal(msg("wanted_hint")));
         var products = rowsOf(catalog, "Rows");
-        int columns = Math.clamp((w + 5) / 153, 2, 4);
-        int cell = (w + 5) / columns;
-        int step = height < 300 ? 34 : height < 390 ? 40 : 47;
+        var grid = StoreGrid.fit(w, bottom - top - 26);
+        int columns = grid.columns(), step = grid.step();
         pager(top + 26, step, Math.ceilDiv(products.size(), columns));
         if (products.isEmpty() && pending == null)
-            caption(x + 6, top + 39, w - 12, msg(stars ? "no_favorites" : "empty"), MUTED);
+            caption(x + 6, top + 39, w - 12, msg(wanted ? "no_bids" : stars ? "no_favorites" : "empty"), MUTED);
         for (int i = offset * columns; i < Math.min(products.size(), (offset + visible) * columns); i++) {
             var row = products.get(i);
             String id = row.getString("Id");
             int count = cart.count(id);
             String detail = row.getLong("Price") + " CR" + (count > 0 ? "   × " + count : "");
+            boolean buying = catalog.getBoolean("Enabled") && row.hasUUID("Contract");
+            if (buying) detail = wanted ? msg("bid",row.getLong("Bid")) : detail + "  ·  " + msg("buying",row.getLong("Bid"));
             // Some mods share the vanilla display name, including the translated name of white concrete.
             if (!id.startsWith("minecraft:") && id.indexOf(':') > 0)
                 detail += "  ·  " + id.substring(0, id.indexOf(':'));
             String hint = display(id) + "\n" + id + "\n" + row.getString("Category") + "\n" + msg("per", row.getLong("Price"));
             if (row.hasUUID("Contract")) hint += "\n" + msg("bid", row.getLong("Bid"));
-            card(x + i % columns * cell, top + 26 + (i / columns - offset) * step, cell - 5, step - 4,
-                    id, (cart.favorite(id) ? "★ " : "") + display(id), detail, count > 0 ? TEAL : BRASS,
+            int column = i % columns;
+            int left = grid.start(column, w);
+            int cell = grid.start(column + 1, w) - left - grid.gap();
+            card(x + left, top + 26 + (i / columns - offset) * step, cell, step - 4,
+                    id, (cart.favorite(id) ? "★ " : "") + display(id), detail, count > 0 || buying ? TEAL : BRASS,
                     hint, () -> { if (pending == null) showItem(row, false); }).active = pending == null;
         }
-        pages(catalog, msg("results", catalog.getInt("Total")));
+        catalogSummary = pages(catalog, msg("results", catalog.getInt("Total")));
     }
 
     private void options() {
@@ -647,61 +701,123 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
     }
 
     private void cart() {
-        var address = address();
-        int map = Math.min(131, w / 3);
-        var button = button(x, top, w - map - 5, address == null ? text("market.address") : address.name(),
-                () -> go(Page.ADDRESS));
-        if (address == null) button.primary();
-        else button.hint(Component.literal(address.name() + "\n" + address.detail()));
-        button(right - map, top, map, text("market.shops_map"), this::openMap)
-                .hint(tr("pickup.map_hint")).active = !pickups.isEmpty() && pending == null;
         var lines = cart.lines();
-        pager(top + 26, 35, lines.size());
-        for (int i = offset; i < Math.min(rows, offset + visible); i++) {
-            var line = lines.get(i);
-            int pos = top + 26 + (i - offset) * 35;
-            String name = display(line.id()) + " × " + line.quantity();
-            String detail = msg("line", line.quantity(), line.price(), line.quantity() * line.price());
-            card(x, pos, w - 85, 31, line.id(), name, detail, BRASS, name + "\n" + detail + "\n" + msg("edit"),
-                    () -> {
-                        var row = new CompoundTag();
-                        row.putString("Id", line.id());
-                        row.putLong("Price", line.price());
-                        showItem(row, true);
-                    }).active = !action().equals("STORE_QUOTE");
-            button(right - 81, pos + 5, 24, "−", () -> change(line,-1))
-                    .active = line.quantity() > 1 && !action().equals("STORE_QUOTE");
-            button(right - 53, pos + 5, 24, "+", () -> change(line,1))
-                    .active = line.quantity() < MasterStoreCart.LIMIT && !action().equals("STORE_QUOTE");
-            button(right - 25, pos + 5, 25, "×", () -> { cart.remove(line.id()); rebuildWidgets(); })
-                    .hint(Component.literal(msg("remove"))).active = !action().equals("STORE_QUOTE");
+        var address = address();
+        boolean ready = pending == null;
+        long total = lines.stream().mapToLong(line -> line.quantity()*line.price()).sum();
+        shortfall = Math.max(0,total-catalog.getLong("Balance"));
+        int units = lines.stream().mapToInt(MasterStoreCart.Line::quantity).sum();
+        int stacks = lines.stream().mapToInt(line -> AirdropRules.slots(line.quantity(),
+                Math.max(1,icon(line.id()).getMaxStackSize()))).sum();
+        int step = bottom-top < 175 ? 32 : 36;
+        rows = lines.size();
+        visible = Math.max(1,(bottom-top-46)/step);
+        offset = Math.clamp(offset,0,Math.max(0,rows-visible));
+        int controls = right;
+        if (!undo.isEmpty()) {
+            controls -= 72;
+            button(controls,top,72,msg("undo"),() -> {
+                cart.clear();
+                undo.forEach(line -> cart.set(line.id(),line.quantity(),line.price()));
+                undo = List.of();
+                requestCatalog(0);
+                rebuildWidgets();
+            }).active = ready;
+        } else if (rows > 0) {
+            controls -= 72;
+            button(controls,top,72,msg("clear"),() -> {
+                undo = lines;
+                cart.clear();
+                unavailable.clear();
+                status = "";
+                rebuildWidgets();
+            }).active = ready;
         }
+        if (rows > visible) {
+            controls -= 54;
+            button(controls,top,22,"‹",() -> scroll(-visible)).active = offset > 0;
+            button(controls+26,top,22,"›",() -> scroll(visible)).active = offset+visible < rows;
+        }
+        String counts = msg("counts",rows,MasterStoreCart.CAPACITY,units);
+        String extra = "  ·  " + msg("stacks",stacks);
+        if (font.width(counts+extra) <= controls-x-5) counts += extra;
+        caption(x,top+6,controls-x-5,counts,TEXT);
         if (lines.isEmpty()) {
             caption(x + 4, top + 40, w - 8, msg("empty_cart"), MUTED);
             button(x, footer, w, msg("catalog"), () -> go(Page.CATALOG)).primary();
             return;
         }
-        int width = Math.min(186, w / 2);
-        caption(x, footer + 6, w - width - 5, msg("estimate", lines.stream()
-                .mapToLong(line -> line.quantity() * line.price()).sum()), BRASS);
-        button(right - width, footer, width, address == null ? text("market.address") : msg("quote"),
+        for (int i=offset; i<Math.min(rows,offset+visible); i++) {
+            var line = lines.get(i);
+            int pos = top+25+(i-offset)*step;
+            int mid = pos+(step-4)/2;
+            boolean missing = unavailable.contains(line.id());
+            String name = display(line.id());
+            String detail = missing ? msg("missing") : msg("line",line.quantity(),line.price(),line.quantity()*line.price());
+            int space = w >= 460 ? 105 : 0;
+            int cardWidth = w-117-space;
+            card(x,pos,cardWidth,step-4,line.id(),name,space>0 && !missing ? msg("per",line.price()) : detail,
+                    missing ? BRASS : MUTED,name+"\n"+line.id()+"\n"+detail+"\n"+msg("edit"),() -> {
+                        var row = new CompoundTag();
+                        row.putString("Id",line.id());
+                        row.putLong("Price",line.price());
+                        showItem(row,true);
+                    }).active = ready && !missing;
+            if (space>0 && !missing) {
+                String sum = line.quantity()*line.price()+" CR";
+                int length = Math.min(space-12,font.width(sum));
+                caption(right-123-length,mid-4,length,sum,BRASS);
+            }
+            button(right-113,mid-10,22,"−",() -> change(line,-1))
+                    .hint(Component.literal(msg("step"))).active = ready && !missing && line.quantity()>1;
+            String value = Integer.toString(line.quantity());
+            caption(right-73-font.width(value)/2,mid-4,32,value,TEXT);
+            button(right-55,mid-10,22,"+",() -> change(line,1))
+                    .hint(Component.literal(msg("step"))).active = ready && !missing && line.quantity()<MasterStoreCart.LIMIT;
+            button(right-24,mid-10,24,"×",() -> {
+                undo = lines;
+                cart.remove(line.id());
+                unavailable.remove(line.id());
+                status = "";
+                rebuildWidgets();
+            }).hint(Component.literal(msg("remove"))).active = ready;
+        }
+        int map = Math.min(131,w/3);
+        int airWidth = Math.min(140,w/3);
+        int room = w-airWidth-5-(pickups.isEmpty() ? 0 : map+5);
+        button(right-airWidth,bottom-21,airWidth,msg("air_button",stacks,AirdropRules.CAPACITY),
+                () -> checkout(false,true)).hint(Component.literal(msg(stacks>AirdropRules.CAPACITY ? "air_full" : "air_hint")))
+                .active = ready && unavailable.isEmpty() && catalog.getBoolean("Enabled") && stacks<=AirdropRules.CAPACITY;
+        if (address == null) caption(x,bottom-15,room,msg("pick_address"),MUTED);
+        else button(x,bottom-21,room,address.name(),() -> go(Page.ADDRESS))
+                .hint(Component.literal(address.name()+"\n"+address.detail())).active = ready;
+        if (!pickups.isEmpty()) button(right-map-airWidth-5,bottom-21,map,text("market.shops_map"),this::openMap)
+                .hint(tr("pickup.map_hint")).active = ready;
+        int width = Math.min(186,w/2);
+        caption(x,footer+6,w-width-5,unavailable.isEmpty() ? msg("estimate",total) : msg("missing"),BRASS);
+        button(right-width,footer,width,address == null ? text("market.address") : msg("quote"),
                 () -> { if (address == null) go(Page.ADDRESS); else checkout(false); }).primary()
-                .active = pending == null && (address == null || catalog.getBoolean("Enabled"));
+                .active = ready && unavailable.isEmpty() && (address == null || catalog.getBoolean("Enabled"));
     }
 
     private void change(MasterStoreCart.Line line, int n) {
-        cart.set(line.id(), line.quantity() + n, line.price());
+        if (hasShiftDown()) n *= Math.max(1,icon(line.id()).getMaxStackSize());
+        cart.set(line.id(),Math.clamp(line.quantity()+n,1,MasterStoreCart.LIMIT),line.price());
+        undo = List.of();
+        status = "";
         rebuildWidgets();
     }
 
     private void quote() {
         var address = address();
         String where = address == null ? text("market.address_lost") : address.name() + "  ·  " + address.detail();
+        boolean air = quote.getBoolean("Air");
+        if (air) where = msg("air")+"  ·  "+quote.getString("Destination");
         caption(x, top + 2, w, where, TEXT);
         caption(x, top + 15, w, msg("cost", quote.getLong("Goods"), quote.getLong("Transport")), BRASS);
-        caption(x, top + 28, w, msg("train", quote.getString("TrainName"), quote.getLong("EtaSeconds")), TEAL);
+        caption(x, top + 28, w, air ? msg("air_hint") : msg("train", quote.getString("TrainName"), quote.getLong("EtaSeconds")), TEAL);
         var lines = rowsOf(quote, "Rows");
-        caption(x, top + 41, w, msg("trips", quote.getInt("Trips"), quote.getLong("Tolls")), MUTED);
+        caption(x, top + 41, w, air ? msg("air_fixed") : msg("trips", quote.getInt("Trips"), quote.getLong("Tolls")), MUTED);
         pager(top + 55, 34, lines.size());
         for (int i = offset; i < Math.min(rows, offset + visible); i++) {
             var row = lines.get(i);
@@ -714,26 +830,79 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
         button(x, footer, w - pay - 5, text("back"), this::onClose);
         boolean funded = quote.getLong("Total") <= quote.getLong("Balance");
         button(right - pay, footer, pay, msg("pay", quote.getLong("Total")), () -> checkout(true)).primary()
-                .active = funded && address != null && pending == null && Util.getMillis() < validUntil;
+                .active = funded && (air || address != null) && pending == null && Util.getMillis() < validUntil;
         if (!funded) status = issue("insufficient_cr");
     }
 
     private static String orderTitle(CompoundTag row) {
-        return msg(row.getString("Status")) + "  ·  " + row.getLong("Total") + " CR";
+        return "#" + row.getUUID("Id").toString().substring(0,8) + "  ·  " + orderStatus(row) + "  ·  " + row.getLong("Total") + " CR";
+    }
+
+    private static String orderStatus(CompoundTag row) {
+        if (row.getBoolean("Waiting") && row.getString("Status").equals("DELIVERED"))
+            return text("desk.ready");
+        if (row.getBoolean("Pickup") && row.getBoolean("CounterKnown") && row.getString("Status").equals("DELIVERED"))
+            return text("desk.collected");
+        return msg(row.getString("Status"));
+    }
+
+    private static int orderColor(CompoundTag row) {
+        return switch (row.getString("Status")) {
+            case "BLOCKED", "PARTIAL" -> BRASS;
+            case "CANCELLED","CANCELLING" -> MUTED;
+            case "DELIVERED" -> TEAL;
+            default -> 0xff9ad5e2;
+        };
+    }
+
+    private static int units(CompoundTag row) {
+        int total = 0;
+        for (Tag item : row.getList("Cart",Tag.TAG_COMPOUND)) total += ((CompoundTag)item).getInt("Quantity");
+        return total;
+    }
+
+    private static String orderProgress(CompoundTag row) {
+        return row.contains("Delivered") ? LogisticsCenterScreen.desk("received",row.getInt("Delivered"),units(row)).getString() : "";
+    }
+
+    private static String orderAdvice(CompoundTag row) {
+        String status = row.getString("Status");
+        if (row.getBoolean("Air")) return switch (status) {
+            case "AIR_READY" -> msg("air_collect");
+            case "AIR_TRAVEL" -> msg("air_fixed");
+            case "CANCELLED" -> msg("air_refund");
+            default -> text("desk.collected");
+        };
+        if ("BLOCKED".equals(status)) {
+            String reason = result(row.getString("Problem"));
+            return reason.isBlank() || reason.equals(text("error.action_unavailable")) ? msg("check_order") : reason;
+        }
+        if (row.getBoolean("Waiting")) return msg("collect_here");
+        return switch (status) {
+            case "DELIVERED" -> row.getBoolean("Pickup")
+                    ? row.getBoolean("CounterKnown") ? text("desk.collected") : msg("check_counter") : msg("at_warehouse");
+            case "CANCELLED","CANCELLING","PARTIAL" -> msg("closed_hint");
+            case "WAITING_TRAIN","QUEUED","IMPORTING","PACKING","LOADING" -> msg("preparing");
+            default -> msg("moving");
+        };
     }
 
     private void orders() {
         var list = rowsOf(orders, "Rows");
-        pager(top, 38, list.size());
+        int step = height < 300 ? 48 : 56;
+        pager(top, step, list.size());
         if (rows == 0 && pending == null) caption(x + 4, top + 15, w - 8, msg("no_orders"), MUTED);
         for (int i = offset; i < Math.min(rows, offset + visible); i++) {
             var row = list.get(i);
             var contents = rowsOf(row, "Cart");
             String id = contents.isEmpty() ? "" : contents.getFirst().getString("Id");
-            String info = DATE.format(Instant.ofEpochMilli(row.getLong("Created"))) + "  ·  " + row.getString("Destination");
-            String hint = orderTitle(row) + "\n" + info + "\n" + row.getUUID("Id");
-            card(x, top + (i - offset) * 38, w, 34, id, orderTitle(row), info, MUTED, hint,
-                    () -> { order = row; go(Page.ORDER); });
+            String product = contents.isEmpty() ? "" : display(id) + " × " + contents.getFirst().getInt("Quantity")
+                    + (contents.size() > 1 ? "  +" + (contents.size()-1) : "");
+            String info = product + "  →  " + row.getString("Destination");
+            String hint = orderTitle(row) + "\n" + info + "\n" + orderAdvice(row) + "\n" + row.getUUID("Id");
+            var target = card(x, top + (i - offset) * step, w, step - 4, id, orderTitle(row), info,
+                    orderColor(row), hint, () -> { order = row; go(Page.ORDER); });
+            orderCards.put(target,row);
         }
         pages(orders, msg("orders_hint"));
     }
@@ -742,18 +911,34 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
         boolean map = order.hasUUID("Shipment");
         int room = map ? w - 86 : w;
         if (map) button(right - 81, top, 81, text("map"), () -> track(order));
-        caption(x, top + 1, room, orderTitle(order) + "  ·  " + order.getString("Destination"), TEXT);
-        String problem = order.getString("Problem");
-        caption(x, top + 14, room, problem.isEmpty() ? order.getUUID("Id").toString() : issue(problem),
-                problem.isEmpty() ? MUTED : BRASS);
+        caption(x, top + 1, room, orderTitle(order), orderColor(order));
+        caption(x, top + 14, room, DATE.format(Instant.ofEpochMilli(order.getLong("Created")))
+                + "  ·  " + orderProgress(order), MUTED);
+        caption(x, top + 28, w, msg(order.getBoolean("Air") ? "air" : order.getBoolean("Pickup") ? "pickup" : "warehouse") + "  ·  " + order.getString("Destination"), TEXT);
+        var advice = font.getSplitter().splitLines(orderAdvice(order), w, net.minecraft.network.chat.Style.EMPTY);
+        int next = top + 41;
+        for (int i = 0; i < Math.min(3,advice.size()); i++) {
+            caption(x, next, w, advice.get(i).getString(), orderColor(order));
+            next += 11;
+        }
         var lines = rowsOf(order, "Cart");
-        pager(top + 30, 36, lines.size());
+        int first = Math.max(top + 57, next + 5);
+        if (bottom - first >= 56) {
+            long goods = lines.stream().mapToLong(r -> r.getLong("Price") * r.getInt("Quantity")).sum();
+            caption(x, first, w, msg("cost", goods, order.getLong("Total") - goods), MUTED);
+            first += 15;
+        }
+        pager(first, 36, lines.size());
         for (int i = offset; i < Math.min(rows, offset + visible); i++) {
             var row = lines.get(i);
             String id = row.getString("Id");
             String name = display(id) + " × " + row.getInt("Quantity");
-            String detail = msg("per", row.getLong("Price"));
-            int pos = top + 30 + (i - offset) * 36;
+            String detail = msg("line", row.getInt("Quantity"), row.getLong("Price"), row.getLong("Price") * row.getInt("Quantity"));
+            var shipments = new StringJoiner(", ");
+            for (Tag shipment : row.getList("Shipments",Tag.TAG_INT_ARRAY))
+                shipments.add("#" + NbtUtils.loadUUID(shipment).toString().substring(0,8));
+            if (shipments.length() > 0) detail = msg("shipments",shipments.toString()) + "  ·  " + detail;
+            int pos = first + (i - offset) * 36;
             card(x, pos, w, 32, id, name, detail, BRASS, name + "\n" + detail, () -> {});
         }
         int half = (w - 5) / 2;
@@ -803,13 +988,21 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
         if (page == Page.QUOTE) return msg("expires", Math.max(0, (validUntil - Util.getMillis() + 999) / 1000));
         if (page == Page.ORDER || page == Page.ORDERS) return msg("automatic");
         if (catalog.contains("Enabled") && !catalog.getBoolean("Enabled")) return issue("master_paused");
-        if (page == Page.CART) return msg("estimate_hint");
+        if (page == Page.CART) {
+            if (!unavailable.isEmpty()) return msg("missing_hint");
+            if (shortfall > 0) return msg("shortfall",shortfall);
+            return cart.size() == 0 ? "" : msg(w < 410 ? "compact_hint" : "estimate_hint");
+        }
+        if (page == Page.CATALOG && wanted) return msg("wanted_hint");
         if (page == Page.ITEM) return msg(volume ? "volumes_hint" : "quantity_hint");
         return msg("rail");
     }
 
     @Override public void render(GuiGraphics g, int mx, int my, float partialTick) {
         background(g, width, height);
+        if (page == Page.CATALOG && w >= 410) LogisticsGlyph.SEARCH.draw(g, x + 1, top + 2, 0);
+        long now = Util.getMillis();
+        boolean reduced = reducedMotion();
         Component hover = null;
         if (page == Page.ITEM) {
             surface(g, x, chartY, w, chartH, PANEL);
@@ -827,18 +1020,59 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
         for (var card : cards) {
             var target = card.target;
             int left = target.getX(), pos = target.getY(), cw = target.getWidth(), ch = target.getHeight();
-            boolean over = target.isMouseOver(mx, my) || target.isFocused();
-            surface(g, left, pos, cw, ch, over && target.active ? RAISED : PANEL);
-            if (over && target.active) g.fill(left, pos + 1, left + 2, pos + ch - 1, ACCENT);
-            int content = left + 7;
+            boolean over = target.isMouseOver(mx, my);
+            float amount = target.emphasis(over || target.isFocused(), now, reduced);
+            boolean inCart = page == Page.CATALOG && cart.count(card.icon) > 0;
+            int base = inCart ? blend(PANEL, TEAL, .075f) : PANEL;
+            surface(g, left, pos, cw, ch, blend(base, ACCENT, amount * .11f));
+            if (amount > .01f || inCart || target.isFocused()) {
+                int half = (int)((ch / 2 - 4) * (inCart || target.isFocused() ? 1 : amount));
+                g.fill(left, pos + ch / 2 - half, left + 2, pos + ch / 2 + half, inCart ? TEAL : ACCENT);
+            }
+            int content = left + (cw >= 195 ? 11 : 7);
             if (!card.icon.isEmpty()) {
-                g.renderItem(icon(card.icon), content, pos + (ch - 16) / 2);
-                content += 23;
+                int lift = reduced ? 0 : Math.round(amount * 2);
+                g.renderItem(icon(card.icon), content, pos + (ch - 16) / 2 - lift);
+                content += cw >= 195 ? 27 : 23;
             }
             int room = cw - (content - left) - 6;
-            g.drawString(font, fit(card.name, room), content, pos + ch / 2 - 10, target.active ? TEXT : MUTED, false);
-            g.drawString(font, fit(card.detail, room), content, pos + ch / 2 + 2, card.color, false);
-            if (target.isMouseOver(mx, my)) hover = Component.literal(card.hint);
+            var entry = orderCards.get(target);
+            if (entry != null) {
+                int ty = pos + ch / 2 - 17;
+                String date = DATE.format(Instant.ofEpochMilli(entry.getLong("Created")));
+                String progress = orderProgress(entry);
+                boolean wide = font.width(date) + font.width(card.name) + 12 < room;
+                if (wide) g.drawString(font,date,content+room-font.width(date),ty,MUTED,false);
+                g.drawString(font, fit(card.name,room),content,ty,card.color,false);
+                g.drawString(font, fit(card.detail,room),content,ty+12,TEXT,false);
+                String note = "BLOCKED".equals(entry.getString("Status"))
+                        ? orderAdvice(entry) : wide ? progress : date + "  ·  " + progress;
+                if (entry.getBoolean("Waiting") && !"DELIVERED".equals(entry.getString("Status")))
+                    note = text("desk.ready") + "  ·  " + note;
+                g.drawString(font,fit(note,room),content,ty+24,MUTED,false);
+                if (entry.contains("Delivered") && units(entry)>0) {
+                    int fill = (int)(room * Math.clamp((double)entry.getInt("Delivered") / units(entry),0,1));
+                    g.fill(content,pos+ch-3,content+room,pos+ch-2,EDGE);
+                    g.fill(content,pos+ch-3,content+fill,pos+ch-2,card.color);
+                }
+            } else {
+                g.drawString(font, fit(card.name, room), content, pos + ch / 2 - 10, target.active ? TEXT : MUTED, false);
+                g.drawString(font, fit(card.detail, room), content, pos + ch / 2 + 2, card.color, false);
+            }
+            if (over && target.showHint(now)) {
+                if (catalogSummary == null || hasShiftDown() || font.width(card.name) > room) {
+                    hover = Component.literal(card.hint);
+                } else {
+                    // Keep the grid clear while browsing. Put metadata beside the page counter.
+                    int start = catalogSummary.x + font.width(catalogSummary.text) + 12;
+                    int end = catalogSummary.x + catalogSummary.width;
+                    String info = card.hint.substring(card.hint.indexOf('\n') + 1).replace("\n", "  ·  ");
+                    int infoWidth = font.width(info);
+                    if (infoWidth <= end - start)
+                        g.drawString(font, info, end - infoWidth, catalogSummary.y, MUTED, false);
+                    else hover = Component.literal(card.hint);
+                }
+            }
         }
         String count = rows > visible ? (offset + 1) + "–" + Math.min(rows, offset + visible) + " / " + rows : "";
         int side = count.isEmpty() ? 0 : font.width(count) + 10;

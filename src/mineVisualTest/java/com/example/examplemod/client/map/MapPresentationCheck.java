@@ -371,6 +371,7 @@ public final class MapPresentationCheck {
     }
 
     public static void main(String[] args) throws java.io.IOException {
+        AtlasLayerCheck.run();
         BattleTimelineCheck.run();
         EstateMapLayerCheck.run();
         checkMarkerFootprints("place_markers.png", 1, AtlasPlaceIcon.values().length);

@@ -246,6 +246,34 @@ class ServerTests(Fixtures):
         super().setUp()
         self.initial_server()
 
+    def test_large_economy_headers(self):
+        import gzip
+        import struct
+
+        economy = self.root / 'createcityexpansioncore_economy.dat'
+        shipments = self.root / 'ccec_cargo_shipments.dat'
+        other = self.root / 'ccec_public_fleet.dat'
+        prefix = b'\x0a\x00\x00\x0a\x00\x04data\x09\x00\x03Log\x01'
+        count = 1_000_001
+        data = (prefix + struct.pack('>i', count) + bytes(count)
+                + b'\x03\x00\x07Version\x00\x00\x00\x05\x00\x00')
+        compressed = gzip.compress(data)
+        for ledger in (economy, shipments):
+            ledger.write_bytes(compressed)
+            self.assertEqual(server.saved_versions(ledger, ['Version']), {'Version': 5})
+        other.write_bytes(compressed)
+        with self.assertRaisesRegex(RuntimeError, 'Invalid SavedData NBT list'):
+            server.saved_versions(other, ['Version'])
+        for invalid, reason in [
+                (prefix + struct.pack('>i', 4_000_001), 'Invalid SavedData NBT list'),
+                (b'\x0a\x00\x00' * 66 + bytes(66), 'nesting/item limit'),
+                (data[:-1], 'Truncated SavedData'),
+                (data + b'!', 'Trailing SavedData')]:
+            for ledger in (economy, shipments):
+                ledger.write_bytes(invalid)
+                with self.assertRaisesRegex(RuntimeError, reason):
+                    server.saved_versions(ledger, ['Version'])
+
     def test_dry_run_no_service_actions_no_production_files(self):
         adapter = FakeSystemd()
         archive = self.server_archive()
@@ -267,6 +295,30 @@ class ServerTests(Fixtures):
         adapter.running = False
         with self.assertRaisesRegex(RuntimeError, 'not ready'):
             server.deploy(self.root, archive, 'alpha-9.0.1', plan['planSha256'], adapter=adapter)
+
+    def test_maintenance_window(self):
+        adapter = FakeSystemd()
+        archive = self.server_archive()
+        plan = server.deploy(self.root, archive, 'alpha-9.0.1', None, dry_run=True)
+        clock = [1800000000]
+
+        def advance(seconds):
+            self.assertFalse(adapter.running)
+            self.assertEqual(adapter.events, ['stop/save'])
+            self.assertGreater(seconds, 0)
+            self.assertLessEqual(seconds, 30)
+            clock[0] += seconds
+
+        with patch.object(server.time, 'time', lambda: clock[0]), patch.object(server.time, 'sleep', advance):
+            for invalid in [clock[0], clock[0] + 3601]:
+                with self.assertRaises(RuntimeError):
+                    server.deploy(self.root, archive, 'alpha-9.0.1', plan['planSha256'], adapter=adapter, start_at=invalid)
+            self.assertEqual(adapter.events, [])
+            report = server.deploy(self.root, archive, 'alpha-9.0.1', plan['planSha256'], adapter=adapter,
+                                   start_at=clock[0] + 3471)
+        self.assertEqual(clock[0], 1800003471)
+        self.assertEqual(report['status'], 'DEPLOYED')
+        self.assertEqual(adapter.events, ['stop/save', 'start', 'Done'])
 
     def test_deploy_backup_before_apply_done_and_files_only_rollback(self):
         adapter = FakeSystemd()

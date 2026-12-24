@@ -10,6 +10,7 @@
     "ItemFeCapabilityMixin",
     "FeStorageMixin",
     "EeFeConverterMixin",
+    "EeWireLifetimeMixin",
     "TfmgFeBlocksMixin",
     "TfmgNetworkMixin",
     "TfmgCableEndpointMixin",

@@ -3,6 +3,25 @@ package com.example.examplemod.client.logistics;
 /** Standalone geometry checks. No Minecraft runtime required. */
 public final class CargoMarketLayoutCheck {
     public static void main(String[] args) {
+        // The store returns 24 products. At the reference GUI scale all must fit.
+        var catalog = StoreGrid.fit(780, 380);
+        require(catalog.columns() == 3 && catalog.step() * 8 <= 380);
+        for (int width = 302; width <= 780; width++) {
+            for (int height : new int[]{116, 180, 239, 240, 319, 320, 365, 380}) {
+                var grid = StoreGrid.fit(width, height);
+                require(grid.start(0, width) == 0 && grid.step() >= 34);
+                int last = 0;
+                for (int column = 0; column < grid.columns(); column++) {
+                    int left = grid.start(column, width);
+                    require(column == 0 || left - last == grid.gap());
+                    last = grid.start(column + 1, width) - grid.gap();
+                    require(last - left >= 145);
+                }
+                require(last == width);
+                int visible = (height + 3) / grid.step();
+                require(visible >= 1 && visible * grid.step() - 4 <= height);
+            }
+        }
         int variants = 0;
         for (var page : CargoMarketLayout.Page.values()) {
             for (int w : new int[]{320, 382, 427, 512, 640, 854, 1920}) {

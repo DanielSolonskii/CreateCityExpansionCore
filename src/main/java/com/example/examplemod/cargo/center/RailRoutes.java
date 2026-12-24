@@ -20,7 +20,12 @@ public final class RailRoutes {
     private RailRoutes() {}
     public record Node(String dimension,double x,double y,double z){
         static Node of(TrackNode n){var p=n.getLocation().getLocation();return new Node(n.getLocation().dimension.location().toString(),p.x,p.y,p.z);}
-        TrackNode resolve(TrackGraph g){return g.locateNode(new TrackNodeLocation(x,y,z).in(ResourceKey.create(Registries.DIMENSION,ResourceLocation.parse(dimension))));}
+        TrackNode resolve(TrackGraph g){
+            var location=new TrackNodeLocation(x,y,z).in(ResourceKey.create(Registries.DIMENSION,ResourceLocation.parse(dimension)));
+            // Create includes the pixel offset in getLocation(), but the constructor floors Y.
+            location.yOffsetPixels=(int)Math.round((y-Math.floor(y))*16);
+            return g.locateNode(location);
+        }
         CompoundTag save(){var t=new CompoundTag();t.putString("Dimension",dimension);t.putDouble("X",x);t.putDouble("Y",y);t.putDouble("Z",z);return t;}
         static Node load(CompoundTag t){return new Node(t.getString("Dimension"),t.getDouble("X"),t.getDouble("Y"),t.getDouble("Z"));}
     }
@@ -50,12 +55,50 @@ public final class RailRoutes {
     private static TravellingPoint copy(TravellingPoint point){return new TravellingPoint(point.node1,point.node2,point.edge,point.position,point.upsideDown);}
     public static Pose pose(Train train){var points=new ArrayList<TravellingPoint>();for(var carriage:train.carriages){var first=carriage.leadingBogey();var last=carriage.trailingBogey();if(first!=null){points.add(first.leading());points.add(first.trailing());}if(last!=null&&last!=first){points.add(last.leading());points.add(last.trailing());}}return new Pose(points);}
     static Pose pose(List<TravellingPoint> points){return new Pose(points);}
+
+    /**
+     * A wheel keeps its original edge when travelling backwards. The saved route,
+     * switch instructions and arrival proof all refer to the edge in travel order.
+     * Create samples the two Beziers independently, so even their lengths can differ.
+     */
+    static Segment movementSegment(TrackGraph graph,TrackEdge edge,double from,double to){
+        if(to<from){
+            var connections=graph.getConnectionsFrom(edge.node2);
+            var reverse=connections==null?null:connections.get(edge.node1);
+            if(reverse==null)return null;
+            double length=reverse.getLength(),physical=edge.getLength();
+            if(physical<=0||length<=0)return null;
+            // Mirror the curve parameter, not the number of blocks on the other edge.
+            if(physical==length){
+                from=length-from;
+                to=length-to;
+            }else{
+                from=(1-from/physical)*length;
+                to=(1-to/physical)*length;
+            }
+            edge=reverse;
+        }
+        return new Segment(Node.of(edge.node1),Node.of(edge.node2),from,to,RailGeometry.span(graph,edge,from,to));
+    }
+
     private static final class MeterPoint extends TravellingPoint {
         private final List<Segment> travelled=new ArrayList<>();
         MeterPoint(TravellingPoint source){super(source.node1,source.node2,source.edge,source.position,source.upsideDown);}
         @Override protected Double edgeTraversedFrom(TrackGraph graph,boolean forward,IEdgePointListener points,ITurnListener turns,double previous,double distance){
             Double blocked=super.edgeTraversedFrom(graph,forward,points,turns,previous,distance);double length=edge.getLength(),from=Math.clamp(previous,0,length),to=Math.clamp(blocked==null?position:blocked,0,length);
-            if(Math.abs(from-to)>1e-8){var a=Node.of(forward?node1:node2);var b=Node.of(forward?node2:node1);var span=RailGeometry.span(graph,edge,from,to);var next=new Segment(a,b,forward?from:length-from,forward?to:length-to,span);if(!travelled.isEmpty()){var last=travelled.getLast();if(last.a().equals(a)&&last.b().equals(b)&&Math.abs(last.to()-next.from())<.00001){travelled.set(travelled.size()-1,new Segment(a,b,last.from(),next.to(),new RailGeometry.Span(span.shape(),Math.min(last.span().from(),span.from()),Math.max(last.span().to(),span.to()))));return blocked;}}travelled.add(next);}
+            if(Math.abs(from-to)<=1e-8)return blocked;
+            var next=movementSegment(graph,edge,from,to);
+            if(next==null)throw new IllegalArgumentException("fleet_route_changed");
+            if(!travelled.isEmpty()){
+                var last=travelled.getLast();
+                if(last.a().equals(next.a())&&last.b().equals(next.b())&&Math.abs(last.to()-next.from())<.00001){
+                    var span=new RailGeometry.Span(next.span().shape(),Math.min(last.span().from(),next.span().from()),
+                            Math.max(last.span().to(),next.span().to()));
+                    travelled.set(travelled.size()-1,new Segment(last.a(),last.b(),last.from(),next.to(),span));
+                    return blocked;
+                }
+            }
+            travelled.add(next);
             return blocked;
         }
     }
@@ -70,8 +113,31 @@ public final class RailRoutes {
     private static Optional<Journey> advance(TrackGraph graph,Pose source,Path path,int[] work){
         var result=new Pose(source.wheels);boolean backwards=path.backwards();int leading=backwards?result.wheels.size()-1:0,step=backwards?-1:1;var lead=result.wheels.get(leading);var switches=new ArrayDeque<>(switches(graph,path));
         TravellingPoint.ITrackSelector select=(g,choices)->{if(switches.isEmpty())throw new IllegalArgumentException("fleet_route_changed");var expected=switches.removeFirst();var junction=choices.getFirst()?lead.node2:lead.node1;if(expected.getFirst()!=junction)throw new IllegalArgumentException("fleet_route_changed");return choices.getSecond().stream().filter(e->e.getKey()==expected.getSecond()).findFirst().orElseThrow(()->new IllegalArgumentException("fleet_route_changed"));};
-        double remaining=path.distance();while(remaining>1e-7){double distance=Math.min(1,remaining)*(backwards?-1:1);TravellingPoint ahead=null;for(int i=leading;i>=0&&i<result.wheels.size();i+=step){if(work[0]--<=0)throw new IllegalArgumentException("fleet_route_too_complex");var wheel=result.wheels.get(i);double actual=wheel.travel(graph,distance,ahead==null?select:wheel.follow(ahead));if(wheel.blocked||Math.abs(actual-distance)>.025)return Optional.empty();ahead=wheel;}remaining-=Math.abs(distance);}
-        if(!path.segments().isEmpty()){var last=path.segments().getLast();var a=last.a().resolve(graph);var b=last.b().resolve(graph);var edge=graph.getConnectionsFrom(a).get(b);if(edge==null||lead.edge.getPosition(graph,lead.position/lead.edge.getLength()).distanceTo(edge.getPosition(graph,last.to()/edge.getLength()))>.1)return Optional.empty();}
+        var last=path.segments().isEmpty()?null:path.segments().getLast();
+        var a=last==null?null:last.a().resolve(graph);
+        var b=last==null?null:last.b().resolve(graph);
+        double remaining=path.distance();
+        while(remaining>1e-7){
+            // Create approximates arc length on every Bezier step. Once on the final
+            // straight, drive the remaining distance to the station from the actual axle.
+            if(last!=null && switches.isEmpty() && !lead.edge.isTurn()
+                    && (backwards?lead.node2:lead.node1)==a && (backwards?lead.node1:lead.node2)==b){
+                double position=backwards?lead.edge.getLength()-lead.position:lead.position;
+                if(position<=last.to())remaining=last.to()-position;
+                if(remaining<=1e-7)break;
+            }
+            double distance=Math.min(1,remaining)*(backwards?-1:1);
+            TravellingPoint ahead=null;
+            for(int i=leading;i>=0&&i<result.wheels.size();i+=step){
+                if(work[0]--<=0)throw new IllegalArgumentException("fleet_route_too_complex");
+                var wheel=result.wheels.get(i);
+                double actual=wheel.travel(graph,distance,ahead==null?select:wheel.follow(ahead));
+                if(wheel.blocked||Math.abs(actual-distance)>.025)return Optional.empty();
+                ahead=wheel;
+            }
+            remaining-=Math.abs(distance);
+        }
+        if(last!=null){var edge=graph.getConnectionsFrom(a).get(b);if(edge==null||lead.edge.getPosition(graph,lead.position/lead.edge.getLength()).distanceTo(edge.getPosition(graph,last.to()/edge.getLength()))>.1)return Optional.empty();}
         var captured=((MeterPoint)result.wheels.getFirst()).travelled;double distance=captured.stream().mapToDouble(p->p.span().to()-p.span().from()).sum();if(Math.abs(distance-path.distance())>.15)return Optional.empty();return Optional.of(new Journey(path,new Path(path.destination(),backwards,captured,distance),result));
     }
     public static Optional<Path> between(MinecraftServer s,UUID from,UUID to,Train train,OwnerRef payer,String preference,long carrierRate){
@@ -115,8 +181,22 @@ public final class RailRoutes {
             for(var next:graph.getConnectionsFrom(state.b()).entrySet()){if(next.getKey()==state.a()||!edge.canTravelTo(next.getValue()))continue;var key=new State(state.b(),next.getKey());if(cost>=best.getOrDefault(key,Double.POSITIVE_INFINITY))continue;best.put(key,cost);q.add(new Candidate(key,0,path,distance,cost,c.backwards()));}
         }return Optional.ofNullable(winner);
     }
-    public static boolean valid(MinecraftServer s,Path path){var station=CargoRailConnections.station(s,path.destination());if(station==null)return false;for(var segment:path.segments()){
-        var a=segment.a().resolve(station.graph());var b=segment.b().resolve(station.graph());if(a==null||b==null)return false;var e=station.graph().getConnectionsFrom(a).get(b);if(e==null||segment.to()>e.getLength()+.01||!RailGeometry.span(station.graph(),e,segment.from(),segment.to()).equals(segment.span()))return false;}return true;}
+    public static boolean valid(MinecraftServer s,Path path){
+        var station=CargoRailConnections.station(s,path.destination());
+        return station!=null && validOnGraph(station.graph(),path);
+    }
+    static boolean validOnGraph(TrackGraph graph,Path path){
+        for(var segment:path.segments()){
+            var a=segment.a().resolve(graph);
+            var b=segment.b().resolve(graph);
+            if(a==null||b==null)return false;
+            var connections=graph.getConnectionsFrom(a);
+            var edge=connections==null?null:connections.get(b);
+            if(edge==null||segment.to()>edge.getLength()+.01
+                    ||!RailGeometry.span(graph,edge,segment.from(),segment.to()).equals(segment.span()))return false;
+        }
+        return true;
+    }
     public static DiscoveredPath nativePath(MinecraftServer s,Train train,Path approved){
         var actual=fromTrain(s,train,approved.destination(),OwnerRef.player(train.owner),"FASTEST",0,approved).orElse(null);if(actual==null)return null;
         return nativeInstructions(train.graph,actual,CargoRailConnections.station(s,approved.destination()).station());
@@ -126,8 +206,12 @@ public final class RailRoutes {
     }
     private static List<Couple<TrackNode>> switches(TrackGraph graph,Path actual){
         var switches=new ArrayList<Couple<TrackNode>>();TrackEdge prior=null;TrackNode previous=null;
-        for(var segment:actual.segments()){var a=segment.a().resolve(graph);var b=segment.b().resolve(graph);var edge=graph.getConnectionsFrom(a).get(b);
-            if(prior!=null){int options=0;for(var choice:graph.getConnectionsFrom(a).entrySet())if(choice.getKey()!=previous&&prior.canTravelTo(choice.getValue()))options++;if(options>1)switches.add(Couple.create(a,b));}prior=edge;previous=a;}
+        for(var segment:actual.segments()){
+            var a=segment.a().resolve(graph);var b=segment.b().resolve(graph);
+            var connections=a==null?null:graph.getConnectionsFrom(a);
+            var edge=connections==null||b==null?null:connections.get(b);
+            if(edge==null)throw new IllegalArgumentException("fleet_route_changed");
+            if(prior!=null){int options=0;for(var choice:connections.entrySet())if(choice.getKey()!=previous&&prior.canTravelTo(choice.getValue()))options++;if(options>1)switches.add(Couple.create(a,b));}prior=edge;previous=a;}
         return switches;
     }
     public static ListTag geometry(MinecraftServer s,Path path,String phase){var result=new ListTag();var station=CargoRailConnections.station(s,path.destination());if(station==null)return result;var graph=station.graph();var book=com.example.examplemod.economy.EconomyManager.get(s.overworld()).roadTolls();

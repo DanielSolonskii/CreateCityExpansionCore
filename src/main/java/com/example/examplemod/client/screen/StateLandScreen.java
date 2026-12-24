@@ -34,6 +34,7 @@ final class StateLandScreen extends Screen {
     private final StateLandLayer borders;
     private final WarFrontPanel front;
     private final Map<CityPlot,String> privatePlots = new HashMap<>();
+    private final java.util.Set<CityPlot> nationalPrivate = new java.util.HashSet<>();
     private final List<Control> controls = new ArrayList<>();
     private record Control(Rect bounds, Runnable action) {}
     private Rect canvas, legend;
@@ -80,11 +81,23 @@ final class StateLandScreen extends Screen {
 
     private void collectPrivatePlots() {
         privatePlots.clear();
+        nationalPrivate.clear();
+        var ownCities=new java.util.HashSet<UUID>();
+        var snapshot=borders.snapshot();
+        if (snapshot!=null && snapshot.ownState()!=null)
+            for (var area:snapshot.cities()) if (snapshot.ownState().equals(area.stateId())) {
+                ownCities.add(area.cityId());
+                nationalPrivate.addAll(area.plots());
+            }
         for (var peer : map.planningTerritories())
             for (var cell : peer.plots()) privatePlots.put(cell,peer.name());
         for (var city : CityPublicDirectory.estateCities(map.dimensionId()))
             for (var estate : city.estates())
-                for (var cell : estate.plots()) privatePlots.put(cell,estate.name());
+                for (var cell : estate.plots()) {
+                    privatePlots.put(cell,estate.name());
+                    if (ownCities.contains(city.id()) && cell.dimension().equals(map.dimensionId()))
+                        nationalPrivate.add(cell);
+                }
     }
 
     @Override public void tick() {
@@ -118,8 +131,17 @@ final class StateLandScreen extends Screen {
     private void select(CityPlot target) {
         if (target==null || anchor==null || target.equals(end)) return;
         end=target;
-        selection=StateLandGeometry.rectangle(anchor,end);
-        issue=selection.isEmpty() ? "limit" : "";
+        var skip=new java.util.HashSet<>(nationalPrivate);
+        if (mode==Action.CLAIM && borders.own()!=null) skip.addAll(borders.own().plots());
+        selection=StateLandGeometry.rectangle(anchor,end,skip);
+        issue="";
+        if (selection.isEmpty()) {
+            long area=(Math.abs((long)anchor.plotX()-end.plotX())+1)*(Math.abs((long)anchor.plotZ()-end.plotZ())+1);
+            issue=area<=skip.size() && skip.stream().filter(p->
+                    p.plotX()>=Math.min(anchor.plotX(),end.plotX()) && p.plotX()<=Math.max(anchor.plotX(),end.plotX())
+                    && p.plotZ()>=Math.min(anchor.plotZ(),end.plotZ()) && p.plotZ()<=Math.max(anchor.plotZ(),end.plotZ())).count()==area
+                    ? "included":"limit";
+        }
     }
 
     private String problem() {
@@ -268,6 +290,8 @@ final class StateLandScreen extends Screen {
                         g.fill(canvas.x(),p,canvas.right(),p+1,0x3cfff0bf);
                     }
                 }
+                if (!borders.hidden() && borders.own()!=null && !front.open())
+                    for (var plot:nationalPrivate) mark(g,plot,CityColors.argb(borders.own().color(),115));
                 int ink=problem().isEmpty() ? mode==Action.CLAIM ? SUCCESS : ACCENT : WARNING;
                 for (var plot : selection) mark(g,plot,ink);
                 if (hovered!=null) mark(g,hovered,0xffffefbf);

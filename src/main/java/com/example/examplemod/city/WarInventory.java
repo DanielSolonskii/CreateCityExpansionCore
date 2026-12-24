@@ -39,6 +39,6 @@ public final class WarInventory {
         WarService.book(dead.getServer()).casualty(dead.getUUID(),killer==null?null:killer.getUUID(),
                 source.getDirectEntity()!=null && "createbigcannons".equals(
                 net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(source.getDirectEntity().getType()).getNamespace()),
-                System.currentTimeMillis());
+                System.currentTimeMillis(),killer==null?"":killer.getGameProfile().getName());
     }
 }

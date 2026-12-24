@@ -1,4 +1,5 @@
 package com.example.examplemod.client.map;
+import com.example.examplemod.client.WarIntelClient;
 
 import com.example.examplemod.city.CityColors;
 import com.example.examplemod.city.CityPlot;
@@ -105,6 +106,7 @@ public final class WarFrontOverlay {
     }
     public Set<CityPlot> candidates(Battle b) {
         if (b==null || !synced() || !b.involves(view.own())) return Set.of();
+        if (b.dominance()!=null && view.own().equals(b.dominance().issuer())) return Set.of();
         var shape=shape(b);
         return b.a().equals(view.own()) ? shape.second() : shape.first();
     }
@@ -124,35 +126,46 @@ public final class WarFrontOverlay {
     }
 
     void paint(GuiGraphics g, CityMapPanel map,boolean editor) {
-        paint(g,map,editor,false);
+        paint(g,map,editor,null);
     }
 
     /** Political colours already represent legal ownership. Only occupation changes the fill. */
     public void paintPolitical(GuiGraphics g, CityMapPanel map) {
-        paint(g,map,true,true);
+        paintPolitical(g,map,new PoliticalLayers());
     }
 
-    private void paint(GuiGraphics g, CityMapPanel map,boolean editor,boolean political) {
+    public void paintPolitical(GuiGraphics g, CityMapPanel map, PoliticalLayers layers) {
+        if (layers.front || layers.occupation || layers.candidates) paint(g,map,true,layers);
+    }
+
+    private void paint(GuiGraphics g, CityMapPanel map,boolean editor, PoliticalLayers layers) {
         if (view==null || !view.dimension().equals(map.dimensionId())) return;
+        boolean political=layers!=null;
         long now=WarClient.now();
         boolean motion=!map.reducedMotion();
         int shift=motion ? (int)((now/125)%8) : 0;
-        for (var c:occupations.values()) control(g,map,c,false);
+        if (!political || layers.occupation) for (var c:occupations.values()) control(g,map,c,false);
         for (var b:live) {
             var shape=shape(b);
             boolean paused=b.phase()==Phase.PAUSED || b.field().waiting();
-            for (var c:shape.cells().values())
+            if (!political || layers.occupation) for (var c:shape.cells().values())
                 if (!political || !c.owner().equals(c.controller())) control(g,map,c,true);
-            if (b.phase()==Phase.READY || b.phase()==Phase.PREPARE && editor) {
+            if ((!political || layers.candidates) && (b.phase()==Phase.READY || b.phase()==Phase.PREPARE && editor)) {
                 for (var plot:candidates(b)) eligible(g,map,plot);
             }
-            for (var edge:shape.edges()) front(g,map,edge,paused?0xffafa89b:EMBER,paused ? 0 : shift);
+            if (!political || layers.front)
+                for (var edge:shape.edges()) front(g,map,edge,paused?0xffafa89b:EMBER,paused ? 0 : shift);
         }
         if (!editor) markers(g,map);
     }
 
     /** In the atlas tool render above player icons so the crowd cannot cover the timer. */
     public void markers(GuiGraphics g,CityMapPanel map) {
+        markers(g,map,null);
+    }
+
+    public void markers(GuiGraphics g,CityMapPanel map, PoliticalLayers layers) {
+        if (layers!=null && !layers.front) return;
         if (view==null || !view.dimension().equals(map.dimensionId())) return;
         long now=WarClient.now();
         boolean motion=!map.reducedMotion() && now-view.updated()<BattleTimeline.STALE;
@@ -167,7 +180,49 @@ public final class WarFrontOverlay {
         }
         for (var b:live) {
             var plot=b.target();
-            if (plot!=null && map.dimensionId().equals(plot.dimension())) target(g,map,b,now,motion);
+            var d=b.dominance();
+            if(d!=null && (layers==null || layers.capitals) && map.zoom()*CityPlot.PLOT_SIZE>=12) {
+                for(var side:List.of(d.first(),d.second())) for(var seat:side.centers()) {
+                    if(seat.equals(plot) || !map.dimensionId().equals(seat.dimension())) continue;
+                    boolean capital=seat.equals(side.capital());
+                    if(!capital && map.zoom()*CityPlot.PLOT_SIZE<20) continue;
+                    int x=map.worldToScreenX(seat.centerX()),y=map.worldToScreenY(seat.centerZ());
+                    if(x<map.viewportLeft() || x>=map.viewportRight() || y<map.viewportTop() || y>=map.viewportBottom()) continue;
+                    // Wartime seats stay in place even after the civilian government moves.
+                    int ink=capital?0xffffcc65:PAPER;
+                    g.fill(x-5,y-5,x+6,y+5,0xeb211912);
+                    g.fill(x-4,y,x+5,y+3,ink);
+                    g.fill(x-4,y-2,x-2,y,ink);
+                    g.fill(x+3,y-2,x+5,y,ink);
+                    g.fill(x-1,y-(capital?4:2),x+2,y,ink);
+                    if(!capital) g.fill(x,y+1,x+1,y+3,0xff211912);
+                }
+            }
+            if (plot!=null && map.dimensionId().equals(plot.dimension())) {
+                if (layers!=null && b.involves(view.own())) pointToFront(g,map,plot);
+                target(g,map,b,now,motion);
+            }
+        }
+    }
+
+    /** Clip the ray from the viewport centre to the active battle to a small inset. */
+    private static void pointToFront(GuiGraphics g, CityMapPanel map, CityPlot plot) {
+        double x=map.worldToScreenXExact(plot.centerX()), y=map.worldToScreenZExact(plot.centerZ());
+        double cx=(map.viewportLeft()+map.viewportRight())*.5, cy=(map.viewportTop()+map.viewportBottom())*.5;
+        double w=cx-map.viewportLeft(), h=cy-map.viewportTop(), dx=x-cx, dy=y-cy;
+        double r=map.zoom()*CityPlot.PLOT_SIZE/2;
+        if (w<18 || h<18 || (Math.abs(dx)<w+r && Math.abs(dy)<h+r)) return;
+        double scale=1/Math.max(Math.abs(dx)/(w-11),Math.abs(dy)/(h-11));
+        int ax=(int)Math.round(cx+dx*scale), ay=(int)Math.round(cy+dy*scale);
+        g.fill(ax-8,ay-8,ax+9,ay+9,INK);
+        g.renderOutline(ax-8,ay-8,17,17,EMBER);
+        double len=Math.hypot(dx,dy);
+        for (int i=0;i<7;i++) {
+            for (int side=-1;side<=1;side+=2) {
+                int px=ax+(int)Math.round(((4-i)*dx-side*i*dy)/len);
+                int py=ay+(int)Math.round(((4-i)*dy+side*i*dx)/len);
+                g.fill(px-1,py-1,px+1,py+1,PAPER);
+            }
         }
     }
 
@@ -258,6 +313,8 @@ public final class WarFrontOverlay {
         boolean contested=b.defenders()>0;
         int hue=paused ? 0xffc7bcac : contested ? EMBER : color(b.turn());
         g.fill(x-r,y-r,x+r,y+r,CityColors.argb(hue&0xffffff,86+12*pulse));
+        var intel=WarIntelClient.get(view,b);
+        if(!paused && b.involves(view.own()))WarIntelArt.fog(g,x,y,r,intel);
         g.renderOutline(x-r-1,y-r-1,r*2+2,r*2+2,INK);
         g.renderOutline(x-r,y-r,r*2,r*2,hue);
         if (contested && !paused) g.renderOutline(x-r-3,y-r-3,r*2+6,r*2+6,PAPER);
@@ -288,6 +345,7 @@ public final class WarFrontOverlay {
         g.fill(ax+4,ay,ax+arm+1,ay+1,PAPER);
         g.fill(ax,ay-arm,ax+1,ay-3,PAPER);
         g.fill(ax,ay+4,ax+1,ay+arm+1,PAPER);
+        if(!paused)WarIntelArt.markers(g,map,p,intel,false,motion);
         if (map.viewportRight()-map.viewportLeft()<84 || map.viewportBottom()-map.viewportTop()<52) return;
         var font=Minecraft.getInstance().font;
         boolean rally=paused && b.battleEnds()>0;
@@ -301,12 +359,13 @@ public final class WarFrontOverlay {
             if(motion && b.field().waiting() && (now/550)%2==0)hue=PAPER;
         }
         String crews=Component.translatable("gui.createcityexpansioncore.war_front.crew_badge",
-                b.attackers(),b.defenders()).getString();
+                WarIntelClient.forces(view,b,true),WarIntelClient.forces(view,b,false)).getString();
         if (font.width(time)+font.width(crews)+15>map.viewportRight()-map.viewportLeft()-3) crews="";
         int w=font.width(time)+font.width(crews)+15;
         if (w>map.viewportRight()-map.viewportLeft()-3) return;
         int lx=Math.clamp(x-w/2,map.viewportLeft()+1,map.viewportRight()-w-1);
         int ly=BattleTimeline.badgeTop(y,r,map.viewportTop(),map.viewportBottom());
+        map.labels().reserve(lx-1,ly-1,w+2,16);
         g.fill(lx,ly,lx+w,ly+14,INK);
         g.fill(lx,ly,lx+2,ly+14,hue);
         g.drawString(font,time,lx+5,ly+3,PAPER,false);

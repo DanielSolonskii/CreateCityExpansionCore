@@ -97,7 +97,7 @@ public final class WarHudFixtures {
             default -> "";
         };
         boolean pause=mode.equals("link") || id.endsWith("paused") || id.endsWith("rally");
-        boolean defence=id.endsWith("disputed") || id.endsWith("brief");
+        boolean defence=id.endsWith("disputed") || id.endsWith("brief") || id.equals("hud-scout");
         var dim=remote?Level.NETHER.location():player.level().dimension().location();
         var pos=remote?new net.minecraft.core.BlockPos(4375,68,-1125):player.blockPosition().offset(far?170:0,0,far?96:0);
         if(id.equals("hud-link") || id.equals("hud-alone"))pos=pos.offset(42,0,-36);
@@ -107,10 +107,20 @@ public final class WarHudFixtures {
             pos=new BlockPos(edge,pos.getY(),pos.getZ()+view.zSign()*3);
             plot=plot.offset(view.xSign(),0);
         }
+        if(id.equals("hud-lock") || id.equals("hud-go") || id.equals("hud-height")){
+            boolean locked=id.equals("hud-lock"),blocked=id.equals("hud-height");
+            WarHud.accept(new WarSignal(UUID.randomUUID(),Phase.ATTACK,true,"Медная республика","Северный союз",
+                    plot,blocked?pos.above(11):pos,"Медногорск",1,locked?1:0,167,locked?12:0,
+                    locked?"combat":blocked?"blocked":"last",-1,0,"",com.example.examplemod.city.WarIntel.NONE,
+                    new com.example.examplemod.city.WarStatus(blocked?"blocked":"last",0,!blocked,0,locked?12:0,true,
+                            blocked?5:0,locked?148:0,false,false)));
+            return;
+        }
         WarHud.accept(new WarSignal(UUID.randomUUID(),pause?Phase.PAUSED:Phase.ATTACK,!defence,
                 "Медная республика","Северный союз",plot,pos,"Медногорск",
                 far && defence?0:1,defence?3:0,defence?172:167,id.endsWith("rally")?114:mode.equals("joining")?7:mode.equals("combat")?16:mode.equals("link")?18:0,
                 !mode.isEmpty()?mode:id.endsWith("afk")?"idle":pause?id.endsWith("rally")?"rally":"waiting":remote?"remote":far?defence?"rescue":"elsewhere":defence?"defend":"last",
-                id.endsWith("brief")?3:-1,1,""));
+                id.endsWith("brief")?3:-1,1,"",id.equals("hud-scout")?
+                new com.example.examplemod.city.WarIntel(2,2,6,1,6,2,7,3):com.example.examplemod.city.WarIntel.NONE));
     }
 }

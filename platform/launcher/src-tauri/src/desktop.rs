@@ -183,11 +183,11 @@ pub fn notify(app: &AppHandle, notice: Notice) {
         return;
     }
     let (setting, title, message) = match notice {
-        Notice::Server => (Setting::Server, "Сервер снова в сети", "Можно возвращаться в Моржеград."),
+        Notice::Server => (Setting::Server, "Сервер снова в сети", "Можно подключаться к игре."),
         Notice::Friends => (Setting::Friends, "Друг в игре", "Загляните в список друзей в лаунчере."),
         Notice::Launcher => (Setting::Updates, "Обновление лаунчера готово", "Файлы скачаны и проверены."),
         Notice::Game => (Setting::Updates, "Сборка обновлена", "Можно запускать Minecraft."),
-        Notice::Ready => (Setting::Updates, "Всё готово к игре", "Запустите Minecraft из лаунчера."),
+        Notice::Ready => return,
     };
     #[cfg(windows)]
     if registry::read(setting).unwrap_or(false) {

@@ -6,6 +6,10 @@ import { QRCodeSVG } from "qrcode.react";
 import "../phone-verification.css";
 import { useOverlay } from "./useOverlay";
 
+function registrationClosed(error: unknown) {
+  return error instanceof AccountError && [400, 404, 409, 410].includes(error.status);
+}
+
 export function RegisterModal({ open, onClose, onLogin, onSuccess }: {
   open: boolean; onClose: () => void; onLogin: () => void; onSuccess: (username: string) => void;
 }) {
@@ -15,7 +19,7 @@ export function RegisterModal({ open, onClose, onLogin, onSuccess }: {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [registration, setRegistration] = useState<Registration | null>(null);
-  const [phase, setPhase] = useState<"form" | "pending" | "completed" | "expired">("form");
+  const [phase, setPhase] = useState<"form" | "pending" | "completed" | "expired" | "closed">("form");
   const [retry, setRetry] = useState(0);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const [leaving, setLeaving] = useState<"close" | "login" | null>(null);
@@ -57,10 +61,12 @@ export function RegisterModal({ open, onClose, onLogin, onSuccess }: {
         timer = setTimeout(() => void poll(), 3000);
       } catch (error) {
         if (controller.signal.aborted) return;
+        if (registrationClosed(error)) {
+          // Only a successful status response with state EXPIRED permits a restart.
+          setRegistration(null); setPhase("closed"); return;
+        }
         setError(errorMessage(error));
-        if (error instanceof AccountError && [400, 404, 410].includes(error.status)) {
-          setPhase("expired");
-        } else if (error instanceof AccountError && error.status === 429) {
+        if (error instanceof AccountError && error.status === 429) {
           timer = setTimeout(() => void poll(), 15000);
         }
       }
@@ -92,8 +98,12 @@ export function RegisterModal({ open, onClose, onLogin, onSuccess }: {
     try {
       const result = await accountApi.restart(registration, controller.signal);
       if (!controller.signal.aborted) { setRegistration(result); setPhase("pending"); }
-    } catch (failure) { if (!controller.signal.aborted) setError(errorMessage(failure)); }
-    finally { if (!controller.signal.aborted) setLoading(false); }
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (registrationClosed(failure)) {
+        setRegistration(null); setPhase("closed");
+      } else setError(errorMessage(failure));
+    } finally { if (!controller.signal.aborted) setLoading(false); }
   }
   async function copyCode() {
     if (!registration) return;
@@ -120,10 +130,11 @@ export function RegisterModal({ open, onClose, onLogin, onSuccess }: {
             {leaving === "close" ? "Закрыть без подтверждения" : "Перейти ко входу"}
           </button>
         </> : <>
-        <AccessSteps step={phase === "form" ? 0 : phase === "completed" ? 2 : 1}/>
-        <h2>{phase === "completed" ? "Аккаунт подтверждён" : phase === "form" ? "Создание аккаунта" : "Подтверждение в Telegram"}</h2>
+        <AccessSteps step={phase === "form" ? 0 : phase === "completed" || phase === "closed" ? 2 : 1}/>
+        <h2>{phase === "completed" ? "Аккаунт подтверждён" : phase === "closed" ? "Сеанс регистрации завершён" : phase === "form" ? "Создание аккаунта" : "Подтверждение в Telegram"}</h2>
         <p>{phase === "form" ? "Придумайте логин и пароль, затем подтвердите регистрацию в Telegram." :
           phase === "completed" ? "Telegram подтверждён. Теперь войдите с вашим логином и паролем." :
+          phase === "closed" ? "Новый код получить нельзя. Если вы подтвердили аккаунт в Telegram, войдите с логином и паролем. Если нет, обратитесь в поддержку." :
           phase === "expired" ? "Запросите новый код. Если вы уже подтвердили аккаунт, попробуйте войти." :
           "Откройте бота на телефоне и подтвердите регистрацию."}</p>
         {phase === "form" && <form onSubmit={submit}>
@@ -149,7 +160,8 @@ export function RegisterModal({ open, onClose, onLogin, onSuccess }: {
           <div className="login-error is-visible" role="alert">{error}</div>
           {registration && <button className="login-submit" disabled={loading} onClick={() => void restart()}>{loading ? "Обновляем…" : "Получить новый QR/код"}</button>}
         </>}
-        {phase !== "completed" && <button className="auth-switch" onClick={() => requestLeave("login")}>Уже зарегистрированы? <strong>Войти</strong></button>}
+        {phase === "closed" && <button className="login-submit" onClick={onLogin}>Перейти ко входу</button>}
+        {phase !== "completed" && phase !== "closed" && <button className="auth-switch" onClick={() => requestLeave("login")}>Уже зарегистрированы? <strong>Войти</strong></button>}
         <small className="login-note">Лаунчер не сохраняет пароль. Для входа используйте логин, который указали при регистрации.</small>
         </>}
       </section>

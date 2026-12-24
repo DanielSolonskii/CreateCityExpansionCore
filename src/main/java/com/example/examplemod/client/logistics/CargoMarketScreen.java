@@ -23,8 +23,10 @@ import static com.example.examplemod.client.logistics.LogisticsSkin.*;
 
 /** Merchant directory → goods → delivered prices. Only the server's quote screen can place an order. */
 final class CargoMarketScreen extends Screen implements CenterResponseScreen {
-    private static final int PAPER = 0xfff2eddd, FADED = 0xffc2bbab, GOLD = 0xffffce83, MINT = 0xffc6e8a0;
-    private static final int GRAPHITE = 0xff282722, OLIVE = 0xff36412d, BRONZE = 0xff503b26;
+    private static final int PAPER = TEXT, FADED = MUTED, GOLD = ACCENT, MINT = TEAL;
+    private static final int OLIVE = blend(PANEL, TEAL, .1f);
+    private CompoundTag hoverRow;
+    private long hoverSince;
     private final LogisticsCenterScreen parent;
     private final List<CompoundTag> products = new ArrayList<>(), offers = new ArrayList<>(), shops = new ArrayList<>();
     private final List<CompoundTag> warehouses = new ArrayList<>(), pickupPoints = new ArrayList<>();
@@ -455,9 +457,9 @@ final class CargoMarketScreen extends Screen implements CenterResponseScreen {
     }
 
     @Override public void render(GuiGraphics g, int mx, int my, float dt) {
-        g.fillGradient(0, 0, width, height, 0xff211e19, 0xff151614);
+        background(g, width, height);
         int x = layout.x(), w = layout.width();
-        surface(g, x, 8, w, 44, BRONZE);
+        surface(g, x, 8, w, 44, PANEL);
         if (view == Page.OFFERS) drawItem(g, product, x + 10, 18, 1.5f);
         else badge(g, x + 9, 17, view == Page.ADDRESSES ? 7 : 6, GOLD);
         int heading = w - 54 - switch (view) {
@@ -467,11 +469,16 @@ final class CargoMarketScreen extends Screen implements CenterResponseScreen {
         };
         String hint = marketHint();
         g.drawString(font, fit(headline(), heading), x + 43, 18, PAPER, false);
-        g.drawString(font, fit(hint, heading), x + 43, 33, GOLD, false);
+        g.drawString(font, fit(hint, heading), x + 43, 33, FADED, false);
         var list = rows();
         int limit = layout.maxScroll(list.size());
         scroll = Math.clamp(scroll, 0, limit);
         int hover = layout.hit(mx, my, scroll, list.size());
+        var current = hover < 0 ? null : list.get(hover);
+        if (hoverRow != current) {
+            hoverRow = current;
+            hoverSince = Util.getMillis();
+        }
         g.enableScissor(x, layout.top(), layout.right(), layout.bottom());
         int first = scroll / layout.step() * layout.columns();
         for (int i = first; i < list.size(); i++) {
@@ -502,7 +509,7 @@ final class CargoMarketScreen extends Screen implements CenterResponseScreen {
             g.drawString(font, fit(message, available), x + 86, height - 24, error.isEmpty() ? FADED : GOLD, false);
         }
         super.render(g, mx, my, dt);
-        if (hover >= 0) {
+        if (hover >= 0 && Util.getMillis() - hoverSince >= 320) {
             String tooltip = details(list.get(hover));
             g.renderTooltip(font, font.split(Component.literal(tooltip), Math.min(300, w - 24)), mx, my);
         } else if (mx >= x && mx < x + heading + 43 && my >= 8 && my < 52) {
@@ -524,12 +531,14 @@ final class CargoMarketScreen extends Screen implements CenterResponseScreen {
         boolean best = view == Page.OFFERS && i == 0 && row.contains("Total");
         boolean blocked = row.contains("Problem") || row.getBoolean("Unavailable");
         boolean selected = view == Page.ADDRESSES && destination.equals(row.getString("Value"));
-        int base = selected || best ? OLIVE : GRAPHITE;
+        int base = selected || best ? OLIVE : PANEL;
         float reveal = reducedMotion() ? 1 : CenterPresentation.ease(Util.getMillis() - entered - 24L * (i % layout.columns()), 180);
-        surface(g, x, y, w, layout.cardHeight(), blend(base, GOLD, hover && !blocked ? .13f : 0));
+        float amount = !hover || blocked ? 0 : reducedMotion() || row != hoverRow ? 1 :
+                CenterPresentation.ease(Util.getMillis() - hoverSince, 145);
+        surface(g, x, y, w, layout.cardHeight(), blend(base, GOLD, amount * .11f));
         if (selected || best || hover) {
-            int end = x + 8 + (int) ((w - 16) * reveal);
-            g.fill(x + 8, y + 1, end, y + 2, best || selected ? MINT : GOLD);
+            int end = y + 5 + (int) ((layout.cardHeight() - 10) * reveal);
+            g.fill(x, y + 5, x + 2, end, best || selected ? MINT : GOLD);
         }
         String name = row.getString("Name");
         switch (view) {
@@ -543,7 +552,7 @@ final class CargoMarketScreen extends Screen implements CenterResponseScreen {
                         x + 12, y + 48, w - 24, count > 0 ? MINT : FADED);
             }
             case PRODUCTS -> {
-                drawItem(g, row, x + 10, y + 12, 1.5f + (!reducedMotion() && hover ? .1f : 0));
+                drawItem(g, row, x + 10, y + 12 - (reducedMotion() ? 0 : Math.round(2 * amount)), 1.5f);
                 line(g, itemName(row).getString(), x + 41, y + 13, w - 49, PAPER);
                 line(g, market("offer_count", row.getInt("Offers")), x + 41, y + 28, w - 49, FADED);
                 line(g, market("from", row.getLong("Price")), x + 11, y + 51, w - 20, GOLD);

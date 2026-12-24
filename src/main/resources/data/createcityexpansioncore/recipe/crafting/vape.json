@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["G", "C", "R"],
+  "key": {
+    "G": { "item": "minecraft:glass_bottle" },
+    "C": { "item": "create:copper_sheet" },
+    "R": { "item": "minecraft:redstone" }
+  },
+  "result": { "id": "createcityexpansioncore:vape", "count": 1 }
+}

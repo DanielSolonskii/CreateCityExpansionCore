@@ -55,7 +55,7 @@ function TraySettings({ disabled, onSaving }: { disabled: boolean; onSaving: (va
       {row("server", "Сервер снова доступен")}
       {row("friends", "Друзья входят в игру", "Без имён игроков в уведомлении")}
       {row("updates", "Обновления готовы", "Для лаунчера и сборки Minecraft")}
-      <p className="settings-note">Уведомления приходят, пока лаунчер работает в фоне. Изменения применяются сразу.</p>
+      <p className="settings-note">Уведомления приходят в фоне. О входе друзей и доступности сервера сообщаем не чаще раза в 5 минут для каждого типа.</p>
       {error && <p className="settings-note" role="alert">{error}</p>}
     </section>
   </>;
@@ -71,6 +71,7 @@ export function SettingsPanel({ open, onClose, onRepair, busy = false }: {
   const [saved, setSaved] = useState<LauncherSettings | null>(null);
   const [draft, setDraft] = useState<LauncherSettings | null>(null);
   const [ram, setRam] = useState<MemoryInfo | null>(null);
+  const [folder, setFolder] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savingPresence, setSavingPresence] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -82,6 +83,10 @@ export function SettingsPanel({ open, onClose, onRepair, busy = false }: {
     let active = true;
     setSaved(null); setDraft(null); setRam(null); setMessage(""); setLoadError("");
     setMinimal(document.documentElement.dataset.motion === "minimal");
+    setFolder(null);
+    void launcherSettings.folderPath().then(path => {
+      if (active) setFolder(path);
+    }).catch(() => { if (active) setFolder(""); });
     void launcherSettings.memory().then(info => { if (active) setRam(info); }).catch(() => {
       if (active) setLoadError(current => current || "Не удалось определить объём памяти.");
     });
@@ -162,7 +167,15 @@ export function SettingsPanel({ open, onClose, onRepair, busy = false }: {
         <select aria-label="Разрешение" disabled={locked} value={draft ? draft.width + "x" + draft.height : "1280x720"} onChange={e => {
           const [width, height] = e.target.value.split("x").map(Number); change({ width, height });
         }}>{["1280x720","1600x900","1920x1080"].map(r => <option key={r} value={r}>{r.replace("x"," × ")}</option>)}</select></label></>}
-      <button className="setting-row" onClick={() => void launcherSettings.openFolder().catch(() => setMessage("Не удалось открыть папку игры."))}><FolderOpen size={18}/><span><strong>Папка игры</strong></span><span>Открыть</span></button>
+      <button className="setting-row" onClick={() => void launcherSettings.openFolder().catch(() => setMessage("Не удалось открыть папку игры."))}>
+        <FolderOpen size={18}/>
+        <span><strong>Папка игры</strong>
+          <small style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>
+            {folder === null ? "Определяем путь…" : folder || "Не удалось определить путь"}
+          </small>
+        </span>
+        <span>Открыть</span>
+      </button>
       {draft && <Switch label="Запускать игру после подготовки" disabled={locked} value={draft.autoStart !== false} onChange={() => change({ autoStart: !draft.autoStart })}/>}
       {draft && <Switch label="Быстрый запуск (экспериментальный)" disabled={locked}
         hint="ModernFix загружает модели по мере необходимости. Если пропадают текстуры, отключите режим и перезапустите игру."

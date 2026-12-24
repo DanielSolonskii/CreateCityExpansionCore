@@ -7,6 +7,7 @@ public final class SocialHubCheck {
     private static int count;private static void require(boolean v,String label){count++;if(!v)throw new AssertionError(label);}
     public static void main(String[] args){
         CommunityControlsCheck.run();
+        wallNotices();
         var groupInbox = new CommunityInbox();
         var ownerId = java.util.UUID.randomUUID();
         var roomId = java.util.UUID.randomUUID();
@@ -35,5 +36,49 @@ public final class SocialHubCheck {
         }
         require(CommunityInbox.load(new CompoundTag(),null).history(alice).isEmpty(),"old worlds need no migration and no invented historical events");
         System.out.println("PASS: "+count+" social hub inbox privacy, coalescing, persistence, paging and shared GUI geometry assertions");
+    }
+
+    private static void wallNotices() {
+        UUID owner = UUID.randomUUID(), first = UUID.randomUUID(), last = UUID.randomUUID();
+        UUID post = UUID.randomUUID(), other = UUID.randomUUID();
+        UUID oldComment = UUID.randomUUID(), latest = UUID.randomUUID();
+        var inbox = new CommunityInbox();
+        inbox.wallComment(owner, post, oldComment, owner, "Self", 0);
+        require(inbox.unread(owner) == 0, "no self-notification");
+        inbox.wallComment(owner, post, oldComment, first, "First", 1);
+        inbox.wallComment(owner, post, latest, last, "Last", 2);
+        inbox.wallComment(owner, post, latest, last, "Last", 2);
+        inbox.wallComment(owner, other, UUID.randomUUID(), first, "First", 3);
+        inbox.read(owner, oldComment);
+        require(inbox.unread(owner) == 2 && inbox.history(last).isEmpty(), "one unread per post and no stale acknowledgements");
+        inbox = CommunityInbox.load(inbox.save(new CompoundTag(), null), null);
+        var row = inbox.page(owner, 0).getCompound(1);
+        require(row.getUUID("Post").equals(post) && row.getUUID("Id").equals(latest)
+                && row.getUUID("Peer").equals(last) && row.getString("Kind").equals("wall_comment")
+                && !row.contains("Text") && !row.contains("Group") && !row.contains("Project"),
+                "only wall metadata survives save and paging");
+        var book = new com.example.examplemod.social.SocialBook();
+        for (boolean reverse : new boolean[]{true, false}) {
+            book.blocks.add(new com.example.examplemod.social.SocialBook.Edge(reverse ? last : owner, reverse ? owner : last));
+            var visible = inbox.visibleHistory(owner, book, e -> true);
+            require(visible.size() == 1 && visible.getFirst().post().equals(other), "blocked comments hidden in either direction");
+            book.blocks.clear();
+        }
+        require(inbox.visibleHistory(owner, book, e -> !e.id().equals(latest)).size() == 1, "deleted comments hidden");
+        inbox.read(owner, latest);
+        inbox = CommunityInbox.load(inbox.save(new CompoundTag(), null), null);
+        require(inbox.unread(owner) == 1 && inbox.history(owner).getLast().post().equals(post), "read receipts retain thread");
+        UUID reply = UUID.randomUUID();
+        inbox.wallComment(owner, post, reply, last, "Last", 4);
+        inbox.read(owner, latest);
+        require(inbox.unread(owner) == 2 && inbox.history(owner).getFirst().id().equals(reply),
+                "new activity reopens a read discussion");
+        var saved = inbox.save(new CompoundTag(), null);
+        var rows = saved.getList("Owners", Tag.TAG_COMPOUND).getCompound(0).getList("Events", Tag.TAG_COMPOUND);
+        rows.getCompound(0).remove("Post");
+        rows.getCompound(1).remove("Peer");
+        var restored = CommunityInbox.load(saved, null);
+        require(restored.history(owner).size() == 1 && restored.unread(owner) == 0,
+                "an incomplete wall reference cannot produce a stale notification");
     }
 }

@@ -16,14 +16,18 @@ import static com.example.examplemod.client.screen.WorldMapChrome.rounded;
 import static com.example.examplemod.client.screen.WorldMapChrome.fit;
 import static com.example.examplemod.client.screen.WorldMapChrome.WARNING;
 import static com.example.examplemod.alliance.AllianceBook.Action;
+import com.example.examplemod.client.screen.SocialHubIcons.Icon;
 
-/** One compact workspace; rows select, labelled buttons perform mutations. */
+/** State hall, founding projects and council decisions in the community hub. */
 public final class AllianceScreen extends Screen {
     private final Screen parent;private UUID initialCity,selected,candidate;private AllianceLayout layout;
     private CompoundTag state=new CompoundTag();private AllianceRequestPayload pending,lastRequest;
     private long requested,received,opened,searchAt;private String result="loading",form="";private int tab,scroll,sideScroll,contentHeight,sideHeight,page,color=0xD3A363,emblem;
     private long releaseAt,previousHold;
     private final Map<UUID,Double> voteProgress=new HashMap<>();
+    private static final int AGENDA=0, PROPOSE=1, ARCHIVE=2;
+    private int councilPage;
+    private UUID expanded;
     private final Set<UUID> trustedStates=new HashSet<>();
     private EditBox name,description,search,charter,amount;private boolean searchDirty;
     private Runnable confirm;private Component confirmation;private long confirmAt;private final List<Hit> hits=new ArrayList<>();
@@ -49,7 +53,8 @@ public final class AllianceScreen extends Screen {
 
     public static Component tr(String key,Object...args){return Component.translatable("gui.createcityexpansioncore.alliance."+key,args);}
     public static void accept(AllianceStatePayload payload){SocialScreen.acceptGroup(payload.data(),true);var s=SocialHubScreen.find(AllianceScreen.class,v->v.pending!=null&&payload.data().hasUUID("Request")&&v.pending.command().request().equals(payload.data().getUUID("Request")));if(s==null)return;
-        var action=s.pending.command().action();s.pending=null;s.received=net.minecraft.Util.getMillis();s.result=payload.data().getString("Result");if(s.result.equals("busy"))return;
+        var command=s.pending.command();
+        var action=command.action();s.pending=null;s.received=net.minecraft.Util.getMillis();s.result=payload.data().getString("Result");if(s.result.equals("busy"))return;
         boolean same=s.state.hasUUID("OwnAlliance") && payload.data().hasUUID("OwnAlliance")
                 && s.state.getUUID("OwnAlliance").equals(payload.data().getUUID("OwnAlliance"));
         if(!same || payload.data().getLong("DefenceHold")>0)s.releaseAt=0;
@@ -67,7 +72,16 @@ public final class AllianceScreen extends Screen {
             CommunityFx.sound(ok?"success":"error");
             if(ok){
                 s.form="";s.scroll=0;s.candidate=null;
-                if(s.result.equals("proposed"))s.tab=1;
+                if(s.result.equals("proposed")){s.tab=1;s.councilPage(AGENDA);}
+                if(action==Action.YES || action==Action.NO || action==Action.WITHDRAW){
+                    for(var raw:s.state.getList("CouncilHistory",10)){
+                        if(((CompoundTag)raw).getUUID("Id").equals(command.target())){
+                            s.councilPage(ARCHIVE);
+                            s.expanded=command.target();
+                            break;
+                        }
+                    }
+                }
             }
         }
         if(!s.member() || !s.founded() && s.tab>1)s.tab=0;
@@ -104,23 +118,26 @@ public final class AllianceScreen extends Screen {
             var f=new EditBox(font,r.x()+7,r.y()+7,r.width()-14,r.height()-8,tr(hint));f.setMaxLength(max);f.setBordered(false);f.setTextColor(TEXT);f.setHint(tr(hint));f.setFilter(v->AllianceBook.validText(v,max,true));f.setValue(value);addWidget(f);return f;}
     private void updateFields(){
         if(name==null)return;
-        name.setVisible(form.equals("create")||form.equals("rename"));
+        name.setVisible(form.equals("create")||form.equals("rename")||form.equals("found"));
+        charter.setY(layout.field(form.equals("found")?1:0).y()+7);
         description.setVisible(form.equals("create"));
         search.setVisible(choosingCity());
         amount.setVisible(enteringAmount());
-        charter.setVisible(writingCharter());
+        charter.setHint(tr(form.equals("resolution")?"resolution_hint":"charter_hint"));
+        charter.setVisible(writingCharter() || form.equals("resolution"));
         if(getFocused() instanceof EditBox f && !f.isVisible())setFocused(null);
     }
     private void request(Action action,UUID target,String text){
         if(pending!=null)return;
         var command=new AllianceBook.Command(UUID.randomUUID(),action,selected,
                 initialCity!=null&&action==Action.VIEW?initialCity:target,
-                alliance().getLong("Revision"),text,action==Action.CREATE?description.getValue():"",color,emblem);
+                alliance().getLong("Revision"),text,action==Action.CREATE?description.getValue():
+                        action==Action.FOUND?name.getValue().strip():"",color,emblem);
         pending=lastRequest=new AllianceRequestPayload(command,page);
         requested=net.minecraft.Util.getMillis();
         PacketDistributor.sendToServer(pending);
     }
-    private void view(UUID id){selected=id;initialCity=null;form="";tab=scroll=0;state.remove("Alliance");state.putBoolean("Member",false);updateFields();request(Action.VIEW,null,"");}
+    private void view(UUID id){selected=id;initialCity=null;form="";tab=0;councilPage(AGENDA);state.remove("Alliance");state.putBoolean("Member",false);updateFields();request(Action.VIEW,null,"");}
     @Override public void tick(){if(minecraft.player==null||minecraft.getConnection()==null){minecraft.setScreen(null);return;}long now=net.minecraft.Util.getMillis();AllianceClient.ensure();if(pending!=null&&now-requested>8000){pending=null;result="timeout";}
         if(pending==null&&confirm==null){if(searchDirty&&form.equals("invite")&&now-searchAt>400){searchDirty=false;request(Action.VIEW,null,search.getValue());}else if(form.isEmpty()&&!result.equals("timeout")&&now-received>3000)request(Action.VIEW,null,"");}}
     private float offset(){return 6*(1-CommunityFx.ease((net.minecraft.Util.getMillis()-opened)/180.0));}
@@ -177,6 +194,7 @@ public final class AllianceScreen extends Screen {
             final int next=i;
             if (accessible && !active) hits.add(new Hit(r,()->{
                 tab=next;
+                if(next==1)councilPage(AGENDA);
                 scroll=0;
                 form="";
                 candidate=null;
@@ -201,25 +219,13 @@ public final class AllianceScreen extends Screen {
         var subtitle=loaded ? tr(founded()?"state_count":"draft_count",alliance.getList("Cities",10).size()) : tr("subtitle");
         text(g,subtitle,58,31,textWidth,MUTED);
         if (form.isEmpty()) {
-            button(g,new AllianceLayout.Rect(right-217,16,101,25),WarScreen.tr("title"),
-                    () -> minecraft.setScreen(new WarScreen(minecraft.screen, founded() ? selected : null)),
-                    confirm==null && (pending==null || pending.command().action()==Action.VIEW),false,0,mx,my);
+            boolean free=confirm==null && (pending==null || pending.command().action()==Action.VIEW);
+            if(member() && council())
+                button(g,new AllianceLayout.Rect(right-218,16,120,25),tr("rename"),
+                        ()->showForm("rename"),confirm==null && pending==null,true,0,mx,my);
+            button(g,new AllianceLayout.Rect(right-92,16,85,25),WarScreen.tr("title"),
+                    () -> minecraft.setScreen(new WarScreen(minecraft.screen, founded() ? selected : null)),free,false,0,mx,my);
         }
-        // Two city banners meet at the seal. The animation never moves a click target.
-        int center=right-58;
-        long age=net.minecraft.Util.getMillis()-opened;
-        int span=Math.round(32*CommunityFx.ease(age/360.0));
-        if(span>0) g.fill(center-span,28,center+span,30,0xFFB69BCC);
-        for (int side=-1;side<=1;side+=2) {
-            int x=center+side*35;
-            int y=19+Math.round(7*(1-CommunityFx.ease((age-(side+1)*45)/260.0)));
-            g.fill(x-7,y,x+7,y+16,INSET);
-            g.fill(x-5,y+2,x+5,y+14,side<0 ? (0xFF000000|ink) : 0xFFB69BCC);
-            g.fill(x-8,y-1,x+8,y+1,0xFFFFCE83);
-            g.fill(x-3,y+14,x+3,y+17,side<0 ? (0xFF000000|ink) : 0xFFB69BCC);
-        }
-        rounded(g,center-10,18,21,21,6,SURFACE);
-        SocialHubIcons.Icon.ALLIANCE.draw(g,center-8,20,true,0);
     }
     private void clip(GuiGraphics g,AllianceLayout.Rect r){g.flush();var s=layout.screen(r,offset());g.enableScissor(s.x(),s.y(),s.right(),s.bottom());}
     private void unclip(GuiGraphics g){g.flush();g.disableScissor();}
@@ -244,7 +250,10 @@ public final class AllianceScreen extends Screen {
         int visible=body.height();scroll=Math.clamp(scroll,0,Math.max(0,contentHeight-visible));
         if(sideHeight>layout.sidebar().height())scrollbar(g,true,false,sideScroll,sideHeight);
         if(contentHeight>visible)scrollbar(g,false,false,scroll,contentHeight);
-        button(g,layout.sideFooter(0),tr("new"),()->{form="create";scroll=0;name.setValue("");description.setValue("");updateFields();setFocused(name);},pending==null&&owner()&&!state.hasUUID("OwnAlliance"),true,0,mx,my);
+        if(state.hasUUID("OwnAlliance")){
+            var home=state.getUUID("OwnAlliance");
+            button(g,layout.sideFooter(0),tr(state.getCompound("OwnSummary").getBoolean("Founded")?"home_country":"home_state"),()->view(home),pending==null,false,0,mx,my);
+        }else button(g,layout.sideFooter(0),tr("new"),()->{form="create";scroll=0;name.setValue("");description.setValue("");updateFields();setFocused(name);},pending==null&&owner(),true,0,mx,my);
         button(g,layout.sideFooter(1),tr("refresh"),()->request(Action.VIEW,null,""),pending==null,false,0,mx,my);
         boolean success=switch(result) {
             case "ok","loading","created","sent","left","voted","proposed","duplicate" -> true;
@@ -282,7 +291,19 @@ public final class AllianceScreen extends Screen {
         if(state.getInt("DirectoryTotal")>32){var r=layout.sideRow(i++,sideScroll);button(g,new AllianceLayout.Rect(r.x(),r.y(),60,25),Component.literal("‹"),()->{page=Math.max(0,page-1);request(Action.VIEW,null,"");},pending==null&&page>0,false,1,mx,my);button(g,new AllianceLayout.Rect(r.right()-60,r.y(),60,25),Component.literal("›"),()->{page++;request(Action.VIEW,null,"");},pending==null&&(page+1)*32<state.getInt("DirectoryTotal"),false,1,mx,my);}
         sideHeight=i*43+14;sideScroll=Math.clamp(sideScroll,0,Math.max(0,sideHeight-layout.sidebar().height()));
     }
-    private void sideRow(GuiGraphics g,int index,CompoundTag a,Component sub,double mx,double my){var r=layout.sideRow(index,sideScroll);panelRow(g,r,Component.literal(a.getString("Name")),sub,a.getUUID("Id").equals(selected),()->view(a.getUUID("Id")),1,mx,my);}
+    private void sideRow(GuiGraphics g,int index,CompoundTag a,Component sub,double mx,double my){
+        var r=layout.sideRow(index,sideScroll);
+        if(r.bottom()<=layout.sidebar().y() || r.y()>=layout.sidebar().bottom())return;
+        var id=a.getUUID("Id");
+        boolean active=id.equals(selected),over=confirm==null && r.contains(mx,my);
+        int rgb=a.getInt("Color");
+        rounded(g,r.x(),r.y(),r.width(),r.height(),5,StateHallArt.tint(rgb,active?.25f:over?.18f:.055f));
+        if(active)g.fill(r.x(),r.y()+7,r.x()+2,r.bottom()-7,0xff000000|rgb);
+        drawEmblem(g,r.x()+6,r.y()+7,24,rgb,a.getInt("Emblem"));
+        text(g,Component.literal(a.getString("Name")),r.x()+34,r.y()+8,r.width()-38,active?ACCENT:TEXT);
+        text(g,sub,r.x()+34,r.y()+22,r.width()-38,MUTED);
+        hits.add(new Hit(r,()->view(id),pending==null,1));
+    }
     private void empty(GuiGraphics g,double mx,double my) {
         if (state.isEmpty() || pending!=null && selected!=null) return;
         var b=layout.body();
@@ -329,17 +350,114 @@ public final class AllianceScreen extends Screen {
         return "—";
     }
 
+    private void goToSeat(CompoundTag city) {
+        var dim=net.minecraft.resources.ResourceLocation.tryParse(city.getString("SeatDimension"));
+        if(dim==null){openMap();return;}
+        var atlas=new PolishedWorldMapScreen(CityWorldMapSession.INSTANCE);
+        atlas.showStateSeat(new com.example.examplemod.city.CityPlot(dim,city.getInt("SeatX"),city.getInt("SeatZ")));
+        minecraft.setScreen(SocialHubScreen.retainMap(atlas));
+    }
+
+    private void district(GuiGraphics g,AllianceLayout.Rect r,CompoundTag city,double mx,double my){
+        if(r.bottom()<=layout.body().y() || r.y()>=layout.body().bottom())return;
+        boolean capital=alliance().hasUUID("Capital") && alliance().getUUID("Capital").equals(city.getUUID("Id"));
+        boolean jump=city.contains("SeatDimension");
+        boolean over=jump && confirm==null && r.contains(mx,my) && layout.body().contains(mx,my);
+        int rgb=alliance().getInt("Color");
+        rounded(g,r.x(),r.y(),r.width(),r.height(),5,over?StateHallArt.tint(rgb,.22f):INSET);
+        if(jump)StateHallArt.district(g,r.x()+4,r.y()+5,city,rgb,over);
+        else (capital?SocialHubIcons.Icon.OWNERSHIP:SocialHubIcons.Icon.CITY).draw(g,r.x()+12,r.y()+13,true,0);
+        int x=r.x()+(jump?49:35),w=r.right()-x-19;
+        text(g,Component.literal(city.getString("Name")),x,r.y()+6,w,capital?ACCENT:TEXT);
+        var sub=city.hasUUID("Representative")?tr("representative_name",
+                ClientPlayerNames.display(city.getUUID("Representative"),city.getString("RepresentativeName"))):Component.empty();
+        text(g,sub,x,r.y()+19,w,MUTED);
+        var type=capital?tr("capital"):tr("member_city");
+        if(jump){
+            var coord=tr("city_plots",city.getInt("PrivateCount"));
+            type=capital?type.copy().append(" · ").append(coord):coord;
+            SocialHubIcons.Icon.JUMP.draw(g,r.right()-20,r.y()+12,over,over && !CommunityFx.reduced?1:0);
+            hits.add(new Hit(r,()->goToSeat(city),true,2));
+        }
+        text(g,type,x,r.y()+30,w,capital?ACCENT:MUTED);
+    }
+
+    private void jumpTab(int target){
+        tab=target;
+        if(target==1)councilPage(AGENDA);
+        scroll=0;
+        candidate=null;
+        updateFields();
+        request(Action.VIEW,null,"");
+    }
+
+    private void shortcut(GuiGraphics g,AllianceLayout.Rect r,SocialHubIcons.Icon icon,Component title,
+                          Component value,Runnable run,double mx,double my){
+        boolean over=run!=null && confirm==null && r.contains(mx,my) && layout.body().contains(mx,my);
+        var bounds=new WorldMapUiLayout.Rect(r.x(),r.y(),r.width(),r.height());
+        float glow=hoverMotion.amount(bounds,over);
+        rounded(g,r.x(),r.y(),r.width(),r.height(),5,com.example.examplemod.client.map.DispatchMotion.tint(INSET,RAISED,glow));
+        icon.draw(g,r.x()+7,r.y()+5,over,glow);
+        text(g,title,r.x()+28,r.y()+9,r.width()-31,MUTED);
+        text(g,value,r.x()+9,r.y()+26,r.width()-15,over?TEXT:ACCENT);
+        if(run!=null)hits.add(new Hit(r,run,true,2));
+    }
+
+    private CompoundTag capital(){
+        if(alliance().hasUUID("Capital"))
+            for(var raw:state.getList("Cities",10)){
+                var c=(CompoundTag)raw;
+                if(c.getUUID("Id").equals(alliance().getUUID("Capital")))return c;
+            }
+        return new CompoundTag();
+    }
+
+    private int hall(GuiGraphics g,int y,double mx,double my){
+        var a=alliance();
+        var r=layout.row(y,72);
+        int x=r.x()+12,w=r.width()-158;
+        StateHallArt.panorama(g,r,a.getInt("Color"));
+        text(g,tr("capital"),x,y+9,w,ACCENT);
+        g.pose().pushPose();
+        g.pose().translate(x,y+23,0);
+        g.pose().scale(1.38f,1.38f,1);
+        text(g,Component.literal(cityName("Capital")),0,0,(int)(w/1.38),TEXT);
+        g.pose().popPose();
+        var leader=a.hasUUID("Leader")?tr("head",a.getString("LeaderName")):tr("no_head");
+        text(g,leader,x,y+42,w,TEXT);
+        var mandate=a.hasUUID("Leader")?tr("until",date(a.getLong("TermEnds"))):tr("head_hint");
+        text(g,mandate,x,y+55,w,MUTED);
+        y+=78;
+        if(member()){
+            int votes=state.getList("Proposals",10).size();
+            int used=state.getInt("LandUsed"),limit=state.getInt("LandLimit");
+            var seat=capital();
+            var land=layout.split(y,0,3);
+            shortcut(g,new AllianceLayout.Rect(land.x(),y,land.width(),43),SocialHubIcons.Icon.CITY,tr("land_map"),
+                    limit>0 && used>=0?Component.literal(used+" / "+limit):tr("on_map"),()->goToSeat(seat),mx,my);
+            if(limit>0 && used>=0){
+                int width=land.width()-18;
+                g.fill(land.x()+9,y+38,land.x()+9+width,y+40,EDGE);
+                g.fill(land.x()+9,y+38,land.x()+9+width*Math.min(used,limit)/limit,y+40,ACCENT);
+            }
+            var vote=layout.split(y,1,3);
+            shortcut(g,new AllianceLayout.Rect(vote.x(),y,vote.width(),43),SocialHubIcons.Icon.REPRESENTATIVE,tr("council"),
+                    votes>0?tr("agenda",votes):tr("decisions"),()->jumpTab(1),mx,my);
+            var funds=layout.split(y,2,3);
+            shortcut(g,new AllianceLayout.Rect(funds.x(),y,funds.width(),43),SocialHubIcons.Icon.SAVINGS,tr("treasury"),
+                    Component.literal(cr(state.getLong("Balance"))),()->jumpTab(2),mx,my);
+            y+=52;
+        }
+        return y;
+    }
+
     private void overview(GuiGraphics g,double mx,double my){
         var b=layout.body();
-        int y=b.y()+12-scroll;
+        int y=b.y()+9-scroll;
         var a=alliance();
         int size=a.getList("Cities",10).size();
         if(founded()){
-            y=metric(g,y,tr("capital"),Component.literal(cityName("Capital")));
-            var leader=a.hasUUID("Leader") ? Component.literal(a.getString("LeaderName")+" · "+cityName("LeaderCity")) : tr("vacant");
-            y=metric(g,y,tr("president"),leader);
-            if(a.hasUUID("Leader"))y=metric(g,y,tr("term"),Component.literal(date(a.getLong("TermEnds"))));
-            y+=5;
+            y=hall(g,y,mx,my);
         }else if(member()){
             y=note(g,tr(size<2?"draft_invite":"draft_vote"),y,SocialHubIcons.Icon.RECEIPT);
             if(size<2)action(g,layout.row(y,25),"invite_city",()->showForm("invite"),council(),true,mx,my);
@@ -352,39 +470,42 @@ public final class AllianceScreen extends Screen {
             action(g,layout.split(y,1,2),"join",()->ask(tr("join_confirm"),()->request(Action.ACCEPT,null,"")),owner(),true,mx,my);
             y+=35;
         }
-        if(!a.getString("Description").isBlank())
-            y+=wrapped(g,Component.literal(a.getString("Description")),y,MUTED,24)+10;
+        var cities=state.getList("Cities",10);
+        var heading=layout.row(y,16);
+        text(g,tr("members",cities.size()),heading.x(),y,heading.width()/2,ACCENT);
+        if(member() && founded())text(g,tr("jump_hint"),heading.x()+heading.width()/2,y,heading.width()/2,MUTED);
+        y+=15;
+        for(int i=0;i<cities.size();i++){
+            var col=layout.split(y+48*(i/2),i%2,2);
+            district(g,new AllianceLayout.Rect(col.x(),col.y(),col.width(),42),cities.getCompound(i),mx,my);
+        }
+        y+=48*((cities.size()+1)/2)+2;
         if(member()){
             action(g,layout.split(y,0,2),"on_map",this::openMap,true,true,mx,my);
             action(g,layout.split(y,1,2),"chat",()->openChat(this,selected),true,false,mx,my);
         }else action(g,layout.row(y,25),"on_map",this::openMap,true,true,mx,my);
         y+=34;
+        if(!a.getString("Description").isBlank())
+            y+=wrapped(g,Component.literal(a.getString("Description")),y,MUTED,24)+10;
         if(founded()){
             y+=wrapped(g,tr("charter"),y,ACCENT,1)+6;
-            y+=wrapped(g,Component.literal(a.getString("Charter")),y,TEXT,64)+14;
+            y+=wrapped(g,Component.literal(a.getString("Charter")),y,TEXT,64)+9;
+            if(!a.getString("ProjectName").isBlank() && !a.getString("ProjectName").equals(a.getString("Name")))
+                y+=wrapped(g,tr("origin",a.getString("ProjectName")),y,MUTED,3)+8;
         }
-        for(Tag raw:state.getList("Cities",10)){
-            var city=(CompoundTag)raw;
-            var r=layout.row(y,39);
-            var representative=city.hasUUID("Representative")
-                    ? tr("representative_name",ClientPlayerNames.display(city.getUUID("Representative"),city.getString("RepresentativeName")))
-                    : tr("city_entry");
-            panelRow(g,r,Component.literal(city.getString("Name")),representative,false,null,2,mx,my);
-            if(city.contains("CityColor"))rounded(g,r.x()+3,y+5,3,29,1,0xff000000|city.getInt("CityColor"));
-            y+=45;
-        }
-        y+=wrapped(g,tr("independent"),y,MUTED,6)+12;
         if(member()){
-            action(g,layout.split(y,0,2),"invite_city",()->showForm("invite"),council(),false,mx,my);
-            action(g,layout.split(y,1,2),"rename",()->{name.setValue(a.getString("Name"));showForm("rename");},council(),false,mx,my);
-            y+=32;
-            action(g,layout.split(y,0,2),"representative",()->showForm("representative"),owner(),false,mx,my);
-            action(g,layout.split(y,1,2),"exclude",()->showForm("exclude"),council()&&size>1,false,mx,my);
-            y+=32;
-            action(g,layout.row(y,25),size==1?"dissolve":"leave",()->ask(tr(size==1?"dissolve_confirm":"leave_confirm"),
-                    ()->request(Action.LEAVE,null,"")),owner() && (size>1 || treasurySettled()),false,mx,my);
-            y+=35;
-            if(size==1)y=dissolutionWarnings(g,y);
+            if(council() || owner()){
+                action(g,layout.split(y,0,2),"invite_city",()->showForm("invite"),council(),false,mx,my);
+                action(g,layout.split(y,1,2),"representative",()->showForm("representative"),owner(),false,mx,my);
+                y+=32;
+            }
+            if(owner() || council() && size>1){
+                action(g,layout.split(y,0,2),"exclude",()->showForm("exclude"),council()&&size>1,false,mx,my);
+                action(g,layout.split(y,1,2),size==1?"dissolve":"leave",()->ask(tr(size==1?"dissolve_confirm":"leave_confirm"),
+                        ()->request(Action.LEAVE,null,"")),owner() && (size>1 || treasurySettled()),false,mx,my);
+                y+=35;
+                if(size==1)y=dissolutionWarnings(g,y);
+            }
         }
         contentHeight=y+scroll-b.y();
     }
@@ -399,11 +520,13 @@ public final class AllianceScreen extends Screen {
         var subject=proposal.getString("TargetName");
         var text=proposal.getString("Text");
         return switch(proposal.getString("Kind")){
-            case "FOUND" -> tr("found_details",subject,text);
-            case "CHARTER","RENAME" -> Component.literal(text);
-            case "HERALDRY" -> tr("heraldry_hint");
+            case "FOUND" -> Component.literal(proposal.contains("StateName")?proposal.getString("StateName"):alliance().getString("Name"))
+                    .append("\n").append(tr("found_details",subject,text));
+            case "CHARTER","RESOLUTION" -> Component.literal(text);
+            case "RENAME" -> Component.literal((proposal.contains("PreviousName")?proposal.getString("PreviousName"):alliance().getString("Name"))+" → "+text);
+            case "HERALDRY" -> Component.literal(String.format(Locale.ROOT,"№%d  ·  #%06X",proposal.getInt("Emblem")+1,proposal.getInt("Color")));
             case "ELECT" -> {
-                var name=subject;
+                var name=proposal.contains("CandidateName")?proposal.getString("CandidateName")+" · "+subject:subject;
                 for(var raw:state.getList("Cities",10)){
                     var city=(CompoundTag)raw;
                     if(presentTarget(proposal,city))name=city.getString("RepresentativeName")+" · "+subject;
@@ -419,69 +542,274 @@ public final class AllianceScreen extends Screen {
     private static boolean presentTarget(CompoundTag proposal,CompoundTag city){
         return proposal.hasUUID("Target") && city.getUUID("Id").equals(proposal.getUUID("Target"));
     }
-    private int proposal(GuiGraphics g,int y,CompoundTag p,double mx,double my){
-        String kind=p.getString("Kind").toLowerCase(Locale.ROOT);
-        var lines=font.split(details(p),layout.body().width()-38);
-        boolean seal=kind.equals("heraldry");
-        int shift=seal?35:Math.max(0,lines.size()-1)*11;
-        var r=layout.row(y,111+shift);
-        rounded(g,r.x(),r.y(),r.width(),r.height(),4,INSET);
-        text(g,tr("proposal."+kind),r.x()+9,y+9,r.width()-110,ACCENT);
-        text(g,tr("days",Math.max(1,(p.getLong("Expires")-System.currentTimeMillis()+86399999)/86400000)),r.right()-91,y+9,80,MUTED);
-        for(int i=0;i<lines.size();i++)g.drawString(font,lines.get(i),r.x()+9,y+26+11*i,TEXT,false);
-        if(seal)drawEmblem(g,r.x()+9,y+38,32,p.getInt("Color"),p.getInt("Emblem"));
-        y+=shift;
-        text(g,tr("votes",p.getInt("Yes"),p.getInt("No"),p.getInt("Needed")),r.x()+9,y+43,r.width()-18,MUTED);
-        double target=Math.min(1,p.getInt("Yes")/(double)Math.max(1,p.getInt("Needed")));
-        UUID id=p.getUUID("Id");
-        double progress=voteProgress.getOrDefault(id,0d);
-        progress=CommunityFx.reduced?target:progress+(target-progress)*.22;
-        voteProgress.put(id,progress);
-        g.fill(r.x()+9,y+56,r.right()-9,y+58,EDGE);
-        g.fill(r.x()+9,y+56,r.x()+9+(int)((r.width()-18)*progress),y+58,ACCENT);
-        String status=p.contains("CityVote") ? (p.getBoolean("CityVote")?"voted_yes":"voted_no")
-                : !p.getBoolean("Eligible") ? "no_vote" : p.getBoolean("CanVote") ? "your_vote"
-                : kind.equals("found") || kind.equals("dissolve") ? "await_mayor" : "await_delegate";
-        text(g,tr(status),r.x()+9,y+64,r.width()-158,TEXT);
-        text(g,tr("remaining",p.getInt("Remaining")),r.right()-144,y+64,135,MUTED);
-        action(g,new AllianceLayout.Rect(r.x()+8,y+79,145,24),"vote_no",
-                ()->ask(tr("vote_confirm",tr("vote_no"),tr("proposal."+kind)).copy().append("\n").append(details(p)),()->request(Action.NO,id,"")),p.getBoolean("CanVote"),false,mx,my);
-        action(g,new AllianceLayout.Rect(r.x()+161,y+79,r.width()-169,24),"vote_yes",
-                ()->ask(tr("vote_confirm",tr("vote_yes"),tr("proposal."+kind)).copy().append("\n").append(details(p)),()->request(Action.YES,id,"")),p.getBoolean("CanVote"),true,mx,my);
-        return kind.equals("dissolve") ? dissolutionWarnings(g,y+120) : y+120;
+    private void councilPage(int page){
+        councilPage=page;
+        scroll=0;
+        expanded=null;
     }
+
+    private AllianceLayout.Rect councilViewport(){
+        var b=layout.body();
+        return new AllianceLayout.Rect(b.x(),b.y()+39,b.width(),b.height()-39);
+    }
+
     private void council(GuiGraphics g,double mx,double my){
         var b=layout.body();
-        int y=b.y()+12-scroll;
-        y+=wrapped(g,tr("council_rules"),y,MUTED,6)+10;
-        if(state.getList("Proposals",10).isEmpty()){
-            text(g,tr("council_empty"),b.x()+17,y,b.width()-34,TEXT);y+=26;
+        var motions=state.getList("Proposals",10);
+        var history=state.getList("CouncilHistory",10);
+        var labels=List.of(tr("order_paper",motions.size()),tr("new_motion"),tr("minutes"));
+        var icons=List.of(Icon.RECEIPT,Icon.EDIT,Icon.COMPLETED);
+        for(int i=0;i<3;i++){
+            int next=i;
+            var r=layout.split(b.y()+7,i,3);
+            SocialHubIcons.paintButton(g,font,new WorldMapUiLayout.Rect(r.x(),r.y(),r.width(),r.height()),
+                    labels.get(i),icons.get(i),hoverMotion,r.contains(mx,my),true,councilPage==i,councilPage==i);
+            hits.add(new Hit(r,()->councilPage(next),true,5));
         }
-        for(Tag raw:state.getList("Proposals",10))y=proposal(g,y,(CompoundTag)raw,mx,my);
+        var viewport=councilViewport();
+        clip(g,viewport);
+        if(!viewport.contains(mx,my))my=-10000;
+        int y=viewport.y()+1-scroll;
+        if(councilPage==PROPOSE){
+            y=motionPicker(g,y,mx,my);
+        }else if(councilPage==ARCHIVE){
+            if(history.isEmpty())y=note(g,tr("minutes_empty"),y,Icon.RECEIPT);
+            for(var raw:history)y=verdict(g,y,(CompoundTag)raw,mx,my);
+        }else{
+            if(motions.isEmpty()){
+                var banner=layout.row(y,66);
+                StateHallArt.panorama(g,banner,alliance().getInt("Color"));
+                text(g,tr("no_business"),banner.x()+11,y+12,banner.width()-148,ACCENT);
+                var hint=tr(council() || owner()?"start_business":"observer");
+                g.drawWordWrap(font,hint,banner.x()+11,y+30,banner.width()-158,TEXT);
+                y+=74;
+                if(!history.isEmpty()){
+                    text(g,tr("last_motion"),b.x()+15,y+3,b.width()-32,MUTED);
+                    y=verdict(g,y+18,history.getCompound(0),mx,my);
+                }
+            }
+            for(boolean actionable:new boolean[]{true,false})
+                for(Tag raw:motions)if(((CompoundTag)raw).getBoolean("CanVote")==actionable)
+                    y=proposal(g,y,(CompoundTag)raw,mx,my);
+            for(Tag raw:state.getList("Outgoing",10)){
+                var invite=(CompoundTag)raw;
+                panelRow(g,layout.row(y,39),Component.literal(invite.getString("Name")),tr("waiting_owner"),false,null,2,mx,my);
+                y+=46;
+            }
+        }
+        unclip(g);
+        contentHeight=y+scroll-b.y()+3;
+    }
+
+    private static Icon motionIcon(String kind){
+        return switch(kind){
+            case "invite" -> Icon.ADD_ACCOUNT;
+            case "exclude","dissolve" -> Icon.DISSOLVE;
+            case "elect" -> Icon.OWNERSHIP;
+            case "found","heraldry" -> Icon.ALLIANCE;
+            case "resolution" -> Icon.MESSAGES;
+            case "payout" -> Icon.TRANSFER;
+            case "capital" -> Icon.CITY;
+            case "trust","untrust" -> Icon.FRIENDS;
+            case "charter" -> Icon.RECEIPT;
+            default -> Icon.EDIT;
+        };
+    }
+
+    private int motionPicker(GuiGraphics g,int y,double mx,double my){
+        int cities=state.getList("Cities",10).size();
         if(founded()){
-            action(g,layout.split(y,0,2),"elect",()->showForm("elect"),council(),true,mx,my);
-            action(g,layout.split(y,1,2),"charter",()->showForm("charter"),council(),false,mx,my);
-            y+=31;
-            action(g,layout.split(y,0,2),"capital",()->showForm("capital"),canLead(),false,mx,my);
-            action(g,layout.split(y,1,2),"heraldry",()->showForm("heraldry"),canLead(),false,mx,my);
-            y+=34;
-            y+=wrapped(g,tr("election_hint"),y,MUTED,5)+11;
-        }else if(alliance().getList("Cities",10).size()>=2){
-            action(g,layout.row(y,25),"found",()->showForm("found"),owner(),true,mx,my);
-            y+=31;
+            boolean waiting=state.getList("Proposals",10).stream().map(t->(CompoundTag)t)
+                    .anyMatch(p->"RESOLUTION".equals(p.getString("Kind"))&&p.getBoolean("Sponsored"));
+            var r=layout.row(y,52);
+            boolean over=r.contains(mx,my) && council() && !waiting && confirm==null;
+            rounded(g,r.x(),y,r.width(),52,6,over?0xff58402b:0xff403323);
+            CouncilArt.parchment(g,r.right()-68,y+5,over);
+            text(g,tr("custom_question"),r.x()+12,y+10,r.width()-86,ACCENT);
+            var hint=tr(!council()?"only_delegate":waiting?"question_pending":"resolution_effect");
+            g.drawWordWrap(font,hint,r.x()+12,y+25,r.width()-91,TEXT);
+            if(council()&&!waiting)hits.add(new Hit(r,()->showForm("resolution"),pending==null,2));
+            y+=59;
         }
-        for(Tag raw:state.getList("Outgoing",10)){
-            var i=(CompoundTag)raw;
-            panelRow(g,layout.row(y,39),Component.literal(i.getString("Name")),tr("waiting_owner"),false,null,2,mx,my);
-            y+=46;
+        var choices=founded()?List.of("elect","payout","invite","capital","charter","heraldry","rename","trust","exclude","dissolve")
+                :List.of("invite","found","rename","exclude");
+        for(int i=0;i<choices.size();i++){
+            String kind=choices.get(i);
+            boolean mayors=kind.equals("found") || kind.equals("dissolve");
+            boolean leader=kind.equals("capital") || kind.equals("heraldry");
+            var tile=layout.split(y+i/2*47,i%2,2);
+            var r=new AllianceLayout.Rect(tile.x(),tile.y(),tile.width(),41);
+            boolean pendingKind=state.getList("Proposals",10).stream().map(t->(CompoundTag)t)
+                    .anyMatch(p->kind.equalsIgnoreCase(p.getString("Kind")) && !Set.of("invite","exclude","trust").contains(kind));
+            String lock=mayors && !owner()?"only_mayor":!mayors && !council()?"only_delegate"
+                    :leader && !canLead()?"only_head":pendingKind?"already_open"
+                    :cities<2 && (kind.equals("found") || kind.equals("exclude"))?"two_cities"
+                    :kind.equals("payout") && spendable()<=0?"empty_funds"
+                    :kind.equals("dissolve") && !treasurySettled()?"settle_first":"";
+            boolean enabled=lock.isEmpty();
+            var sub=!enabled?tr(lock):mayors?tr("all_mayors"):kind.equals("payout")?Component.literal(cr(spendable()))
+                    :kind.equals("capital")?Component.literal(cityName("Capital")):tr("motion_hint."+kind);
+            String key=switch(kind){case "invite" -> "invite_city";case "dissolve","trust" -> "proposal."+kind;default -> kind;};
+            boolean over=r.contains(mx,my) && enabled && confirm==null;
+            float glow=hoverMotion.amount(new WorldMapUiLayout.Rect(r.x(),r.y(),r.width(),r.height()),over);
+            rounded(g,r.x(),r.y(),r.width(),r.height(),5,com.example.examplemod.client.map.DispatchMotion.tint(INSET,RAISED,glow));
+            (enabled?motionIcon(kind):Icon.ACCESS).draw(g,r.x()+8,r.y()+12,over,CommunityFx.reduced?0:glow);
+            text(g,tr(key),r.x()+32,r.y()+8,r.width()-37,!enabled?MUTED:kind.equals("dissolve")?WARNING:TEXT);
+            text(g,sub,r.x()+32,r.y()+24,r.width()-37,enabled?ACCENT:MUTED);
+            if(enabled)hits.add(new Hit(r,()->{
+                if(kind.equals("dissolve"))ask(tr("dissolve_hint"),()->request(Action.DISSOLVE,null,""));
+                else showForm(kind);
+            },pending==null,2));
         }
-        action(g,layout.row(y,25),"invite_city",()->showForm("invite"),council(),!founded(),mx,my);
-        y+=34;
-        if(founded() && owner()){
-            action(g,layout.row(y,25),"dissolve_vote",()->ask(tr("dissolve_hint"),()->request(Action.DISSOLVE,null,"")),treasurySettled(),false,mx,my);
-            y=dissolutionWarnings(g,y+32);
+        y+=((choices.size()+1)/2)*47+3;
+        if(founded() && owner())y=dissolutionWarnings(g,y);
+        return y+wrapped(g,tr("council_rules"),y,MUTED,6)+10;
+    }
+
+    private Component deadline(long expiry){
+        long minutes=Math.max(0,(expiry-System.currentTimeMillis()+59999)/60000);
+        if(minutes==0)return tr("outcome.expired");
+        if(minutes%1440==0)return tr("days",minutes/1440);
+        if(minutes>=1440)return tr("time_days",minutes/1440,(minutes/60)%24);
+        if(minutes%60==0)return tr("hours_left",minutes/60);
+        return minutes>=60?tr("time_hours",minutes/60,minutes%60):tr("time_minutes",minutes);
+    }
+
+    private int rollCall(GuiGraphics g,int y,CompoundTag p,boolean open,double mx,double my){
+        var id=p.getUUID("Id");
+        var seats=p.getList("Seats",10);
+        boolean more=open && seats.size()>4;
+        boolean full=id.equals(expanded);
+        if(more){
+            var header=layout.row(y,23);
+            var r=new AllianceLayout.Rect(header.x()+9,y,header.width()-18,23);
+            boolean over=r.contains(mx,my);
+            rounded(g,r.x(),y,r.width(),23,4,over?RAISED:SURFACE);
+            (full?Icon.COLLAPSE:Icon.EXPAND).draw(g,r.right()-21,y+3,over,0);
+            text(g,tr("seat_list",p.getInt("Remaining")),r.x()+8,y+7,r.width()-32,TEXT);
+            hits.add(new Hit(r,()->expanded=full?null:id,true,2));
+            y+=27;
+            if(!full)return y;
         }
-        contentHeight=y+scroll-b.y();
+        for(int i=0;i<seats.size();i++){
+            var seat=seats.getCompound(i);
+            var tile=layout.split(y+(i/2)*25,i%2,2);
+            int x=tile.x()+(i%2==0?9:0),top=tile.y(),w=tile.width()-9;
+            int vote=seat.getByte("Vote");
+            int ink=vote>0?CouncilArt.YES:vote<0?CouncilArt.NO:open?ACCENT:MUTED;
+            rounded(g,x,top,w,21,4,vote>0?0xff26372e:vote<0?0xff442a27:0xff393329);
+            CouncilArt.seal(g,x+5,top+4,vote,open);
+            var choice=tr(vote>0?"vote_yes":vote<0?"vote_no":open?"waiting":"abstained");
+            int labelWidth=font.width(choice);
+            text(g,Component.literal(seat.getString("Name")),x+23,top+7,w-labelWidth-35,TEXT);
+            text(g,choice,x+w-labelWidth-7,top+7,labelWidth+1,ink);
+        }
+        return y+((seats.size()+1)/2)*25;
+    }
+
+    private int rollHeight(CompoundTag p,boolean open){
+        int n=p.getList("Seats",10).size();
+        int rows=(n+1)/2;
+        if(!open || n<=4)return rows*25;
+        return 27+(p.getUUID("Id").equals(expanded)?rows*25:0);
+    }
+
+    private int proposal(GuiGraphics g,int y,CompoundTag p,double mx,double my){
+        String kind=p.getString("Kind").toLowerCase(Locale.ROOT);
+        UUID id=p.getUUID("Id");
+        int yes=p.getInt("Yes"),no=p.getInt("No"),needed=p.getInt("Needed");
+        int total=Math.max(1,yes+no+p.getInt("Remaining"));
+        var lines=font.split(details(p),layout.body().width()-42);
+        boolean voting=p.getBoolean("CanVote"),withdraw=p.getBoolean("CanWithdraw");
+        int height=100+lines.size()*11+rollHeight(p,true)+(voting||withdraw?30:0);
+        var r=layout.row(y,height);
+        if(r.bottom()>councilViewport().y() && y<layout.body().bottom()){
+            rounded(g,r.x(),y,r.width(),height,6,INSET);
+            int x=r.x()+10,w=r.width()-20;
+            if(kind.equals("heraldry"))drawEmblem(g,x,y+7,27,p.getInt("Color"),p.getInt("Emblem"));
+            else{
+                rounded(g,x,y+8,26,26,5,voting?0xff594124:RAISED);
+                motionIcon(kind).draw(g,x+5,y+13,true,0);
+            }
+            text(g,tr("proposal."+kind),x+34,y+10,w-145,ACCENT);
+            text(g,tr("sponsor",p.getString("Sponsor")),x+34,y+24,w-36,MUTED);
+            var timer=deadline(p.getLong("Expires"));
+            text(g,timer,r.right()-10-font.width(timer),y+10,110,MUTED);
+            int at=y+43;
+            for(var line:lines){g.drawString(font,line,x,at,TEXT,false);at+=11;}
+            at+=5;
+            text(g,tr("vote_split",yes,no),x,at,w/2,MUTED);
+            var target=tr("shortfall",Math.max(0,needed-yes));
+            text(g,target,r.right()-10-font.width(target),at,w/2,ACCENT);
+            double progress=CommunityFx.reduced?1:Math.min(1,voteProgress.getOrDefault(id,0d)+.1);
+            voteProgress.put(id,progress);
+            CouncilArt.tally(g,x,at+13,w,total,yes,no,needed,progress);
+            at=rollCall(g,at+25,p,true,mx,my);
+            String status=p.contains("CityVote") ? (p.getBoolean("CityVote")?"voted_yes":"voted_no")
+                    : !p.getBoolean("Eligible") ? "no_vote" : voting ? "your_vote"
+                    : kind.equals("found") || kind.equals("dissolve") ? "await_mayor" : "await_delegate";
+            text(g,tr(status),x,at+4,w-123,voting?ACCENT:TEXT);
+            var rule=tr(kind.equals("found") || kind.equals("dissolve")?"all_mayors":"threshold",needed,total);
+            text(g,rule,r.right()-10-font.width(rule),at+4,122,MUTED);
+            int by=r.bottom()-33;
+            if(voting){
+                int half=(w-6)/2;
+                action(g,new AllianceLayout.Rect(x,by,half,24),"vote_no",
+                        ()->confirmVote(p,kind,false),true,false,mx,my);
+                action(g,new AllianceLayout.Rect(x+half+6,by,w-half-6,24),"vote_yes",
+                        ()->confirmVote(p,kind,true),true,true,mx,my);
+            }else if(withdraw){
+                action(g,new AllianceLayout.Rect(x,by,w,24),"withdraw",
+                        ()->ask(tr("withdraw_confirm").copy().append("\n").append(details(p)),()->request(Action.WITHDRAW,id,"")),
+                        true,false,mx,my);
+            }
+        }
+        return kind.equals("dissolve")?dissolutionWarnings(g,r.bottom()+8):r.bottom()+8;
+    }
+
+    private void confirmVote(CompoundTag p,String kind,boolean yes){
+        var choice=tr(yes?"vote_yes":"vote_no");
+        var question=kind.equals("resolution")?tr("confirm_custom",choice).copy()
+                :tr("vote_confirm",choice,tr("proposal."+kind)).copy();
+        question.append("\n\n").append(details(p));
+        if(kind.equals("resolution"))question.append("\n\n").append(tr("resolution_effect"));
+        ask(question,()->request(yes?Action.YES:Action.NO,p.getUUID("Id"),""));
+    }
+
+    private int verdict(GuiGraphics g,int y,CompoundTag p,double mx,double my){
+        var id=p.getUUID("Id");
+        boolean full=id.equals(expanded);
+        String kind=p.getString("Kind").toLowerCase(Locale.ROOT);
+        String outcome=p.getString("Outcome").toLowerCase(Locale.ROOT);
+        var lines=full?font.split(details(p),layout.body().width()-42):List.<net.minecraft.util.FormattedCharSequence>of();
+        int height=full?72+11*lines.size()+rollHeight(p,false):66;
+        var r=layout.row(y,height);
+        if(r.bottom()<=councilViewport().y() || y>=layout.body().bottom())return r.bottom()+7;
+        boolean over=r.contains(mx,my) && confirm==null;
+        rounded(g,r.x(),y,r.width(),height,5,over?RAISED:INSET);
+        int ink=switch(outcome){case "passed" -> CouncilArt.YES;case "rejected" -> CouncilArt.NO;default -> ACCENT;};
+        int x=r.x()+10,w=r.width()-20;
+        var stamp=tr("outcome."+outcome);
+        int sw=font.width(stamp)+14;
+        rounded(g,x,y+7,sw,17,4,StateHallArt.tint(ink,.18f));
+        text(g,stamp,x+7,y+12,sw,ink);
+        text(g,tr("proposal."+kind),x+sw+8,y+12,w-sw-30,TEXT);
+        (full?Icon.COLLAPSE:Icon.EXPAND).draw(g,r.right()-25,y+8,over,0);
+        int at=y+30;
+        if(full){
+            for(var line:lines){g.drawString(font,line,x,at,TEXT,false);at+=11;}
+            text(g,tr("sponsor",p.getString("Sponsor")),x,at+3,w,MUTED);
+            at+=17;
+        }else{
+            text(g,Component.literal(details(p).getString().replace('\n',' ')),x,at,w,TEXT);
+            at+=15;
+        }
+        text(g,tr("vote_split",p.getInt("Yes"),p.getInt("No")),x,at+3,w-116,ink);
+        var dateText=Component.literal(date(p.getLong("Closed")));
+        text(g,dateText,r.right()-10-font.width(dateText),at+3,115,MUTED);
+        if(full)rollCall(g,at+18,p,false,mx,my);
+        hits.add(new Hit(r,()->expanded=full?null:id,true,2));
+        return r.bottom()+7;
     }
 
     private boolean warObligations(){return state.getBoolean("WarObligations");}
@@ -530,16 +858,22 @@ public final class AllianceScreen extends Screen {
     private void treasury(GuiGraphics g,double mx,double my){
         var b=layout.body();
         int y=b.y()+12-scroll;
-        y=metric(g,y,tr("treasury_balance"),Component.literal(cr(state.getLong("Balance"))));
+        var total=layout.split(y,0,2);
+        var available=layout.split(y,1,2);
+        shortcut(g,new AllianceLayout.Rect(total.x(),y,total.width(),43),SocialHubIcons.Icon.SAVINGS,
+                tr("treasury_balance"),Component.literal(cr(state.getLong("Balance"))),null,mx,my);
+        shortcut(g,new AllianceLayout.Rect(available.x(),y,available.width(),43),SocialHubIcons.Icon.BANK,
+                tr("available"),Component.literal(cr(spendable())),null,mx,my);
+        y+=50;
         y=reserveCard(g,y);
         if(state.getLong("WarDebt")>0)y=metric(g,y,tr("war_debt"),Component.literal(cr(state.getLong("WarDebt"))));
         if(state.contains("CityBalance"))y=metric(g,y,tr("city_balance"),Component.literal(cr(state.getLong("CityBalance"))));
         y+=6;
         if(warObligations())y+=wrapped(g,warObligationHint(),y,WARNING,6)+8;
-        y=note(g,tr("treasury_hint"),y,SocialHubIcons.Icon.SAVINGS);
         action(g,layout.split(y,0,2),"contribute",()->showForm("contribute"),owner(),true,mx,my);
         action(g,layout.split(y,1,2),"payout",()->showForm("payout"),council()&&spendable()>0,false,mx,my);
         y+=34;
+        y+=wrapped(g,tr("treasury_hint"),y,MUTED,4)+7;
         y+=wrapped(g,tr("treasury_leave"),y,MUTED,4)+8;
         if(!state.getList("TreasuryLog",10).isEmpty()){
             y+=wrapped(g,tr("transactions"),y,ACCENT,1)+7;
@@ -560,10 +894,12 @@ public final class AllianceScreen extends Screen {
     private void diplomacy(GuiGraphics g,double mx,double my){
         var b=layout.body();
         int y=b.y()+12-scroll;
-        y=note(g,tr("diplomacy_hint"),y,SocialHubIcons.Icon.FRIENDS);
+        int mutual=0;
+        for(var raw:state.getList("Trusts",10))if(((CompoundTag)raw).getBoolean("Mutual"))mutual++;
+        y=note(g,tr("trust_count",state.getList("Trusts",10).size(),mutual),y,SocialHubIcons.Icon.FRIENDS);
         action(g,layout.row(y,25),"trust",()->showForm("trust"),council(),true,mx,my);
         y+=34;
-        if(state.getList("Trusts",10).isEmpty())y+=wrapped(g,tr("no_trusts"),y,MUTED,4)+9;
+        y+=wrapped(g,tr("diplomacy_hint"),y,MUTED,5)+9;
         for(var raw:state.getList("Trusts",10)){
             if(y+68<b.y() || y>=b.bottom()){y+=77;continue;}
             var relation=(CompoundTag)raw;
@@ -606,12 +942,14 @@ public final class AllianceScreen extends Screen {
         search.setValue("");
         amount.setValue("");
         if(writingCharter())charter.setValue(alliance().getString("Charter"));
+        if(form.equals("resolution"))charter.setValue("");
+        if(form.equals("found") || form.equals("rename"))name.setValue(alliance().getString("Name"));
         if(form.equals("heraldry")){
             color=alliance().getInt("Color");
             emblem=alliance().getInt("Emblem");
         }
         updateFields();
-        for(var f:List.of(name,search,amount,charter))if(f.isVisible())setFocused(f);
+        for(var f:List.of(name,search,amount,charter))if(f.isVisible()){setFocused(f);break;}
         if(form.equals("invite")||form.equals("trust"))request(Action.VIEW,null,"");
     }
     private void creation(GuiGraphics g,int mx,int my,float pt){
@@ -620,9 +958,16 @@ public final class AllianceScreen extends Screen {
         text(g,tr(form.equals("create")?"create_title":form),b.x()+17,b.y()+10,b.width()-34,ACCENT);
         if(!symbols)drawField(g,name,layout.field(0),mx,my,pt);
         if(form.equals("rename")){
-            g.drawWordWrap(font,tr("rename_hint"),b.x()+17,b.y()+66,b.width()-34,MUTED);
-            action(g,layout.row(b.y()+113,26),"propose",
-                    ()->ask(tr("rename_confirm",name.getValue()),()->request(Action.RENAME,null,name.getValue())),!name.getValue().isBlank(),true,mx,my);
+            var preview=layout.row(b.y()+59,62);
+            rounded(g,preview.x(),preview.y(),preview.width(),preview.height(),5,StateHallArt.tint(alliance().getInt("Color"),.17f));
+            drawEmblem(g,preview.x()+8,preview.y()+10,42,alliance().getInt("Color"),alliance().getInt("Emblem"));
+            text(g,Component.literal(alliance().getString("Name")),preview.x()+57,preview.y()+12,preview.width()-66,MUTED);
+            text(g,Component.literal("↓"),preview.x()+57,preview.y()+26,20,ACCENT);
+            text(g,Component.literal(name.getValue().strip()),preview.x()+57,preview.y()+40,preview.width()-66,TEXT);
+            g.drawWordWrap(font,tr("rename_hint"),b.x()+17,b.y()+134,b.width()-34,MUTED);
+            action(g,layout.row(b.y()+166,26),"propose",
+                    ()->ask(tr("rename_confirm",name.getValue().strip()),()->request(Action.RENAME,null,name.getValue().strip())),
+                    !name.getValue().isBlank() && !name.getValue().strip().equals(alliance().getString("Name")),true,mx,my);
             return;
         }
         if(!symbols){
@@ -665,7 +1010,40 @@ public final class AllianceScreen extends Screen {
     }
     private void document(GuiGraphics g,int mx,int my,float pt){
         var b=layout.body();
-        if(form.equals("charter")){
+        if(form.equals("resolution")){
+            var wording=charter.getValue().strip();
+            int cities=state.getList("Cities",10).size();
+            text(g,tr("custom_question"),b.x()+14,b.y()+10,b.width()-100,ACCENT);
+            text(g,Component.literal(wording.length()+" / 256"),b.right()-74,b.y()+10,65,MUTED);
+            drawField(g,charter,layout.field(0),mx,my,pt);
+            var draft=wording.isEmpty()?tr("resolution_example"):Component.literal(wording);
+            var r=layout.row(b.y()+58,b.height()-102);
+            int x=r.x()+11,w=r.width()-22;
+            rounded(g,r.x(),r.y(),r.width(),r.height(),6,INSET);
+            rounded(g,r.x(),r.y(),r.width(),43,6,0xff403323);
+            text(g,tr("preview_question"),x,r.y()+10,w-65,ACCENT);
+            text(g,tr("sponsor",state.getString("OwnCityName")),x,r.y()+25,w-65,TEXT);
+            CouncilArt.parchment(g,r.right()-65,r.y(),true);
+            int y=r.y()+50;
+            var lines=font.split(draft,w);
+            int step=Math.clamp((r.bottom()-32-y)/Math.max(1,lines.size()),8,11);
+            for(var line:lines){
+                if(y+9>r.bottom()-29)break;
+                g.drawString(font,line,x,y,wording.isEmpty()?MUTED:TEXT,false);
+                y+=step;
+            }
+            if(y+font.wordWrapHeight(tr("resolution_effect"),w)+10<=r.bottom()-30)
+                g.drawWordWrap(font,tr("resolution_effect"),x,y+8,w,MUTED);
+            CouncilArt.tally(g,x,r.bottom()-29,w,Math.max(1,cities),1,0,cities/2+1,1);
+            CouncilArt.seal(g,x,r.bottom()-19,1,true);
+            text(g,tr("sponsor_vote"),x+18,r.bottom()-16,w/2-18,CouncilArt.YES);
+            var rule=tr("resolution_rule",cities/2+1,cities);
+            text(g,rule,r.right()-11-font.width(rule),r.bottom()-16,w/2+15,ACCENT);
+            action(g,layout.row(b.bottom()-35,26),"propose",
+                    ()->ask(tr("resolution_confirm").copy().append("\n\n").append(wording).append("\n\n").append(tr("resolution_effect")),
+                            ()->request(Action.RESOLUTION,null,wording)),
+                    !wording.isBlank() && council(),true,mx,my);
+        }else if(form.equals("charter")){
             text(g,tr("charter"),b.x()+17,b.y()+10,b.width()-34,ACCENT);
             drawField(g,charter,layout.field(0),mx,my,pt);
             String wording=charter.getValue().strip();
@@ -698,6 +1076,12 @@ public final class AllianceScreen extends Screen {
             default -> tr("select_city");
         };
     }
+    private AllianceLayout.Rect candidateViewport(){
+        var b=layout.body();
+        int top=b.y()+(form.equals("found")?102:57);
+        return new AllianceLayout.Rect(b.x(),top,b.width(),b.bottom()-39-top);
+    }
+
     private void candidates(GuiGraphics g,int mx,int my,float pt){
         var b=layout.body();
         String key=switch(form){
@@ -707,14 +1091,18 @@ public final class AllianceScreen extends Screen {
             default -> "Cities";
         };
         var label=switch(form){
-            case "found" -> tr("found_label");
+            case "found" -> tr("country_name");
             case "payout" -> tr("payout_label",cr(spendable()));
             default -> tr(form);
         };
         text(g,label,b.x()+17,b.y()+10,b.width()-34,ACCENT);
-        drawField(g,writingCharter()?charter:enteringAmount()?amount:search,layout.field(0),mx,my,pt);
-        int y=b.y()+61-scroll;
-        var viewport=new AllianceLayout.Rect(b.x(),b.y()+57,b.width(),b.height()-96);
+        if (form.equals("found")) {
+            drawField(g,name,layout.field(0),mx,my,pt);
+            text(g,tr("found_label"),b.x()+17,b.y()+56,b.width()-34,ACCENT);
+            drawField(g,charter,layout.field(1),mx,my,pt);
+        } else drawField(g,enteringAmount()?amount:search,layout.field(0),mx,my,pt);
+        var viewport=candidateViewport();
+        int y=viewport.y()+4-scroll;
         unclip(g);clip(g,viewport);
         int count=0;
         CompoundTag chosen=null;
@@ -747,7 +1135,7 @@ public final class AllianceScreen extends Screen {
         String chosenName=chosen==null?"":chosen.getString("Name");
         String delegate=chosen==null?"":chosen.getString("RepresentativeName");
         Component question=switch(form){
-            case "found" -> tr("found_confirm",chosenName).copy().append("\n").append(value);
+            case "found" -> Component.literal(name.getValue().strip()+"\n").append(tr("found_confirm",chosenName)).append("\n").append(value);
             case "elect" -> tr("elect_confirm",delegate,chosenName);
             case "payout" -> tr("payout_confirm",cr(value),chosenName);
             case "trust" -> tr("trust_confirm",chosenName);
@@ -755,6 +1143,7 @@ public final class AllianceScreen extends Screen {
             default -> tr("confirm_proposal",tr(form),chosenName);
         };
         boolean ready=chosen!=null && (!writingCharter() || !value.isBlank())
+                && (!form.equals("found") || !name.getValue().isBlank())
                 && (!enteringAmount() || validAmount(spendable()));
         action(g,layout.row(b.bottom()-31,25),form.equals("representative")?"assign":"propose",
                 ()->ask(question,()->request(op,candidate,value)),ready,true,mx,my);
@@ -789,8 +1178,20 @@ public final class AllianceScreen extends Screen {
     @Override public boolean mouseClicked(double x,double y,int button){
         double mx=layout.localX(x),my=layout.localY(y)-offset();
         if(button!=0)return false;
-        if(confirm==null){for(var f:List.of(name,description,search,charter,amount)){var r=f==description?layout.field(1):layout.field(0);if(f.isVisible()&&r.contains(mx,my)){setFocused(f);f.setFocused(true);f.mouseClicked(Math.clamp(mx,f.getX(),f.getX()+f.getWidth()-1),f.getY()+5,button);return true;}}}
-        for(int i=hits.size()-1;i>=0;i--){var h=hits.get(i);if(confirm!=null&&h.clip!=3)continue;var clip=h.clip==1?layout.sidebar():h.clip==4?new AllianceLayout.Rect(layout.body().x(),layout.body().y()+57,layout.body().width(),layout.body().height()-96):layout.body();if(h.enabled&&h.rect.contains(mx,my)&&(h.clip==0||h.clip==3||clip.contains(mx,my))){CommunityFx.sound("click");h.run.run();return true;}}setFocused(null);return true;}
+        if(confirm==null){for(var f:List.of(name,description,search,charter,amount)){
+            var r=layout.field(f==description || f==charter && form.equals("found")?1:0);
+            if(f.isVisible()&&r.contains(mx,my)){setFocused(f);f.setFocused(true);f.mouseClicked(Math.clamp(mx,f.getX(),f.getX()+f.getWidth()-1),f.getY()+5,button);return true;}
+        }}
+        for(int i=hits.size()-1;i>=0;i--){
+            var h=hits.get(i);
+            if(confirm!=null&&h.clip!=3)continue;
+            var clip=h.clip==1?layout.sidebar():h.clip==4?candidateViewport()
+                    :h.clip==2 && tab==1 && form.isEmpty()?councilViewport():layout.body();
+            if(h.enabled&&h.rect.contains(mx,my)&&(h.clip==0||h.clip==3||clip.contains(mx,my))){
+                CommunityFx.sound("click");h.run.run();return true;
+            }
+        }
+        setFocused(null);return true;}
     @Override public boolean mouseScrolled(double x,double y,double dx,double dy){if(confirm!=null)return true;double mx=layout.localX(x),my=layout.localY(y)-offset();if(layout.sidebar().contains(mx,my))sideScroll=Math.clamp(sideScroll-(int)(dy*26),0,Math.max(0,sideHeight-layout.sidebar().height()));else if(layout.body().contains(mx,my)&&(form.isEmpty()||choosingTarget()))scroll=Math.clamp(scroll-(int)(dy*28),0,Math.max(0,contentHeight-layout.body().height()));return true;}
     @Override public boolean keyPressed(int key,int scan,int mods){if(key==256){if(confirm!=null){confirm=null;return true;}if(!form.isEmpty()){form="";updateFields();return true;}}
         return confirm!=null||super.keyPressed(key,scan,mods);}

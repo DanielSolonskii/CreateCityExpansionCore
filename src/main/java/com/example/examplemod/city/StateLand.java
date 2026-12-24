@@ -18,7 +18,7 @@ import java.util.function.Predicate;
  * entered in either protection index. All edits and the occupancy check run on the server thread.
  */
 public final class StateLand {
-    public static final int LIMIT = 300;
+    public static final int LIMIT = 700;
     static final String KEY = "StateLand";
     private static final int VERSION = 1;
     private final CityManager cities;
@@ -35,6 +35,7 @@ public final class StateLand {
         politics = book;
         if (book != null) book.warLock(wars::frozen);
         reconcile();
+        wars.importChronicle();
     }
 
     WarBook wars() { return wars; }
@@ -43,6 +44,10 @@ public final class StateLand {
     long revision() { return revision; }
     boolean available() { return unreadable==null && politics!=null && cities.estates().available(); }
     Set<CityPlot> marks(UUID id) { return Collections.unmodifiableSet(byState.getOrDefault(id, Set.of())); }
+
+    public int markedCount(UUID state) {
+        return available() && founded(state) ? marks(state).size() : -1;
+    }
 
 
     private boolean founded(UUID id) {
@@ -94,6 +99,7 @@ public final class StateLand {
         if (politics == null || unreadable != null) return;
         if (byState.entrySet().removeIf(entry -> {
             if (founded(entry.getKey())) return false;
+            wars.unmarked(entry.getValue());
             entry.getValue().forEach(byPlot::remove);
             return true;
         })) changed();
@@ -184,6 +190,7 @@ public final class StateLand {
         if (request.action() == StateLandRequestPayload.Action.RELEASE) {
             if (owned == null || !owned.containsAll(selection)) return "not_owned";
             if (selection.stream().anyMatch(wars::occupied)) return "war";
+            wars.unmarked(selection);
             selection.forEach(byPlot::remove);
             owned.removeAll(selection);
             if (owned.isEmpty()) byState.remove(state.id);

@@ -1,4 +1,11 @@
 {
+  "battle.join": {"subtitle": "subtitles.createcityexpansioncore.battle.join", "sounds": ["createcityexpansioncore:battle/join"]},
+  "battle.release": {"subtitle": "subtitles.createcityexpansioncore.battle.release", "sounds": ["createcityexpansioncore:battle/release"]},
+  "battle.sight": {"subtitle": "subtitles.createcityexpansioncore.battle.sight", "sounds": ["createcityexpansioncore:battle/sight"]},
+  "battle.edict": {"subtitle": "subtitles.createcityexpansioncore.battle.edict", "sounds": ["createcityexpansioncore:battle/edict"]},
+  "battle.seal": {"subtitle": "subtitles.createcityexpansioncore.battle.seal", "sounds": ["createcityexpansioncore:battle/seal"]},
+  "battle.honor": {"subtitle": "subtitles.createcityexpansioncore.battle.honor", "sounds": ["createcityexpansioncore:battle/honor"]},
+  "battle.lost": {"subtitle": "subtitles.createcityexpansioncore.battle.lost", "sounds": ["createcityexpansioncore:battle/lost"]},
   "battle.volley": {
     "subtitle": "subtitles.createcityexpansioncore.battle.volley",
     "sounds": ["createcityexpansioncore:battle/volley"]

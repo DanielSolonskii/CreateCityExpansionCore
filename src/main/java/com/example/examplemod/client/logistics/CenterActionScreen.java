@@ -265,12 +265,11 @@ public final class CenterActionScreen extends Screen implements CenterResponseSc
             }
         }
         super.render(g,mx,my,partial);if(dropdown!=null)renderDropdown(g,mx,my);
-        else if (my >= top && my < formBottom - 76 && mx >= left + 12 && mx < width - left - 12) {
+        else if (my >= top && my < formBottom - 76 && mx >= left + formWidth - 31 && mx < left + formWidth - 11) {
             int n = 0;
             for (var field : fields()) {
                 int fy = top + 7 + n++ * 42 - offset;
-                int bottom = fy + (options.containsKey(field.getString("Key")) ? 37 : 13);
-                if (my >= fy - 2 && my < bottom) {
+                if (my >= fy - 2 && my < fy + 16) {
                     g.renderTooltip(font, font.split(fieldHint(field), Math.min(240, width - 24)), mx, my);
                     break;
                 }

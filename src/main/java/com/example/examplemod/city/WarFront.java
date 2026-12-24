@@ -13,10 +13,10 @@ final class WarFront {
         Kind kind() { return city == null ? Kind.STATE : estate == null ? Kind.CITY : Kind.ESTATE; }
     }
 
-    static Map<CityPlot,Title> titles(StateLand land, AllianceBook.Alliance nation) {
+    static Map<CityPlot,Title> titles(StateLand land, WarParty nation) {
         Map<CityPlot,Title> tiles = new LinkedHashMap<>();
         var mark = new Title(nation.id, null, null);
-        for (CityPlot cell : land.marks(nation.id)) tiles.put(cell, mark);
+        if(!nation.municipal)for (CityPlot cell : land.marks(nation.id)) tiles.put(cell, mark);
         for (UUID id : nation.cities) {
             var city = land.cities().getCity(id);
             if (city == null || land.wars().neutral(id)) continue;
@@ -41,8 +41,8 @@ final class WarFront {
         this.a=a;
         this.b=b;
         this.taken=taken;
-        tiles=titles(land,land.politics().get(a));
-        tiles.putAll(titles(land,land.politics().get(b)));
+        tiles=titles(land,land.wars().nation(a));
+        tiles.putAll(titles(land,land.wars().nation(b)));
         rebuild();
     }
 

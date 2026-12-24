@@ -5,6 +5,7 @@ import com.example.examplemod.city.CityPlot;
 import com.example.examplemod.city.CityPublicProfile;
 import com.example.examplemod.city.EstatePublicProfile;
 import com.example.examplemod.client.CityPublicDirectory;
+import com.example.examplemod.client.AllianceClient;
 import com.example.examplemod.network.CityMapPeersPayload.Peer;
 import com.example.examplemod.network.StateLandSnapshotPayload;
 import net.minecraft.client.Minecraft;
@@ -28,6 +29,7 @@ public final class PoliticalTerritories {
     private final Map<CityPlot, UUID> cities = new HashMap<>();
     private final Map<CityPlot, EstatePublicProfile> estates = new HashMap<>();
     private final Map<UUID, UUID> states = new HashMap<>();
+    private final Map<Region, UUID> cityIds = new java.util.IdentityHashMap<>();
     private StateLandSnapshotPayload snapshot;
     private List<Peer> peers;
     private List<CityPublicProfile> owners;
@@ -50,31 +52,33 @@ public final class PoliticalTerritories {
         dimension = dim;
         regions.clear();
         cities.clear();
+        cityIds.clear();
         estates.clear();
         states.clear();
         var areas = new HashMap<UUID, List<CityPlot>>();
         var colors = new HashMap<UUID, Integer>();
         if (snapshot != null) {
-            // A country with no open land can still have local cities or a remote estate here.
-            var seats = new HashMap<UUID, CityPlot>();
+            // Merge all public cells once so the national outline survives hidden city/estate layers.
+            var domestic = new HashMap<UUID, List<CityPlot>>();
             for (var area : snapshot.cities()) {
                 areas.put(area.cityId(),area.plots());
                 if (area.stateId() == null) continue;
                 states.put(area.cityId(),area.stateId());
-                if (!area.plots().isEmpty()) seats.putIfAbsent(area.stateId(),area.plots().getFirst());
+                if (!area.plots().isEmpty()) domestic.computeIfAbsent(area.stateId(),id->new ArrayList<>()).addAll(area.plots());
             }
             for (var owner : owners) {
                 var country = states.get(owner.id());
-                if (country == null || seats.containsKey(country)) continue;
+                if (country == null) continue;
                 for (var estate : owner.estates()) if (estate.dimension().equals(dim)) {
-                    seats.put(country,CityPlot.at(dim,estate.office()));
-                    break;
+                    domestic.computeIfAbsent(country,id->new ArrayList<>()).addAll(estate.plots());
                 }
             }
             for (var country : snapshot.states()) {
                 colors.put(country.id(),country.color());
-                var shape = borders.shape(country.id());
-                var anchor = shape == null ? seats.get(country.id()) : anchor(shape,country.plots());
+                var land=domestic.get(country.id());
+                if (land!=null) land.addAll(country.plots());
+                var shape = land==null || land.isEmpty() ? borders.shape(country.id()) : StateLandGeometry.shape(land);
+                var anchor = shape == null ? null : anchor(land==null?country.plots():land);
                 if (anchor != null) regions.add(new Region(Kind.STATE,country.id(),country.color(),country.color(),country.name(),
                         anchor.centerX(),anchor.centerZ(),shape));
             }
@@ -86,6 +90,7 @@ public final class PoliticalTerritories {
             int hue = colors.getOrDefault(states.get(peer.cityId()),peer.colorRgb());
             regions.add(new Region(Kind.CITY,states.get(peer.cityId()),peer.colorRgb(),hue,peer.name(),peer.pylonX(),peer.pylonZ(),
                     plots.isEmpty() ? null : StateLandGeometry.shape(plots)));
+            cityIds.put(regions.getLast(),peer.cityId());
         }
         for (var city : owners) for (var estate : city.estates()) {
             if (!estate.dimension().equals(dim)) continue;
@@ -96,28 +101,78 @@ public final class PoliticalTerritories {
         }
     }
 
-    /** A bounding-box centre can be in a neighbouring country or in a lake. */
-    private static CityPlot anchor(StateLandGeometry.Shape shape, List<CityPlot> plots) {
-        var b = shape.bounds();
-        int cx = (b.left()+b.right())/2, cz = (b.top()+b.bottom())/2;
+    /** Anchor the label on a real cell of the largest contiguous territory, away from remote estates. */
+    private static CityPlot anchor(List<CityPlot> plots) {
+        if (plots.size()<2) return plots.getFirst();
+        var remaining=new java.util.HashSet<>(plots);
+        var component=new ArrayList<CityPlot>();
         CityPlot anchor = plots.getFirst();
-        long best = Long.MAX_VALUE;
-        for (var p : plots) {
-            long dx = p.centerX()-cx, dz = p.centerZ()-cz;
-            if (dx*dx + dz*dz < best) {
-                best = dx*dx + dz*dz;
-                anchor = p;
+        int largest=0;
+        for (var start:plots) {
+            if (!remaining.remove(start)) continue;
+            component.clear();
+            component.add(start);
+            long sumX=0,sumZ=0;
+            for (int i=0;i<component.size();i++) {
+                var cell=component.get(i);
+                sumX+=cell.centerX();
+                sumZ+=cell.centerZ();
+                for (var next:cell.neighbours()) if (remaining.remove(next)) component.add(next);
             }
+            if (component.size()>largest) {
+                largest=component.size();
+                long cx=sumX/largest, cz=sumZ/largest, best=Long.MAX_VALUE;
+                for (var p:component) {
+                    long dx=p.centerX()-cx,dz=p.centerZ()-cz;
+                    if (dx*dx+dz*dz<best) {
+                        best=dx*dx+dz*dz;
+                        anchor=p;
+                    }
+                }
+            }
+            if (remaining.size()<=largest) break;
         }
         return anchor;
     }
 
     public void paint(GuiGraphics g, CityMapPanel map, StateLandLayer borders, int mouseX, int mouseY,boolean military) {
+        var layers=new PoliticalLayers();
+        layers.front=military;
+        paint(g,map,borders,mouseX,mouseY,layers);
+    }
+
+    private UUID hoverCountry(CityPlot plot, StateLandLayer borders) {
+        var state=borders.at(plot);
+        if (state!=null) return state.id();
+        var estate=estates.get(plot);
+        return states.get(estate==null?cities.get(plot):estate.cityId());
+    }
+
+    private boolean capital(Region region) {
+        if (region.country==null || region.kind!=Kind.CITY) return false;
+        UUID id=cityIds.get(region);
+        var state=AllianceClient.forCity(id);
+        return state!=null && state.hasUUID("Id") && region.country.equals(state.getUUID("Id"))
+                && state.hasUUID("Capital") && id.equals(state.getUUID("Capital"));
+    }
+
+    public void paint(GuiGraphics g, CityMapPanel map, StateLandLayer borders, int mouseX, int mouseY, PoliticalLayers layers) {
         prepare(map,borders);
+        if (layers.capitals) AllianceClient.ensure();
         boolean far = map.zoom() <= OVERVIEW;
         boolean detailed = map.zoom() >= PARCELS;
+        var hover=mouseX>=map.viewportLeft() && mouseX<map.viewportRight() && mouseY>=map.viewportTop()
+                && mouseY<map.viewportBottom() ? StateLandLayer.plot(map,mouseX,mouseY) : null;
+        UUID selected=hover==null?null:hoverCountry(hover,borders);
         for (var region : regions) {
             if (region.shape == null) continue;
+            boolean show=switch(region.kind) {
+                case STATE -> layers.borders;
+                case CITY -> layers.cities && !far;
+                case ESTATE -> layers.estates && !far;
+            };
+            boolean nationalArea=region.kind==Kind.STATE && layers.fill;
+            if (!show && !nationalArea) continue;
             var box = region.shape.bounds();
             if (map.worldToScreenX(box.right()) <= map.viewportLeft() || map.worldToScreenX(box.left()) >= map.viewportRight()
                     || map.worldToScreenY(box.bottom()) <= map.viewportTop() || map.worldToScreenY(box.top()) >= map.viewportBottom()) continue;
@@ -126,14 +181,19 @@ public final class PoliticalTerritories {
                 case CITY -> far ? 150 : detailed ? 99 : 133;
                 case ESTATE -> detailed ? 72 : 93;
             };
-            int national=military?borders.front().countryInk(region.country,region.overviewRgb):region.overviewRgb;
-            int fill = CityColors.argb(far || region.kind==Kind.STATE ? national : region.rgb,alpha);
-            for (var span : region.shape.rows()) {
+            boolean focus=selected!=null && selected.equals(region.country);
+            int national=layers.ink(region.country,region.overviewRgb,borders);
+            if (focus) alpha+=36;
+            else if (selected!=null) alpha=alpha*2/3;
+            int fill = CityColors.argb(national,alpha*layers.opacity/100);
+            boolean filled=layers.fill && layers.opacity>0;
+            boolean grid=detailed && layers.grid && (region.kind==Kind.STATE || region.country==null || !layers.fill && !layers.borders);
+            if (filled || grid) for (var span : region.shape.rows()) {
                 int l = map.worldToScreenX(span.left()), r = map.worldToScreenX(span.right());
                 int t = map.worldToScreenY(span.top()), b = map.worldToScreenY(span.bottom());
                 if (r <= map.viewportLeft() || l >= map.viewportRight() || b <= map.viewportTop() || t >= map.viewportBottom()) continue;
-                g.fill(l,t,r,b,fill);
-                if (detailed) {
+                if (filled) g.fill(l,t,r,b,fill);
+                if (grid) {
                     g.fill(l,t,r,t+1,0x6325201b);
                     for (int wx=span.left()+CityPlot.PLOT_SIZE; wx<span.right(); wx+=CityPlot.PLOT_SIZE) {
                         int x = map.worldToScreenX(wx);
@@ -142,17 +202,20 @@ public final class PoliticalTerritories {
                     }
                 }
             }
+            if (!show) continue;
             int ink = switch (region.kind) {
                 case STATE -> CityColors.argb(CityColors.lift(national,85),255);
                 case CITY -> CREAM;
                 case ESTATE -> BRASS;
             };
-            int thickness = far ? 1 : region.kind == Kind.STATE || detailed ? 3 : 2;
+            if (focus && region.kind==Kind.STATE) ink=CREAM;
+            int thickness = far ? (focus?2:1) : region.kind == Kind.STATE || detailed ? 3 : 2;
             for (var edge : region.shape.sides()) edge(g,map,edge,ink,thickness,region.kind == Kind.ESTATE);
         }
-        if (mouseX >= map.viewportLeft() && mouseX < map.viewportRight() && mouseY >= map.viewportTop() && mouseY < map.viewportBottom()) {
-            var p = StateLandLayer.plot(map,mouseX,mouseY);
-            if (cities.containsKey(p) || estates.containsKey(p) || borders.at(p) != null) {
+        if (hover!=null && !far) {
+            var p = hover;
+            if ((layers.cities && cities.containsKey(p)) || (layers.estates && estates.containsKey(p))
+                    || (layers.borders || layers.fill) && selected!=null) {
                 int x = map.worldToScreenX(p.minX()), y = map.worldToScreenY(p.minZ());
                 g.renderOutline(x,y,map.worldToScreenX(p.maxX()+1)-x,map.worldToScreenY(p.maxZ()+1)-y,CREAM);
             }
@@ -161,10 +224,17 @@ public final class PoliticalTerritories {
 
     /** Render after the occupation stripes and before the map's deferred label pass. */
     public void labels(GuiGraphics g, CityMapPanel map, StateLandLayer borders, boolean names, boolean military) {
+        var layers=new PoliticalLayers();
+        layers.names=names;
+        layers.front=layers.candidates=military;
+        labels(g,map,borders,layers);
+    }
+
+    public void labels(GuiGraphics g, CityMapPanel map, StateLandLayer borders, PoliticalLayers layers) {
         boolean far = map.zoom() <= OVERVIEW;
-        if (military) reserveTargets(map,borders);
+        if (layers.front) reserveTargets(map,borders);
         // Keep the entire chain of selectable cells visible, even beside a long city name.
-        if (military && !far) for (var war:borders.front().live()) {
+        if (layers.candidates && !far) for (var war:borders.front().live()) {
             if (war.phase()!=com.example.examplemod.city.WarView.Phase.READY
                     && war.phase()!=com.example.examplemod.city.WarView.Phase.PREPARE) continue;
             for (var cell:borders.front().candidates(war)) {
@@ -176,13 +246,17 @@ public final class PoliticalTerritories {
         captions.clear();
         for (var region : regions) {
             if (region.kind == Kind.STATE) {
-                if (names && map.zoom() < PARCELS) {
-                    int ink=military?borders.front().countryInk(region.country,region.rgb):region.rgb;
+                if (layers.names && (layers.fill || layers.borders) && map.zoom() < PARCELS) {
+                    int ink=layers.ink(region.country,region.rgb,borders);
                     captions.add(ink==region.rgb?region:new Region(region.kind,region.country,ink,ink,region.name,
                             region.x,region.z,region.shape));
                 }
-            } else if (marker(g,map,region,far) && names && !far
-                    && (region.kind == Kind.CITY || map.zoom() >= PARCELS)) captions.add(region);
+            } else {
+                boolean seat=layers.capitals && capital(region);
+                if (!seat && (far || !(region.kind==Kind.CITY ? layers.cities : layers.estates))) continue;
+                if (marker(g,map,region,far,seat) && layers.names && !far
+                        && (region.kind == Kind.CITY || map.zoom() >= PARCELS)) captions.add(region);
+            }
         }
         for (var region : captions) caption(g,map,region);
     }
@@ -235,14 +309,21 @@ public final class PoliticalTerritories {
         }
     }
 
-    private static boolean marker(GuiGraphics g, CityMapPanel map, Region region, boolean far) {
+    private static boolean marker(GuiGraphics g, CityMapPanel map, Region region, boolean far,boolean seat) {
         boolean city = region.kind == Kind.CITY;
         if (!city && far) return false;
         int x = map.worldToScreenX(region.x+.5), y = map.worldToScreenY(region.z+.5);
-        int r = far ? 3 : 5;
+        int r = seat ? 6 : far ? 3 : 5;
         if (!map.labels().fits(x-r,y-r,2*r+1,2*r+1)) return false;
         map.labels().reserve(x-r,y-r,2*r+1,2*r+1);
-        if (city) {
+        if (seat) {
+            g.fill(x-r,y-r,x+r+1,y+r+1,INK);
+            g.fill(x-4,y,x+5,y+3,BRASS);
+            g.fill(x-4,y-2,x-2,y,BRASS);
+            g.fill(x+3,y-2,x+5,y,BRASS);
+            g.fill(x-1,y-4,x+2,y,CREAM);
+            g.fill(x-4,y+4,x+5,y+5,CREAM);
+        } else if (city) {
             g.fill(x-r,y-r,x+r+1,y+r+1,INK);
             g.fill(x-r+1,y-r+1,x+r,y+r,CREAM);
             if (far) g.fill(x-1,y-1,x+2,y+2,CityColors.argb(region.rgb,255));

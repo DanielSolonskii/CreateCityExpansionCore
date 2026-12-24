@@ -28,9 +28,9 @@ final class WarDiplomacy {
         truces.merge(Pair.mutual(a,b),Math.addExact(at,TRUCE_MS),Math::max);
         if (loser!=null) recovering.merge(loser,Math.addExact(at,RECOVERY_MS),Math::max);
     }
-    record Refusals(int count,long retryAt) {}
+    record Refusals(int count,long retryAt,boolean cashOnly) {}
     record Status(boolean neutral,long until) {}
-    private static final Refusals NONE=new Refusals(0,0);
+    private static final Refusals NONE=new Refusals(0,0,false);
     private static final Status DEFAULT=new Status(false,0);
     private final Map<Pair,Refusals> challenges=new HashMap<>();
     private final Map<UUID,Status> cities=new HashMap<>();
@@ -40,12 +40,30 @@ final class WarDiplomacy {
     void choose(UUID city,boolean neutral,long now) {
         cities.put(city,new Status(neutral,now+POLICY_MS));
     }
-    Refusals refusals(UUID issuer,UUID target) {
-        return challenges.getOrDefault(new Pair(issuer,target),NONE);
+    Refusals refusals(UUID issuer,UUID target,long at) {
+        var r=challenges.getOrDefault(new Pair(issuer,target),NONE);
+        // A refusal is actionable for one day after the cooldown, while the reserve is held.
+        // A withdrawal imposes only the cooldown, never a new right to force a war.
+        return at-r.retryAt()>=(r.count()==0?0:WarBook.OFFER_MS) ? NONE : r;
     }
-    void refused(UUID issuer,UUID target,long now) {
-        int next=Math.min(2,refusals(issuer,target).count()+1);
-        challenges.put(new Pair(issuer,target),new Refusals(next,now+WarBook.OFFER_MS));
+    void refused(UUID issuer,UUID target,long offeredAt,long now,boolean cash) {
+        var previous=refusals(issuer,target,offeredAt);
+        challenges.put(new Pair(issuer,target),new Refusals(Math.min(2,previous.count()+1),
+                now+WarBook.OFFER_MS,cash || previous.cashOnly()));
+    }
+    void withdrawn(UUID issuer,UUID target,long now) {
+        challenges.put(new Pair(issuer,target),new Refusals(0,now+WarBook.OFFER_MS,false));
+    }
+    // started() clears the current pair only. A refusal to another neighbour
+    // still binds the same treasury until the original challenge window closes.
+    long reserveUntil(UUID target) {
+        long until=0;
+        for (var entry:challenges.entrySet()) {
+            var r=entry.getValue();
+            if (r.count()>0 && entry.getKey().target().equals(target))
+                until=Math.max(until,r.retryAt()+WarBook.OFFER_MS);
+        }
+        return until;
     }
     void started(UUID a,UUID b) {
         challenges.remove(new Pair(a,b));
@@ -70,15 +88,18 @@ final class WarDiplomacy {
         });
         root.put("Recovery",shields);
         var offers=new ListTag();
+        var withdrawals=new ListTag();
         challenges.forEach((key,value)->{
             var row=new CompoundTag();
             row.putUUID("From",key.issuer());
             row.putUUID("To",key.target());
             row.putInt("Count",value.count());
             row.putLong("RetryAt",value.retryAt());
-            offers.add(row);
+            row.putBoolean("CashOnly",value.cashOnly());
+            (value.count()==0?withdrawals:offers).add(row);
         });
         root.put("Refusals",offers);
+        root.put("Withdrawals",withdrawals);
         var modes=new ListTag();
         cities.forEach((city,value)->{
             var row=new CompoundTag();
@@ -115,8 +136,17 @@ final class WarDiplomacy {
             int count=t.getInt("Count");
             long until=t.getLong("RetryAt");
             if (pair.issuer().equals(pair.target()) || count<1 || count>2 || until<=0
-                    || challenges.putIfAbsent(pair,new Refusals(count,until))!=null)
+                    || challenges.putIfAbsent(pair,new Refusals(count,until,
+                            !t.contains("CashOnly") || t.getBoolean("CashOnly")))!=null)
                 throw new IllegalArgumentException("Invalid challenge record");
+        }
+        for (var raw:rows(root,"Withdrawals")) {
+            var t=(CompoundTag)raw;
+            var pair=new Pair(t.getUUID("From"),t.getUUID("To"));
+            long until=t.getLong("RetryAt");
+            if (pair.issuer().equals(pair.target()) || until<=0
+                    || challenges.putIfAbsent(pair,new Refusals(0,until,false))!=null)
+                throw new IllegalArgumentException("Invalid withdrawal cooldown");
         }
         for (var raw:rows(root,"CityPolicies")) {
             var t=(CompoundTag)raw;

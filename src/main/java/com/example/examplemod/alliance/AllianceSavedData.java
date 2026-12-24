@@ -80,6 +80,9 @@ public final class AllianceSavedData extends SavedData {
                 throw new IllegalStateException("State with missing founding status");
             for(Tag item:t.getList("Invites",10)){var i=(CompoundTag)item;if(i.hasUUID("City"))a.invitations.put(i.getUUID("City"),i.getLong("Expires"));}
             for(Tag item:t.getList("Proposals",10)) readMotion(a,(CompoundTag)item,version);
+            var history=t.getList("CouncilHistory",Tag.TAG_COMPOUND);
+            if (history.size()>CouncilMinutes.LIMIT) throw new IllegalStateException("Council history too large");
+            for (var entry : history) a.history.addLast(CouncilMinutes.load((CompoundTag)entry));
             for(Tag item:t.getList("Chat",10)){var m=(CompoundTag)item;if(!AllianceBook.validText(m.getString("Text"),256,false))throw new IllegalStateException("Invalid saved alliance message");a.chat.add(new AllianceBook.Message(m.getUUID("Id"),m.getUUID("Author"),m.getUUID("City"),m.getString("Name"),m.getString("Text"),m.getLong("Time"),ChatReactions.load(m,id -> true)));}
             if(a.invitations.size()>32||a.proposals.size()>16||a.chat.size()>200||data.book.alliances.putIfAbsent(a.id,a)!=null)throw new IllegalStateException("Invalid alliance storage limits");
         }
@@ -103,12 +106,16 @@ public final class AllianceSavedData extends SavedData {
             var proposals=new ListTag();
             for(var p:a.proposals.values()) proposals.add(writeMotion(p));
             t.put("Proposals",proposals);
+            var history=new ListTag();
+            for (var minutes : a.history) history.add(minutes.save());
+            t.put("CouncilHistory",history);
             var chat=new ListTag();for(var m:a.chat){var v=new CompoundTag();v.putUUID("Id",m.id());v.putUUID("Author",m.author());v.putUUID("City",m.city());v.putString("Name",m.name());v.putString("Text",m.text());v.putLong("Time",m.time());m.reactions().save(v);chat.add(v);}t.put("Chat",chat);list.add(t);
         }root.put("Alliances",list);var requests=new ListTag();for(UUID id:book.requests){var t=new CompoundTag();t.putUUID("Id",id);requests.add(t);}root.put("Requests",requests);return root;
     }
 
     private static void writeState(AllianceBook.Alliance a, CompoundTag tag) {
         tag.putBoolean("Founded",true);
+        tag.putString("ProjectName",a.projectName.isEmpty()?a.name:a.projectName);
         tag.putUUID("Capital",a.capital);
         tag.putString("Charter",a.charter);
         if (a.leader!=null) {
@@ -132,6 +139,8 @@ public final class AllianceSavedData extends SavedData {
 
     private static void readState(AllianceBook.Alliance a, CompoundTag tag) {
         a.charter=tag.getString("Charter");
+        a.projectName=tag.contains("ProjectName")?tag.getString("ProjectName"):a.name;
+        if (!AllianceBook.validText(a.projectName,48,false)) throw new IllegalStateException("Invalid state project name");
         if (!tag.hasUUID("Capital") || !a.cities.contains(tag.getUUID("Capital"))
                 || !AllianceBook.validText(a.charter,256,false)) throw new IllegalStateException("Invalid state charter or capital");
         a.founded=true;
@@ -165,6 +174,7 @@ public final class AllianceSavedData extends SavedData {
         tag.putString("Kind",p.kind.name());
         if (p.target!=null) tag.putUUID("Target",p.target);
         tag.putString("Text",p.text);
+        if (p.kind==AllianceBook.Action.FOUND) tag.putString("StateName",p.stateName);
         tag.putInt("Color",p.color);
         tag.putInt("Emblem",p.emblem);
         tag.putLong("Expires",p.expires);
@@ -204,6 +214,10 @@ public final class AllianceSavedData extends SavedData {
         if (kind==AllianceBook.Action.EXCLUDE && !a.founded) eligible.remove(target);
         var p=new AllianceBook.Proposal(tag.getUUID("Id"),kind,target,tag.getString("Text"),eligible,
                 tag.getLong("Expires"),tag.getInt("Color"),tag.getInt("Emblem"));
+        if (kind==AllianceBook.Action.FOUND) {
+            p.stateName=tag.contains("StateName")?tag.getString("StateName"):a.name;
+            if (!AllianceBook.validText(p.stateName,48,false)) throw new IllegalStateException("Invalid founding name");
+        }
         var seen=new HashSet<UUID>();
         for (Tag item : tag.getList("Electorate",Tag.TAG_COMPOUND)) {
             var entry=(CompoundTag)item;
@@ -221,6 +235,8 @@ public final class AllianceSavedData extends SavedData {
             if (!seen.contains(city) || p.votes.put(city,vote.getBoolean("Yes"))!=null)
                 throw new IllegalStateException("Invalid council vote");
         }
+        if (kind==AllianceBook.Action.RESOLUTION && (p.text.isBlank() || target!=null || !Boolean.TRUE.equals(p.votes.get(p.sponsor()))))
+            throw new IllegalStateException("Invalid council resolution");
         if (p.yes()>=p.majority() || p.no()>seen.size()-p.majority() || a.proposals.putIfAbsent(p.id,p)!=null)
             throw new IllegalStateException("Duplicate or closed council proposal");
     }

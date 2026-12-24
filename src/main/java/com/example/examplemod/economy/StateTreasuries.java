@@ -48,7 +48,30 @@ public final class StateTreasuries implements AllianceBook.Funds {
 
     StateTreasuries(EconomyManager economy) { this.economy = economy; }
 
-    @Override public long balance(UUID state) { return balances.getOrDefault(state, 0L); }
+    // A municipal war uses the existing city ledger. Never duplicate its balance here.
+    private final Set<UUID> municipal=new LinkedHashSet<>();
+    private boolean paying;
+    public void registerCityParty(UUID city){
+        if(balances.containsKey(city))throw new IllegalStateException("City and state treasury overlap");
+        if(municipal.add(city))economy.setDirty();
+    }
+    @Override public long balance(UUID state) {
+        return municipal.contains(state)?economy.treasury(state):balances.getOrDefault(state,0L);
+    }
+    private void book(UUID id,long value){
+        if(municipal.contains(id))economy.postStateTransfer(id,value);
+        else if(value==0)balances.remove(id);
+        else balances.put(id,value);
+    }
+    void income(UUID id){
+        if(paying || !municipal.contains(id))return;
+        if(!outstanding.isEmpty())repayWarDebts();
+        var hold=holds.get(id);
+        if(hold!=null)hold.amount=reserved(id);
+    }
+    long protectedCityFunds(UUID city){
+        return municipal.contains(city)?reserved(city):0;
+    }
 
     // One high-water mark per state. A withdrawn challenge cannot erase a previous refusal hold.
     private final Map<UUID,Hold> holds=new HashMap<>();
@@ -150,14 +173,14 @@ public final class StateTreasuries implements AllianceBook.Funds {
         var payment=new WarDebt(loser,winner,award,rebuilding);
         long budget=defenceBudget(loser);
         long paid=Math.min(Math.min(budget,payment.award),Long.MAX_VALUE-balance(winner));
-        if (paid>0) balances.put(winner,balance(winner)+paid);
+        if (paid>0) book(winner,balance(winner)+paid);
         for (var entry:payment.restoration.entrySet()) {
             long before=economy.treasury(entry.getKey());
             long amount=Math.min(Math.min(budget-paid,entry.getValue()),Long.MAX_VALUE-before);
             if (amount>0) economy.postStateTransfer(entry.getKey(),before+amount);
             paid+=amount;
         }
-        if (paid>0) balances.put(loser,balance(loser)-paid);
+        if (paid>0) book(loser,balance(loser)-paid);
         // Even a zero award closes the claim permanently. Future income is never charged.
         wars.add(war);
         repayWarDebts();
@@ -166,6 +189,12 @@ public final class StateTreasuries implements AllianceBook.Funds {
 
     /** Oldest war first, winner before cities. Credits from other victories can repay a losing state. */
     private void repayWarDebts() {
+        if(paying)return;
+        paying=true;
+        try{settleOutstanding();}
+        finally{paying=false;}
+    }
+    private void settleOutstanding() {
         while (!outstanding.isEmpty()) {
             var first = new LinkedHashMap<UUID, WarDebt>();
             for (var due : outstanding.values()) first.putIfAbsent(due.loser, due);
@@ -184,14 +213,13 @@ public final class StateTreasuries implements AllianceBook.Funds {
                 long owed = city ? due.restoration.get(recipient) : due.award;
                 long paid = Math.min(Math.min(funds, owed), Long.MAX_VALUE - before);
                 if (paid == 0) continue;
-                if (paid == funds) balances.remove(due.loser);
-                else balances.put(due.loser, funds - paid);
+                book(due.loser,funds-paid);
                 if (city) {
                     economy.postStateTransfer(recipient, before + paid);
                     if (paid == owed) due.restoration.remove(recipient);
                     else due.restoration.put(recipient, owed - paid);
                 } else {
-                    balances.put(recipient, before + paid);
+                    book(recipient,before+paid);
                     due.award -= paid;
                 }
                 changed = true;
@@ -228,7 +256,8 @@ public final class StateTreasuries implements AllianceBook.Funds {
                 || amount <= 0 || amount > 1_000_000_000L || amount > Config.ECONOMY_MAX_TRANSACTION.get()) return false;
         long delta = deposit ? amount : -amount;
         long funds = balance(state), local = economy.treasury(city);
-        if (deposit ? local < amount || funds > Long.MAX_VALUE - amount
+        if(municipal.contains(state))return false;
+        if (deposit ? local-protectedCityFunds(city) < amount || funds > Long.MAX_VALUE - amount
                 : funds - reserved(state) < amount || local > Long.MAX_VALUE - amount || debt(state) > 0) return false;
         // The deciding vote, including a proposal submitted before the challenge, comes through here.
         var hold=holds.get(state);
@@ -247,6 +276,11 @@ public final class StateTreasuries implements AllianceBook.Funds {
     void save(CompoundTag root) {
         var data = new CompoundTag();
         data.putInt("Version", wars.isEmpty() ? 1 : 2);
+        if(!municipal.isEmpty()){
+            var cities=new ListTag();
+            for(var id:municipal){var c=new CompoundTag();c.putUUID("City",id);cities.add(c);}
+            data.put("Municipal",cities);
+        }
         var accounts = new ListTag();
         balances.forEach((state, value) -> {
             var row = new CompoundTag();
@@ -319,6 +353,12 @@ public final class StateTreasuries implements AllianceBook.Funds {
             if (!(item instanceof CompoundTag row) || !row.contains("Balance", Tag.TAG_LONG)
                     || row.getLong("Balance") <= 0 || balances.putIfAbsent(row.getUUID("State"), row.getLong("Balance")) != null)
                 throw new IllegalStateException("Invalid state treasury");
+        }
+        if(data.contains("Municipal") && !(data.get("Municipal") instanceof ListTag))
+            throw new IllegalStateException("Invalid city war treasuries");
+        for(var item:data.getList("Municipal",Tag.TAG_COMPOUND)){
+            var id=((CompoundTag)item).getUUID("City");
+            if(balances.containsKey(id) || !municipal.add(id))throw new IllegalStateException("Duplicate municipal account");
         }
         if(data.contains("Defence") && !(data.get("Defence") instanceof ListTag))
             throw new IllegalStateException("Invalid defence reserve list");

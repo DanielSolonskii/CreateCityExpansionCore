@@ -105,6 +105,31 @@ public final class CargoDeliveryReceipts extends SavedData {
         return orders;
     }
 
+    /** The counter and its delayed notifications must count the same remaining item stacks. */
+    public static int parcelUnits(ListTag items) {
+        int units = 0;
+        for (int i = 0; i < items.size(); i++) {
+            var item = items.getCompound(i);
+            // ItemStack's codec omits the default count of one.
+            if (!item.getString("id").isBlank()) units += item.contains("count", Tag.TAG_ANY_NUMERIC) ? item.getInt("count") : 1;
+        }
+        return units;
+    }
+
+    public int waitingUnits(UUID buyer, UUID shipment) {
+        return available() ? waitingUnits(pickup.values(), buyer, shipment) : 0;
+    }
+
+    static int waitingUnits(Iterable<CompoundTag> parcels, UUID buyer, UUID shipment) {
+        int units = 0;
+        for (var entry : parcels) {
+            if (!buyer.equals(entry.getUUID("Buyer")) || !shipment.equals(entry.getUUID("Order"))) continue;
+            // An unfinished transfer may already have reached the player's inventory.
+            if (!entry.hasUUID("ClaimToken")) units += parcelUnits(entry.getList("Items", Tag.TAG_COMPOUND));
+        }
+        return units;
+    }
+
     public static CompoundTag pickupView(ServerPlayer buyer, BlockPos pos, boolean open) {
         var result = new CompoundTag();
         var rows = new ListTag();
@@ -131,6 +156,7 @@ public final class CargoDeliveryReceipts extends SavedData {
             rows.add(row);
             if (rows.size() == 24) break;
         }
+        if (!rows.isEmpty()) com.example.examplemod.cargo.center.MasterStore.linkPickupOrders(buyer, rows);
         return result;
     }
 

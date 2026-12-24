@@ -14,7 +14,7 @@ export function AboutPage({ onBack }: { onBack: () => void }) {
         <div className="about-hero__mark"><Blocks size={31} /><span>R:R</span></div>
         <span className="eyebrow">ИНДУСТРИАЛЬНЫЙ SURVIVAL · MINECRAFT 1.21.1</span>
         <h1>Мир, который<br /><em>строят игроки</em></h1>
-        <p>RE:CREATED — сервер о промышленности, расстояниях и инфраструктуре. Здесь завод имеет значение, железная дорога решает настоящую задачу, а новый город начинается не с меню — он начинается со стройки.</p>
+        <p>В RE:CREATED игроки вместе строят города. Начните с мастерской, проложите путь к шахте и договоритесь с соседями о поставках. Из таких маршрутов складывается сеть железных дорог сервера.</p>
         <div className="about-version"><span>СЕЗОН 01</span><i /> NeoForge · Create · EE</div>
       </header>
 
@@ -53,7 +53,7 @@ export function AboutPage({ onBack }: { onBack: () => void }) {
 
       <footer className="about-footer">
         <span>RE:CREATED</span>
-        <p>Строй. Соединяй. Развивай.</p>
+        <p>Проблема в игре? Напишите /report в чате.</p>
         <span>2026</span>
       </footer>
     </section>

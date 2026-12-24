@@ -17,7 +17,22 @@ import java.util.*;
 import java.util.regex.Pattern;
 
 public final class AtlasSearch {
-    public enum Type { ALL, CITY, STATION, INDUSTRY, PROJECT, WAYPOINT, LOGISTICS, JOURNEY, COORDINATES, TRADE, PLACE, CARTOGRAPHY }
+    // Ordinals of existing types are part of locally saved cameras.
+    public enum Type { ALL, CITY, STATION, INDUSTRY, PROJECT, WAYPOINT, LOGISTICS, JOURNEY, COORDINATES, TRADE, PLACE, CARTOGRAPHY,
+        STATE, ESTATE, FRONT, DEPOSIT }
+    enum Scope {
+        EVERYWHERE, CITIES, POLITICS, GEOLOGY;
+
+        boolean includes(Type type) {
+            if (type==Type.WAYPOINT || type==Type.COORDINATES || type==Type.ALL) return true;
+            return switch (this) {
+                case EVERYWHERE -> true;
+                case POLITICS -> type==Type.STATE || type==Type.ESTATE || type==Type.FRONT || type==Type.CITY;
+                case GEOLOGY -> type==Type.DEPOSIT;
+                case CITIES -> type!=Type.DEPOSIT && type!=Type.STATE && type!=Type.FRONT;
+            };
+        }
+    }
     public enum Tab { ALL, FAVORITES, RECENT, VIEWS }
     enum Arrival { READY, WAIT, EXPIRED }
     static Arrival arrival(UUID requestedView,UUID activeView,ResourceLocation requestedDimension,ResourceLocation activeDimension,
@@ -29,14 +44,26 @@ public final class AtlasSearch {
     public record Entry(Type type,String id,String name,String city,ResourceLocation dimension,BlockPos pos,
                         boolean own,boolean warning,CityMapPanel.Selection selection) {
         String key() {return type.name()+"/"+dimension+"/"+id;}
+        long distanceSquared(BlockPos origin,ResourceLocation world) {
+            if (pos==null || origin==null || !dimension.equals(world)) return Long.MAX_VALUE;
+            long dx=(long)origin.getX()-pos.getX(),dz=(long)origin.getZ()-pos.getZ();
+            return dx*dx+dz*dz;
+        }
         String context() {
+            var player=net.minecraft.client.Minecraft.getInstance().player;
+            return context(player==null?null:player.blockPosition(),player==null?null:player.level().dimension().location());
+        }
+        String context(BlockPos origin,ResourceLocation world) {
             String label=tr("type."+type.name().toLowerCase(Locale.ROOT)).getString();
             if(pos==null) {
+                if (type==Type.FRONT) return tr("front_wait").getString();
                 var row=type==Type.TRADE?AtlasTradeDirectory.row(UUID.fromString(id),dimension):null;
                 String terms=row!=null && !row.details().isEmpty()?row.details().getFirst().getString():label;
                 return terms+" · "+Component.translatable("gui.createcityexpansioncore.atlas.trade.unlocated").getString();
             }
-            return label+" · "+(city.isBlank()?"":city+" · ")+dimension+" · "+pos.getX()+", "+pos.getZ();
+            long distance=distanceSquared(origin,world);
+            String range=distance==Long.MAX_VALUE?"":tr("distance",Math.round(Math.sqrt(distance))).getString()+" · ";
+            return label+" · "+range+(city.isBlank()?"":city+" · ")+WarScreen.world(dimension).getString()+" · "+pos.getX()+", "+pos.getZ();
         }
     }
     private static final Pattern COORDINATES=Pattern.compile("^\\s*([+-]?\\d{1,8})(?:\\s*[,;]\\s*|\\s+)([+-]?\\d{1,8})\\s*$");
@@ -104,6 +131,11 @@ public final class AtlasSearch {
     }
     static List<Entry> find(List<Entry> catalog, String query, Type type, int owner, boolean problems,
                             Tab tab, AtlasWorkspace library,ResourceLocation dimension) {
+        return find(catalog,query,type,owner,problems,tab,library,dimension,Scope.EVERYWHERE,null,null);
+    }
+    static List<Entry> find(List<Entry> catalog, String query, Type type, int owner, boolean problems,
+                            Tab tab, AtlasWorkspace library,ResourceLocation dimension,Scope scope,
+                            BlockPos origin,ResourceLocation world) {
         var matches=new ArrayList<Entry>();
         String needle=query.strip().toLowerCase(Locale.ROOT);
         var coords=coordinates(needle);
@@ -117,6 +149,7 @@ public final class AtlasSearch {
             }
         }
         for(var item:catalog) {
+            if (!scope.includes(item.type)) continue;
             var drawn=item.type==Type.CARTOGRAPHY && item.selection!=null
                     ? com.example.examplemod.client.map.CityMapFeatures.get(item.selection.id()):null;
             boolean drawnStation=drawn!=null && drawn.kind()==com.example.examplemod.citymap.CityMapFeature.Kind.STATION;
@@ -135,6 +168,13 @@ public final class AtlasSearch {
         }
         Comparator<Entry> order=Comparator.comparing(Entry::name,String.CASE_INSENSITIVE_ORDER).thenComparing(Entry::key);
         if(tab==Tab.RECENT&&library!=null) order=Comparator.comparingInt(e->library.recency(e.key()));
+        else {
+            order=Comparator.comparing(Entry::own).reversed().thenComparing(order);
+            if(origin!=null) order=Comparator.comparingLong((Entry e)->e.distanceSquared(origin,world)).thenComparing(order);
+            else if (!needle.isEmpty()) order=Comparator.comparingInt((Entry e)->
+                    e.name.equalsIgnoreCase(needle) || e.type==Type.COORDINATES ? 0 :
+                    e.name.toLowerCase(Locale.ROOT).startsWith(needle)?1:2).thenComparing(order);
+        }
         matches.sort(order);
         return List.copyOf(matches);
     }

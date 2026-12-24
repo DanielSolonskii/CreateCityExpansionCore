@@ -1,8 +1,8 @@
 package com.example.examplemod.client.logistics;
 
-import com.example.examplemod.client.screen.CommunityPalette;
 
 import com.example.examplemod.client.CommunityFx;
+import com.example.examplemod.client.screen.CommunityPalette;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -17,7 +17,7 @@ import static com.example.examplemod.client.logistics.LogisticsSkin.*;
 
 /** Guided receiver setup on the existing authoritative Cargo selection/confirmation path. */
 public final class EquipmentWizardScreen extends Screen implements CenterResponseScreen,LogisticsClient.EquipmentPicker {
-    private static final int PAPER=0xff23221e,CARD=0xff332f27,LINE=0xff5d5140,SOFT=0xffcec4af;
+    private static final int PAPER=SIDEBAR,CARD=PANEL,LINE=EDGE,SOFT=MUTED;
     private final LogisticsCenterScreen parent;
     private final CompoundTag warehouse;
     private final EquipmentWizardFlow flow=new EquipmentWizardFlow();
@@ -100,14 +100,15 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
         return super.mouseScrolled(x,y,horizontal,vertical);
     }
 
+    // The full-window background is already drawn before applying the wizard's local scale.
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
-        g.fillGradient(0,0,width,height,0xff171713,0xff2a231c);
+        background(g,width,height);
         g.pose().pushPose();g.pose().translate(layout.left(),layout.top(),0);g.pose().scale((float)layout.scale(),(float)layout.scale(),1);
         try{
             panel(g,0,0,760,442,PAPER);
-            float reveal=CommunityFx.ease((net.minecraft.Util.getMillis()-opened)/220d);
+            float reveal=reducedMotion()?1:CommunityFx.ease((net.minecraft.Util.getMillis()-opened)/220d);
             g.fill(18,0,18+(int)(724*reveal),2,BRASS);
-            for(int x:new int[]{10,747})for(int y:new int[]{10,429}){g.fill(x,y,x+3,y+3,LINE);g.fill(x+1,y+1,x+2,y+2,SOFT);}
             g.drawString(font,setup("eyebrow"),24,21,BRASS,false);
             g.pose().pushPose();g.pose().translate(24,41,0);g.pose().scale(1.7f,1.7f,1);g.drawString(font,title,0,0,TEXT,false);g.pose().popPose();
             g.drawString(font,fit(name(warehouse),440),25,66,SOFT,false);
@@ -124,8 +125,7 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
         }finally{g.pose().popPose();}
     }
     private static void panel(GuiGraphics g,int x,int y,int w,int h,int color){
-        g.fill(x+3,y+4,x+w+3,y+h+4,0x40000000);g.fill(x+2,y,x+w-2,y+h,color);g.fill(x,y+2,x+w,y+h-2,color);
-        g.hLine(x+3,x+w-4,y,LINE);g.hLine(x+3,x+w-4,y+h-1,CommunityPalette.INSET);
+        surface(g,x,y,w,h,color);
     }
     private void pill(GuiGraphics g,int x,int y,int w,Component label,int color){
         g.fill(x,y,x+w,y+23,0xff181712);g.fill(x+9,y+10,x+12,y+13,color);
@@ -209,7 +209,7 @@ public final class EquipmentWizardScreen extends Screen implements CenterRespons
         infoHeight=y-start+6;g.disableScissor();
         if(infoHeight>158){int thumb=Math.max(18,158*158/infoHeight),sy=192+(158-thumb)*infoScroll/Math.max(1,infoHeight-158);g.fill(729,sy,731,sy+thumb,BRASS);}
         if(flow.busy()){
-            int x=504+(CommunityFx.reduced?0:(int)(net.minecraft.Util.getMillis()%1400)/7);
+            int x=504+(reducedMotion()?0:(int)(net.minecraft.Util.getMillis()%1400)/7);
             g.fill(504,359,720,360,LINE);g.fill(x,359,Math.min(720,x+16),360,BRASS);
         }
     }

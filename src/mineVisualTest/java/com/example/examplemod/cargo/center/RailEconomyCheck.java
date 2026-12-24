@@ -22,6 +22,42 @@ public final class RailEconomyCheck {
         book.travel(UUID.randomUUID(),payer,List.of(new RailTollBook.Charge(road,roadOwner,1,100,new RailGeometry.Span("line",20,30)),new RailTollBook.Charge(road,roadOwner,1,100,new RailGeometry.Span("line",40,50))));require(book.totalDebt(payer)==2,"two intervals of the same road aggregate instead of overwriting one debt");
         var restored=new RailTollBook(accounts);restored.load(book.save());require(restored.totalDebt(payer)==2&&restored.save().equals(book.save()),"all debt/receipt state survives round trip");
         UUID train=UUID.randomUUID();var old=restored.passage(train,restored.charges(new RailGeometry.Span("line",0,1)));restored.revise(road,200,true);require(restored.passage(train,restored.charges(new RailGeometry.Span("line",1,2))).getFirst().rate()==100,"ordinary passage locks entry tariff");var tariffRestart=new RailTollBook(accounts);tariffRestart.load(restored.save());require(tariffRestart.passage(train,tariffRestart.charges(new RailGeometry.Span("line",2,3))).getFirst().rate()==100,"entry tariff survives restart");tariffRestart.passage(train,List.of());require(tariffRestart.passage(train,tariffRestart.charges(new RailGeometry.Span("line",0,1))).getFirst().rate()==200,"new entry uses updated tariff");
+        var archiveAccounts = new Accounts();
+        archiveAccounts.balances.put(payer, 12L);
+        var history = new RailTollBook(archiveAccounts);
+        UUID idArchived = UUID.randomUUID();
+        var originalPlan = new CompoundTag();
+        var segments = new ListTag();
+        for (int i = 0; i < 5000; i++) segments.add(new RailGeometry.Span("track", i, i+1).save());
+        originalPlan.put("Segments", segments);
+        history.reserveTrip(idArchived, payer, 7, originalPlan);
+        var legacy = history.save();
+        var oldTrip = legacy.getList("Trips",10).getCompound(0);
+        require(oldTrip.contains("Plan"), "open trip retains its plan");
+        oldTrip.putBoolean("Closed", true);
+        oldTrip.putLong("Remaining", 0);
+        oldTrip.putLong("Refunded", 7);
+        require(history.finishTrip(idArchived), "archive after refund");
+        var migrated = new RailTollBook(archiveAccounts);
+        migrated.load(legacy);
+        var packed = migrated.save();
+        var recordTag = packed.getList("Trips",10).getCompound(0);
+        require(!recordTag.contains("Plan") && recordTag.getByteArray("ClosedRouteGzip").length > 0,
+                "old closed routes no longer copied as NBT trees");
+        require(packed.equals(history.save()), "migration matches normal settlement");
+        var reloaded = new RailTollBook(archiveAccounts);
+        reloaded.load(packed);
+        recordTag.getByteArray("ClosedRouteGzip")[0] = 0;
+        require(reloaded.trip(idArchived).orElseThrow().equals(oldTrip), "history survives detached save and load");
+        reloaded.reserveTrip(idArchived, payer, 7, originalPlan);
+        require(reloaded.finishTrip(idArchived) && archiveAccounts.balance(payer) == 12
+                && reloaded.tripAmounts(idArchived).refunded() == 7, "no double refund after migration");
+        try {
+            reloaded.reserveTrip(idArchived, payer, 7, new CompoundTag());
+            throw new AssertionError("different plan accepted for archived trip");
+        } catch (IllegalArgumentException expected) {
+            require("rail_trip_identity_conflict".equals(expected.getMessage()), "reject changed route");
+        }
         var tripAccounts=new Accounts();tripAccounts.balances.put(payer,10L);var trips=new RailTollBook(tripAccounts);trips.register(road,roadOwner,"Rail",100,List.of(new RailGeometry.Span("line",0,100)));var plan=new CompoundTag();plan.putString("Test","return");UUID first=UUID.randomUUID();trips.reserveTrip(first,payer,2,plan);require(tripAccounts.balance(payer)==8,"whole agreed return reserve held before travel");
         var span=new RailGeometry.Span("line",0,5);require(trips.tripTravel(UUID.randomUUID(),first,"APPROACH",0,span,trips.charges(span)),"first partial actual interval accepted");long remaining=trips.trip(first).orElseThrow().getLong("Remaining");require(!trips.tripTravel(UUID.randomUUID(),first,"APPROACH",0,span,trips.charges(span))&&trips.trip(first).orElseThrow().getLong("Remaining")==remaining,"extra loop over consumed interval cannot spend buyer escrow");
         trips.phase(first,"RETURN");require(!trips.tripClosed(first)&&tripAccounts.balance(payer)==8,"delivery phase change cannot prematurely release return funds");require(trips.finishTrip(first)&&trips.trip(first).orElseThrow().getLong("Refunded")==2&&tripAccounts.balance(payer)==10,"unused return reserve refunded exactly and recorded");

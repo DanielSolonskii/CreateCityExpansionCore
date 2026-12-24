@@ -29,6 +29,10 @@ public final class CargoCheckpoint {
 
     public static void write(MinecraftServer server, String name, SavedData data) throws IOException {
         if (!server.isSameThread()) throw new IllegalStateException("Cargo checkpoint requires the server thread");
+        if (data instanceof com.example.examplemod.world.SnapshotSavedData snapshot) {
+            snapshot.writeCheckpoint(dataFile(server, name), server.registryAccess());
+            return;
+        }
         // Older asynchronous vanilla saves must not replace this snapshot after we return.
         IOUtilities.waitUntilIOWorkerComplete();
         var envelope = new CompoundTag();

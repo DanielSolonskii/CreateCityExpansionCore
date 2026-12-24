@@ -14,7 +14,8 @@ final class MasterStoreContracts {
     static void refresh(MinecraftServer server,MasterCityTradeBook book) {
         if (!book.enabled()) return;
         var demand = book.store.demand(book.now());
-        if (demand.isEmpty() && book.store.live.isEmpty()) return;
+        var reserves = MasterStoreReserves.get(server);
+        if (demand.isEmpty() && book.store.live.isEmpty() && reserves.slots() == 0) return;
         var manual = new HashSet<String>();
         for (var p : book.allPolicies())
             if (!book.store.automatic.contains(p.id())) manual.add(p.item().getString("id"));
@@ -43,7 +44,53 @@ final class MasterStoreContracts {
                     true,"Моржеград",0,3_600_000,20);
             book.generated(p);
         }
+        replenish(server,book,reserves,manual,new HashSet<>(demand));
         book.changed();
+    }
+
+    private static void replenish(MinecraftServer server, MasterCityTradeBook book, MasterStoreReserves plan,
+                                  Set<String> manual, Set<String> demand) {
+        if (plan.slots() == 0 || plan.budgetPercent() == 0 || plan.targets().isEmpty()
+                || book.store.live.size() >= 24 || book.remainingBudget() == 0) return;
+        // Share identity with sales-driven replenishment, including its stock in transit and daily quota.
+        var keys = new LinkedHashMap<String,UUID>();
+        plan.targets().keySet().forEach(id -> keys.put(id,stable("store-demand/"+id)));
+        var managed = new HashSet<>(keys.values());
+        managed.retainAll(book.store.automatic);
+        int free = plan.slots();
+        for (var key : book.store.live) if (managed.contains(key)) free--;
+        long limit = book.dailyBudget()/100 * plan.budgetPercent()
+                + book.dailyBudget()%100 * plan.budgetPercent()/100;
+        long left = limit;
+        // Count closed contracts too. The trade book keeps their allocation until the next period.
+        for (var contract : book.contracts())
+            if (contract.period() == book.period() && managed.contains(contract.policy())) left -= contract.budget();
+        left = Math.min(left, book.remainingBudget());
+        var ids = List.copyOf(keys.keySet());
+        int start = Math.floorMod(book.now()/60_000 + book.now()/3_600_000,ids.size());
+        for (int i=0; i<ids.size() && free>0 && left>0 && book.store.live.size()<24; i++) {
+            String id = ids.get((start+i)%ids.size());
+            UUID key = keys.get(id);
+            if (manual.contains(id) || demand.contains(id) || book.hasOpen(key)) continue;
+            var product = MasterCityCatalog.find(server,id);
+            if (product == null || MasterCityCatalog.prohibited(product.stack())) continue;
+            long bid = bid(product.basePrice(), product.recoveryCeiling());
+            int target = plan.targets().get(id);
+            int quota = 2*target;
+            int batch = Math.min(target,quota-book.quotaUsed(key));
+            if (bid < 1 || bid > book.maximum() || batch < 1) continue;
+            long allowance = Math.min(left,Math.max(1,limit/plan.slots()));
+            long freight = Math.min(allowance/4,Math.min(book.dailyBudget()/100,Math.max(10,bid*batch/3)));
+            long peak = Math.round(bid*1.2);
+            batch = (int)Math.min(batch,(allowance-freight)/peak);
+            if (batch < 1) continue;
+            var p = new Policy(key,net.minecraft.util.StringUtil.truncateStringIfNecessary(product.name(),96,false),
+                    (CompoundTag)product.stack().save(server.registryAccess()),Direction.EXPORT,
+                    target,4096,batch,quota,bid,product.basePrice(),freight,true,"Моржеград",0,3_600_000,20);
+            book.generated(p);
+            left -= freight + batch*peak;
+            free--;
+        }
     }
 
     static long bid(long base,long ceiling) {

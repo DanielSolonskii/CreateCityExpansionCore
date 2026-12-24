@@ -1,6 +1,7 @@
 package com.example.examplemod.alliance;
 
 import com.example.examplemod.social.ChatReactions;
+import com.example.examplemod.alliance.CouncilMinutes.Outcome;
 import java.util.*;
 
 /** Server-thread aggregate. Cities and authority are always supplied from the live CityManager. */
@@ -16,7 +17,8 @@ public final class AllianceBook {
     // Keep previous wire ordinals stable. The original book and UUIDs now represent founding projects.
     public enum Action {
         VIEW, DIRECTORY, PLAYER, CREATE, INVITE, RENAME, EXCLUDE, YES, NO, ACCEPT, DECLINE, LEAVE, CHAT, REPRESENTATIVE, REACT,
-        FOUND, CHARTER, CAPITAL, ELECT, HERALDRY, TRUST, UNTRUST, CONTRIBUTE, PAYOUT, DISSOLVE, ACCESS, REVOKE_ACCESS
+        FOUND, CHARTER, CAPITAL, ELECT, HERALDRY, TRUST, UNTRUST, CONTRIBUTE, PAYOUT, DISSOLVE, ACCESS, REVOKE_ACCESS,
+        RESOLUTION, WITHDRAW
     }
 
     public interface Funds {
@@ -37,6 +39,8 @@ public final class AllianceBook {
         public final UUID id; public final Action kind; public final UUID target; public final String text;
         public final Set<UUID> electorate; public final Map<UUID,Boolean> votes=new LinkedHashMap<>(); public final long expires;
         public final int color, emblem;
+        // Empty for legacy motions and all actions except foundation.
+        public String stateName = "";
         // A newly appointed representative cannot inherit a vote, an election or a spending decision.
         final Map<UUID,UUID> owners = new LinkedHashMap<>(), delegates = new LinkedHashMap<>();
         Proposal(UUID id, Action kind, UUID target, String text, Set<UUID> electorate, long expires, int color, int emblem) {
@@ -46,6 +50,8 @@ public final class AllianceBook {
         }
         public int yes(){return (int)votes.values().stream().filter(Boolean::booleanValue).count();}
         public int no(){return votes.size()-yes();}
+        // The sponsor's automatic yes is first, including after an ordered NBT round trip.
+        UUID sponsor() { return votes.isEmpty() ? null : votes.keySet().iterator().next(); }
         public boolean mayors() { return kind == Action.FOUND || kind == Action.DISSOLVE; }
         public int majority(){return mayors() ? electorate.size() : electorate.size()/2+1;}
     }
@@ -55,12 +61,14 @@ public final class AllianceBook {
         public UUID capital, leader, leaderCity;
         public long termEnds;
         public String charter = "";
+        public String projectName = "";
         public final Set<UUID> trusts = new LinkedHashSet<>();
         public final Map<UUID, Set<UUID>> access = new LinkedHashMap<>();
         public final Set<UUID> cities=new LinkedHashSet<>();
         public final Map<UUID,UUID> representatives=new LinkedHashMap<>();
         public final Map<UUID,Long> invitations=new LinkedHashMap<>();
         public final Map<UUID,Proposal> proposals=new LinkedHashMap<>();
+        final Deque<CouncilMinutes> history = new ArrayDeque<>();
         public final List<Message> chat=new ArrayList<>();
         Alliance(UUID id,String name,String description,int color,int emblem){this.id=id;this.name=name;this.description=description;this.color=color;this.emblem=emblem;}
     }
@@ -86,16 +94,16 @@ public final class AllianceBook {
                 if (cities.containsKey(id)) continue;
                 // A missing last city with money requires recovery. Never drop its treasury reference.
                 if (a.cities.size()==1 && !canDissolve(a, funds)) continue;
-                removeCity(a,id);
+                removeCity(a,id,cities,now);
                 a.revision++;
             }
-            if (a.cities.isEmpty()) { dissolve(a); changed=true; continue; }
+            if (a.cities.isEmpty()) { dissolve(a,cities,now); changed=true; continue; }
             if (a.representatives.entrySet().removeIf(e -> !a.cities.contains(e.getKey())
                     || !cities.containsKey(e.getKey()) || !cities.get(e.getKey()).members.contains(e.getValue()))) a.revision++;
             if (a.leader != null && !activeLeader(a,cities,now)) { clearLeader(a); a.revision++; }
             if (a.invitations.entrySet().removeIf(e -> e.getValue()<=now || !cities.containsKey(e.getKey())
                     || city(e.getKey())!=null)) a.revision++;
-            if (a.proposals.values().removeIf(p -> !current(a,p,cities,now))) a.revision++;
+            if (invalidate(a,cities,now,p -> !current(a,p,cities,now))) a.revision++;
             changed |= a.revision != before;
         }
         return changed;
@@ -112,11 +120,27 @@ public final class AllianceBook {
         a.termEnds = 0;
     }
 
-    private static void removeCity(Alliance a, UUID id) {
+    private static void archive(Alliance a, CouncilMinutes minutes) {
+        a.history.addFirst(minutes);
+        while (a.history.size() > CouncilMinutes.LIMIT) a.history.removeLast();
+    }
+
+    private boolean invalidate(Alliance a, Map<UUID,CityRef> cities, long now,
+                               java.util.function.Predicate<Proposal> affected) {
+        return a.proposals.values().removeIf(p -> {
+            if (!affected.test(p)) return false;
+            boolean expired = p.expires <= now;
+            archive(a,CouncilMinutes.capture(this,a,p,cities,expired ? Outcome.EXPIRED : Outcome.CANCELLED,
+                    expired ? p.expires : now));
+            return true;
+        });
+    }
+
+    private void removeCity(Alliance a, UUID id, Map<UUID,CityRef> cities, long now) {
+        invalidate(a,cities,now,p -> true);
         a.cities.remove(id);
         a.representatives.remove(id);
         a.access.remove(id);
-        a.proposals.clear();
         if (id.equals(a.capital)) a.capital = a.cities.stream().findFirst().orElse(null);
         if (id.equals(a.leaderCity)) clearLeader(a);
     }
@@ -131,20 +155,25 @@ public final class AllianceBook {
         a.access.values().removeIf(Set::isEmpty);
     }
 
-    private void dissolve(Alliance a) {
-        alliances.remove(a.id);
+    private void dissolve(Alliance a, Map<UUID,CityRef> cities, long now) {
         a.proposals.clear();
         a.invitations.clear();
         a.trusts.clear();
         a.access.clear();
         for (var other : alliances.values()) {
-            boolean touched=other.proposals.values().removeIf(p -> targetsState(p.kind) && a.id.equals(p.target));
+            boolean touched=invalidate(other,cities,now,p -> targetsState(p.kind) && a.id.equals(p.target));
             if (other.trusts.contains(a.id)) { withdrawTrust(other,a.id); touched=true; }
             if (touched) other.revision++;
         }
+        alliances.remove(a.id);
     }
 
     private static boolean targetsState(Action kind) { return kind==Action.TRUST || kind==Action.UNTRUST; }
+
+    boolean canWithdraw(Alliance a, CityRef own, UUID actor, Proposal p) {
+        return own != null && a.cities.contains(own.id) && p.votes.size()==1 && own.id.equals(p.sponsor())
+                && (p.mayors() ? own.owner.equals(actor) : council(a,own,actor));
+    }
 
     private boolean current(Alliance a, Proposal p, Map<UUID,CityRef> directory, long now) {
         if (p.expires <= now) return false;
@@ -170,7 +199,7 @@ public final class AllianceBook {
         if (!available) return "unavailable";
         if(requests.contains(c.request))return "duplicate";
         if(own==null || !own.equals(directory.get(own.id)) || !own.members.contains(actor))return "city_required";
-        if(switch(c.action){case INVITE,EXCLUDE,YES,NO,REPRESENTATIVE,FOUND,CAPITAL,ELECT,TRUST,UNTRUST,
+        if(switch(c.action){case INVITE,EXCLUDE,YES,NO,WITHDRAW,REPRESENTATIVE,FOUND,CAPITAL,ELECT,TRUST,UNTRUST,
                 PAYOUT,ACCESS,REVOKE_ACCESS -> c.target==null;default->false;})return "invalid";
         if(c.action==Action.CREATE){
             String name=c.text.strip();if(!own.owner.equals(actor))return "owner_only";
@@ -185,7 +214,12 @@ public final class AllianceBook {
             if(c.action==Action.ACCEPT && warLock.test(a.id))return "war";
             if(!a.invitations.containsKey(own.id)||a.invitations.get(own.id)<=now)return "expired";
             if(c.revision!=a.revision)return "stale";
-            if(c.action==Action.ACCEPT){if(city(own.id)!=null)return "already_member";if(a.cities.size()>=MAX_CITIES)return "full";a.cities.add(own.id);a.proposals.clear();}
+            if(c.action==Action.ACCEPT){
+                if(city(own.id)!=null)return "already_member";
+                if(a.cities.size()>=MAX_CITIES)return "full";
+                invalidate(a,directory,now,p -> true);
+                a.cities.add(own.id);
+            }
             a.invitations.remove(own.id);a.revision++;remember(c.request);return "ok";
         }
         if(!a.cities.contains(own.id))return "permission";
@@ -211,15 +245,15 @@ public final class AllianceBook {
             if(!own.owner.equals(actor))return "owner_only";
             if(warLock.test(a.id))return "war";
             if(a.cities.size()==1 && !canDissolve(a,funds)) return "treasury_not_empty";
-            removeCity(a,own.id);
-            if(a.cities.isEmpty())dissolve(a);
+            removeCity(a,own.id,directory,now);
+            if(a.cities.isEmpty())dissolve(a,directory,now);
             return finish(a,c,"left");
         }
         if(c.action==Action.REPRESENTATIVE){
             if(!own.owner.equals(actor))return "owner_only";if(!own.members.contains(c.target))return "invalid";
             a.representatives.put(own.id,c.target);
             if(own.id.equals(a.leaderCity) && !actorIsLeader(a,c.target,own.id))clearLeader(a);
-            a.proposals.values().removeIf(p->!current(a,p,directory,now));
+            invalidate(a,directory,now,p->!current(a,p,directory,now));
             return finish(a,c,"ok");
         }
         if (c.action == Action.CONTRIBUTE || c.action == Action.ACCESS || c.action == Action.REVOKE_ACCESS) {
@@ -240,6 +274,15 @@ public final class AllianceBook {
                     if (grants.isEmpty()) a.access.remove(own.id);
                 }
             }
+            return finish(a,c,"ok");
+        }
+        if (c.action==Action.WITHDRAW) {
+            var p=a.proposals.get(c.target);
+            if (p==null || p.expires<=now) return "expired";
+            if (!current(a,p,directory,now)) return "stale";
+            if (!canWithdraw(a,own,actor,p)) return "permission";
+            archive(a,CouncilMinutes.capture(this,a,p,directory,Outcome.WITHDRAWN,now));
+            a.proposals.remove(p.id);
             return finish(a,c,"ok");
         }
         if (c.action==Action.YES || c.action==Action.NO) {
@@ -276,16 +319,19 @@ public final class AllianceBook {
             default -> null;
         };
         String text = switch(c.action) {
-            case RENAME, CHARTER, FOUND, PAYOUT -> c.text.strip();
+            case RENAME, CHARTER, FOUND, PAYOUT, RESOLUTION -> c.text.strip();
             default -> "";
         };
         if (a.proposals.values().stream().anyMatch(p -> p.kind==Action.RENAME && c.action==Action.FOUND
                 || p.kind==Action.FOUND && c.action==Action.RENAME)) return "pending";
         if (a.proposals.values().stream().anyMatch(p -> p.kind==c.action && switch(c.action) {
             case INVITE, EXCLUDE, TRUST, UNTRUST -> p.target.equals(target);
+            case RESOLUTION -> own.id.equals(p.sponsor()) || p.text.equalsIgnoreCase(text);
             default -> true;
         })) return "pending";
         var p = new Proposal(UUID.randomUUID(),c.action,target,text,electorate,now+EXPIRY,c.color,c.emblem);
+        // FOUND carries the charter in text and the proposed country name in the existing second field.
+        if (c.action==Action.FOUND) p.stateName=c.description.isEmpty()?a.name:c.description.strip();
         String error=checkMotion(a,p,directory,funds);
         if (error!=null) return error;
         for (var id : electorate) {
@@ -317,7 +363,7 @@ public final class AllianceBook {
 
     static boolean isMotion(Action action) {
         return draftMotion(action) || switch(action) {
-            case CHARTER, CAPITAL, ELECT, HERALDRY, TRUST, UNTRUST, PAYOUT, DISSOLVE -> true;
+            case CHARTER, CAPITAL, ELECT, HERALDRY, TRUST, UNTRUST, PAYOUT, DISSOLVE, RESOLUTION -> true;
             default -> false;
         };
     }
@@ -339,13 +385,18 @@ public final class AllianceBook {
                 if (!a.cities.contains(p.target) || !directory.containsKey(p.target)) return "invalid";
                 if (p.kind==Action.CAPITAL && p.target.equals(a.capital)) return "invalid";
             }
-            case RENAME -> { if (!validText(p.text,48,false) || !available(p.text,a.id)) return "name_taken"; }
+            case RENAME -> {
+                if (!validText(p.text,48,false) || a.name.equals(p.text)) return "invalid";
+                if (!available(p.text,a.id)) return "name_taken";
+            }
             case FOUND -> {
                 if (a.founded) return "already_founded";
                 if (a.cities.size()<2) return "need_cities";
                 if (!a.cities.contains(p.target) || !validText(p.text,256,false)) return "invalid";
+                if (!validText(p.stateName,48,false)) return "invalid";
+                if (!available(p.stateName,a.id)) return "name_taken";
             }
-            case CHARTER -> { if (!validText(p.text,256,false)) return "invalid"; }
+            case CHARTER, RESOLUTION -> { if (!validText(p.text,256,false)) return "invalid"; }
             case HERALDRY -> { if (p.color<0 || p.color>0xFFFFFF || p.emblem<0 || p.emblem>2) return "invalid"; }
             case TRUST, UNTRUST -> {
                 var other=get(p.target);
@@ -368,17 +419,26 @@ public final class AllianceBook {
         if (p.yes()>=p.majority()) {
             String error=checkMotion(a,p,directory,funds);
             if (error!=null) return error;
+            // Snapshot before renames and membership changes. Publish only after successful execution.
+            var minutes=CouncilMinutes.capture(this,a,p,directory,Outcome.PASSED,now);
             switch (p.kind) {
                 case INVITE -> a.invitations.put(p.target,now+EXPIRY);
                 case RENAME -> a.name=p.text;
-                case EXCLUDE -> removeCity(a,p.target);
+                case EXCLUDE -> {
+                    a.proposals.remove(p.id);
+                    removeCity(a,p.target,directory,now);
+                }
                 case FOUND -> {
+                    a.proposals.remove(p.id);
+                    invalidate(a,directory,now,other -> true);
+                    a.projectName=a.name;
+                    a.name=p.stateName;
                     a.founded=true;
                     a.capital=p.target;
                     a.charter=p.text;
-                    a.proposals.clear();
                     a.invitations.clear();
                 }
+                case RESOLUTION -> { /* The recorded vote is the agreement. No executable effects. */ }
                 case CHARTER -> a.charter=p.text;
                 case CAPITAL -> a.capital=p.target;
                 case ELECT -> {
@@ -392,11 +452,15 @@ public final class AllianceBook {
                 case PAYOUT -> {
                     if (!funds.transfer(p.id,a.id,p.target,money(p.text),false)) return "insufficient";
                 }
-                case DISSOLVE -> dissolve(a);
+                case DISSOLVE -> dissolve(a,directory,now);
                 default -> throw new IllegalStateException("Unsupported motion");
             }
             a.proposals.remove(p.id);
-        } else if (p.no()>p.electorate.size()-p.majority()) a.proposals.remove(p.id);
+            archive(a,minutes);
+        } else if (p.no()>p.electorate.size()-p.majority()) {
+            archive(a,CouncilMinutes.capture(this,a,p,directory,Outcome.REJECTED,now));
+            a.proposals.remove(p.id);
+        }
         return null;
     }
     private void remember(UUID id){requests.add(id);while(requests.size()>4096)requests.remove(requests.iterator().next());}

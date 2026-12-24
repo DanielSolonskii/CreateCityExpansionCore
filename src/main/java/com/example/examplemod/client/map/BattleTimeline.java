@@ -7,25 +7,15 @@ import net.minecraft.resources.ResourceLocation;
 
 /** Timing for the atlas only. Progress always comes from the authoritative heldMillis. */
 final class BattleTimeline {
-    static final int CYCLE=3000;
     static final int STALE=15_000;
     private static final int EVENT_WINDOW=2400;
-    enum Cue { ATTACK, CONTEST, CAPTURE, RESET, VOLLEY }
-
-    private long eventThrough=Long.MIN_VALUE, volleyThrough=Long.MIN_VALUE;
+    enum Cue { ATTACK, CONTEST, CAPTURE, RESET, RELEASE }
+    private long eventThrough=Long.MIN_VALUE;
 
     static boolean disputed(Battle b) {
         return b.phase()==Phase.ATTACK && b.target()!=null && b.attackers()>0 && b.defenders()>0;
     }
 
-    /** Test for a *new* impact crossing, never for a frame number. Skip missed beats on resume. */
-    boolean volley(Battle b,long now,boolean eligible) {
-        long beat=Math.floorDiv(now,CYCLE);
-        if (beat<=volleyThrough) return false;
-        boolean continuous=volleyThrough==beat-1;
-        volleyThrough=beat;
-        return continuous && eligible && disputed(b) && Math.floorMod(now,CYCLE)<230;
-    }
 
     static int badgeTop(int y,int radius,int top,int bottom) {
         int above=y-Math.max(33,radius+20);
@@ -51,7 +41,8 @@ final class BattleTimeline {
 
     static Cue cue(WarView.Log event) {
         return switch(event.kind()) {
-            case "TARGET","CLEAR" -> Cue.ATTACK;
+            case "TARGET" -> Cue.ATTACK;
+            case "CLEAR" -> Cue.RELEASE;
             case "CONTEST" -> Cue.CONTEST;
             case "CAPTURE" -> Cue.CAPTURE;
             case "RESET" -> Cue.RESET;

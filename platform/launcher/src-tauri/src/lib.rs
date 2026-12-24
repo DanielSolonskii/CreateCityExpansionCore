@@ -36,7 +36,8 @@ pub fn run() {
             desktop::desktop_settings, desktop::set_desktop_setting, desktop::tray_notice,
             presence::discord_presence_enabled,presence::save_discord_presence,
             telemetry::telemetry_survey,telemetry::telemetry_feedback,game::game_start, game::game_status, game::game_logout, game::game_prepare, game::update_status, server_status::server_status,
-            optional_mods::mod_hardware,settings::launcher_settings,settings::launcher_memory,settings::save_launcher_settings,settings::open_game_folder,news::launcher_news,
+            optional_mods::mod_hardware,settings::launcher_settings,settings::launcher_memory,settings::save_launcher_settings,
+            settings::game_folder_path,settings::open_game_folder,news::launcher_news,
             self_update::launcher_build_info,self_update::launcher_update_check,self_update::launcher_update_download,
             self_update::launcher_update_install,self_update::launcher_update_ready])
         .run(context)

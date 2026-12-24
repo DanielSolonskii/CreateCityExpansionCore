@@ -1,11 +1,22 @@
 package com.example.examplemod.client.map;
 import java.nio.file.*;
+import com.example.examplemod.city.CityPlot;
+import com.example.examplemod.client.hud.KnockdownLayout;
+import com.example.examplemod.network.StateMapBoundariesPayload;
+import java.util.List;
 /** Coverage, clipping, scale and persistence checks; no Minecraft render context. */
 public final class MapHudCheck {
  private static int checks;
  private static void require(boolean value,String message){checks++;if(!value)throw new AssertionError(message);}
  public static void main(String[] args)throws Exception{
   verifyLifecycle();
+  var origin = new CityPlot(net.minecraft.resources.ResourceLocation.withDefaultNamespace("overworld"),-2,3);
+  var strip = new StateMapBoundariesPayload.Region(0x8aacbd,List.of(origin,origin.offset(1,0),origin.offset(2,0)));
+  require(new MinimapStateBorders(origin,List.of(strip)).size()==4,"no national seams within a strip");
+  var edge = new StateMapBoundariesPayload.Region(0x8aacbd,List.of(origin.offset(-StateMapBoundariesPayload.RADIUS,0)));
+  require(new MinimapStateBorders(origin,List.of(edge)).size()==3,"sampling edge is not a national boundary");
+  for (int weight : new int[]{1,2}) require(MinimapStateBorders.inset(false,weight)+weight
+          < MinimapStateBorders.inset(true,weight),"neighbours visible on opposite sides");
   var b=new MapBorderGeometry.Bounds(-50,-20,75,90);
   require(b.contains(-50,-20),"inclusive minimum");require(!b.contains(75,90),"exclusive maximum");
   require(b.intersects(-100,0,-49,1),"crossing border tile");require(!b.intersects(-100,0,-50,1),"outside tile touching edge");
@@ -34,9 +45,15 @@ public final class MapHudCheck {
   require(MapLineClip.clip(-100,-100,-10,-10,0,0,40,40)==null,"offscreen track rejected");
   var vertical=MapLineClip.clip(20,-100,20,100,10,10,30,30);
   require(vertical!=null&&vertical.y1()==10&&vertical.y2()==30,"vertical rail retains thickness bounds");
-  for(int width:new int[]{320,427,640,960})for(int height:new int[]{180,240,360,540}){
+  for(int width:new int[]{320,427,480,640,960})for(int height:new int[]{180,240,360,540}){
    for(int corner=0;corner<2;corner++)for(int size:new int[]{96,124,160}){
     var view=MinimapLayout.view(width,height,size,corner);
+    var injury=KnockdownLayout.at(width,height);
+    var frame=new java.awt.Rectangle(view.frameX(),view.frameY(),view.frameWidth(),view.frameHeight());
+    require(injury.overlaps(view)==frame.intersects(width/2-115,Math.max(4,height/2-86),232,70),
+            "minimap avoids injury panel and shadow in both corners");
+    if(height==240 && size==124)
+     require(injury.overlaps(view)==(width<=480),"keep the map on wide screens only when it fits");
     require(view.x()>=0&&view.y()>=0&&view.x()+view.size()<width&&view.y()+view.size()+18<height,"HUD bounds");
     for (double zoom : new double[]{.125, .25, .5, 1, 2}) {
      int room = view.size()/2 - 34;
@@ -53,19 +70,23 @@ public final class MapHudCheck {
    var preferences=new MinimapPreferences(file);
    require(preferences.smoothMinimap && !preferences.smoothTerrain,"independent default filters");
    require(preferences.cityBorders && preferences.estateBorders && preferences.arrivalNotices,"political defaults");
-   preferences.cityBorders=false;preferences.arrivalNotices=false;
+   require(preferences.stateBorders,"national borders visible by default");
+   preferences.cityBorders=false;preferences.arrivalNotices=false;preferences.stateBorders=false;
    preferences.smoothMinimap=false;preferences.smoothTerrain=true;
    preferences.enabled=false;preferences.zoom=2;preferences.size=156;preferences.corner=1;preferences.save();
    var loaded=new MinimapPreferences(file);require(!loaded.enabled&&loaded.zoom==2&&loaded.size==156&&loaded.corner==1,"settings survive restart");
    require(!loaded.smoothMinimap && loaded.smoothTerrain,"minimap and atlas filters persist separately");
    require(!loaded.cityBorders && loaded.estateBorders && !loaded.arrivalNotices,"independent political preferences survive restart");
-   loaded.cityBorders=true;loaded.estateBorders=false;loaded.save();
+   require(!loaded.stateBorders,"saved national border switch");
+   loaded.cityBorders=true;loaded.estateBorders=false;loaded.stateBorders=true;loaded.save();
    loaded=new MinimapPreferences(file);
    require(loaded.cityBorders && !loaded.estateBorders && !loaded.arrivalNotices,"estate borders can be disabled independently");
+   require(loaded.stateBorders,"state borders independent of estates");
    Files.writeString(file,"zoom=NaN\nsize=999999\nopacity=-100\ncorner=9\n");
    loaded=new MinimapPreferences(file);require(loaded.zoom==.5&&loaded.size==160&&loaded.opacity==40&&loaded.corner==1,"corrupt settings clamped");
    require(loaded.smoothMinimap,"legacy file enables smooth minimap");
    require(loaded.cityBorders && loaded.estateBorders && loaded.arrivalNotices,"legacy settings preserve notices");
+   require(loaded.stateBorders,"legacy settings enable state borders");
   }finally{Files.deleteIfExists(file);Files.deleteIfExists(dir);}
   var buffer=new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(),net.minecraft.core.RegistryAccess.EMPTY);
   try{

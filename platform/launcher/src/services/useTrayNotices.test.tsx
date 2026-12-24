@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("./launcherSettings", () => ({ launcherSettings: {
   load: async () => ({ memoryGb: 6, width: 1280, height: 720, autoStart: true, disabledMods: [] }),
   memory: async () => ({ totalGb: 16, maxGb: 12 }),
+  folderPath: async () => String.raw`D:\Recreated\instances\alpha`,
 } }));
 beforeEach(() => {
   vi.stubGlobal("__TAURI_INTERNALS__", {});

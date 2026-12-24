@@ -29,6 +29,9 @@ final class WarBook {
     private long nextSettlement=Long.MAX_VALUE;
     private final Set<UUID> reserved=new HashSet<>();
     private final Map<CityPlot,List<WarSettlement.Change>> cessions=new LinkedHashMap<>();
+    private final WarHeritage archive=new WarHeritage();
+    private WarChronicle chronicle=new WarChronicle();
+    private boolean chronicleImport;
     private final Map<UUID,WarInvoice> deferred=new LinkedHashMap<>();
     private final Set<CityPlot> objectives=new HashSet<>();
     private final Map<CityPlot,Cell> occupations=new HashMap<>();
@@ -114,6 +117,8 @@ final class WarBook {
         final WarSettlementData treaty=new WarSettlementData();
         final Map<UUID,Long> rebuilding=new TreeMap<>();
         WarFront front;
+        WarDominance dominance;
+        boolean timingUltimatum;
         int controlledA,controlledB;
         long damages,fine;
         int attackers, defenders, score;
@@ -124,6 +129,7 @@ final class WarBook {
         final WarField field=new WarField();
         boolean absentEnd;
         final WarZone zone=new WarZone();
+        final WarRecon recon=new WarRecon();
         Log dispatched;
         BlockPos anchor;
         CityPlot target;
@@ -145,7 +151,7 @@ final class WarBook {
                     ? damages+fine+restoration : accounts.warDebt(id);
             return new Battle(id,a,b,phase,revision,turn,target,heldMillis,score,deadline,phase==PAUSED?rallyUntil:0,
                     attackers,defenders,List.copyOf(log),winner,peaceBy,controlledA,controlledB,
-                    front==null || world==null ? List.of() : front.cells(world),damages,fine,restoration,debt,null,false,reparations,field.snapshot);
+                    front==null || world==null ? List.of() : front.cells(world),damages,fine,restoration,debt,null,false,reparations,field.snapshot,dominance);
         }
 
         CompoundTag save() {
@@ -192,6 +198,9 @@ final class WarBook {
             controlledA=raw.controlledA();
             controlledB=raw.controlledB();
             reparations=raw.reparations();
+            dominance=raw.dominance();
+            if (dominance!=null && (phase==OFFER || fighting() && dominance.elapsed()>=WarDominance.DURATION))
+                throw new IllegalArgumentException("Invalid ultimatum phase");
             limited=t.getBoolean("Limited");
             absentEnd=t.getBoolean("AbsentEnd");
             field.load(t,raw);
@@ -244,6 +253,21 @@ final class WarBook {
         }
     }
 
+    ReputationData reputation;
+
+    boolean offensiveWar(City city) {
+        var side=countryOfCity(city);
+        var match=byState.get(side);
+        return match!=null && match.fighting() && match.a.equals(side);
+    }
+
+    ReputationRules.Cause combatRole(UUID killer, UUID victim) {
+        var side=country(killer);
+        var match=byState.get(side);
+        if (match==null || !isWartime(killer) || !match.other(side).equals(country(victim))) return null;
+        return match.a.equals(side)?ReputationRules.Cause.OFFENSIVE:ReputationRules.Cause.DEFENSIVE;
+    }
+
     private void event(Match m,long now,String kind,UUID state,CityPlot plot) {
         var entry=new Log(now,kind,state,plot);
         m.campaign.event(entry,m.heldMillis,plot!=null && m.front!=null && m.front.title(plot)!=null
@@ -260,10 +284,23 @@ final class WarBook {
         }
         updates++;
         land.cities().setDirty();
+        if (reputation!=null && m.fighting()) {
+            switch (kind) {
+                case "FORCED","PREPARE" -> reputation.political(this,m.a,kind,now);
+                case "CAPTURE" -> {
+                    if (m.front!=null && !state.equals(m.front.title(plot).state()))
+                        reputation.political(this,state,kind,now);
+                }
+                case "PEACE" -> {
+                    reputation.political(this,m.a,kind,now);
+                    reputation.political(this,m.b,kind,now);
+                }
+            }
+        }
     }
 
     boolean empty() { return diplomacy.empty() && active.isEmpty() && history.isEmpty() && occupations.isEmpty()
-            && cessions.isEmpty() && deferred.isEmpty() && unreadable==null; }
+            && cessions.isEmpty() && deferred.isEmpty() && chronicle.empty() && unreadable==null; }
     boolean live() { return !active.isEmpty() || !pending.isEmpty(); }
     boolean needsTick(long now) {
         if(accounts!=null && active.isEmpty()) accounts.expireReserves(now);
@@ -277,7 +314,8 @@ final class WarBook {
     }
     long updates() { return updates; }
 
-    record Dispatch(UUID a,UUID b,String first,String second,Log event,CityPlot target,BlockPos anchor,boolean fighting) {}
+    record Dispatch(UUID a,UUID b,String first,String second,Log event,CityPlot target,BlockPos anchor,boolean fighting,
+                    UUID war,int transfers,boolean pending) {}
 
     /** A combatant crossing the line must not require building every state's atlas or sending it. */
     List<Dispatch> dispatch(long now) {
@@ -301,7 +339,8 @@ final class WarBook {
         var first=nation(m.a);
         var second=nation(m.b);
         if (first!=null && second!=null)
-            notices.add(new Dispatch(m.a,m.b,first.name,second.name,item,m.target,m.anchor,m.fighting()));
+            notices.add(new Dispatch(m.a,m.b,first.name,second.name,item,m.target,m.anchor,m.fighting(),m.id,
+                    m.treaty.terms==null?0:m.treaty.terms.plots().size(),m.treaty.until>0));
     }
 
     WarSignal signal(UUID player,Presence online,long now,int[] delta,String cue) {
@@ -320,19 +359,19 @@ final class WarBook {
         int wait=(int)Math.clamp((due-now+999)/1000,0,120);
         String call;
         var status=m.field.snapshot;
-        if(m.field.delay(player,now)>0) {
-            call="joining";
-            wait=(int)Math.clamp((m.field.delay(player,now)+999)/1000,1,30);
-        } else if(m.field.combat(player,now)>0) {
-            call="combat";
-            wait=(int)Math.clamp((m.field.combat(player,now)+999)/1000,1,20);
-        } else if (!status.status().isEmpty()) {
+        int joining=(int)Math.clamp((m.field.delay(player,now)+999)/1000,0,30);
+        int combat=(int)Math.clamp((m.field.combat(player,now)+999)/1000,0,20);
+        if (!status.status().isEmpty()) {
             call=status.status();
             wait=(int)((status.remaining()+999)/1000);
         } else if (m.phase==PAUSED) call=wait>0?"rally":online.online(m.other(own))==0?"waiting":"pause";
         else if (m.phase==PREPARE) call="prepare";
         else if (unit.idle()) call="idle";
         else if (online.obstructed.contains(player)) call="blocked";
+        else if (target==null && m.dominance!=null && m.dominance.active()) {
+            call=own.equals(m.dominance.issuer())?"pressure":"counter";
+            wait=(int)Math.ceilDiv(m.dominance.remaining(),1000L);
+        }
         else if (target==null) call=online.walls.contains(player)?"wall":"ready";
         else if (!target.dimension().equals(unit.plot().dimension())) call="remote";
         else if (!target.equals(online.counted.get(player)))
@@ -340,9 +379,62 @@ final class WarBook {
         else if (!attack) call="defend";
         else if (m.attackers==1) call="last";
         else call=m.defenders>0?"fight":"hold";
-        return new WarSignal(m.id,m.phase,attack,first.name,second.name,target,m.anchor,city==null?"":city.getName(),
-                attack?m.attackers:m.defenders,attack?m.defenders:m.attackers,(int)(m.heldMillis/1000),
-                wait,call,delta==null?-1:delta[0],delta==null?0:delta[1],cue);
+        var report=target!=null && m.phase==ATTACK && m.field.ready(player,now)?m.recon.report(own,now):WarIntel.NONE;
+        int dy=0;
+        if(target!=null && target.dimension().equals(unit.plot().dimension()) && unit.feet()!=null){
+            int y=unit.feet().getY();
+            dy=Math.clamp(y,m.anchor.getY()-WarZone.HEIGHT,m.anchor.getY()+WarZone.HEIGHT)-y;
+        }
+        boolean pressure=m.dominance!=null && m.dominance.active();
+        var facts=new WarStatus(call,wait,target!=null && m.phase==ATTACK && target.equals(online.counted.get(player)),
+                joining,combat,isWartime(player),dy,pressure?(int)Math.ceilDiv(m.dominance.remaining(),1000L):0,
+                pressure && own.equals(m.dominance.issuer()),m.reparations);
+        // Keep personal cooldowns available to older in-process consumers independently of the field order.
+        if(joining>0){call="joining";wait=joining;}
+        else if(combat>0){call="combat";wait=combat;}
+        return new WarSignal(m.id,m.phase,attack,first.name,second.name,target,WarIntel.marker(target,m.anchor),
+                city==null?"":city.getName(),attack?m.attackers:m.defenders,Math.min(1,attack?m.defenders:m.attackers),
+                (int)(m.heldMillis/1000),wait,call,delta==null?-1:delta[0],delta==null?0:delta[1],cue,report,facts);
+    }
+    boolean civilian(UUID actor){
+        var city=land.cities().getMemberCity(actor);
+        if(city==null || !city.hasPrimaryMember(actor) || !neutral(city.getId()))return false;
+        var nation=land.politics().city(city.getId());
+        var match=nation==null?null:byState.get(nation.id);
+        return match!=null && match.fighting();
+    }
+    boolean canLocate(UUID viewer,UUID subject){
+        var side=country(subject);
+        var m=byState.get(side);
+        return m==null || !m.fighting() || side.equals(country(viewer));
+    }
+
+    void scout(Presence presence,long now){
+        for(var m:active.values()){
+            if(m.phase!=ATTACK || m.target==null || m.anchor==null || !land.available()){
+                m.recon.clear();
+                continue;
+            }
+            if(!m.recon.due(now))continue;
+            for(var side:List.of(m.a,m.b)){
+                var eyes=new ArrayList<net.minecraft.server.level.ServerPlayer>();
+                var foes=new ArrayList<net.minecraft.server.level.ServerPlayer>();
+                for(var entry:presence.positions(side)){
+                    if(entry.world()==null || entry.idle() || !m.field.ready(entry.player(),now)
+                            || !entry.plot().dimension().equals(m.target.dimension())
+                            || !entry.feet().closerThan(m.anchor,180))continue;
+                    var eye=entry.world().getServer().getPlayerList().getPlayer(entry.player());
+                    if(eye!=null)eyes.add(eye);
+                }
+                if(eyes.isEmpty())continue;
+                for(var e:presence.positions(m.other(side))){
+                    if(e.world()==null || !m.target.equals(presence.counted.get(e.player())))continue;
+                    var foe=e.world().getServer().getPlayerList().getPlayer(e.player());
+                    if(foe!=null)foes.add(foe);
+                }
+                m.recon.observe(side,m.target,eyes,foes,now);
+            }
+        }
     }
     boolean joined(UUID id,long now) {
         UUID side=country(id);
@@ -368,7 +460,7 @@ final class WarBook {
     boolean hit(UUID source,UUID victim,long now) {
         UUID side=country(source);
         var m=byState.get(side);
-        if(m==null || !m.fighting() || !m.other(side).equals(country(victim))) return false;
+        if(m==null || !isWartime(source) || !m.other(side).equals(country(victim))) return false;
         m.field.hit(source,now);
         m.field.hit(victim,now);
         land.cities().setDirty();
@@ -376,7 +468,12 @@ final class WarBook {
     }
     boolean isWartime(UUID player) {
         var m=byState.get(country(player));
-        return m!=null && m.fighting();
+        if (m==null || !m.fighting()) return false;
+        // A brief outage, a death screen and an unfinished assault retain normal war rules.
+        // A long dormant campaign must not grant permanent insurance or PvP logout immunity.
+        if (m.phase!=PAUSED) return true;
+        long now=Math.max(m.field.sample,System.currentTimeMillis());
+        return !m.field.snapshot.quiet() && !m.field.quiet(m.a,now) && !m.field.quiet(m.b,now);
     }
     int[] changes(UUID player,long since) {
         UUID side=country(player);
@@ -384,18 +481,78 @@ final class WarBook {
         return m==null?new int[2]:m.campaign.changes(side,since);
     }
     void casualty(UUID player,UUID killer,boolean artillery,long now) {
+        casualty(player,killer,artillery,now,"");
+    }
+    void casualty(UUID player,UUID killer,boolean artillery,long now,String name) {
         UUID side=country(player);
         var m=byState.get(side);
         if(m==null || !m.fighting())return;
         m.field.fallen(player);
         if(m.phase!=ATTACK || m.target==null)return;
         UUID enemy=m.other(side);
-        if (m.campaign.casualty(player,side,enemy.equals(country(killer))?killer:null,enemy,artillery,m.target,now))
+        UUID credited=enemy.equals(country(killer))?killer:null;
+        if (m.campaign.casualty(player,side,credited,enemy,artillery,m.target,now)) {
+            if(credited!=null)m.campaign.remember(credited,name);
             land.cities().setDirty();
+        }
     }
     WarCampaign campaign(UUID id) {
         var m=match(id);
         return m==null?null:m.campaign;
+    }
+    private WarChronicle.Issue edition(Match m) {
+        var a=nation(m.a);var b=nation(m.b);
+        var terms=m.phase==FINISHED?m.treaty.terms:null;
+        return m.campaign.edition(m.id,m.a,m.b,a==null?"#"+m.a.toString().substring(0,6):a.name,
+                b==null?"#"+m.b.toString().substring(0,6):b.name,
+                terms==null?0:terms.plots().size(),terms==null?null:terms.from());
+    }
+    WarChronicle.Page chronicle(UUID player,UUID state,UUID war,int index) {
+        var live=new ArrayList<WarChronicle.Issue>();
+        var reports=new HashSet<UUID>();
+        for(var m:active.values()) {
+            var issue=edition(m);
+            if(issue!=null)live.add(issue);
+            if(m.phase!=OFFER)reports.add(m.id);
+        }
+        for(var m:history)reports.add(m.id);
+        return chronicle.browse(player,state,war,index,live,reports);
+    }
+    int distinctions(UUID war,UUID player){return chronicle.earned(war,player);}
+
+    // World loading restores the wars before it attaches the political registry.
+    // Preserve the name captured in an existing edition even after a state is renamed.
+    void importChronicle() {
+        if(!chronicleImport || land.politics()==null || unreadable!=null)return;
+        chronicleImport=false;
+        boolean migrated=false;
+        for(var m:history)if(!chronicle.contains(m.id)){
+            var old=edition(m);
+            if(old==null || old.end()<=0)continue;
+            chronicle.publish(old);
+            migrated=true;
+        }
+        if(migrated)land.cities().setDirty();
+    }
+
+    boolean supply(UUID sender,UUID receiver,CityPlot point,long now) {
+        var side=country(sender);
+        var m=byState.get(side);
+        if(m==null || m.phase!=ATTACK || !point.equals(m.target) || !side.equals(country(receiver))
+                || !m.field.ready(sender,now) || !m.field.ready(receiver,now)
+                || !m.campaign.supplied(sender,receiver,side,point,now))return false;
+        land.cities().setDirty();
+        return true;
+    }
+    boolean fortify(UUID builder,CityPlot point,BlockPos placed,java.util.function.Predicate<BlockPos> intact,long now) {
+        var side=country(builder);
+        var m=byState.get(side);
+        if(m==null || m.phase!=ATTACK || !point.equals(m.target) || !m.field.ready(builder,now)
+                || !intact.test(placed))return false;
+        m.recon.built(placed,side);
+        if(!m.campaign.fortified(builder,side,point,now,placed,intact))return false;
+        land.cities().setDirty();
+        return true;
     }
     private Match match(UUID id) {
         var m=active.get(id);
@@ -403,7 +560,8 @@ final class WarBook {
         for (var past:history) if (past.id.equals(id)) return past;
         return null;
     }
-    boolean frozen(UUID nation) { return locked(nation) || reserved.contains(nation); }
+    // Freeze the proposed borders during review too. No combat rights until mobilization.
+    boolean frozen(UUID nation) { return unreadable!=null || busy(nation); }
     boolean locked(UUID nation) {
         var m=byState.get(nation);
         return unreadable!=null || m!=null && m.fighting();
@@ -413,21 +571,34 @@ final class WarBook {
     }
     boolean occupied(CityPlot plot) {
         var cell=occupations.get(plot);
-        return cell!=null && nation(cell.controller())!=null && cell.owner().equals(title(plot));
+        if (cell==null || nation(cell.controller())==null) return false;
+        if (cell.kind()==Kind.STATE) return cell.owner().equals(land.owner(plot));
+        // A later neutrality vote changes participation, not the result of a past campaign.
+        var city=land.cities().getProtectionCityAt(plot);
+        var owner=city==null || land.politics()==null?null:land.politics().city(city.getId());
+        return owner!=null && owner.founded && cell.owner().equals(owner.id);
     }
     boolean fixed(City city) {
         var id=countryOfCity(city);
-        return id!=null && frozen(id);
+        return id!=null && (frozen(city.getId()) || byState.containsKey(id) || reserved.contains(id));
     }
     private UUID title(CityPlot cell) {
         var mark=land.owner(cell);
-        return mark!=null ? mark : countryOfCity(land.cities().getProtectionCityAt(cell));
+        var city=land.cities().getProtectionCityAt(cell);
+        if(city!=null && byState.containsKey(city.getId()))return city.getId();
+        return mark!=null ? mark : countryOfCity(city);
     }
 
     // Both saves can be flushed in either order. Replay the invoice, never a balance delta.
     void accounting(StateTreasuries funds) {
         if (accounts==funds || funds==null || unreadable!=null || !land.available()) return;
         try {
+            for(var match:active.values())identify(funds,match);
+            for(var match:history)identify(funds,match);
+            for(var bill:deferred.values()){
+                identify(funds,bill.debtor());
+                identify(funds,bill.payee());
+            }
             reconcile(funds);
             var activeHolds=new HashMap<UUID,UUID>();
             for(var m:active.values()) activeHolds.put(m.b,m.id);
@@ -439,6 +610,14 @@ final class WarBook {
             saveInto(saved);
             preserve(saved.get("Wars"),inconsistent);
         }
+    }
+
+    private void identify(StateTreasuries funds,UUID id){
+        if(id!=null && land.cities().getCity(id)!=null && land.politics().get(id)==null)funds.registerCityParty(id);
+    }
+    private void identify(StateTreasuries funds,Match m){
+        identify(funds,m.a);
+        identify(funds,m.b);
     }
 
     private void reconcile(StateTreasuries funds) {
@@ -472,6 +651,9 @@ final class WarBook {
         for (Cell c:done.treaty.closing)
             if (!c.owner().equals(title(c.plot()))) throw new IllegalStateException("Paid war title changed");
         Terms deal=done.treaty.terms;
+        if (done.treaty.returnedFrom!=null && !done.treaty.returnedFrom.equals(
+                previousWar(deal.plots().getFirst(),deal.from(),done.other(deal.from()))))
+            throw new IllegalStateException("Return no longer matches the original cession");
         if (deal!=null && !deal.plots().isEmpty() && !land.canCede(deal.from(),done.other(deal.from()),deal.plots()))
             throw new IllegalStateException("Paid war cession changed");
         if (previous.phase==FINISHED) {
@@ -490,6 +672,7 @@ final class WarBook {
         transfer(done,done.log.getFirst().time());
         diplomacy.ended(done.a,done.b,done.winner==null?null:done.other(done.winner),done.deadline);
         history.addFirst(done);
+        chronicle.publish(edition(done));
         trimHistory();
         land.cities().setDirty();
         return true;
@@ -510,13 +693,61 @@ final class WarBook {
             funds.rememberWarOutcome(m.id,m.save());
         }
     }
-    private AllianceBook.Alliance nation(UUID id) {
-        var state=land.politics()==null || id==null ? null : land.politics().get(id);
-        return state!=null && state.founded ? state : null;
+    WarParty nation(UUID id) {
+        if(id==null || land.politics()==null)return null;
+        var state=land.politics().get(id);
+        if(state!=null)return state.founded?new WarParty(state):null;
+        var city=land.cities().getCity(id);
+        return city==null?null:new WarParty(city);
+    }
+    private UUID parent(UUID city){
+        var s=land.politics()==null || city==null?null:land.politics().city(city);
+        return s!=null && s.founded?s.id:null;
     }
     private UUID countryOfCity(City city) {
-        var s=city==null || land.politics()==null ? null : land.politics().city(city.getId());
-        return s!=null && s.founded && !neutral(city.getId()) ? s.id : null;
+        if(city==null || neutral(city.getId()))return null;
+        UUID id=city.getId(),state=parent(id);
+        return state==null || byState.containsKey(id)?id:state;
+    }
+    // A nationwide order must respect the shields of every city it would mobilise.
+    private Set<UUID> scope(UUID id){
+        if(id==null)return Set.of();
+        var party=nation(id);
+        if(party==null)return Set.of(id);
+        var ids=new HashSet<UUID>();
+        ids.add(id);
+        if(party.municipal){
+            UUID state=parent(id);
+            if(state!=null)ids.add(state);
+        }else for(var city:party.cities)if(!neutral(city))ids.add(city);
+        return ids;
+    }
+    private long truce(UUID a,UUID b){
+        long until=0;
+        var other=scope(b);
+        for(var first:scope(a))for(var second:other)until=Math.max(until,diplomacy.truce(first,second));
+        return until;
+    }
+    private long recovery(UUID id){
+        long until=0;
+        for(var key:scope(id))until=Math.max(until,diplomacy.recovery(key));
+        return until;
+    }
+    private long retry(UUID a,UUID b,long now){
+        long until=0;
+        var other=scope(b);
+        for(var first:scope(a)) for(var second:other)
+            if(!first.equals(second))until=Math.max(until,diplomacy.refusals(first,second,now).retryAt());
+        return until;
+    }
+    private boolean busy(UUID id){
+        for(UUID key:scope(id))if(byState.containsKey(key) || reserved.contains(key))return true;
+        return false;
+    }
+    private boolean allowedPair(UUID actor,UUID other){
+        var a=nation(actor);var b=nation(other);
+        return a!=null && b!=null && !actor.equals(other) && (!a.municipal || b.municipal)
+                && (a.municipal || !a.cities.contains(other));
     }
     boolean neutral(UUID city) { return diplomacy.status(city).neutral(); }
 
@@ -530,7 +761,7 @@ final class WarBook {
         if (city==null || !city.hasPrimaryMember(actor)) return null;
         var state=land.politics().city(city.getId());
         var mode=diplomacy.status(city.getId());
-        boolean locked=state!=null && (byState.containsKey(state.id) || reserved.contains(state.id));
+        boolean locked=busy(city.getId()) || state!=null && (byState.containsKey(state.id) || reserved.contains(state.id));
         return new CityPolicy(city.getId(),city.getName(),actor.equals(city.getOwner()),mode.neutral(),mode.until(),locked);
     }
 
@@ -541,10 +772,6 @@ final class WarBook {
         if (p.until()!=version || p.neutral()==(action==Action.NEUTRALIZE)) return "stale";
         if (now<p.until()) return "policy_wait";
         diplomacy.choose(city,!p.neutral(),now);
-        if (!p.neutral()) occupations.values().removeIf(c->{
-            var owner=land.cities().getProtectionCityAt(c.plot());
-            return owner!=null && owner.getId().equals(city);
-        });
         updates++;
         land.cities().setDirty();
         return "ok";
@@ -554,10 +781,24 @@ final class WarBook {
         var city=actor==null ? null : land.cities().getMemberCity(actor);
         return city!=null && city.hasPrimaryMember(actor) ? countryOfCity(city) : null;
     }
+    // The active index is released before dispatch. Keep city members on the right
+    // side of that specific report without reviving any command or combat privileges.
+    UUID represented(UUID actor,UUID war){
+        var m=match(war);
+        if(m!=null && m.phase==FINISHED){
+            var city=actor==null?null:land.cities().getMemberCity(actor);
+            if(city!=null && city.hasPrimaryMember(actor) && (m.a.equals(city.getId()) || m.b.equals(city.getId())))
+                return city.getId();
+        }
+        return country(actor);
+    }
     private boolean commander(UUID actor, UUID state, long now) {
-        var s=nation(state);
-        if (s==null || actor==null) return false;
+        if (state==null || actor==null)return false;
         var city=land.cities().getMemberCity(actor);
+        if(city!=null && state.equals(city.getId()))
+            return actor.equals(city.getOwner()) && city.hasPrimaryMember(actor) && !neutral(state);
+        var s=land.politics().get(state);
+        if(s==null || !s.founded)return false;
         if (city==null || !city.hasPrimaryMember(actor) || !s.cities.contains(city.getId())) return false;
         var cities=AllianceService.directory(land.cities());
         if (s.leader!=null && s.leaderCity!=null && !neutral(s.leaderCity) && s.termEnds>now && land.politics().council(s,cities.get(s.leaderCity),s.leader))
@@ -565,18 +806,24 @@ final class WarBook {
         return land.politics().council(s,cities.get(city.getId()),actor);
     }
     private Set<UUID> neighbours(UUID state) {
-        if (nation(state)==null) return Set.of();
+        var party=nation(state);
+        if(party==null)return Set.of();
         var result=new HashSet<UUID>();
-        for (var plot:WarFront.titles(land,nation(state)).keySet()) {
-            for (var cell:plot.neighbours()) {
-                var other=title(cell);
-                if (other!=null && !other.equals(state)) result.add(other);
+        for(var plot:WarFront.titles(land,party).keySet())for(var cell:plot.neighbours()){
+            var city=land.cities().getProtectionCityAt(cell);
+            if(city!=null && !neutral(city.getId())){
+                result.add(city.getId());
+                var country=parent(city.getId());
+                if(country!=null)result.add(country);
             }
+            UUID mark=land.owner(cell);
+            if(mark!=null)result.add(mark);
         }
-        result.removeIf(this::peaceful);
+        result.removeIf(id->!allowedPair(state,id) || peaceful(id));
         return result;
     }
     private boolean front(Match m) {
+        boolean rebuilding=m.front==null;
         if (m.reparations) m.treaty.limitA=m.treaty.limitB=0;
         else m.treaty.begin(land,m.a,m.b);
         if (m.front==null) {
@@ -584,13 +831,16 @@ final class WarBook {
             if (!rebuilt.complete()) return false;
             m.front=rebuilt;
         }
+        if (rebuilding || m.controlledA!=m.front.count(m.a))
+            m.dominance=WarDominance.measure(land,m.front,m.a,m.b,m.dominance);
         m.controlledA=m.front.count(m.a);
         m.controlledB=m.front.count(m.b);
         return true;
     }
 
     private boolean small(UUID a,UUID b) {
-        return land.marks(a).size()<=2 || land.marks(b).size()<=2;
+        return land.cities().getCity(a)!=null || land.cities().getCity(b)!=null ||
+                land.marks(a).size()<=2 || land.marks(b).size()<=2;
     }
 
     private void mobilize(Match m,Presence presence,long now,boolean forced) {
@@ -640,23 +890,31 @@ final class WarBook {
         UUID own=country(actor);
         if (action==Action.VIEW) return "view";
         if (action.policy()) return changePolicy(action,actor,war,revision,now);
+        if(action.challenge() && war!=null && !war.equals(own) && history.stream().noneMatch(m->m.id.equals(war))){
+            var member=land.cities().getMemberCity(actor);
+            if(member==null || !member.getId().equals(war) || neutral(war))return "permission";
+            own=war;
+        }
         if (own==null || !commander(actor,own,now)) return "permission";
         if (action.challenge()) {
-            if (nation(opponent)==null || own.equals(opponent)) return "invalid";
-            if (byState.containsKey(own) || byState.containsKey(opponent)
-                    || reserved.contains(own) || reserved.contains(opponent)) return "busy";
+            if (!allowedPair(own,opponent)) return "invalid";
+            if (busy(own) || busy(opponent)) return "busy";
             if (peaceful(opponent)) return "neutral";
-            var restriction=diplomacy.restriction(own,opponent,now);
-            if (restriction!=null) return restriction;
-            var previous=diplomacy.refusals(own,opponent);
-            if (now<previous.retryAt()) return "cooldown";
+            if(truce(own,opponent)>now)return "truce";
+            if(Math.max(recovery(own),recovery(opponent))>now)return "recovering";
+            var previous=diplomacy.refusals(own,opponent,now);
+            if (now<retry(own,opponent,now)) return "cooldown";
             // Network commands confirm the refusal count shown on the review screen.
             if (expected!=null && revision!=previous.count()) return "stale";
             if (!neighbours(own).contains(opponent)) return "not_neighbor";
             var m=new Match(own,opponent,dim,now);
-            m.reparations=action==Action.REPARATIONS || small(own,opponent);
+            m.reparations=action==Action.REPARATIONS || small(own,opponent)
+                    || previous.count()==2 && previous.cashOnly();
             register(m);
-            if(accounts!=null) accounts.reserveDefence(m.b,m.id);
+            if(accounts!=null){
+                identify(accounts,m);
+                accounts.reserveDefence(m.b,m.id);
+            }
             event(m,now,"DECLARE",own,null);
             if (previous.count()==2) mobilize(m,presence,now,true);
             return "ok";
@@ -669,23 +927,34 @@ final class WarBook {
             case WITHDRAW, DECLINE, ACCEPT -> {
                 if (m.phase!=OFFER || !(action==Action.WITHDRAW ? m.a : m.b).equals(own)) return "permission";
                 if (action!=Action.ACCEPT) {
-                    if (action==Action.DECLINE) diplomacy.refused(m.a,m.b,now);
+                    if (action==Action.DECLINE) diplomacy.refused(m.a,m.b,m.deadline-OFFER_MS,now,m.reparations);
+                    else diplomacy.withdrawn(m.a,m.b,now);
                     finish(m,now,action.name(),null,own);
                 }
                 else {
                     // Offers saved before the truce migration can overlap a restored protection window.
-                    var restriction=diplomacy.restriction(m.a,m.b,now);
-                    if (restriction!=null) return restriction;
+                    if(truce(m.a,m.b)>now)return "truce";
+                    if(Math.max(recovery(m.a),recovery(m.b))>now)return "recovering";
                     if (!neighbours(m.a).contains(m.b)) return "not_neighbor";
-                    if (!present(m,presence)) return "offline";
+                    if (!participating(m,presence,m.a,now) || !participating(m,presence,m.b,now)) return "offline";
                     event(m,now,"ACCEPT",own,null);
                     mobilize(m,presence,now,false);
                 }
             }
+            case ULTIMATUM -> {
+                if (m.dominance==null || !m.dominance.canIssue(own,m.phase,m.turn)
+                        || m.field.disconnected || m.field.waiting || m.field.unattended)
+                    return "invalid";
+                if (!participating(m,presence,m.a,now) || !participating(m,presence,m.b,now)) return "offline";
+                m.dominance=m.dominance.issue(own);
+                m.timingUltimatum=true;
+                event(m,now,"ULTIMATUM",own,null);
+            }
             case REQUEST_END, END_ABSENCE -> {
                 var f=m.field.snapshot;
                 if(!m.fighting() || !f.canEnd(own,now) || !own.equals(m.other(f.absent()))
-                        || !participating(m,presence,own,now) || participating(m,presence,f.absent(),now)) return "invalid";
+                        || !participating(m,presence,own,now)
+                        || presence.positions(f.absent()).stream().anyMatch(e->!e.idle())) return "invalid";
                 if(action==Action.REQUEST_END) {
                     if(f.requested())return "stale";
                     m.field.request=f.absent();
@@ -693,7 +962,13 @@ final class WarBook {
                     event(m,now,"REQUEST_END",own,null);
                 } else {
                     if(!f.requested() || now-f.since()<7*OFFER_MS || accounts==null)return "invalid";
-                    finish(m,now,"END_ABSENCE",own,own);
+                    // Closing a stalemate must never execute an unsigned peace proposal.
+                    boolean ahead=m.a.equals(own)?m.score>0:m.score<0;
+                    if (ahead) finish(m,now,"END_ABSENCE",own,own);
+                    else {
+                        m.treaty.terms=null;
+                        finish(m,now,"PEACE",null,own);
+                    }
                 }
             }
             case SURRENDER -> {
@@ -743,13 +1018,44 @@ final class WarBook {
         if (cells.isEmpty()) return null;
         UUID own=country(actor);
         boolean leader=(m.a.equals(own) || m.b.equals(own)) && commander(actor,own,now);
+        long available=leader && accounts!=null?accounts.balance(own):0;
+        if (available>0 && diplomacy.reserveUntil(own)>now) available-=accounts.reserved(own);
+        var sites=new HashSet<CityPlot>();
+        if(!m.reparations && (m.fighting() || m.treaty.until>now)) for(var c:cells) {
+            if(c.kind()==Kind.STATE && previousWar(c.plot(),c.owner(),m.other(c.owner()))!=null)
+                sites.add(c.plot());
+        }
+        if(m.treaty.returnedFrom!=null) sites.addAll(m.treaty.terms.plots());
         return new WarSettlement.View(m.id,m.a,m.b,m.revision,m.winner,m.treaty.until,m.peaceBy,m.treaty.terms,
-                m.treaty.limitA,m.treaty.limitB,cells,leader && accounts!=null?accounts.balance(own):0,
-                leader && m.fighting()?quote(m,own).total():0);
+                m.treaty.limitA,m.treaty.limitB,cells,available,
+                leader && m.fighting()?quote(m,own).total():0,sites);
     }
 
     List<WarSettlement.Change> transfers(CityPlot plot) {
         return List.copyOf(cessions.getOrDefault(plot,List.of()).reversed());
+    }
+
+    WarHeritage.Frame atlas(ResourceLocation dimension,CityPlot filter,int index) {
+        if(unreadable!=null || !land.available()) return null;
+        return archive.frame(cessions,dimension,filter,index);
+    }
+
+    private UUID previousWar(CityPlot plot,UUID donor,UUID recipient) {
+        var chain=cessions.get(plot);
+        if(chain==null || chain.isEmpty()) return null;
+        var last=chain.getLast();
+        return !last.relinquished() && last.to().equals(donor) && last.from().equals(recipient)?last.war():null;
+    }
+
+    // Re-painting a released mark, even by the same state, must not revive an old claim.
+    void unmarked(Collection<CityPlot> plots) {
+        for(var p:plots) {
+            var chain=cessions.get(p);
+            if(chain==null || chain.isEmpty()) continue;
+            var c=chain.getLast();
+            chain.set(chain.size()-1,new WarSettlement.Change(c.war(),p,c.from(),c.to(),c.time(),c.peace(),
+                    c.fromName(),c.toName(),true,c.returned()));
+        }
     }
 
     private void reserve(Match m) {
@@ -785,6 +1091,7 @@ final class WarBook {
     private void closeSettlement(Match m,long now,String kind) {
         releaseReservation(m);
         event(m,now,kind,m.winner,null);
+        chronicle.publish(edition(m));
         if (accounts!=null && accounts.warProcessed(m.id)) accounts.rememberWarOutcome(m.id,m.save());
         history.remove(m);
         history.addFirst(m);
@@ -797,7 +1104,7 @@ final class WarBook {
             closeSettlement(m,now,"LAPSED");
     }
 
-    private String validate(Match m,WarSettlement.View view,Terms terms,UUID actor,boolean signing) {
+    private String validate(Match m,WarSettlement.View view,Terms terms,UUID actor,boolean signing,long now) {
         if (view==null) return "unavailable";
         String check=view.check(terms);
         if (!check.equals("ok")) return check;
@@ -806,13 +1113,18 @@ final class WarBook {
             if (accounts==null) return "unavailable";
             if (signing || actor.equals(from)) {
                 if (!accounts.canOfferPeace(from,to,terms.amount())) return "funds";
+                if (diplomacy.reserveUntil(from)>now && terms.amount()>accounts.balance(from)-accounts.reserved(from))
+                    return "funds";
             }
         }
         if (terms.plots().isEmpty()) return "ok";
         if (!land.canCede(from,to,terms.plots())) return "owner";
         for (var p:terms.plots()) {
             if (m.fighting()) {
-                if (!m.taken.contains(p) || !to.equals(m.front.controller(p))) return "control";
+                if (!m.taken.contains(p) || !to.equals(m.front.controller(p))) {
+                    if (m.reparations || !view.restitution(terms) || !from.equals(m.front.controller(p))
+                            || previousWar(p,from,to)==null) return "control";
+                }
             } else {
                 var cell=occupations.get(p);
                 if (cell==null || !from.equals(cell.owner()) || !to.equals(cell.controller())
@@ -827,10 +1139,12 @@ final class WarBook {
         if (terms==null || terms.plots().isEmpty()) return;
         UUID from=terms.from(), to=m.other(from);
         land.cede(from,to,terms.plots());
+        archive.record(m.id,m.treaty.closing,from,to,terms.plots());
         for (var p:terms.plots()) {
             occupations.remove(p);
+            boolean returned=previousWar(p,from,to)!=null;
             cessions.computeIfAbsent(p,key->new ArrayList<>())
-                    .add(new WarSettlement.Change(m.id,p,from,to,now,m.winner==null,nation(from).name,nation(to).name));
+                    .add(new WarSettlement.Change(m.id,p,from,to,now,m.winner==null,nation(from).name,nation(to).name,false,returned));
         }
     }
 
@@ -848,7 +1162,7 @@ final class WarBook {
             if (m.revision!=revision) return "stale";
             if (cmd==Command.ANNEX) {
                 if (terms==null || terms.plots().isEmpty()) return "invalid";
-                String valid=validate(m,settlement(actor,war,now),terms,own,true);
+                String valid=validate(m,settlement(actor,war,now),terms,own,true,now);
                 if (!valid.equals("ok")) return valid;
                 m.treaty.terms=terms;
                 transfer(m,now);
@@ -859,7 +1173,7 @@ final class WarBook {
         if (!m.fighting()) return "expired";
         if (m.revision!=revision) return "stale";
         if (cmd==Command.PROPOSE) {
-            String valid=validate(m,settlement(actor,war,now),terms,own,false);
+            String valid=validate(m,settlement(actor,war,now),terms,own,false,now);
             if (!valid.equals("ok")) return valid;
             if (own.equals(m.peaceBy) && terms.equals(m.treaty.terms)) return "invalid";
             m.peaceBy=own;
@@ -877,9 +1191,11 @@ final class WarBook {
         if (cmd!=Command.ACCEPT) return "invalid";
         var offer=m.treaty.terms==null?new Terms(m.peaceBy,0,List.of()):m.treaty.terms;
         if (terms!=null && !terms.equals(offer)) return "stale";
-        String valid=validate(m,settlement(actor,war,now),offer,own,true);
+        String valid=validate(m,settlement(actor,war,now),offer,own,true,now);
         if (!valid.equals("ok")) return valid;
         // Signature, end of combat, invoice, transfer and history all run on the server thread.
+        if (offer.plots().size()==1 && !m.taken.contains(offer.plots().getFirst()))
+            m.treaty.returnedFrom=previousWar(offer.plots().getFirst(),offer.from(),m.other(offer.from()));
         finish(m,now,"PEACE",null,own);
         transfer(m,now);
         return "ok";
@@ -901,6 +1217,7 @@ final class WarBook {
                 && p.online(m.turn)>0 && p.connected.contains(m.other(m.turn));
     }
     private void clearTarget(Match m) {
+        m.recon.clear();
         if (m.target!=null) objectives.remove(m.target);
         m.target=null;
         m.anchor=null;
@@ -938,8 +1255,10 @@ final class WarBook {
         m.front=null;
         m.peaceBy=null;
         event(m,now,kind,author,m.target);
+        if (reputation!=null && m.fighting()) reputation.political(this,m.a,"END",now);
         clearTarget(m);
         m.phase=FINISHED;
+        if (m.dominance!=null && m.dominance.active()) m.dominance=m.dominance.issue(null);
         m.winner=winner;
         m.deadline=now;
         m.suspended=null;
@@ -947,6 +1266,7 @@ final class WarBook {
         byState.remove(m.b);
         active.remove(m.id);
         history.addFirst(m);
+        if(WarEpilogue.decision(kind))chronicle.publish(edition(m));
         if (!m.absentEnd && winner!=null && m.treaty.hasChoice(winner,m.other(winner),winner.equals(m.a)?m.treaty.limitB:m.treaty.limitA)) {
             m.treaty.until=now+WarSettlementRules.window();
             reserve(m);
@@ -954,11 +1274,7 @@ final class WarBook {
         trimHistory();
         post(m,accounts);
         if(accounts!=null) {
-            long until=switch(kind) {
-                case "DECLINE" -> now+2*OFFER_MS;
-                case "EXPIRED" -> m.log.getLast().time()+3*OFFER_MS;
-                default -> 0;
-            };
+            long until=diplomacy.reserveUntil(m.b);
             accounts.releaseDefence(m.b,m.id,until,kind.equals("WITHDRAW"));
             accounts.expireReserves(now);
         }
@@ -972,6 +1288,8 @@ final class WarBook {
 
     private record Entry(CityPlot plot,BlockPos feet) {}
     private Entry candidate(Match m,UUID attacker,Presence p,long now) {
+        // There is only one battlefield. The issuer must leave it available for a counterattack.
+        if (m.dominance!=null && attacker.equals(m.dominance.issuer())) return null;
         Entry best=null;
         for (var entry:p.positions(attacker)) {
             if (entry.idle() || !m.field.ready(entry.player(),now)) continue;
@@ -984,7 +1302,9 @@ final class WarBook {
                 }
                 if (cell==null) continue;
                 if (!entry.siege()) {
-                    p.walls.add(entry.player());
+                    var approach=WarZone.feet(entry);
+                    if(approach!=null && m.zone.reachable(entry,cell,approach,approach,now))p.walls.add(entry.player());
+                    else p.obstructed.add(entry.player());
                     continue;
                 }
             }
@@ -1058,6 +1378,24 @@ final class WarBook {
         }
     }
 
+    private void advanceUltimatum(Match m,long now,long dt,boolean both) {
+        var d=m.dominance;
+        if (!m.fighting() || d==null || !d.active()) return;
+        UUID issuer=d.issuer();
+        if (!d.qualifies(issuer)) {
+            m.dominance=d.issue(null);
+            event(m,now,"REPULSE",m.other(issuer),null);
+            return;
+        }
+        if (!both || (m.phase!=READY && m.phase!=ATTACK)) return;
+        m.timingUltimatum=true;
+        if (dt<=0) return;
+        m.dominance=d.advance(dt);
+        if (d.elapsed()/1000!=m.dominance.elapsed()/1000) land.cities().setDirty();
+        if (m.dominance.remaining()==0)
+            finish(m,now,d.blockade(issuer)?"BLOCKADE":"SUPREMACY",issuer,issuer);
+    }
+
     void tick(Presence presence,long now) {
         if(accounts!=null) accounts.expireReserves(now);
         expireSettlement(now);
@@ -1072,7 +1410,7 @@ final class WarBook {
             }
             if (m.phase==OFFER) {
                 if (m.deadline<=now) {
-                    diplomacy.refused(m.a,m.b,m.deadline);
+                    diplomacy.refused(m.a,m.b,m.deadline-OFFER_MS,m.deadline,m.reparations);
                     finish(m,now,"EXPIRED",null,null);
                 }
                 continue;
@@ -1084,6 +1422,9 @@ final class WarBook {
 
             var field=m.field;
             long dt=field.elapsed(now);
+            // Only consecutive active samples count. Every early return breaks continuity.
+            long timed=m.timingUltimatum?dt:0;
+            m.timingUltimatum=false;
             boolean first=participating(m,presence,m.a,now), second=participating(m,presence,m.b,now);
             boolean changed=field.activity(m.a,first,now,dt) | field.activity(m.b,second,now,dt);
             UUID missing=first==second?null:first?m.b:m.a;
@@ -1205,24 +1546,47 @@ final class WarBook {
             }
             if (m.phase==PREPARE && now>=m.deadline) ready(m,now);
             if (m.phase==READY || m.phase==ATTACK) occupy(m,presence,now);
+            // A liberation on the last tick and full conquest both precede the deadline.
+            advanceUltimatum(m,now,timed,first && second);
         }
     }
 
     WarView view(UUID actor, ResourceLocation dim, Presence presence, long now, String result) {
+        return view(actor,dim,presence,now,result,null);
+    }
+    WarView view(UUID actor, ResourceLocation dim, Presence presence, long now, String result,UUID requestedCity) {
         if (!land.available() || unreadable!=null)
             return new WarView(dim,null,false,List.of(),List.of(),land.revision(),"unavailable",now);
-        UUID own=country(actor);
+        var primary=policy(actor);
+        UUID actual=country(actor);
+        UUID own=primary!=null && primary.city().equals(requestedCity) && primary.mayor() && !primary.neutral()
+                && !busy(primary.city())?primary.city():actual;
         var neighbours=neighbours(own);
         var sides=new ArrayList<Side>();
         var battles=new ArrayList<Battle>();
         boolean commander=commander(actor,own,now);
-        for (var s:land.politics().all()) if (s.founded) {
-            var outgoing=diplomacy.refusals(own,s.id);
-            var incoming=diplomacy.refusals(s.id,own);
-            sides.add(new Side(s.id,s.name,s.color,WarFront.titles(land,s).size(),presence.online(s.id),
-                    neighbours.contains(s.id),byState.containsKey(s.id) || reserved.contains(s.id),
-                    land.marks(s.id).size(),peaceful(s.id),outgoing.count(),incoming.count(),outgoing.retryAt(),
-                    diplomacy.truce(own,s.id),diplomacy.recovery(s.id)));
+        var offer=byState.get(own);
+        var localOnline=new HashMap<UUID,Integer>();
+        for(var player:presence.roster.keySet()){
+            var city=land.cities().getMemberCity(player);
+            if(city!=null && city.hasPrimaryMember(player) && !neutral(city.getId()))
+                localOnline.merge(city.getId(),1,Integer::sum);
+        }
+        var parties=new ArrayList<WarParty>();
+        for(var state:land.politics().all())if(state.founded)parties.add(new WarParty(state));
+        for(var city:land.cities().getCities())if(land.politics().get(city.getId())==null)parties.add(new WarParty(city));
+        for(var s:parties){
+            long at=offer!=null && offer.phase==OFFER && s.id.equals(offer.other(own))
+                    ?offer.deadline-OFFER_MS:now;
+            var outgoing=diplomacy.refusals(own,s.id,at);
+            var incoming=diplomacy.refusals(s.id,own,at);
+            int players=presence.online(s.id);
+            if(s.municipal && !byState.containsKey(parent(s.id)))players=localOnline.getOrDefault(s.id,0);
+            sides.add(new Side(s.id,s.name,s.color,WarFront.titles(land,s).size(),players,
+                    neighbours.contains(s.id),busy(s.id),
+                    s.municipal?0:land.marks(s.id).size(),peaceful(s.id),outgoing.count(),incoming.count(),retry(own,s.id,at),
+                    truce(own,s.id),recovery(s.id),outgoing.count()==2 && outgoing.cashOnly(),s.municipal,
+                    s.municipal?parent(s.id):null));
         }
         for (var m:active.values()) {
             if (m.fighting() && nation(m.a)!=null && nation(m.b)!=null && !front(m))
@@ -1247,6 +1611,8 @@ final class WarBook {
         var changes=new ListTag();
         for (var chain:cessions.values()) for (var change:chain) changes.add(WarSettlement.write(change));
         data.put("Cessions",changes);
+        archive.save(data);
+        chronicle.save(data);
         var bills=new ListTag();
         for (var bill:deferred.values()) bills.add(bill.save());
         data.put("Invoices",bills);
@@ -1269,6 +1635,8 @@ final class WarBook {
             if (data.getInt("Version")>=5 && (!data.contains("Truces") || !data.contains("Recovery")))
                 throw new IllegalArgumentException("Missing truce data");
             diplomacy.load(data);
+            archive.restore(data);
+            chronicle.restore(data);
             for (Cell cell:WarCodec.layer(data.getList("Occupation",Tag.TAG_COMPOUND))) {
                 if (cell.eligible() || cell.owner().equals(cell.controller())
                         || occupations.putIfAbsent(cell.plot(),cell)!=null)
@@ -1304,16 +1672,29 @@ final class WarBook {
                 if (m.phase==FINISHED) {
                     if (m.treaty.terms!=null) {
                         var terms=m.treaty.terms;
+                        if(m.treaty.returnedFrom!=null) {
+                            var chain=cessions.getOrDefault(terms.plots().getFirst(),List.of());
+                            boolean verified=false;
+                            for(int i=1;i<chain.size();i++) if(chain.get(i).war().equals(m.id)) {
+                                var prior=chain.get(i-1);
+                                verified=chain.get(i).returned() && !prior.relinquished() && prior.war().equals(m.treaty.returnedFrom)
+                                        && prior.to().equals(terms.from()) && prior.from().equals(m.other(terms.from()));
+                            }
+                            if(m.reparations || !verified) throw new IllegalArgumentException("Unverified restitution");
+                        }
                         for (var plot:terms.plots()) {
                             boolean found=cessions.getOrDefault(plot,List.of()).stream()
                                     .anyMatch(c->c.war().equals(m.id) && c.from().equals(terms.from())
                                             && c.to().equals(m.other(terms.from())) && c.peace()==(m.winner==null));
                             if (!found) throw new IllegalArgumentException("Missing cession history");
                         }
+                        if(!terms.plots().isEmpty()) archive.record(m.id,m.treaty.closing,
+                                terms.from(),m.other(terms.from()),terms.plots());
                     }
                     if (data.getInt("Version")<5 && !m.treaty.closing.isEmpty())
                         diplomacy.ended(m.a,m.b,m.winner==null?null:m.other(m.winner),m.deadline);
                     history.addLast(m);
+                    if(!chronicle.contains(m.id))chronicleImport=true;
                     if (m.treaty.until>0) reserve(m);
                 } else {
                     if (reserved.contains(m.a) || reserved.contains(m.b))
@@ -1321,6 +1702,7 @@ final class WarBook {
                     register(m);
                 }
             }
+            importChronicle();
         } catch (RuntimeException bad) {
             preserve(raw,bad);
         }
@@ -1333,6 +1715,8 @@ final class WarBook {
         byState.clear();
         history.clear();
         cessions.clear();
+        archive.clear();
+        chronicle=new WarChronicle();
         pending.clear();
         nextSettlement=Long.MAX_VALUE;
         deferred.clear();

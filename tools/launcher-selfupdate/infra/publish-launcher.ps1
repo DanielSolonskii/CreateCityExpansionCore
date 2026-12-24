@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$')][string]$Version,
     [Parameter(Mandatory)][string]$InstallerPath,
-    [string]$SshTarget = 'root@186.246.28.214',
+    [string]$SshTarget = 'root@72.56.39.98',
     [switch]$Approve,
     [switch]$Stage,
     [switch]$ApproveExisting,

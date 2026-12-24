@@ -25,11 +25,18 @@ final class EstateMapLayerCheck {
         var office = new CityPlot(dim, -1, -1);
         var full=StateLandGeometry.rectangle(office.offset(14,19),office);
         check(full.size()==300 && full.getFirst().equals(office), "reversed drag selects exactly 300 plots");
+        {
+            var city=java.util.Set.of(office,office.offset(1,0));
+            check(StateLandGeometry.rectangle(office,office.offset(701,0),city).size()==700,"own city costs zero");
+            check(StateLandGeometry.rectangle(office,office.offset(702,0),city).isEmpty(),"701 free cells rejected");
+            check(StateLandGeometry.rectangle(office.offset(2,0),office,city).equals(List.of(office.offset(2,0))),"skip only own plots");
+        }
         var area=StateLandGeometry.shape(full);
         check(area.sides().size()==4 && area.rows().size()==20
                 && area.bounds().equals(new StateLandGeometry.Bounds(-50,-50,700,950)),
                 "50 block grid, merged exterior and negative half-open spans");
-        check(StateLandGeometry.rectangle(office,office.offset(15,19)).isEmpty(), "reject oversized rectangles");
+        check(StateLandGeometry.rectangle(office,office.offset(34,19)).size()==700,"select full state");
+        check(StateLandGeometry.rectangle(office,office.offset(700,0)).isEmpty(), "reject oversized rectangles");
         check(StateLandGeometry.rectangle(office,new CityPlot(ResourceLocation.withDefaultNamespace("the_nether"),0,0))
                 .isEmpty(),"never cross dimensions");
         check(StateLandGeometry.rectangle(office,office).equals(List.of(office)), "single state plot");

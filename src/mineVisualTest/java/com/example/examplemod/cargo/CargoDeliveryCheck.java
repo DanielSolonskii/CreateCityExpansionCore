@@ -2,6 +2,7 @@ package com.example.examplemod.cargo;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceLocation;
@@ -23,7 +24,40 @@ public final class CargoDeliveryCheck {
             ClassNode node = new ClassNode(); new ClassReader(stream).accept(node, 0); return node;
         }
     }
+    private static void pickupRemainders() {
+        var buyer = UUID.randomUUID();
+        var shipment = UUID.randomUUID();
+        var parcel = new CompoundTag();
+        parcel.putUUID("Buyer",buyer);
+        parcel.putUUID("Order",shipment);
+        var stack = new CompoundTag();
+        stack.putString("id","minecraft:white_concrete");
+        stack.putInt("count",64);
+        var items = new ListTag();
+        items.add(stack);
+        parcel.put("Items",items);
+        var otherBuyer = parcel.copy();
+        otherBuyer.putUUID("Buyer",UUID.randomUUID());
+        var otherShipment = parcel.copy();
+        otherShipment.putUUID("Order",UUID.randomUUID());
+        var parcels = new java.util.ArrayList<>(List.of(parcel,otherBuyer,otherShipment));
+        require(CargoDeliveryReceipts.waitingUnits(parcels,buyer,shipment)==64,"count only this buyer and shipment");
+        stack.putInt("count",32);
+        require(CargoDeliveryReceipts.waitingUnits(parcels,buyer,shipment)==32,"notification reads the partial remainder");
+        var second = parcel.copy();
+        parcels.add(second);
+        require(CargoDeliveryReceipts.waitingUnits(parcels,buyer,shipment)==64,"multiple parcels contribute once each");
+        stack.remove("count");
+        require(CargoDeliveryReceipts.waitingUnits(parcels,buyer,shipment)==33,"omitted stack count is one");
+        second.putUUID("ClaimToken",UUID.randomUUID());
+        require(CargoDeliveryReceipts.waitingUnits(parcels,buyer,shipment)==1,"unconfirmed transfers are not advertised");
+        parcels.remove(parcel);
+        parcels.remove(second);
+        require(CargoDeliveryReceipts.waitingUnits(parcels,buyer,shipment)==0,"no reminder after full collection");
+    }
+
     public static void main(String[] args) throws Exception {
+        pickupRemainders();
         CompoundTag custom = new CompoundTag(); custom.putString("other_mod:data", "preserved");
         CargoParcelIdentity.ensure(custom);
         UUID parcel = CargoParcelIdentity.read(custom).orElseThrow(), finalPoint = UUID.randomUUID();

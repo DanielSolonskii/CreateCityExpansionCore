@@ -14,7 +14,7 @@
 .\Deploy.ps1 -DryRun
 ```
 
-Требуются Node.js с поддержкой ES modules/fetch, PowerShell 7 (`pwsh`), Git, SSH/SCP, tar, настроенный SSH-доступ `root@200.169.183.141` и локальные Gradle-зависимости для offline-сборки. Ключ подписи остаётся на сервере. macOS публикуется с существующим серверным ARM64 overlay; Windows runtime на Mac не копируется.
+Требуются Node.js с поддержкой ES modules/fetch, PowerShell 7 (`pwsh`), Git, SSH/SCP, tar, настроенный SSH-доступ `root@72.56.39.98` и локальные Gradle-зависимости для offline-сборки. Ключ подписи остаётся на сервере. macOS публикуется с существующим серверным ARM64 overlay; Windows runtime на Mac не копируется.
 
 ## Что выбирается автоматически
 

@@ -42,7 +42,10 @@ def saved_versions(filename, keys):
         raise RuntimeError('Oversized SavedData NBT: ' + filename.name)
     data = memoryview(raw)
     offset = 0
-    budget = 1000000
+    # Economy and shipment ledgers contain world-wide histories. Keep an explicit
+    # tag cap alongside the independent compressed, decoded and depth limits.
+    ledgers = {'createcityexpansioncore_economy.dat', 'ccec_cargo_shipments.dat'}
+    budget = 4_000_000 if filename.name in ledgers else 1_000_000
     wanted = {tuple(['data'] + key.split('.')): key for key in keys}
     result = {}
 
@@ -335,7 +338,9 @@ def copy_atomic(source, target, metadata=None):
         pending.unlink(missing_ok=True)
 
 
-def deploy(root, archive, version, expected_plan, timeout=180, adapter=None, dry_run=False):
+def deploy(root, archive, version, expected_plan, timeout=180, adapter=None, dry_run=False, start_at=None):
+    if start_at is not None and (dry_run or not 0 < start_at - time.time() <= 3600):
+        raise RuntimeError('Scheduled start must be within the next hour')
     root = pathlib.Path(root).resolve()
     game = root / 'minecraft'
     if game.is_symlink() or not game.is_dir():
@@ -406,6 +411,21 @@ def deploy(root, archive, version, expected_plan, timeout=180, adapter=None, dry
                     else:
                         copy_atomic(incoming / 'server/objects' / e['sha256'], target, state['originals'].get(e['path']))
                         common.check_object(target, e)
+                if start_at is not None:
+                    # Keep the existing deployment lock and receipt through the maintenance window.
+                    # Normal readiness timeout starts only once the server is allowed to boot.
+                    state['status'] = 'WAITING_FOR_WINDOW'
+                    state['startAt'] = start_at
+                    save_state(backup, state)
+                    while (delay := start_at - time.time()) > 0:
+                        time.sleep(min(delay, 30))
+                    for e in plan['operations']:
+                        target = common.safe_file(game, e['path'])
+                        if e['action'] == 'removed':
+                            if target.exists():
+                                raise RuntimeError('Removed file reappeared during maintenance')
+                        else:
+                            common.check_object(target, e)
                 state['status'] = 'STARTING'
                 save_state(backup, state)
                 state['invocation'] = adapter.start_ready(timeout)
@@ -515,12 +535,14 @@ def main():
     parser.add_argument('--backup')
     parser.add_argument('--restore-world', action='store_true')
     parser.add_argument('--timeout', type=int, default=180)
+    parser.add_argument('--start-at', type=int)
     args = parser.parse_args()
     try:
         if args.action == 'rollback':
             report = rollback(args.root, args.backup, args.timeout, restore_world=args.restore_world)
         else:
-            report = deploy(args.root, args.archive, args.version, args.expected_plan, args.timeout, dry_run=args.action == 'dry-run')
+            report = deploy(args.root, args.archive, args.version, args.expected_plan, args.timeout,
+                            dry_run=args.action == 'dry-run', start_at=args.start_at)
         print(json.dumps(report))
     except Exception as error:
         print(json.dumps({'status': 'FAILED', 'channelChanged': False, 'error': str(error)}))

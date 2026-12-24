@@ -126,6 +126,16 @@ final class MasterStoreDelivery {
             if (!order.getString("Problem").equals(message)) {
                 order.putString("Problem",message);
                 b.changed();
+                // Once dispatched the shipment registry reports its own failures.
+                if (!message.equals("master_train_busy") && !message.equals("master_import_wait")) {
+                    for (Tag raw : legs(order)) {
+                        var part = (CompoundTag)raw;
+                        if (part.getBoolean("Done")) continue;
+                        if (!part.getBoolean("Sent"))
+                            CargoShipmentRegistry.get(s).alerts.storeProblem(order);
+                        break;
+                    }
+                }
             }
         }
     }
@@ -274,6 +284,7 @@ final class MasterStoreDelivery {
         var s = actor.serverLevel().getServer();
         var b = book(s);
         var order = b.store.orders.get(key);
+        if (order!=null && order.getBoolean("Air")) throw new IllegalArgumentException("shipment_not_cancellable");
         if (order==null || !order.getUUID("Buyer").equals(actor.getUUID())) throw new IllegalArgumentException("master_order_unknown");
         var economy = EconomyManager.get(s.overworld());
         if (order.getBoolean("Joint") && legs(order).stream().anyMatch(t -> ((CompoundTag)t).getBoolean("Sent")))
@@ -306,15 +317,52 @@ final class MasterStoreDelivery {
         advance(s,order);
     }
 
+    /** Include completed legs, too. The active Shipment marker alone is only for tracking on the map. */
+    static ListTag cartWithShipments(CompoundTag order) {
+        var cart = order.getList("Cart",Tag.TAG_COMPOUND).copy();
+        for (Tag raw : cart) {
+            var line = (CompoundTag)raw;
+            var shipments = new ListTag();
+            for (Tag leg : legs(order)) {
+                var part = (CompoundTag)leg;
+                if (line.getString("Id").equals(part.getString("Id")))
+                    shipments.add(NbtUtils.createUUID(part.getUUID("Shipment")));
+            }
+            if (!shipments.isEmpty()) line.put("Shipments",shipments);
+        }
+        return cart;
+    }
+
     static void list(MinecraftServer s,UUID actor,CompoundTag request,CompoundTag reply) {
         var b = book(s);
         var mine = b.store.orders.sequencedValues().reversed().stream().filter(o -> actor.equals(o.getUUID("Buyer"))).toList();
+        var receipts = com.example.examplemod.cargo.CargoDeliveryReceipts.get(s);
+        var waiting = receipts.waitingOrders(actor);
         int page = Math.clamp(request.getInt("Page"),0,Math.max(0,(mine.size()-1)/12));
         var rows = new ListTag();
         for (var order : mine.subList(page*12,Math.min(mine.size(),page*12+12))) {
             var row = new CompoundTag();
-            for (String key : List.of("Id","Total","Created","Destination","Cart","Problem","Joint"))
+            for (String key : List.of("Id","Total","Created","Destination","Problem","Joint","Pickup"))
                 if (order.contains(key)) row.put(key,order.get(key).copy());
+            row.put("Cart",cartWithShipments(order));
+            if (order.getBoolean("Air")) {
+                row.putBoolean("Air",true);
+                row.putInt("Delivered",order.getInt("Delivered"));
+                row.putString("Status",order.getBoolean("Refunded") ? "CANCELLED" :
+                        order.getBoolean("Closed") ? "DELIVERED" : order.getBoolean("Landed") ? "AIR_READY" : "AIR_TRAVEL");
+                rows.add(row);
+                continue;
+            }
+            int received = 0;
+            for (Tag raw : legs(order)) {
+                var part = (CompoundTag)raw;
+                UUID shipment = part.getUUID("Shipment");
+                if (waiting.contains(shipment)) row.putBoolean("Waiting",true);
+                received += part.getBoolean("Done") ? part.getInt("Delivered")
+                        : CargoShipmentRegistry.get(s).find(shipment).map(CargoShipmentRegistry.Shipment::delivered).orElse(0);
+            }
+            row.putInt("Delivered",received);
+            row.putBoolean("CounterKnown",receipts.available());
             String status = "DELIVERED";
             boolean cancelled = false, delivered = false;
             for (Tag raw : legs(order)) {

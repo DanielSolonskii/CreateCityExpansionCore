@@ -1,4 +1,5 @@
 package com.example.examplemod.client.screen;
+import com.example.examplemod.client.WarIntelClient;
 
 import com.example.examplemod.city.*;
 import com.example.examplemod.city.WarSettlement.*;
@@ -29,6 +30,7 @@ public final class WarCampaignScreen extends Screen {
     private WarView view;
     private Battle battle;
     private WarCampaign.Page report;
+    private WarReport finale;
     private View borders;
     private Plan plan;
     private String validity;
@@ -37,12 +39,16 @@ public final class WarCampaignScreen extends Screen {
     private boolean awaiting,editing,typing,preview=true;
     private long token,sentAt,received;
     private Command confirm;
-    private Terms draft;
+    private Terms draft,submitted;
+    private Component difference;
+    private long reviewSince;
     private String result="view";
     private ResourceLocation world;
     private final List<ResourceLocation> worlds=new ArrayList<>();
     private final Map<CityPlot,Cell> cells=new HashMap<>();
     private final Map<CityPlot,String> checks=new HashMap<>();
+    private List<CityPlot> returns=List.of();
+    private int returnIndex;
     private final List<Hot> buttons=new ArrayList<>();
     private record Hot(Rect r,Runnable action) {}
     private record Row(Component left,Component right,int color) {}
@@ -61,7 +67,19 @@ public final class WarCampaignScreen extends Screen {
     static void open(Screen parent,WarView view,Battle b,boolean terms) {
         var next=new WarCampaignScreen(parent,b.id(),null,terms?3:0);
         next.view=view; next.battle=b;
-        Minecraft.getInstance().setScreen(next);
+        PolishedWorldMapScreen.switchToolOrScreen(parent,next);
+        next.request(Command.VIEW,0);
+    }
+    /** Only the explicit /war report command opens a screen. Public news never changes focus. */
+    public static void showReport(UUID id) {
+        var client=Minecraft.getInstance();
+        if(client.player==null || client.level==null)return;
+        var parent=client.screen instanceof net.minecraft.client.gui.screens.ChatScreen?null:client.screen;
+        showReport(id,parent);
+    }
+    static void showReport(UUID id,Screen parent) {
+        var next=new WarCampaignScreen(parent,id,null,0);
+        PolishedWorldMapScreen.switchToolOrScreen(parent,next);
         next.request(Command.VIEW,0);
     }
     static void history(Screen parent,CityPlot plot) {
@@ -77,22 +95,34 @@ public final class WarCampaignScreen extends Screen {
             case ACCEPT -> borders.terms();
             default -> null;
         };
+        submitted=command==Command.VIEW?null:draft;
         confirm=null;typing=false;
         if (inspect!=null) historyIndex=page;
         PacketDistributor.sendToServer(new Order(token,war,command,borders==null?0:borders.revision(),body,inspect,page));
     }
     public static void accept(Reply reply) {
-        if (Minecraft.getInstance().screen instanceof WarCampaignScreen screen && screen.token==reply.token())
+        if (PolishedWorldMapScreen.foreground(Minecraft.getInstance().screen) instanceof WarCampaignScreen screen && screen.token==reply.token())
             screen.apply(reply);
     }
     private void apply(Reply packet) {
+        boolean resolving=battle!=null && (!ended() || borders!=null && borders.until()>0);
         awaiting=false;received=Util.getMillis();
         view=packet.view();report=packet.page();changes=packet.changes();historyPages=packet.historyPages();
         battle=view.battles().stream().filter(b->b.id().equals(war)).findFirst().orElse(null);
         borders=packet.settlement();result=packet.result();
+        difference=null;
+        if("stale".equals(result) && submitted!=null && borders!=null){
+            var current=borders.terms();
+            difference=current==null?WarFeedback.tr("gone"):
+                    submitted.equals(current)?WarFeedback.tr("recheck"):
+                    WarFeedback.tr("replaced",name(submitted.from()),submitted.amount(),submitted.plots().size(),
+                            name(current.from()),current.amount(),current.plots().size());
+        }
+        submitted=null;
         plan=null;validity=null;
         scroll=0;map=null;unit=0;dragging=false;confirm=null;typing=false;
         worlds.clear();cells.clear();checks.clear();
+        returns=List.of();returnIndex=0;
         if (borders!=null) {
             var dims=new TreeSet<ResourceLocation>();
             for(var c:borders.cells()) {cells.put(c.plot(),c);dims.add(c.plot().dimension());}
@@ -101,8 +131,22 @@ public final class WarCampaignScreen extends Screen {
             UUID from=annex?borders.other(borders.winner()):own()!=null && battle!=null && battle.involves(own())?own():borders.a();
             draft=borders.terms()!=null?borders.terms():new Terms(from,0,List.of());
             editing=canWrite() && (annex || borders.proposedBy()==null);
+            if(canWrite() && !battle.reparations()) {
+                returns=borders.heritage().stream().filter(p->{
+                    var c=cells.get(p);
+                    return c!=null && !own().equals(c.owner())
+                            && plan().check(new Terms(c.owner(),0,List.of(p))).equals("ok");
+                }).sorted(Comparator.comparing(CityPlot::dimension).thenComparing(Comparator.naturalOrder())).toList();
+            }
             world=!draft.plots().isEmpty()?draft.plots().getFirst().dimension():
                     dims.contains(view.dimension())?view.dimension():worlds.isEmpty()?view.dimension():worlds.getFirst();
+        }
+        var outcome=WarEpilogue.describe(battle,report,borders,own());
+        finale=outcome==null?null:new WarReport(view,battle,report,borders,outcome,
+                this::name,this::award,this::label,received);
+        if(finale!=null) {
+            if(resolving && "ok".equals(result))select(0);
+            if(tab==0)WarCeremony.read(war);
         }
     }
     private UUID own(){return view==null?null:view.own();}
@@ -153,7 +197,7 @@ public final class WarCampaignScreen extends Screen {
     @Override public void onClose(){
         if(confirm!=null) {confirm=null;scroll=0;return;}
         if(typing){typing=false;return;}
-        minecraft.setScreen(parent);
+        PolishedWorldMapScreen.switchToolOrScreen(this,parent);
     }
     @Override public void tick(){
         if(awaiting && Util.getMillis()-sentAt>7500){awaiting=false;result="timeout";}
@@ -166,15 +210,21 @@ public final class WarCampaignScreen extends Screen {
         panel(g,x,y,w,h);
         x+=9;w-=18;y+=8;h-=16;
         int right=x+w;
-        text(inspect!=null?tr("plot"):tr("title"),x,y+5,Math.min(w/2,135),ACCENT);
-        if(battle!=null && w>360) {
+        boolean finished=tab==0 && finale!=null && confirm==null;
+        text(inspect!=null?tr("plot"):finished?tr("finale.heading"):tr("title"),x,y+5,Math.min(w/2,135),ACCENT);
+        if(finished) {
+            int margin=Math.min(138,font.width(tr("finale.heading"))+15);
+            if(w>310)text(txt(date(report.end())),x+margin,y+5,w-margin-179,MUTED);
+            button(right-170,y,78,WarChronicleScreen.tr("short"),false,false,
+                    ()->WarChronicleScreen.open(this,null,war,false));
+        } else if(battle!=null && w>360) {
             int margin=Math.min(138,font.width(tr("title"))+17);
             text(txt(name(battle.a())+"   /   "+name(battle.b())),x+margin,y+5,w-margin-98,TEXT);
         }
         button(right-88,y,62,tr("refresh"),false,false,()->request(Command.VIEW,0));
         button(right-22,y,22,txt("×"),false,false,this::onClose);
         top=y+24;bottom=y+h-24;
-        if (confirm==null && inspect==null) {
+        if (confirm==null && inspect==null && !finished) {
             for(int i=0;i<4;i++) {
                 int k=i,l=x+i*(w+3)/4,r=x+(i+1)*(w+3)/4-3;
                 button(l,top,r-l,tr(i==3?(ended()?"borders":"terms"):"tab"+i),tab==i,false,()->select(k));
@@ -187,7 +237,7 @@ public final class WarCampaignScreen extends Screen {
         else if(inspect!=null) transfers();
         else if(battle==null || report==null) text(tr(awaiting?"loading":"unavailable"),x,top+10,w,MUTED);
         else switch(tab) {
-            case 0 -> summary();
+            case 0 -> {if(finished)finalReport();else summary();}
             case 1 -> journal();
             case 2 -> soldiers();
             case 3 -> settlement();
@@ -195,6 +245,13 @@ public final class WarCampaignScreen extends Screen {
         if(confirm==null) {
             Component status=awaiting?tr("loading"):result.equals("view")?tr(tab==3?"use":inspect==null?"info":"memory"):
                     result.equals("timeout")?tr("timeout"):error(result);
+            if(finished && !awaiting && (result.equals("view") || result.equals("ok"))) {
+                var rival=battle.involves(own())?view.side(battle.other(own())):null;
+                status=borders!=null && borders.until()>0?
+                        (borders.until()>now()?tr("finale.until",date(borders.until())):tr("finale.refresh")):
+                        rival!=null && rival.truceUntil()>now() && rival.truceUntil()<=report.end()+7L*86_400_000?
+                        WarScreen.tr("campaign_arm",date(rival.truceUntil())):tr("finale.footer");
+            }
             if(tab==3 && battle!=null && battle.reparations() && !awaiting && result.equals("view"))
                 status=WarScreen.tr("cash_map");
             if(tab==3 && borders!=null && !awaiting && result.equals("view") && borders.until()>0) {
@@ -213,6 +270,7 @@ public final class WarCampaignScreen extends Screen {
                     button(x+room+77,bottom+5,21,txt("›"),false,false,index+1<pages?()->request(Command.VIEW,index+1):null);
                 }
             }
+            if(difference!=null && "stale".equals(result))status=difference;
             text(status,x,bottom+10,room-4,result.equals("view")?MUTED:result.equals("ok")?GREEN:RED);
             button(right-61,bottom+5,61,tr("back"),false,false,this::onClose);
         }
@@ -260,9 +318,22 @@ public final class WarCampaignScreen extends Screen {
         var out=new ArrayList<Row>();
         for(var c:changes) out.add(new Row(txt((c.fromName().isBlank()?name(c.from()):c.fromName())+" → "+
                 (c.toName().isBlank()?name(c.to()):c.toName())),
-                tr(c.peace()?"byPeace":"byVictory",date(c.time())),ACCENT));
+                tr(c.returned()?"byReturn":c.peace()?"byPeace":"byVictory",date(c.time())),ACCENT));
         if(out.isEmpty()) out.add(new Row(tr(awaiting?"loading":"unchanged"),txt(""),MUTED));
         list(out,x,top,w,bottom-top);
+    }
+    private void finalReport() {
+        int height=bottom-top-23;
+        rows=0;
+        var tip=finale.draw(g,x,top,w,height,mx,my);
+        if(tip!=null)hover=tip;
+        int group=(w-8)/3;
+        button(x,bottom-18,group,tr("finale.history"),false,false,()->select(1));
+        button(x+group+4,bottom-18,group,tr("finale.people",report.soldiers().size()),false,false,()->select(2));
+        boolean pending=borders!=null && borders.until()>now();
+        boolean gained=borders!=null && borders.terms()!=null && !borders.terms().plots().isEmpty();
+        var label=tr(pending && canWrite()?"finale.choose":gained?"finale.borders":"finale.map");
+        button(x+2*group+8,bottom-18,w-2*group-8,label,false,true,borders==null?null:()->select(3));
     }
     private void summary() {
         int at=top;int room=bottom-top;
@@ -309,7 +380,7 @@ public final class WarCampaignScreen extends Screen {
                     s.captures()*100_000L+s.stops()*80_000L+s.attack()+s.defence())).orElseThrow();
             out.add(new Row(award(best),txt(label(best)),GREEN));
         }
-        out.add(new Row(tr("participants"),txt(String.valueOf(report.soldiers().size())),TEXT));
+        out.add(new Row(ended()?tr("participants"):WarIntelClient.tr("own"),txt(String.valueOf(report.soldiers().size())),TEXT));
         list(out,x,at,w,bottom-at-24);
         button(x,bottom-18,(w-5)/2,tr("tab2"),false,false,()->select(2));
         button(x+(w+5)/2,bottom-18,w-(w+5)/2,tr(ended()?"borders":"terms"),false,true,()->select(3));
@@ -346,11 +417,11 @@ public final class WarCampaignScreen extends Screen {
     }
     private void soldiers() {
         var people=report.soldiers();
-        if(people.isEmpty()){text(tr("empty"),x,top+12,w,MUTED);return;}
+        if(people.isEmpty()){text(ended()?tr("empty"):WarIntelClient.tr("classified"),x,top+12,w,MUTED);return;}
         member=Math.clamp(member,0,people.size()-1);
         int column=w*37/100;
         int cap=Math.max(1,(bottom-top-21)/21);
-        text(tr("byTime",people.size()),x,top+3,column-3,ACCENT);
+        text(ended()?tr("byTime",people.size()):WarIntelClient.tr("own"),x,top+3,column-3,ACCENT);
         rows=Math.max(0,people.size()-cap); scroll=Math.clamp(scroll,0,rows);
         for(int i=0;i<cap && i+scroll<people.size();i++) {
             int index=scroll+i;
@@ -374,10 +445,18 @@ public final class WarCampaignScreen extends Screen {
         return plan;
     }
     private void update(Terms next) {
-        if(draft==null || !next.from().equals(draft.from()) || !next.plots().equals(draft.plots())) checks.clear();
+        if(!next.equals(draft)) checks.clear();
         draft=next;validity=null;result="view";
     }
-    private void review(Command op){confirm=op;typing=false;scroll=0;map=null;}
+    private void selectReturn() {
+        if(!canWrite() || !editing || returns.isEmpty())return;
+        var p=returns.get(returnIndex++%returns.size());
+        update(new Terms(cells.get(p).owner(),0,List.of(p)));
+        world=p.dimension();cx=p.plotX()+.5;cz=p.plotZ()+.5;
+        unit=Math.clamp(map==null?18:map.height()/7,9,36);
+        typing=false;preview=true;
+    }
+    private void review(Command op){confirm=op;typing=false;scroll=0;map=null;reviewSince=Util.getMillis();}
     private int count(UUID side) {
         return plan().count(side);
     }
@@ -385,24 +464,49 @@ public final class WarCampaignScreen extends Screen {
         var choice=confirm==Command.WAIVE?new Terms(draft.from(),0,List.of()):draft;
         int n=choice.plots().size();
         box(x,top,w,32,INSET);
-        text(tr("confirm."+confirm.name().toLowerCase(Locale.ROOT)),x+7,top+6,w-14,PAPER);
+        WarFeedback.stamp(g,x+w-14,top+12,Util.getMillis()-reviewSince,confirm==Command.PROPOSE?ACCENT:RED);
+        text(tr("confirm."+confirm.name().toLowerCase(Locale.ROOT)),x+7,top+6,w-34,PAPER);
         text(tr(confirm==Command.PROPOSE?"signature":confirm==Command.WAIVE?"noLand":
                 confirm==Command.REJECT || confirm==Command.WITHDRAW?"continue":"binding"),x+7,top+18,w-14,RED);
         var summary=new ArrayList<Row>();
         UUID from=choice.from(),to=borders.other(from);
         if(choice.white()) summary.add(new Row(tr(ended()?"noLand":"white"),txt(""),ACCENT));
         else {
-            summary.add(new Row(txt(name(from)+" → "+name(to)),tr("money",choice.amount()),ACCENT));
-            summary.add(new Row(tr("added"),tr("area",n,n*2500),TEXT));
-            summary.add(new Row(txt(name(from)),tr("shift",count(from),count(from)-n),RED));
-            summary.add(new Row(txt(name(to)),tr("shift",count(to),count(to)+n),GREEN));
+            boolean give=from.equals(own());
+            summary.add(new Row(WarFeedback.tr(give?"give":"get"),txt(name(give?to:from)),give?RED:GREEN));
+            if(choice.amount()>0)summary.add(new Row(WarFeedback.tr("transfer"),tr("money",choice.amount()),TEXT));
+            if(n!=0)summary.add(new Row(tr(n==1 && borders.heritage().contains(choice.plots().getFirst())?"reclaim":"added"),
+                    tr("area",n,n*2500),TEXT));
+            if(borders.restitution(choice) && cells.get(choice.plots().getFirst()).controller().equals(from))
+                summary.add(new Row(tr("consent"),tr("free"),GREEN));
+            if(n>0){
+                summary.add(new Row(txt(name(from)),tr("shift",count(from),count(from)-n),RED));
+                summary.add(new Row(txt(name(to)),tr("shift",count(to),count(to)+n),GREEN));
+            }
         }
         if(ended()) summary.add(new Row(tr("payments"),tr("cash",battle.damages()+battle.fine()+battle.restoration(),battle.debt()),TEXT));
-        else summary.add(new Row(tr("treasury"),tr("money",borders.treasury()),TEXT));
+        else if(choice.amount()>0 && from.equals(own()))
+            summary.add(new Row(tr("treasury"),tr("money",borders.treasury()),TEXT));
+        var old=borders.terms();
+        if(confirm==Command.PROPOSE && old!=null && !old.equals(choice)){
+            if(!old.from().equals(from) && !choice.white())summary.add(0,new Row(WarFeedback.tr("payer"),txt(name(from)),ACCENT));
+            if(choice.amount()!=old.amount())summary.add(0,new Row(WarFeedback.tr("amount"),
+                    txt(old.amount()+" → "+choice.amount()+" CR"),ACCENT));
+            if(!choice.plots().equals(old.plots())){
+                long same=choice.plots().stream().filter(old.plots()::contains).count();
+                summary.add(0,new Row(WarFeedback.tr("landDelta"),txt("+"+(n-same)+"  /  −"+(old.plots().size()-same)),ACCENT));
+            }
+        }
         for(int i=0;i<n;i++) summary.add(new Row(tr("cell",i+1),coords(choice.plots().get(i)),TEXT));
         list(summary,x,top+37,w,bottom-top-37);
         button(x,bottom+5,(w-5)/2,tr("back"),false,false,()->{confirm=null;scroll=0;});
-        button(x+(w+5)/2,bottom+5,w-(w+5)/2,tr("sign"),false,true,()->request(confirm,0));
+        var verb=switch(confirm){
+            case PROPOSE -> WarFeedback.tr("offer");
+            case ACCEPT -> WarFeedback.tr("sign");
+            default -> tr(confirm.name().toLowerCase(Locale.ROOT));
+        };
+        button(x+(w+5)/2,bottom+5,w-(w+5)/2,canWrite()?verb:tr("finale.refresh"),false,true,
+                canWrite()?()->request(confirm,0):null);
     }
     private void settlement(){
         if(borders==null) {text(tr("noMap"),x,top+6,w,MUTED);return;}
@@ -414,10 +518,15 @@ public final class WarCampaignScreen extends Screen {
         boolean editor=write && editing;
         int controls=top;
         boolean cash=battle.reparations();
-        button(x,controls,cash?leftWidth:leftWidth/2-2,WarScreen.world(world),false,false,worlds.size()>1?()->{
+        boolean quick=editor && !cash && !returns.isEmpty() && (draft.white() || draft.amount()==0
+                && draft.plots().size()==1 && returns.contains(draft.plots().getFirst()));
+        int group=quick?(leftWidth-6)/3:(leftWidth-4)/2;
+        button(x,controls,cash?leftWidth:group,WarScreen.world(world),false,false,worlds.size()>1?()->{
             world=worlds.get((worlds.indexOf(world)+1)%worlds.size());unit=0;
         }:null);
-        if(!cash) button(x+leftWidth/2+2,controls,leftWidth-leftWidth/2-2,tr(preview?"after":"before"),preview,false,()->preview=!preview);
+        if(!cash) button(x+group+3,controls,quick?group:leftWidth-group-3,
+                tr(quick?(preview?"newLine":"oldLine"):(preview?"after":"before")),preview,false,()->preview=!preview);
+        if(quick) button(x+2*group+6,controls,leftWidth-2*group-6,tr("restore",returns.size()),false,true,this::selectReturn);
         map=new Rect(x,top+21,leftWidth,Math.max(28,floor-top-51));
         box(map.x(),map.y(),map.width(),map.height(),INSET);
         if(unit==0) fit();
@@ -429,12 +538,13 @@ public final class WarCampaignScreen extends Screen {
             text(WarScreen.tr("cash_return"),x,line,leftWidth,ACCENT);
             text(cell==null?WarScreen.tr("cash_legend"):tr("owners",name(cell.owner()),name(cell.controller())),x,line+11,leftWidth,MUTED);
         } else if(cell==null) {
-            text(tr("legend"),x,line,leftWidth,ACCENT);
-            text(tr("legend2"),x,line+11,leftWidth,MUTED);
+            text(tr(quick?"heritageKey":"legend"),x,line,leftWidth,ACCENT);
+            text(tr(quick && !ended()?"heritageHint":"legend2"),x,line+11,leftWidth,MUTED);
         } else {
             String reason=check(over);
             text(tr("owners",name(cell.owner()),name(cell.controller())),x,line,leftWidth,TEXT);
-            var why=draft.plots().contains(over)?tr("chosen"):reason.equals("ok")?tr("possible"):error(reason);
+            var why=draft.plots().contains(over)?tr("chosen"):reason.equals("ok")?
+                    tr(borders.heritage().contains(over)?"reclaim":"possible"):error(reason);
             text(txt("X "+over.centerX()+"   Z "+over.centerZ()+"  ·  "+why.getString()),x,line+11,leftWidth,
                     reason.equals("ok")?GREEN:RED);
         }
@@ -446,7 +556,8 @@ public final class WarCampaignScreen extends Screen {
         boolean compact=floor-top<181;
         text(ended()?tr(borders.until()>now()?"settling":"legal"):offer?
                 editing?tr("editTerms"):tr("author",name(borders.proposedBy())):tr("peace"),l,at,col,ACCENT);at+=compact?12:17;
-        var direction=txt(name(from)+" → "+name(to));
+        Component direction=write?WarFeedback.tr(from.equals(own())?"giveTo":"getFrom",name(from.equals(own())?to:from)):
+                txt(name(from)+" → "+name(to));
         if(editor && !ended()){
             button(l,at,col,font.width(direction)+25>col?tr("payer",name(from)):direction.copy().append("  ⇄"),false,false,
                     ()->{typing=false;update(new Terms(to,draft.amount(),List.of()));});
@@ -488,7 +599,7 @@ public final class WarCampaignScreen extends Screen {
                 text(draft.white()?tr("white"):tr("cost",draft.amount()),l,at,col,GREEN);
                 at+=15;
             }
-            if(write) {
+            if(write && (typing || draft.amount()>0 && from.equals(own()))) {
                 text(tr("funds",borders.treasury()),l,at,col,MUTED);at+=compact?11:15;
             }
         }
@@ -561,9 +672,8 @@ public final class WarCampaignScreen extends Screen {
             var c=cells.get(key);
             if(c==null || c.kind()!=Kind.STATE)return "private";
             if(!c.owner().equals(draft.from()))return "owner";
-            if(c.owner().equals(c.controller()))return "control";
             var test=new ArrayList<>(draft.plots());test.add(key);
-            return plan().check(new Terms(draft.from(),0,test));
+            return plan().check(new Terms(draft.from(),draft.amount(),test));
         });
     }
     private void drawCells(){
@@ -595,6 +705,12 @@ public final class WarCampaignScreen extends Screen {
                 if(!owner.equals(future(cells.get(p.offset(0,1)))))g.fill(a,d-1,r,d,colour);
                 if(chosen || p.equals(under) || editing && !battle.reparations() && check(p).equals("ok"))
                     g.renderOutline(a+1,b+1,r-a-2,d-b-2,p.equals(under)?0xffffffff:chosen?0xffffe39b:0xffe6b353);
+                if(!chosen && borders.heritage().contains(p) && unit>=7) {
+                    int xx=(a+r)/2,zz=(b+d)/2;
+                    g.fill(xx-2,zz-2,xx+3,zz+3,INSET);
+                    g.fill(xx-1,zz,xx+2,zz+1,HistoricAtlas.GOLD);
+                    g.fill(xx,zz-1,xx+1,zz+2,HistoricAtlas.GOLD);
+                }
                 if (chosen && unit>=15 && preview) {
                     String index=Integer.toString(draft.plots().indexOf(p)+1);
                     g.drawString(font,index,(a+r-font.width(index))/2,(b+d-8)/2,PAPER,true);

@@ -132,13 +132,26 @@ public final class CityGrowth extends SavedData {
             var order=orders.getCompound(name);
             if(!order.getBoolean("active"))continue;
             if(!linked(level,city,order) || GrowthDelivery.percent(order)<100)return false;
-            var site=town(city.getId()).getCompound("sites").getCompound(order.getString("id"));
             var recipe=recipe(Structure.valueOf(name));
-            if(site.getInt("tier")>=2 || recipe!=null && recipe.requiredCityLevel()>=2)advanced++;
+            if(order.getInt("tier")>=2 || recipe!=null && recipe.requiredCityLevel()>=2)advanced++;
         }
         return active(orders)==GrowthRules.rules.programs().get(city.getLevel()-1)
                 && advanced>=GrowthRules.rules.advanced().get(city.getLevel()-1);
     }
+    // A lower-tier offer is a snapshot. Keep the actual machine and its ownership token intact.
+    private static CompoundTag offer(CompoundTag site,int tier){
+        int built=site.getInt("tier");
+        if(tier==built)return site;
+        var copy=site.copy();
+        copy.putInt("tier",tier);
+        if(site.getString("kind").equals("MINE")){
+            var mine=Structure.MINE;
+            copy.putDouble("rate",site.getDouble("rate")*mine.tierFromLevel(tier).outputPercent()
+                    /mine.tierFromLevel(built).outputPercent());
+        }
+        return copy;
+    }
+
     void action(ServerPlayer player,City city,String action,String id){
         var level=player.serverLevel();
         if(!city.isAdmin(player.getUUID()) || city.getLevel()>=3 || player.isSpectator())return;
@@ -162,6 +175,14 @@ public final class CityGrowth extends SavedData {
             var order=orders.getCompound(id);order.putBoolean("active",false);order.putBoolean("auto",false);setDirty();return;
         }
         if(!action.equals("select"))return;
+        int split=id.indexOf('#');
+        int requested=0;
+        if(split>=0){
+            try { requested=Integer.parseInt(id.substring(split+1)); }
+            catch(NumberFormatException invalid){return;}
+            if(requested<1)return;
+            id=id.substring(0,split);
+        }
         var site=town(city.getId()).getCompound("sites").getCompound(id);
         if(!valid(level,city,site))return;
         String name=site.getString("kind");
@@ -169,7 +190,9 @@ public final class CityGrowth extends SavedData {
         var order=orders.getCompound(name);
         if(recipe==null || !compatible(site,order) || recipe.requiredCityLevel()>city.getLevel()
                 || !order.getBoolean("active") && active(orders)>=GrowthRules.rules.programs().get(city.getLevel()-1))return;
+        if(requested>site.getInt("tier") || requested>0 && !order.isEmpty())return;
         if(order.isEmpty()){
+            if(requested>0)site=offer(site,requested);
             var rows=GrowthDelivery.targets(level,city.getId(),site);
             if(rows.isEmpty())return;
             order=site.copy();order.put("rows",rows);order.putString("profession",recipe.profession());
@@ -199,24 +222,30 @@ public final class CityGrowth extends SavedData {
             for(String id:sites.getAllKeys())if(sites.getCompound(id).getString("kind").equals(kind.name()))ids.add(id);
             if(ids.isEmpty() || order.getBoolean("active"))ids.add(order.getString("id"));
             for(String id:ids){
-                var site=sites.getCompound(id);
-                boolean selected=order.getBoolean("active") && order.getString("id").equals(id);
-                var card=new CompoundTag();
-                card.putString("kind",kind.name());card.putString("id",id);
-                card.putString("title",recipe.displayTitle());card.putString("profession",recipe.profession());
-                card.putBoolean("active",selected);card.putInt("progress",GrowthDelivery.percent(order));
-                card.putInt("tier",site.getInt("tier"));card.putLong("pos",site.getLong("pos"));
-                card.putString("icon",site.getString("icon"));
-                card.putBoolean("advanced",site.getInt("tier")>=2 || recipe.requiredCityLevel()>=2);
-                String reason=recipe.requiredCityLevel()>city.getLevel()?"Нужен уровень "+recipe.requiredCityLevel():
-                        city.getUnlockedBlueprintTier(kind)<1?"Нужно исследование":site.isEmpty()?"Запустите производство":
-                        !compatible(site,order)?"Нужны прежняя продукция и тир":
-                        !valid(level,city,site)?"Проверьте сборку и участок":
-                        !order.getBoolean("active") && active(orders)>=result.getInt("need")?"Все направления выбраны":"";
-                card.putString("reason",reason);
-                if(!order.isEmpty())card.put("rows",order.getList("rows",10).copy());
-                else if(!site.isEmpty())card.put("rows",GrowthDelivery.targets(level,city.getId(),site));
-                if(selected)cards.add(0,card);else cards.add(card);
+                var machine=sites.getCompound(id);
+                int built=machine.getInt("tier");
+                int minimum=order.isEmpty()?Math.min(1,built):built;
+                boolean validMachine=valid(level,city,machine);
+                for(int tier=built;tier>=minimum;tier--){
+                    var site=offer(machine,tier);
+                    boolean selected=order.getBoolean("active") && order.getString("id").equals(id);
+                    var card=new CompoundTag();
+                    card.putString("kind",kind.name());card.putString("id",tier==built?id:id+"#"+tier);
+                    card.putString("title",recipe.displayTitle());card.putString("profession",recipe.profession());
+                    card.putBoolean("active",selected);card.putInt("progress",GrowthDelivery.percent(order));
+                    card.putInt("tier",order.isEmpty()?tier:order.getInt("tier"));card.putLong("pos",site.getLong("pos"));
+                    card.putString("icon",site.getString("icon"));
+                    card.putBoolean("advanced",card.getInt("tier")>=2 || recipe.requiredCityLevel()>=2);
+                    String reason=recipe.requiredCityLevel()>city.getLevel()?"Нужен уровень "+recipe.requiredCityLevel():
+                            city.getUnlockedBlueprintTier(kind)<1?"Нужно исследование":site.isEmpty()?"Запустите производство":
+                            !compatible(site,order)?"Нужны прежняя продукция и тир":
+                            !validMachine?"Проверьте сборку и участок":
+                            !order.getBoolean("active") && active(orders)>=result.getInt("need")?"Все направления выбраны":"";
+                    card.putString("reason",reason);
+                    if(!order.isEmpty())card.put("rows",order.getList("rows",10).copy());
+                    else if(!site.isEmpty())card.put("rows",GrowthDelivery.targets(level,city.getId(),site));
+                    if(selected)cards.add(0,card);else cards.add(card);
+                }
             }
         }
         result.put("cards",cards);return result;

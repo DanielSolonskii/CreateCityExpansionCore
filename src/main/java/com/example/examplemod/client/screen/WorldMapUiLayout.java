@@ -12,21 +12,8 @@ package com.example.examplemod.client.screen;
  * widths the design has to survive (320/426/640/854/1280) without a Minecraft client. Measured label
  * widths are passed in because measuring glyphs needs a font; the geometry around them does not.
  *
- * <p><b>Controls are sized per item</b>, not to the widest label. A row of four equal tabs wastes the
- * difference between "Ð“Ð¾Ñ€Ð¾Ð´Ð°" and "Ð–ÐµÐ»ÐµÐ·Ð½Ñ‹Ðµ Ð´Ð¾Ñ€Ð¾Ð³Ð¸", and that wasted space is exactly what the global
- * toolbar needs in order to stay labelled instead of collapsing to icons.
- *
- * <p><b>Responsive ladder.</b> There is not room for labelled tabs and a labelled toolbar below
-     * roughly 560 px; secondary utilities use compact icons before mode labels are sacrificed:
- * <ol>
- *   <li>Politics keeps its label on compact screens so the front is easy to find;</li>
- *   <li>the global toolbar is labelled only when the labelled toolbar fits beside the tabs that are
- *       actually shown; otherwise it keeps its glyphs and its tooltips;</li>
- *   <li>the gap between global actions shrinks before anything is dropped, because a toolbar that
- *       runs off the edge is worse than a slightly tighter one;</li>
- *   <li>if even the icon-only toolbar does not fit beside the tabs, it drops to a second row â€” it
- *       never overlaps them.</li>
- * </ol>
+ * <p>Compact layouts keep all usable destinations named. First trim decoration and the
+ * disabled tab, then move utilities onto their own row if even compact icons do not fit.
  */
 final class WorldMapUiLayout {
     private WorldMapUiLayout() {}
@@ -151,7 +138,7 @@ final class WorldMapUiLayout {
     static boolean modeTabsLabelled(int screenWidth) { return screenWidth >= 560; }
 
     static boolean modeTabLabelled(int screenWidth, int index) {
-        return modeTabsLabelled(screenWidth) || (index == MODE_POLITICS && screenWidth >= 320);
+        return index == MODE_ENERGY ? screenWidth >= 780 : screenWidth >= 320;
     }
 
     /** A compact control is its glyph and nothing else â€” no padding spent on an absent label. */
@@ -163,7 +150,7 @@ final class WorldMapUiLayout {
 
     // ------------------------------------------------------------ identity plate (top-left)
 
-    static int titleWidth(int screenWidth) { return screenWidth < 560 ? 32 : screenWidth < 700 ? 114 : 122; }
+    static int titleWidth(int screenWidth) { return screenWidth < 680 ? 32 : screenWidth < 800 ? 114 : 122; }
 
     static Rect title(int screenWidth) {
         return new Rect(EDGE, EDGE, titleWidth(screenWidth), TAB_HEIGHT);
@@ -176,7 +163,9 @@ final class WorldMapUiLayout {
     }
 
     static int modeTabWidth(int screenWidth, int index, int labelWidth) {
-        return modeTabLabelled(screenWidth, index) ? labelledWidth(labelWidth) + MICRO : TAB_HEIGHT;
+        if (!modeTabLabelled(screenWidth, index)) return screenWidth < 560 ? 22 : BUTTON_HEIGHT;
+        if (!modeTabsLabelled(screenWidth)) return Math.max(BUTTON_HEIGHT, labelWidth + 10);
+        return labelledWidth(labelWidth) + MICRO;
     }
 
     static Rect modeTab(int screenWidth, int index, int[] labelWidths) {
@@ -210,18 +199,26 @@ final class WorldMapUiLayout {
 
     // ------------------------------------------------------------ global toolbar (top-right)
 
-    // Search and layers keep their labels at intermediate widths. Compacting the spacing
-    // before wrapping makes room for terrain on a 1080p screen at GUI scale 3.
+    private static int utilityIconWidth(int width) {
+        return width >= 320 && width < 640 ? 22 : compactWidth();
+    }
+
+    private static int minimumGap(int width) { return width < 640 ? 2 : 3; }
+
+    // Give search the first available label. On a separate row use the full screen budget.
     private static int globalLabels(int screenWidth, int[] modes, int[] labels) {
-        int spare = screenWidth - EDGE - modeTabsRight(screenWidth,modes) - NORMAL
-                - utilityGroupExtra(screenWidth)*3 - NORMAL*(GLOBAL_ACTIONS-1) - compactWidth()*GLOBAL_ACTIONS;
+        int icon = utilityIconWidth(screenWidth);
+        int spare = screenWidth - EDGE - utilityGroupExtra(screenWidth)*3
+                - minimumGap(screenWidth)*(GLOBAL_ACTIONS-1) - icon*GLOBAL_ACTIONS;
+        int shared = spare - modeTabsRight(screenWidth,modes) - NORMAL;
+        spare = shared >= 0 ? shared : spare - EDGE;
         int all = 0;
-        for (int i=0;i<GLOBAL_ACTIONS;i++) all += labelledWidth(labels[i])-compactWidth();
+        for (int i=0;i<GLOBAL_ACTIONS;i++) all += labelledWidth(labels[i])-icon;
         if (all <= spare) return (1<<GLOBAL_ACTIONS)-1;
-        int search = labelledWidth(labels[GLOBAL_SEARCH])-compactWidth();
+        int search = labelledWidth(labels[GLOBAL_SEARCH])-icon;
         if (spare < search) return 0;
         int mask = 1<<GLOBAL_SEARCH;
-        if (spare >= search + labelledWidth(labels[GLOBAL_LAYERS])-compactWidth()) mask |= 1<<GLOBAL_LAYERS;
+        if (spare >= search + labelledWidth(labels[GLOBAL_LAYERS])-icon) mask |= 1<<GLOBAL_LAYERS;
         return mask;
     }
 
@@ -230,14 +227,14 @@ final class WorldMapUiLayout {
     }
 
     static int globalButtonWidth(int screenWidth, int[] modes, int[] labels, int index) {
-        return (globalLabels(screenWidth,modes,labels) & (1<<index)) != 0 ? labelledWidth(labels[index]) : compactWidth();
+        return (globalLabels(screenWidth,modes,labels) & (1<<index)) != 0 ? labelledWidth(labels[index]) : utilityIconWidth(screenWidth);
     }
 
     private static int globalItemsWidth(int screenWidth, int[] modes, int[] labels) {
         int mask=globalLabels(screenWidth,modes,labels);
         int total=utilityGroupExtra(screenWidth)*3;
         for (int i=0;i<GLOBAL_ACTIONS;i++)
-            total += (mask & (1<<i)) != 0 ? labelledWidth(labels[i]) : compactWidth();
+            total += (mask & (1<<i)) != 0 ? labelledWidth(labels[i]) : utilityIconWidth(screenWidth);
         return total;
     }
 
@@ -248,7 +245,8 @@ final class WorldMapUiLayout {
     static int globalToolbarGap(int screenWidth, int[] modes, int[] labels) {
         int spare = screenWidth - EDGE - globalItemsWidth(screenWidth,modes,labels);
         int shared = spare - modeTabsRight(screenWidth,modes) - NORMAL;
-        return Math.clamp((shared >= 3*(GLOBAL_ACTIONS-1) ? shared : spare-EDGE)/(GLOBAL_ACTIONS-1),0,NORMAL);
+        int row = shared >= minimumGap(screenWidth)*(GLOBAL_ACTIONS-1) ? shared : spare-EDGE;
+        return Math.clamp(row/(GLOBAL_ACTIONS-1),0,NORMAL);
     }
 
     /** True when even the icon-only toolbar cannot share the tab row, so it drops below it. */

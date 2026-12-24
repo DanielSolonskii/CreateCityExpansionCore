@@ -26,6 +26,22 @@ public final class AtlasWorkspaceCheck {
             var station=new AtlasSearch.Entry(AtlasSearch.Type.STATION,"station","Речная","Берег",dim,BlockPos.ZERO,false,false,null);
             var city=new AtlasSearch.Entry(AtlasSearch.Type.CITY,"city","Речная","",dim,BlockPos.ZERO,true,false,null);
             List<AtlasSearch.Entry> catalog=List.of(city,station);
+            var state=new AtlasSearch.Entry(AtlasSearch.Type.STATE,"state","Речной союз","",dim,new BlockPos(900,0,500),true,false,null);
+            var front=new AtlasSearch.Entry(AtlasSearch.Type.FRONT,"front","Фронт","Речной союз",dim,null,false,false,null);
+            var estate=new AtlasSearch.Entry(AtlasSearch.Type.ESTATE,"estate","Остров","Речной союз",dim,new BlockPos(40,0,-40),false,false,null);
+            var ore=new AtlasSearch.Entry(AtlasSearch.Type.DEPOSIT,"ore","Железо","",dim,new BlockPos(-30,60,-10),false,false,null);
+            var remote=new AtlasSearch.Entry(AtlasSearch.Type.CITY,"remote","Замок","",ResourceLocation.parse("minecraft:the_nether"),BlockPos.ZERO,false,false,null);
+            var extended=List.of(station,estate,front,city,state,ore,remote);
+            check(AtlasSearch.find(extended,"союз",AtlasSearch.Type.ALL,0,false,AtlasSearch.Tab.ALL,world,dim,
+                    AtlasSearch.Scope.POLITICS,BlockPos.ZERO,dim).equals(List.of(estate,state,front)),"state lookup includes estates, unlocated fronts last");
+            check(AtlasSearch.find(extended,"",AtlasSearch.Type.ALL,0,false,AtlasSearch.Tab.ALL,world,dim,
+                    AtlasSearch.Scope.GEOLOGY,null,null).equals(List.of(ore)),"geological search excludes other tabs");
+            check(AtlasSearch.find(extended,"",AtlasSearch.Type.ALL,0,false,AtlasSearch.Tab.ALL,world,dim,
+                    AtlasSearch.Scope.EVERYWHERE,BlockPos.ZERO,dim).getFirst()==city,"owned city wins equal distance");
+            check(remote.distanceSquared(BlockPos.ZERO,dim)==Long.MAX_VALUE && ore.distanceSquared(BlockPos.ZERO,dim)==1000,
+                    "distances ignore altitude and do not compare dimensions");
+            check(AtlasSearch.find(extended,"ЖЕЛ",AtlasSearch.Type.DEPOSIT,0,false,AtlasSearch.Tab.ALL,world,dim).equals(List.of(ore)),
+                    "ore query uses localized names");
             check(AtlasSearch.find(catalog,"РЕЧ",AtlasSearch.Type.ALL,0,false,AtlasSearch.Tab.ALL,world,dim).size()==2,"same names remain distinct");
             check(AtlasSearch.find(catalog,"берег",AtlasSearch.Type.STATION,0,false,AtlasSearch.Tab.ALL,world,dim).equals(List.of(station)),"city and type filter");
             world.toggle(station.key()); world.visit(city.key());world.visit(station.key());world.visit(city.key());

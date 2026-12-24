@@ -101,8 +101,8 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
             tasks.addAll(management?FreightDesk.MANAGE:networkMode?FreightDesk.BUILD:FreightDesk.TRADE);
             int y=grid.top()-31;
             int tab=(w-10)/2;
-            button(x,y,tab,desk("trade"),6,()->{networkMode=management=false;rebuildWidgets();}).selected(!networkMode);
-            button(end-tab,y,tab,desk("build"),4,()->{networkMode=true;management=false;rebuildWidgets();}).selected(networkMode&&!management);
+            button(x,y,tab,desk("trade"),6,()->{networkMode=management=false;rebuildWidgets();}).tab().selected(!networkMode);
+            button(end-tab,y,tab,desk("build"),4,()->{networkMode=true;management=false;rebuildWidgets();}).tab().selected(networkMode&&!management);
             int actionWidth=(w-12)/3;
             button(x,grid.bottom()+7,actionWidth,tr("map"),1,this::openMap);
             button(x+actionWidth+6,grid.bottom()+7,actionWidth,tr("ui.help"),15,this::openGuide);
@@ -318,7 +318,7 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
     private void renderDashboard(GuiGraphics g){
         int x=grid.left(),w=grid.width(),h=Math.clamp(height/5,42,84);
         int y=grid.top()-h-37;
-        surface(g,x,y,w,h,0xff483624);
+        surface(g,x,y,w,h,PANEL);
         FreightScene.draw(g,x+w-2,y+h-2,w*46/100,h-4,reducedMotion()?900:net.minecraft.Util.getMillis());
         int textWidth=w*54/100-12;
         heading(g,x+12,y+h/2-13,desk(management?"manage":networkMode?"build":"title").getString(),textWidth,w<400?1:1.45f);
@@ -334,7 +334,8 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
         return CenterText.location(location,key->Component.translatable(key).getString());
     }
     static String subline(CompoundTag row){
-        if(row.getBoolean("Pickup"))return row.getString("DestinationName")+" · "+address(row.getCompound("Location"));
+        if(row.getBoolean("Pickup"))return row.getString("DestinationName")+
+                (row.contains("Location")?" · "+address(row.getCompound("Location")):"");
         if(!row.getString("FleetHint").isBlank())return Component.translatable(row.getString("FleetHint")).getString();
         return switch(row.getString("Kind")){
             case "trade_contract" -> desk("demand",row.getInt("Remaining"),row.getLong("Price")).getString();
@@ -342,6 +343,7 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
                     desk("step."+FreightDesk.next(row,"")).getString();
             case "warehouse" -> row.getString("PointName")+" · "+CenterText.ownerName(row,key->Component.translatable(key).getString());
             case "shipment" -> desk("received",row.getInt("Delivered"),row.getInt("Quantity")).getString()
+                    +(row.getString("DestinationName").isBlank()?"":"  →  "+row.getString("DestinationName"))
                     +(row.contains("TotalCr")?" · "+row.getLong("TotalCr")+" CR":"");
             default ->summary(row);
         };
@@ -362,14 +364,21 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
             if(section==13)status=row.getString("BlockedReason").isBlank()?desk("supply").getString():result(row.getString("BlockedReason"));
             if(section==10&&!row.getString("Access").isBlank())status=value(row.getString("Access"))+" · "+status;
             highlight=CenterPresentation.problem(row.getString("Status"));
+            if ("shipment".equals(row.getString("Kind"))) {
+                title = "#" + row.getUUID("Id").toString().substring(0,8) + "  ·  " + title;
+                if (highlight && !row.getString("Detail").isBlank()) description = summary(row);
+                if (row.getBoolean("Waiting")) glyph = 31;
+                else if (highlight) glyph = 13;
+            }
         } else if(task.section()==7&&state.getInt("WaitingOrders")>0){
             description=desk("waiting",state.getInt("WaitingOrders")).getString();highlight=true;
         }
         int x=b.x(),y=b.y(),w=b.width(),h=b.height();
         float reveal=reducedMotion()?1:CenterPresentation.ease(net.minecraft.Util.getMillis()-opened-Math.min(i,6)*22L,240);
         int accent=highlight||glyph==23||glyph==6?BRASS:TEAL;
-        surface(g,x,y,w,h,hover?blend(RAISED,accent,.09f):blend(SIDEBAR,PANEL,reveal));
-        if(hover)g.fill(x+6,y+h-2,x+w-6,y+h-1,accent);
+        float amount=cards.get(i).emphasis(hover,net.minecraft.Util.getMillis(),reducedMotion());
+        surface(g,x,y,w,h,blend(blend(SIDEBAR,PANEL,reveal),accent,amount*.11f));
+        if(amount>.01f)g.fill(x,y+5,x+2,y+h-5,blend(PANEL,accent,amount));
         boolean large=home&&h>=70;
         int ix=x+(large?12:8),iy=y+(large?12:(h-26)/2);
         badge(g,ix,iy,glyph,accent);
@@ -381,7 +390,7 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
         }
         int tx=x+(large?46:41),ty=y+(large?21:h<45?(h-9)/2:home?h/2-12:8);
         g.drawString(font,fit(title,w-(tx-x)-18),tx,ty,hover?accent:TEXT,false);
-        g.drawString(font,"›",b.right()-13,ty,hover?BRASS:MUTED,false);
+        if(hover)g.drawString(font,"›",b.right()-13,ty,BRASS,false);
         if(large){
             var lines=font.split(Component.literal(description),w-24);
             for(int n=0;n<Math.min(lines.size(),(h-44)/11);n++)
@@ -434,6 +443,7 @@ public final class LogisticsCenterScreen extends Screen implements CenterRespons
             if(!button.visible)continue;
             boolean over=b.contains(mx,my)&&my>=grid.top()&&my<grid.bottom();
             renderCard(g,i,b,over||button.isFocused());
+            if(!button.showHint(net.minecraft.Util.getMillis()))continue;
             if(over&&section==0&&b.height()<70)hint=desk(tasks.get(i).key()+".hint").getString();
             if(over&&section!=0){String line=subline(rows.get(i));if(font.width(line)>b.width()-52)hint=line;}
         }

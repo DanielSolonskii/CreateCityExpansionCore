@@ -71,6 +71,12 @@ public final class IndustrialMineService {
         }
 
         controller.syncVisualState(validation);
+        if (validation.assembled() && controller.isCommissioned()
+                && level.getBlockEntity(validation.gateway()) instanceof MineGatewayBlockEntity gate) {
+            gate.bindMine(controllerPos);
+            if (gate.output().itemCount()>0 && Math.floorMod(syncPhase,10L)==0L)
+                MineDelivery.unload(level,controller,gate);
+        }
 
         boolean importantChange = previousState != controller.getRuntimeState()
                 || previousElectrical != controller.getElectricalState();

@@ -187,7 +187,8 @@ final class MayorDeskView {
                         case INVITE -> target == null ? null : "Пригласить город «" + target.getName() + "»";
                         case EXCLUDE -> target == null ? null : "Исключить город «" + target.getName() + "»";
                         case RENAME -> "Утвердить название «" + proposal.text + "»";
-                        case FOUND -> target == null ? null : "Учредить государство «" + own.name
+                        case RESOLUTION -> "Решение без автоматических действий — " + proposal.text;
+                        case FOUND -> target == null ? null : "Учредить государство «" + proposal.stateName
                                 + "». Столица — " + target.getName() + ". Устав — " + proposal.text;
                         case CHARTER -> "Принять устав «" + proposal.text + "»";
                         case CAPITAL -> target == null ? null : "Перенести столицу в «" + target.getName() + "»";

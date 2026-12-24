@@ -12,9 +12,30 @@ import net.minecraft.world.item.ItemStack;
 public final class MineGatewayBlockEntity extends BlockEntity {
 
     private static final String OUTPUT_TAG = "Output";
+    // Refreshed by the assembled mine, never trusted from saved block data.
+    private BlockPos mine;
     private final MineGatewayBuffer output = new MineGatewayBuffer(this::setChanged);
+
+    void bindMine(BlockPos controller) {
+        mine=controller.immutable();
+    }
+
+    private MineControllerBlockEntity mineController() {
+        if (mine==null || level==null || !level.hasChunkAt(mine)) return null;
+        if (level.getBlockEntity(mine) instanceof MineControllerBlockEntity controller
+                && controller.isCommissioned() && worldPosition.equals(controller.getVisualGateway())) return controller;
+        mine=null;
+        return null;
+    }
+
+    public boolean collect(net.minecraft.server.level.ServerPlayer player) {
+        var controller=mineController();
+        return controller!=null && MineDelivery.collect(player,controller,this);
+    }
+
     private final IItemHandler externalOutput = new IItemHandler() {
         private IItemHandler inventory() {
+            if (mineController()!=null) return output.handler();
             var input = com.example.examplemod.crystal.Crystallizer.inputAt(level, worldPosition);
             if (input == null) input = com.example.examplemod.agro.Agro.inputAt(level, worldPosition);
             if (input == null) input = com.example.examplemod.livestock.Fishery.inputAt(level,worldPosition);
@@ -33,6 +54,7 @@ public final class MineGatewayBlockEntity extends BlockEntity {
 
         @Override
         public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            if (mineController()!=null) return stack;
             var input = com.example.examplemod.crystal.Crystallizer.inputAt(level, worldPosition);
             if (input == null) input = com.example.examplemod.agro.Agro.inputAt(level, worldPosition);
             if (input == null) input = com.example.examplemod.livestock.Fishery.inputAt(level,worldPosition);
@@ -54,6 +76,7 @@ public final class MineGatewayBlockEntity extends BlockEntity {
 
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
+            if (mineController()!=null) return false;
             var input = com.example.examplemod.crystal.Crystallizer.inputAt(level, worldPosition);
             if (input == null) input = com.example.examplemod.agro.Agro.inputAt(level, worldPosition);
             if (input == null) input = com.example.examplemod.livestock.Fishery.inputAt(level,worldPosition);

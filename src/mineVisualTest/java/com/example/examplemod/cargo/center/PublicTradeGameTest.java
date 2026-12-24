@@ -44,6 +44,13 @@ public final class PublicTradeGameTest {
         }
         return new CompoundTag();
     }
+    private static boolean cappedOfferPage(CompoundTag response) {
+        // The map shares this list with contracts and intakes, each with a separate cap.
+        var rows = response.getList("Offers", Tag.TAG_COMPOUND);
+        return rows.size() <= PublicTradeMap.MAX_ROWS && rows.stream().map(CompoundTag.class::cast)
+                .filter(row -> row.getString("Kind").equals("offer")).count() == PublicTradeMap.PER_KIND;
+    }
+
     @GameTest(template="auger_empty",timeoutTicks=300)
     public static void publishedTermsAndPrivatePlaces(GameTestHelper h){
         var level=h.getLevel(); var server=level.getServer();
@@ -104,11 +111,11 @@ public final class PublicTradeGameTest {
             book.publish(listing,seller.id(),seller,warehouse,iron,"Iron "+i,1,3);
         }
         var page=PublicTradeMap.snapshot(viewer,req);
-        h.assertTrue(page.getList("Offers",Tag.TAG_COMPOUND).size()==PublicTradeMap.PER_KIND,"public offer page remains capped");
+        h.assertTrue(cappedOfferPage(page),"public offer page remains capped");
         UUID offPage=published.stream().filter(listing->namedOffer(page,listing).isEmpty()).findFirst().orElseThrow();
         var restore=req.copy();restore.putString("SelectedKind","offer");restore.putUUID("SelectedObject",offPage);
         var exact=PublicTradeMap.snapshot(viewer,restore);
-        h.assertTrue(exact.getList("Offers",Tag.TAG_COMPOUND).size()==PublicTradeMap.PER_KIND &&
+        h.assertTrue(cappedOfferPage(exact) &&
                 exact.getCompound("SelectedTrade").getUUID("OpenId").equals(offPage),"selected off-page public card is independently confirmed");
         restore.putString("Search","no matching terms");
         exact=PublicTradeMap.snapshot(viewer,restore);
@@ -474,41 +481,58 @@ public final class PublicTradeGameTest {
         policy=book.policy(command.getUUID("Selected")).orElseThrow();
         book.configureBudget(1000, op.getUUID());
         book.enabled(true, op.getUUID());
-        assertDenied(test, () -> registry.detachReceiver(owner, warehouse.id()), "setup_warehouse_master");
-        MasterCityTradeService.run(server, op.getUUID());
-        var board = new CompoundTag();
-        board.putString("Section", "trade_contracts");
-        board.putString("Focus", "MARKET_BOARD");
-        board.putUUID("Selected", policy.id());
-        var publicView = MasterCityCenter.snapshot(buyer, board);
-        var instrument = publicView.getCompound("Instrument");
-        test.assertTrue(publicView.getString("Counter").equals(outlet.id().toString())
-                        && publicView.getCompound("Address").getLong("Pos") == counter.asLong()
-                        && publicView.getString("Shop").equals("CITY/" + city.getId())
-                        && !publicView.contains("Budget") && !instrument.contains("Stock")
-                        && instrument.getLong("ContractPrice") == 12 && instrument.getInt("Remaining") == 16
-                        && instrument.getList("History", Tag.TAG_LONG_ARRAY).size() == 1,
-                "Public board contains a real city pickup and the actual new bid without private stock or budget");
-        var admin=board.copy();
-        admin.putString("Section","master_city");
-        var before=MasterCityCenter.snapshot(op,admin);
-        var edit=before.getCompound("SelectedRow").copy();
-        edit.putString("Editing","true");
-        edit.putString("Price","14");
-        command.put("Values",edit);
-        command.putUUID("Request",UUID.randomUUID());
-        MasterCityCenter.execute(op,command);
-        test.assertTrue(book.policy(policy.id()).orElseThrow().buyPrice()==14
-                && MasterCityCenter.snapshot(buyer,board).getCompound("Instrument").getLong("ContractPrice")==12,
-                "An operator can edit the next bid without changing an agreed price");
-        command.putUUID("Request",UUID.randomUUID());
-        assertDenied(test,()->MasterCityCenter.execute(op,command),"master_policy_changed");
-        admin.putString("Focus","ARCHIVE");
-        test.assertTrue(MasterCityCenter.snapshot(op,admin).getInt("Total")==2,"Journal shows settings and the open contract");
-        registry.setPickupOpen(owner, outlet.id(), false);
-        test.assertTrue(!MasterCityCenter.snapshot(buyer, board).contains("Address"),
-                "Unpublishing the physical pickup immediately hides the public city address");
-        book.enabled(false, op.getUUID());
+        try {
+            assertDenied(test, () -> registry.detachReceiver(owner, warehouse.id()), "setup_warehouse_master");
+            // The first step adds reserve policies. The sweep starts at a different policy each minute.
+            MasterCityTradeService.run(server, op.getUUID());
+            int steps = book.policies().size();
+            for (int i = 1; i < steps && !book.hasOpen(policy.id()); i++) {
+                MasterCityTradeService.run(server, op.getUUID());
+            }
+            test.assertTrue(book.hasOpen(policy.id()), "One price sweep must open the iron contract");
+            var board = new CompoundTag();
+            board.putString("Section", "trade_contracts");
+            board.putString("Focus", "MARKET_BOARD");
+            board.putUUID("Selected", policy.id());
+            var publicView = MasterCityCenter.snapshot(buyer, board);
+            var instrument = publicView.getCompound("Instrument");
+            test.assertTrue(publicView.getString("Counter").equals(outlet.id().toString())
+                            && publicView.getCompound("Address").getLong("Pos") == counter.asLong()
+                            && publicView.getString("Shop").equals("CITY/" + city.getId())
+                            && !publicView.contains("Budget") && !instrument.contains("Stock")
+                            && instrument.getLong("ContractPrice") == 12 && instrument.getInt("Remaining") == 16
+                            && instrument.getList("History", Tag.TAG_LONG_ARRAY).size() == 1,
+                    "Public board contains a real city pickup and the actual new bid without private stock or budget");
+            var admin=board.copy();
+            admin.putString("Section","master_city");
+            var before=MasterCityCenter.snapshot(op,admin);
+            var edit=before.getCompound("SelectedRow").copy();
+            edit.putString("Editing","true");
+            edit.putString("Price","14");
+            command.put("Values",edit);
+            command.putUUID("Request",UUID.randomUUID());
+            MasterCityCenter.execute(op,command);
+            test.assertTrue(book.policy(policy.id()).orElseThrow().buyPrice()==14
+                    && MasterCityCenter.snapshot(buyer,board).getCompound("Instrument").getLong("ContractPrice")==12,
+                    "An operator can edit the next bid without changing an agreed price");
+            command.putUUID("Request",UUID.randomUUID());
+            assertDenied(test,()->MasterCityCenter.execute(op,command),"master_policy_changed");
+            admin.putString("Focus","ARCHIVE");
+            var archive = MasterCityCenter.snapshot(op, admin);
+            var rows = archive.getList("Rows", Tag.TAG_COMPOUND);
+            test.assertTrue(archive.getInt("Total") == 1 + book.contracts().size() + book.imports().size()
+                            && rows.stream().map(CompoundTag.class::cast).anyMatch(r -> r.getString("Kind").equals("master_settings"))
+                            && rows.stream().map(CompoundTag.class::cast).anyMatch(r -> r.getString("Kind").equals("trade_contract")
+                                    && r.getUUID("Id").equals(instrument.getUUID("Contract"))
+                                    && r.getString("Status").equals("QUEUED")
+                                    && r.getLong("Price") == 12 && r.getInt("Remaining") == 16),
+                    "Journal shows settings and the agreed open iron contract alongside reserve contracts");
+            registry.setPickupOpen(owner, outlet.id(), false);
+            test.assertTrue(!MasterCityCenter.snapshot(buyer, board).contains("Address"),
+                    "Unpublishing the physical pickup immediately hides the public city address");
+        } finally {
+            book.enabled(false, op.getUUID());
+        }
     }
 
     private static void assertDenied(GameTestHelper test, Runnable request, String reason) {

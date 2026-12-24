@@ -599,7 +599,7 @@ dependencies = [
 
 [[package]]
 name = "create-server-launcher"
-version = "0.1.33"
+version = "0.1.36"
 dependencies = [
  "base64 0.22.1",
  "discord-rich-presence",

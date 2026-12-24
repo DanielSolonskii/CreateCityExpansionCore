@@ -32,6 +32,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import com.example.examplemod.city.CityManager;
 import com.example.examplemod.item.MagneticAnalyzerItem;
+import com.example.examplemod.item.VapeItem;
 import com.example.examplemod.item.MagneticAnalyzerMode;
 import com.example.examplemod.item.CityPylonItem;
 import com.example.examplemod.item.MineControllerItem;
@@ -442,6 +443,9 @@ public static PayloadHandler<CityInviteNotificationPayload> CITY_INVITE_NOTIFICA
                     "example_block",
                     EXAMPLE_BLOCK
             );
+    public static final DeferredItem<Item> DIAMOND_SAND_PAPER = ITEMS.registerItem(
+            "diamond_sand_paper", com.simibubi.create.content.equipment.sandPaper.SandPaperItem::new);
+
     /*
      * =========================================
      * MAGNETIC ANALYZER
@@ -456,6 +460,8 @@ public static PayloadHandler<CityInviteNotificationPayload> CITY_INVITE_NOTIFICA
                     new Item.Properties()
                             .durability(10)
             );
+    public static final DeferredItem<VapeItem> VAPE =
+            ITEMS.registerItem("vape", VapeItem::new, new Item.Properties().stacksTo(1));
     public static final DeferredItem<Item> BLUEPRINT_TERMINAL =
             ITEMS.registerItem("blueprint_terminal", Item::new, new Item.Properties().stacksTo(1));
     public static final DeferredItem<Item> BLUEPRINT_EDITOR =
@@ -746,6 +752,12 @@ public static PayloadHandler<CityInviteNotificationPayload> CITY_INVITE_NOTIFICA
         com.example.examplemod.auth.AuthenticationBootstrap.setup(modEventBus, modContainer);
 
         ModElectricalDevices.register(modEventBus);
+        // Preserve the damage range of existing stacks while preventing further wear.
+        modEventBus.addListener((net.neoforged.neoforge.event.ModifyDefaultComponentsEvent event) ->
+                event.modify(DIAMOND_SAND_PAPER.get(), patch ->
+                        patch.set(net.minecraft.core.component.DataComponents.MAX_DAMAGE, 128)
+                                .set(net.minecraft.core.component.DataComponents.UNBREAKABLE,
+                                        new net.minecraft.world.item.component.Unbreakable(true))));
         com.example.examplemod.quarry.Quarry.register(modEventBus);
         com.example.examplemod.agro.Agro.register(modEventBus);
         com.example.examplemod.crystal.Crystallizer.register(modEventBus);
@@ -808,6 +820,8 @@ modEventBus.addListener(
                 "createcityexpansioncore-estates.toml");
         modContainer.registerConfig(ModConfig.Type.SERVER, com.example.examplemod.city.WarSettlementRules.SPEC,
                 "createcityexpansioncore-wars.toml");
+        modContainer.registerConfig(ModConfig.Type.SERVER, com.example.examplemod.city.ReputationRules.SPEC,
+                "createcityexpansioncore-reputation.toml");
         modContainer.registerConfig(
                 ModConfig.Type.COMMON,
                 Config.SPEC

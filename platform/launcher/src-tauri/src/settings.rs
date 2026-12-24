@@ -77,7 +77,37 @@ fn validate_budget(memory_gb: u64, max_gb: u64) -> Result<(), String> {
     settings.validate()?;validate_memory(settings.memory_gb)?;let root=crate::game::root()?;fs::create_dir_all(&root).map_err(|_|"Не удалось создать папку настроек")?;let temp=root.join(format!("launcher-settings-{}.tmp",uuid::Uuid::new_v4()));
     fs::write(&temp,serde_json::to_vec(&settings).map_err(|_|"Некорректные настройки")?).map_err(|_|"Не удалось сохранить настройки")?;fs::rename(temp,root.join("launcher-settings.json")).map_err(|_|"Не удалось применить настройки".to_string())
 }
-#[tauri::command]pub fn open_game_folder()->Result<(),String>{let dir=crate::game::root()?.join("instances/alpha");fs::create_dir_all(&dir).map_err(|_|"Не удалось открыть папку игры")?;std::process::Command::new("explorer.exe").arg(dir).spawn().map_err(|_|"Не удалось открыть проводник")?;Ok(())}
+fn game_folder(root: &std::path::Path) -> std::path::PathBuf {
+    // Explorer expects native separators even when the filesystem accepts '/'.
+    root.join("instances").join("alpha")
+}
+
+#[tauri::command]
+pub fn game_folder_path() -> Result<std::path::PathBuf, String> {
+    Ok(game_folder(&crate::game::root()?))
+}
+
+#[tauri::command]
+pub fn open_game_folder() -> Result<(), String> {
+    let dir = game_folder(&crate::game::root()?);
+    fs::create_dir_all(&dir).map_err(|_| "Не удалось открыть папку игры")?;
+    std::process::Command::new("explorer.exe")
+        .arg(dir)
+        .spawn()
+        .map_err(|_| "Не удалось открыть проводник")?;
+    Ok(())
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn explorer_receives_native_game_folder_path() {
+    let root = std::path::Path::new(r"C:\Users\Имя игрока\AppData\Local\Recreated");
+    assert_eq!(
+        game_folder(root).as_os_str(),
+        r"C:\Users\Имя игрока\AppData\Local\Recreated\instances\alpha"
+    );
+}
+
 #[cfg(test)]mod tests {use super::*;#[test]fn validates_settings(){let s=Settings::default();assert!(s.validate().is_ok());let s:Settings=serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();assert_eq!(s.memory_gb,4);for memory_gb in [0,3]{assert!(Settings{memory_gb,..Settings::default()}.validate().is_err());}assert!(Settings{width:1,..Settings::default()}.validate().is_err());}}
 
 #[cfg(test)]mod compatibility {use super::*;#[test]fn old_settings_enable_auto_start(){let s:Settings=serde_json::from_str(r#"{"memoryGb":4,"width":1280,"height":720,"hideAfterLaunch":false}"#).unwrap();assert!(s.auto_start);}}

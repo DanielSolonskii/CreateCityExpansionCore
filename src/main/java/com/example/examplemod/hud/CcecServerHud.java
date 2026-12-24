@@ -2,6 +2,8 @@ package com.example.examplemod.hud;
 
 import com.example.examplemod.CreateCityExpansionCore;
 import com.example.examplemod.city.City;
+import com.example.examplemod.city.CityBoundaryNetwork;
+import com.example.examplemod.city.CityPlot;
 import com.example.examplemod.city.CityManager;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -152,21 +154,32 @@ public final class CcecServerHud {
     }
     private static void refreshTerritory(ServerPlayer player, State state) {
         if (player instanceof FakePlayer) return;
-        var land = CityManager.get(player.getServer().overworld())
-                .territoryAt(player.level().dimension().location(), player.blockPosition());
+        var manager = CityManager.get(player.getServer().overworld());
+        var plot = CityPlot.at(player.level().dimension().location(), player.blockPosition());
+        var land = manager.territoryAt(plot);
         City city = land.city();
         ServerBossEvent bar = state.cities.get(player.getUUID());
-        if (city == null) {
+        var mark = land.isWilderness() ? CityBoundaryNetwork.countryAt(manager, plot) : null;
+        if (city == null && mark == null) {
             if (bar != null) { bar.removeAllPlayers(); state.cities.remove(player.getUUID()); }
             return;
         }
-        var alliance = com.example.examplemod.alliance.AllianceSavedData.get(player.getServer()).book.city(city.getId());
-        boolean founded = alliance != null && alliance.founded;
-        String title = land.estate() == null ? city.getName() :
-                WorldAffiliation.shorten(land.estate().name(), founded ? 9 : 16) + " · " + city.getName();
-        Component name = WorldAffiliation.territory(title, city.getColorRgb(),
-                founded ? alliance.name : "", founded ? alliance.color : 0);
-        var color = TerritoryBossColors.nearest(city.getColorRgb());
+        Component name;
+        int rgb;
+        if (mark != null) {
+            name = mark.title();
+            rgb = mark.colour();
+        } else {
+            var alliance = com.example.examplemod.alliance.AllianceSavedData.get(player.getServer()).book.city(city.getId());
+            boolean founded = alliance != null && alliance.founded;
+            String country = founded ? alliance.name : "";
+            int countryColor = founded ? alliance.color : 0;
+            rgb = city.getColorRgb();
+            name = land.estate() == null
+                    ? WorldAffiliation.territory(city.getName(), rgb, country, countryColor)
+                    : WorldAffiliation.estateTerritory(land.estate().name(), city.getName(), rgb, country, countryColor);
+        }
+        var color = TerritoryBossColors.nearest(rgb);
         if (bar == null) {
             bar = new ServerBossEvent(name, color, BossEvent.BossBarOverlay.PROGRESS);
             bar.setVisible(state.countdown == null);

@@ -34,6 +34,9 @@ public record CityPylonWorkspaceLayout(int x, int y, int width, int height,
         width = Math.max(1, content.width()); height = Math.max(1, content.height());
         int vw = management ? 440 : Math.max(center ? 540 : 500,width);
         int vh = management ? 260 : Math.max(center ? 402 : 356,height);
+        // When the height limits the scale, let the dashboard use the spare width.
+        if (center && !management && height<vh)
+            vw=Math.max(vw,Math.min(860,(int)((double)width*vh/height)));
         float scale = Math.min(1,Math.min(width/(float)vw,height/(float)vh));
         float ox = x+(width-vw*scale)/2-(management?180*scale:0);
         float oy = y+(height-vh*scale)/2-(management?76*scale:0);

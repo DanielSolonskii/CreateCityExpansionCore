@@ -157,7 +157,14 @@ public final class SocialHubScreen extends Screen {
         hub.section = Section.INBOX;
         Minecraft.getInstance().setScreen(hub);
     }
-    public static void openDailyRewards(){var h=current();if(h!=null){h.suspended=true;DailyRewardsClient.open(h);}}
+    void suspendForChild() { suspended=true; }
+    public static void openDailyRewards(){var h=current();if(h!=null){h.suspendForChild();DailyRewardsClient.open(h);}}
+    static void openNewspaper() {
+        var hub=current();
+        if (hub==null || !ReleaseNewsClient.available()) return;
+        hub.suspendForChild();
+        ReleaseNewsClient.openNewspaper(hub);
+    }
     public static boolean back(Screen child) {
         var hub = current();
         if (hub == null || hub.page != child) return false;
@@ -307,6 +314,8 @@ public final class SocialHubScreen extends Screen {
         pendingInboxReads.remove(eventId);
         readDeadlines.remove(eventId);
         if ("ok".equals(reply.getString("Result"))) {
+            if (reply.contains("InboxUnread", Tag.TAG_INT))
+                community.putInt("InboxUnread", reply.getInt("InboxUnread"));
             inboxEvents.stream().filter(event -> eventId.equals(event.getUUID("Id")))
                     .forEach(event -> event.putBoolean("Read", true));
         }
@@ -583,6 +592,7 @@ public final class SocialHubScreen extends Screen {
             case CITY -> SocialHubIcons.navigation(g, bounds, Section.CITY, false);
             case FRIENDS -> SocialHubIcons.navigation(g, bounds, Section.FRIENDS, false);
             case MESSAGES -> SocialHubIcons.navigation(g, bounds, Section.MESSAGES, false);
+            case WALL -> SocialHubIcons.Icon.EDIT.draw(g, x, y, false, 0);
             case PROJECTS -> SocialHubIcons.Icon.PROJECTS.draw(g, x, y, false, 0);
             case FINANCES -> SocialHubIcons.navigation(g, bounds, Section.FINANCES, false);
             case ALLIANCE -> SocialHubIcons.navigation(g, bounds, Section.ALLIANCE, false);
@@ -596,19 +606,20 @@ public final class SocialHubScreen extends Screen {
 
     private void drawInboxEvent(GuiGraphics g, CompoundTag event, SocialHubLayout.Rect bounds, boolean hovered) {
         boolean unread = !event.getBoolean("Read");
+        String kind = event.getString("Kind");
+        boolean canOpen = !kind.equals("wall_comment") || event.hasUUID("Post") && WallScreen.enhanced();
         var rect = new WorldMapUiLayout.Rect(bounds.x(), bounds.y(), bounds.width(), bounds.height());
         float hoverAmount = buttonMotion.amount(rect, hovered);
         int color = DispatchMotion.tint(unread ? 0xff2e302a : INSET, RAISED, CommunityFx.reduced ? (hovered ? 1 : 0) : hoverAmount);
         rounded(g, bounds.x(), bounds.y(), bounds.width(), bounds.height(), 5, color);
-        if (!event.getBoolean("Resolved")) SocialHubIcons.Icon.CHEVRON.draw(g,
+        if (canOpen && !event.getBoolean("Resolved")) SocialHubIcons.Icon.CHEVRON.draw(g,
                 bounds.right() - 28 + Math.round(3 * hoverAmount), bounds.y() + 16, hovered, hoverAmount);
         if (unread) g.fill(bounds.x() + 1, bounds.y() + 7, bounds.x() + 3, bounds.bottom() - 7, ACCENT);
-        String translation = "gui.createcityexpansioncore.hub.event." + event.getString("Kind");
+        String translation = "gui.createcityexpansioncore.hub.event." + kind;
         text(g, Component.translatableWithFallback(translation, tr("inbox_event").getString()),
                 bounds.x() + 12, bounds.y() + 7, bounds.width() - 50, unread ? TEXT : MUTED);
         String name = event.getString("Name");
-        String kind = event.getString("Kind");
-        if (event.hasUUID("Peer") && (kind.startsWith("friend_") || kind.equals("message"))) {
+        if (event.hasUUID("Peer") && (kind.startsWith("friend_") || kind.equals("message") || kind.equals("wall_comment"))) {
             name = ClientPlayerNames.display(event.getUUID("Peer"),name);
         } else if (kind.startsWith("cr_") && !kind.equals("cr_deposit") && !kind.equals("cr_withdraw")) {
             int split = name.indexOf(" CR · ");
@@ -660,6 +671,10 @@ public final class SocialHubScreen extends Screen {
         }
         UUID peer = event.hasUUID("Peer") ? event.getUUID("Peer") : null;
         String kind = event.getString("Kind");
+        if (kind.equals("wall_comment")) {
+            if (event.hasUUID("Post") && WallScreen.enhanced()) WallScreen.openThread(this, event.getUUID("Post"));
+            return;
+        }
         if (kind.startsWith("cr_")) {
             BankScreen.openNotice(this, kind);
             return;

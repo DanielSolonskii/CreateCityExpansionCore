@@ -1,6 +1,7 @@
 package com.example.examplemod.client.screen;
 
 import com.example.examplemod.city.WarView;
+import com.example.examplemod.city.WarDominance;
 import com.example.examplemod.city.WarView.Action;
 import com.example.examplemod.city.WarView.Phase;
 import com.example.examplemod.city.WarView.Side;
@@ -31,6 +32,9 @@ public final class WarPresentationCheck {
         var field=Level.OVERWORLD.location();
         var view=new WarView(field,a,true,List.of(me,foe),List.of(),3,"view",10);
         check(permitted(view,null,foe,Action.DECLARE),"one full side can still challenge");
+        var forced=new Side(b,"B",1,15,1,true,false,15,false,2,0,10,0,0,true);
+        check(!permitted(view,null,forced,Action.DECLARE) && permitted(view,null,forced,Action.REPARATIONS),
+                "a forced financial challenge never offers territorial seizure");
         check(!permitted(view,null,me,Action.DECLARE),"cannot challenge own country");
         var full=new Side(b,"B",1,490,1,true,false);
         check(permitted(view,null,full,Action.DECLARE),"claim cap does not limit military control");
@@ -38,6 +42,17 @@ public final class WarPresentationCheck {
         check(!permitted(view,null,new Side(b,"B",1,3,1,true,true),Action.DECLARE),"opponent is busy");
         var spectator=new WarView(field,null,false,view.sides(),List.of(),3,"view",10);
         check(!permitted(spectator,null,foe,Action.DECLARE),"observer cannot declare");
+        var balance=new WarDominance(
+                new WarDominance.Side(a,300,null,java.util.Set.of(),0,0,0,false),
+                new WarDominance.Side(b,15,null,java.util.Set.of(),8,16,0,false),null,0);
+        var advantage=new WarView.Battle(UUID.randomUUID(),a,b,Phase.READY,3,a,null,0,8,0,0,0,0,
+                List.of(),null,null,308,7,List.of(),0,0,0,0,null,false,false,WarView.Field.NONE,balance);
+        check(permitted(view,advantage,foe,Action.ULTIMATUM),"commanders can claim the threshold exactly");
+        check(!permitted(spectator,advantage,foe,Action.ULTIMATUM)
+                && !permitted(new WarView(field,a,false,view.sides(),List.of(),3,"view",10),advantage,foe,Action.ULTIMATUM)
+                && !permitted(view,snapshot(a,b,Phase.READY,null),foe,Action.ULTIMATUM),
+                "residents, observers and legacy views cannot issue ultimatums");
+        check(clock(WarDominance.DURATION,0).equals("08:00") && clock(1,0).equals("00:01"),"honest countdown");
         var offer=new WarView.Battle(UUID.randomUUID(),b,a,Phase.OFFER,1,b,null,0,0,
                 86_400_000,0,0,0,List.of(),null);
         check(permitted(view,offer,foe,Action.ACCEPT),"one participant on each side");

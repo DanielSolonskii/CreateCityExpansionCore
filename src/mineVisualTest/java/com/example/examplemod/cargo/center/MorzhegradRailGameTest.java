@@ -4,6 +4,8 @@ import com.example.examplemod.cargo.*;
 import com.example.examplemod.city.CityManager;
 import com.example.examplemod.economy.EconomyManager;
 import com.mojang.authlib.GameProfile;
+import com.simibubi.create.content.trains.RailwaySavedData;
+import com.simibubi.create.content.trains.entity.TrainRelocationPacket;
 import com.simibubi.create.content.contraptions.actors.trainControls.ControlsBlock;
 import com.simibubi.create.content.contraptions.glue.SuperGlueEntity;
 import com.simibubi.create.content.logistics.packagePort.PackagePortTarget.TrainStationFrogportTarget;
@@ -98,6 +100,10 @@ public final class MorzhegradRailGameTest {
             book.policy(policy, operator.getUUID());
             book.enabled(true, operator.getUUID());
             MasterCityTradeService.run(server, operator.getUUID());
+        }).thenWaitUntil(() -> {
+            // Policy sweeps rotate their starting row by minute and advance one row at a time.
+            test.assertTrue(book.hasOpen(policy.id()), "Awaiting the granite export contract");
+        }).thenExecute(() -> {
             var contract = book.open(policy.id()).orElseThrow();
             var denied = MasterCityTradeService.quoteSupply(merchant, contract.id(), shop.supplyTerms());
             test.assertTrue(!denied.hasUUID("Token") && book.supplies().isEmpty()
@@ -131,6 +137,7 @@ public final class MorzhegradRailGameTest {
         var economy = EconomyManager.get(level);
         var book = MasterCityTradeService.book(server);
         var seller = OwnerRef.player(merchant.getUUID());
+        var engine = new java.util.concurrent.atomic.AtomicReference<com.simibubi.create.content.trains.entity.Train>();
         sequence.thenExecute(() -> {
             var contract = book.open(policy.id()).orElseThrow();
             var terms = shop.supplyTerms();
@@ -142,6 +149,71 @@ public final class MorzhegradRailGameTest {
                 MasterCityTradeService.supply(merchant, contract.id(), terms, request, quote.getUUID("Token"));
             test.assertTrue(book.supplies().size() == 1 && economy.accounts().balance(seller) == INITIAL,
                     "Repeated confirmation does not duplicate a shipment or pay before delivery");
+        }).thenWaitUntil(() -> {
+            var shipment=book.supplies().getFirst().shipment();
+            var fleet=PublicFleetRegistry.get(server);
+            test.assertTrue("CHARTER_APPROACH".equals(fleet.progress(shipment)), "Awaiting pickup run");
+            var train=RailwaySavedData.load(server).getTrains().values().stream()
+                    .filter(t -> fleet.hasJob(t.id) && carrier.getUUID().equals(t.owner)).findFirst().orElse(null);
+            test.assertTrue(train!=null && train.getCurrentStation()==null && Math.abs(train.speed)>0, "Train departed");
+            engine.set(train);
+        }).thenExecute(() -> {
+            var shipment=book.supplies().getFirst().shipment();
+            var fleet=PublicFleetRegistry.get(server);
+            var train=engine.get();
+            var carriage=train.carriages.getFirst().anyAvailableEntity();
+            var target=town.station().edgePoint.getGlobalPosition().east(2);
+            var packet=new TrainRelocationPacket(train.id,target,new Vec3(-1,0,0),carriage.getId(),false,null);
+            var schedule=train.runtime.getSchedule();
+            aim(merchant,target);
+            aim(carrier,target);
+            var wrench=BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("create","wrench"));
+            carrier.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(wrench));
+            merchant.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(wrench));
+            double speed=train.speed;
+            packet.handle(carrier);
+            test.assertTrue(train.speed==speed, "Cannot move a healthy freight train");
+            train.crash();
+            fleet.tick(server);
+            test.assertTrue(train.derailed && train.runtime.paused && fleet.hasJob(train.id), "Crash holds the same job");
+            packet.handle(merchant);
+            test.assertTrue(train.derailed, "A customer cannot move the carrier's train");
+            carrier.setItemInHand(InteractionHand.MAIN_HAND,ItemStack.EMPTY);
+            packet.handle(carrier);
+            test.assertTrue(train.derailed, "Repair requires a wrench");
+            carrier.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(wrench));
+            new TrainRelocationPacket(train.id,target,new Vec3(1,0,0),carriage.getId(),false,null).handle(carrier);
+            test.assertTrue(train.derailed, "A reversed train would be stranded on its assigned route");
+            new TrainRelocationPacket(train.id,target.east(),new Vec3(-1,0,0),carriage.getId(),false,null).handle(carrier);
+            test.assertTrue(train.derailed, "Repair cannot skip a paid stretch of track");
+            packet.handle(carrier);
+            test.assertTrue(!train.derailed && train.graph!=null, "Owner can rerail the train with Create's wrench");
+            fleet.tick(server);
+            test.assertTrue(train.runtime.getSchedule()==schedule && !train.runtime.paused
+                    && "CHARTER_APPROACH".equals(fleet.progress(shipment)), "Original pickup run resumed");
+            carrier.setItemInHand(InteractionHand.MAIN_HAND,ItemStack.EMPTY);
+            merchant.setItemInHand(InteractionHand.MAIN_HAND,ItemStack.EMPTY);
+            com.mojang.logging.LogUtils.getLogger().info("PASS Morzhegrad derailment and wrench repair on the way to pickup");
+        }).thenWaitUntil(() -> {
+            var train=engine.get();
+            var shipment=book.supplies().getFirst().shipment();
+            test.assertTrue("CHARTER_DELIVERY".equals(PublicFleetRegistry.get(server).progress(shipment))
+                    && train.getCurrentStation()==null && train.carriages.getFirst().getLeadingPoint().position>7.8,
+                    "Loaded train passed the first block on its way back");
+        }).thenExecute(() -> engine.get().crash()).thenIdle(24).thenExecute(() -> {
+            var train=engine.get();
+            var shipment=CargoShipmentRegistry.get(server).find(book.supplies().getFirst().shipment()).orElseThrow();
+            test.assertTrue(train.derailed && train.runtime.paused && shipment.packaged()==4 && shipment.delivered()==0
+                    && economy.accounts().balance(seller)==INITIAL, "Freight remains aboard without early payment");
+            var target=shop.station().edgePoint.getGlobalPosition().west();
+            aim(carrier,target);
+            carrier.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(
+                    BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("create","wrench"))));
+            new TrainRelocationPacket(train.id,target,new Vec3(-1,0,0),
+                    train.carriages.getFirst().anyAvailableEntity().getId(),false,null).handle(carrier);
+            carrier.setItemInHand(InteractionHand.MAIN_HAND,ItemStack.EMPTY);
+            test.assertTrue(!train.derailed && PublicFleetRegistry.get(server).hasJob(train.id), "Loaded train repaired");
+            com.mojang.logging.LogUtils.getLogger().info("PASS Morzhegrad loaded derailment and return to travelled track");
         }).thenWaitUntil(() -> {
             var supply = book.supplies().getFirst();
             var shipment = CargoShipmentRegistry.get(server).find(supply.shipment()).orElseThrow();
