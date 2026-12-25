@@ -820,6 +820,8 @@ modEventBus.addListener(
                 "createcityexpansioncore-estates.toml");
         modContainer.registerConfig(ModConfig.Type.SERVER, com.example.examplemod.city.WarSettlementRules.SPEC,
                 "createcityexpansioncore-wars.toml");
+        modContainer.registerConfig(ModConfig.Type.SERVER, com.example.examplemod.command.EpfCommands.SPEC,
+                "createcityexpansioncore-combat.toml");
         modContainer.registerConfig(ModConfig.Type.SERVER, com.example.examplemod.city.ReputationRules.SPEC,
                 "createcityexpansioncore-reputation.toml");
         modContainer.registerConfig(

@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "plugin": "com.example.examplemod.mixin.TransportMixinPlugin",
   "mixins": [
+    "CombatRulesMixin",
     "ReputationCrafterMixin",
     "ReputationVanillaCrafterMixin",
     "disc.DiscDistanceMixin",
