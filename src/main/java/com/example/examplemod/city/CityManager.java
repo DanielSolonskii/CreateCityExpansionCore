@@ -1701,6 +1701,7 @@ public class CityManager extends SavedData {
     /** Public drawings, including rural roads, survive a change in political borders. */
     public boolean isPublicPlot(CityPlot plot) {
         return plot != null && plot.isValid() && !claimOwners.containsKey(plot)
+                && !OutpostUsers.reserved(this, plot)
                 && estates.available() && estates.at(plot) == null
                 && (!overlappingPylons.contains(plot)
                     || cities.values().stream().noneMatch(city -> plot.equals(city.getPylonPlot())));
