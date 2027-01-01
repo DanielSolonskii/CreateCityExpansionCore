@@ -147,3 +147,10 @@ config="${mod_id}.powerbridge.mixins.json"
     versionRange="[5.11.7,6)"
     ordering="AFTER"
     side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="cbc_at"
+    type="optional"
+    # Give the corrected recipes priority over CBC AT 0.1.4c's bundled data.
+    ordering="AFTER"
+    side="BOTH"

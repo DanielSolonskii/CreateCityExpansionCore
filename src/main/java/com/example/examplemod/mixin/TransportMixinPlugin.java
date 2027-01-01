@@ -1,5 +1,6 @@
 package com.example.examplemod.mixin;
 
+import com.example.examplemod.compat.CbcAtExplosions;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.LoadingModList;
 import org.objectweb.asm.tree.ClassNode;
@@ -84,6 +85,9 @@ public class TransportMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        if (mixinClassName.equals("com.example.examplemod.mixin.CbcAtExplosionMixin")) {
+            CbcAtExplosions.adapt(targetClass);
+        }
     }
 
     @Override

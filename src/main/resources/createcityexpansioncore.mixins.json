@@ -70,6 +70,8 @@
     "LandHoseDrainingMixin",
     "CannonDamageMixin",
     "RocketRecoilMixin",
+    "CbcBlockDamageMixin",
+    "CbcAtExplosionMixin",
     "CannonCarriageProtectionMixin",
     "CannonManualLoadingMixin",
     "TfmgThermiteMixin",

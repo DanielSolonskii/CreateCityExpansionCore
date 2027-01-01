@@ -1,0 +1,6 @@
+{
+  "neoforge:conditions": [
+    { "type": "neoforge:false" }
+  ],
+  "_comment": "CBC AT 0.1.4c rockets implement FuzedItemMunition. Use the existing createbigcannons:munition_fuzing recipe instead of the broken duplicate."
+}
