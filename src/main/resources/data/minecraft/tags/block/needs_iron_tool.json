@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    { "id": "cbc_at:steel_autocannon_silencer", "required": false },
     "createcityexpansioncore:customs_buffer",
     "createcityexpansioncore:reinforced_concrete",
     "createcityexpansioncore:technical_screen"

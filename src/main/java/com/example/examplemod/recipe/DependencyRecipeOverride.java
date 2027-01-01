@@ -76,6 +76,13 @@ public final class DependencyRecipeOverride {
             "electroenergetics:crafting/connector",
             "electroenergetics:crafting/insulator",
             "electroenergetics:crafting/catenary_holder",
+            "electroenergetics:mixing/transformer_oil",
+            // CBC AT 0.1.4c uses the obsolete "item" key in this cutting result.
+            "cbc_at:cutting/twin_autocannon_barrel_cast_mould",
+            // CBC 5.11.7 omits processing_time, leaving Create's millstone timer at zero.
+            "createbigcannons:milling/nitropowder",
+            // Create Connected uses the same vertical pattern for its brass chute.
+            "tfmg:crafting/materials/brass_pipe_vertical",
             // TFMG CE 1.2.3a recipes still use the removed fuel_tags component.
             "tfmg:engine_cylinder",
             "tfmg:engine_cylinder_cheap",

@@ -17,18 +17,30 @@ public final class CityMembershipCheck {
         town.addMember(deputy, CityMember.Role.ADMIN);
         towns.createCity("Занято", UUID.randomUUID(), new BlockPos(1024, 0, 0));
         towns.setDirty(false);
-        require(CityRenameCommand.rename(towns, deputy, "Новое") != null, "admin cannot rename");
+        UUID citizen = UUID.randomUUID();
+        town.addMember(citizen);
+        require(CityRenameCommand.rename(towns, citizen, "Новое") != null, "resident cannot rename");
         for (String invalid : List.of(" ", "А".repeat(33), "зАНЯТО", "Моржеград", "Старое", "А\nБ"))
             require(CityRenameCommand.rename(towns, mayor, invalid) != null, "invalid rename " + invalid);
         require(!towns.isDirty() && town.getName().equals("Старое"), "failed rename leaves city intact");
-        require(CityRenameCommand.rename(towns, mayor, "Новый город") == null && towns.isDirty(), "mayor rename");
+        require(CityRenameCommand.rename(towns, mayor, "Новое") == null && towns.isDirty(), "mayor rename");
+        towns.setDirty(false);
+        require(CityRenameCommand.rename(towns, deputy, "Новый город") == null && towns.isDirty(), "deputy rename");
         var saved = CityManager.load(towns.save(new CompoundTag(), null), null);
         var renamed = saved.getCityByName("Новый город");
         require(renamed.getId().equals(town.getId()) && renamed.isOwner(mayor) && renamed.isAdmin(deputy)
                 && saved.getCityByName("Старое") == null, "rename persists with same identity and members");
         UUID owner=UUID.randomUUID(),admin=UUID.randomUUID(),resident=UUID.randomUUID(),outsider=UUID.randomUUID();var manager=new CityManager();var city=manager.createCity("Membership test",owner,BlockPos.ZERO);require(city!=null,"city created");city.addMember(admin,CityMember.Role.ADMIN);city.addMember(resident,CityMember.Role.RESIDENT);
         require(CityMembershipService.mayKick(city,owner,admin),"owner can remove admin");require(!CityMembershipService.mayKick(city,admin,owner),"admin cannot remove owner");require(!CityMembershipService.mayKick(city,admin,admin),"admin cannot remove self");require(!CityMembershipService.mayKick(city,owner,owner),"owner cannot remove self");require(!CityMembershipService.mayKick(city,owner,outsider),"outsider target denied");require(!CityMembershipService.mayKick(city,outsider,resident),"outsider actor denied");require(!CityMembershipService.mayKick(city,null,resident)&&!CityMembershipService.mayKick(city,owner,null),"missing UUID denied");
-        for(var role:CityMember.Role.values())if(role!=CityMember.Role.OWNER){city.setMemberRole(resident,role);require(CityMembershipService.mayKick(city,owner,resident),"owner may remove "+role);require(CityMembershipService.mayKick(city,admin,resident)==(role!=CityMember.Role.ADMIN),"admin hierarchy "+role);if(role!=CityMember.Role.ADMIN)require(!CityMembershipService.mayKick(city,resident,admin),"nonadmin cannot remove admin");}
+        for (var role : CityMember.Role.values()) {
+            if (role == CityMember.Role.OWNER || role == CityMember.Role.OPERATOR_MANAGER) continue;
+            city.setMemberRole(resident,role);
+            require(CityMembershipService.mayKick(city,owner,resident), "owner may remove "+role);
+            require(CityMembershipService.mayKick(city,admin,resident), "deputy may remove "+role);
+            require(CityMembershipService.mayKick(city,resident,admin)==(role==CityMember.Role.ADMIN), "peer removal "+role);
+            require(!CityMembershipService.mayTransfer(city,admin,resident)
+                    && !city.transferOwnership(admin,resident), "deputy cannot replace mayor");
+        }
         city.setMemberRole(resident,CityMember.Role.BUILDER);require(manager.allowsTerritoryAction(city,resident,true),"builder has city land access");city.removeMember(resident);require(manager.getMemberCity(resident)==null&&!manager.allowsTerritoryAction(city,resident,true),"removal revokes city and land access");city.removeMember(resident);require(city.getMemberCount()==2,"duplicate removal harmless");city.removeMember(owner);require(city.hasMember(owner),"model protects owner");
         require(!city.transferOwnership(admin,owner)&&!city.transferOwnership(owner,outsider),"only owner to a current member");require(!city.transferOwnership(owner,owner),"self transfer refused");require(CityMembershipService.mayTransfer(city,owner,admin)&&!CityMembershipService.mayTransfer(city,admin,owner),"transfer policy");require(city.transferOwnership(owner,admin),"ownership transferred");require(city.getOwner().equals(admin)&&city.getMember(admin).getRole()==CityMember.Role.OWNER&&city.getMember(owner).getRole()==CityMember.Role.ADMIN,"owner UUID and roles consistent");require(city.getMembers().stream().filter(m->m.getRole()==CityMember.Role.OWNER).count()==1,"exactly one owner");
         var loaded=CityManager.load(manager.save(new CompoundTag(),null),null);var restored=loaded.getCity(city.getId());require(restored.getOwner().equals(admin)&&restored.isOwner(admin)&&restored.getMember(owner).getRole()==CityMember.Role.ADMIN,"existing city format persists ownership transfer");require(loaded.getCityByOwner(owner)==null&&loaded.getCityByOwner(admin)==restored,"owner lookup follows transfer");restored.removeMember(owner);require(loaded.getMemberCity(owner)==null,"previous owner can now leave");

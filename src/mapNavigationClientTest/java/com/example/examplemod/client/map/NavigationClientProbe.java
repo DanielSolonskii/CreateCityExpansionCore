@@ -127,7 +127,6 @@ public final class NavigationClientProbe {
                 deadline=Util.getMillis()+420000;mark("OpenGL "+org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER));
             }
             ticks++;check(Util.getMillis()<deadline && ticks<1400,"timeout phase "+stage);
-            if(mc.screen instanceof DailyRewardsScreen rewards){rewards.onClose();return;}
             var atlas=mc.screen instanceof PolishedWorldMapScreen a?a:null;
             var map=atlas==null?null:(CityMapPanel)field(atlas,"map");
             switch(stage){

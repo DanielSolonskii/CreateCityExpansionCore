@@ -57,7 +57,6 @@ public final class NavigationRideProbe {
             }
             ticks++;
             check(Util.getMillis()<deadline,"timeout, stage "+stage+" phase "+lastPhase+" feet "+(mc.player==null?"":mc.player.blockPosition()));
-            if(mc.screen instanceof DailyRewardsScreen rewards){rewards.onClose();return;}
             if(stage>=2 && Boolean.getBoolean("ccec.qa.passengerEditor")){
                 if(NavigationRideEditorProbe.tick(mc)){log("PASS");stage=-1;mc.stop();}
                 return;

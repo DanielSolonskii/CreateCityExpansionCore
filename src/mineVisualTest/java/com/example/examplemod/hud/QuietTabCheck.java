@@ -2,6 +2,8 @@ package com.example.examplemod.hud;
 
 import com.example.examplemod.client.hud.QuietTabLayout;
 import com.example.examplemod.client.hud.EstateTitle;
+import com.example.examplemod.auth.PlayerDisplayNames;
+import com.example.examplemod.client.LauncherGoal;
 import com.google.gson.JsonParser;
 import com.google.gson.stream.JsonReader;
 import net.minecraft.network.chat.Component;
@@ -13,6 +15,16 @@ public final class QuietTabCheck {
     private static int checks;
     private static void require(boolean value,String message) { checks++;if(!value)throw new AssertionError(message); }
     public static void main(String[] args) throws Exception {
+        require(LauncherGoal.parse("explore") == LauncherGoal.EXPLORE, "launcher exploration goal");
+        require(LauncherGoal.parse("city") == LauncherGoal.CITY, "launcher city goal");
+        require(LauncherGoal.parse("community") == LauncherGoal.COMMUNITY, "launcher social goal");
+        require(LauncherGoal.parse(null) == null, "launch without a goal");
+        UUID invitedCity = UUID.randomUUID();
+        require(invitedCity.equals(LauncherGoal.inviteCity(invitedCity.toString())), "city selected in launcher");
+        require(LauncherGoal.inviteCity(null) == null && LauncherGoal.inviteCity("1-2-3-4-5") == null
+                && LauncherGoal.inviteCity(invitedCity + " /cities") == null, "do not trust arbitrary launcher strings");
+        for (String invalid : List.of("", "CITY", "explore ", "/ccec guide", "other"))
+            require(LauncherGoal.parse(invalid) == null, "ignore unknown launcher value");
         var original=Component.literal("Alex");
         var tab=original.copy().append(" · ").append(TabCityLabel.create(UUID.randomUUID().toString(),"Port",0x2288dd)
                 .copy().append(" ").append(WorldAffiliation.badge("North",0xdd9922)));
@@ -87,6 +99,53 @@ public final class QuietTabCheck {
                 reader.endObject();
             }
             var json=JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            String menu = "gui.createcityexpansioncore.menu.";
+            String server = "message.createcityexpansioncore.server.";
+            String recruit = "gui.createcityexpansioncore.recruit.";
+            for (String key : List.of("build", "rail", "industry", "community", "open", "selected", "copy", "site", "welcome", "postcard"))
+                require(!json.get(recruit + key).getAsString().isBlank(), locale + " invitation label " + key);
+            require(json.get(recruit + "welcome").getAsString().formatted("Harbour", "Card").contains("Card"),
+                    locale + " welcome includes the postcard action");
+            String goals = "gui.createcityexpansioncore.first_goal.";
+            require(json.get(goals + "assign").getAsString().formatted("Journal").contains("Journal"), locale + " unbound goal");
+            for (var goal : LauncherGoal.values()) {
+                String prefix = goals + goal.name().toLowerCase(Locale.ROOT);
+                require(!json.get(prefix).getAsString().isBlank(), locale + " goal title " + goal);
+                var controls = switch (goal) {
+                    case EXPLORE -> List.of("journey.journal", "journey.track_place");
+                    case CITY -> List.of("onboarding.step.materials", "onboarding.step.land");
+                    case COMMUNITY -> List.of("hub.section.home", "community2.wall", "community2.wall.topic.team");
+                };
+                for (String control : controls) {
+                    String label = json.get("gui.createcityexpansioncore." + control).getAsString();
+                    require(json.get(prefix + ".hint").getAsString().contains(label), locale + " goal points to " + control);
+                }
+                for (String suffix : List.of(".shortcut", ".hint")) {
+                    String instruction = json.get(prefix + suffix).getAsString();
+                    require(instruction.formatted("F11").contains("F11") && !instruction.contains("F8") && !instruction.contains("F9"),
+                            locale + " remapped launcher goal " + goal + suffix);
+                }
+            }
+            String fallback = json.get(menu + "welcome").getAsString();
+            UUID player = UUID.randomUUID();
+            for (String technical : List.of("cs0123456789abcd", player.toString(), ""))
+                require(PlayerDisplayNames.orElse(player, technical, fallback).equals(fallback), "menu hides technical names");
+            require(PlayerDisplayNames.orElse(player, "Alex", fallback).equals("Alex"), "menu preserves public nickname");
+            for (String suffix : List.of("welcome", "join", "launcher_required", "already_connecting", "login_retry", "balance", "in_game")) {
+                String label = json.get(menu + suffix).getAsString();
+                require(!label.isBlank() && !label.contains("%"), locale + " menu " + suffix);
+            }
+            String welcome = json.get(server + "welcome").getAsString();
+            String returning = json.get(server + "welcome_back").getAsString();
+            require(!welcome.equals(returning), locale + " distinct greeting for returning players");
+            for (String key : List.of(server + "welcome", server + "welcome_back", menu + "first_steps", menu + "journal", menu + "residents")) {
+                String label = json.get(key).getAsString();
+                require(label.contains("%s") && label.chars().filter(c -> c == '%').count() == 1, locale + " one argument for " + key);
+            }
+            for (String suffix : List.of("knowledge.empty_list", "profile.statistics_source", "social.login_notice", "world_map.title")) {
+                String label = json.get("gui.createcityexpansioncore." + suffix).getAsString();
+                require(!label.contains("CCEC") && !label.contains(".md"), locale + " player-facing " + suffix);
+            }
             require(json.get("gui.createcityexpansioncore.tab.city_header").getAsString()
                     .equals(locale.equals("ru_ru") ? "Город" : "City"),"city column needs no arguments");
             for(String suffix:List.of("title","giving_up","reviving","finishing","revive","finish","progress","distance","called","wait","keys")) {

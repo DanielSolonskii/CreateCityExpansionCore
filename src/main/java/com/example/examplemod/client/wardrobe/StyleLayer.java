@@ -1,6 +1,7 @@
 package com.example.examplemod.client.wardrobe;
 
 import com.example.examplemod.wardrobe.WardrobeStyle;
+import com.example.examplemod.shop.RrProduct;
 import com.example.examplemod.wardrobe.WardrobeStyle.Slot;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -103,14 +104,15 @@ public final class StyleLayer {
     }
 
     public static void draw(PlayerModel<AbstractClientPlayer> model, WardrobeStyle style, PoseStack pose,
-                            MultiBufferSource buffers, int light, float age, float amount) {
-        if (style.equals(WardrobeStyle.EMPTY) || models.isEmpty()) return;
+                            MultiBufferSource buffers, int light, float age, float amount, Map<Slot, RrProduct> ornaments) {
+        if (models.isEmpty() || ornaments.isEmpty() && style.equals(WardrobeStyle.EMPTY)) return;
         var buffer = buffers.getBuffer(RenderType.entityCutout(FABRIC));
         boolean walking = amount > .08f;
         float phase = age / (walking ? 24f : 80f);
         phase -= Mth.floor(phase);
         for (var slot : WardrobeStyle.SLOTS) {
-            int n = style.get(slot);
+            var ornament = ornaments.get(slot);
+            int n = ornament == null ? style.get(slot) : ornament.delivery.variant;
             if (n == 0) continue;
             for (var attachment : models.get(key(slot, n))) {
                 pose.pushPose();
@@ -120,7 +122,7 @@ public final class StyleLayer {
                         int hat = style.get(Slot.HAT);
                         if (hat == 3 || hat == 4 || hat == 5 || hat == 16) pose.translate(0, 1.05f/16, 0);
                     }
-                    render(attachment.joint, pose, buffer, light, walking, phase);
+                    render(attachment.joint, pose, buffer, light, walking, phase, ornament);
                 } finally {
                     pose.popPose();
                 }
@@ -157,7 +159,29 @@ public final class StyleLayer {
         }
     }
 
-    private static void render(Joint joint, PoseStack pose, VertexConsumer buffer, int light, boolean walking, float phase) {
+    // RR finishes reuse a single existing attachment and never change the saved wardrobe draft.
+    private static int finish(RrProduct item, int original) {
+        int material = original & 0xffffff;
+        return switch (item) {
+            case HALO -> material == 0xffbc48 ? 0xff80dfff : 0xffebffff;
+            case WINGS -> switch (material) {
+                case 0x744135 -> 0xff263659;
+                case 0xffbc48 -> 0xff549dbb;
+                default -> 0xffb5fbff;
+            };
+            case STAR -> material == 0xffbc48 ? 0xffcd87ff : 0xffffe5fa;
+            case GAUGE -> switch (material) {
+                case 0x744135 -> 0xff31394a;
+                case 0xffbc48 -> 0xffcadde0;
+                case 0xffe4b6 -> 0xff267071;
+                default -> 0xffa6ffdb;
+            };
+            default -> original;
+        };
+    }
+
+    private static void render(Joint joint, PoseStack pose, VertexConsumer buffer, int light, boolean walking,
+                               float phase, RrProduct ornament) {
         var frames = walking ? joint.walk : joint.idle;
         if (frames != null) {
             pose.pushPose();
@@ -173,8 +197,11 @@ public final class StyleLayer {
             pose.scale(Mth.lerp(f,a[6],b[6]), Mth.lerp(f,a[7],b[7]), Mth.lerp(f,a[8],b[8]));
             pose.translate(-p[0]/16, -p[1]/16, -p[2]/16);
         }
-        for (var box : joint.boxes) box.cube.compile(pose.last(), buffer, light, OverlayTexture.NO_OVERLAY, box.color);
-        for (var child : joint.children) render(child, pose, buffer, light, walking, phase);
+        for (var box : joint.boxes) {
+            int tint = ornament == null ? box.color : finish(ornament, box.color);
+            box.cube.compile(pose.last(), buffer, light, OverlayTexture.NO_OVERLAY, tint);
+        }
+        for (var child : joint.children) render(child, pose, buffer, light, walking, phase, ornament);
         if (frames != null) pose.popPose();
     }
 }

@@ -1,5 +1,6 @@
 package com.example.examplemod.city;
 
+import com.example.examplemod.auth.PlayerDisplayNames;
 import com.example.examplemod.city.WarView.Log;
 import java.util.*;
 import java.util.function.Function;
@@ -238,7 +239,8 @@ public final class WarCampaign {
         var entries=List.copyOf(journal.subList(Math.max(0,high-PAGE),high).reversed());
         var scores=players.values().stream().filter(f->f.attack+f.defence>=1000 || f.kills+f.losses+f.saves>0)
                 .sorted(Comparator.comparingLong((Fighter f)->f.attack+f.defence).reversed())
-                .limit(256).map(f->f.summary(names.apply(f.id))).toList();
+                .limit(256).map(f->f.summary(PlayerDisplayNames.placeholder(f.id,f.displayName)
+                        ? names.apply(f.id) : f.displayName)).toList();
         return new Page(started,ended,captures,returned,repelled,pages,index,entries,scores,totals(journal,entries),
                 ended==0?List.of():WarEpilogue.moments(journal));
     }

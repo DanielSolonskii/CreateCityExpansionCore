@@ -1358,8 +1358,8 @@ public class CityManager extends SavedData {
 
     /** A full move is separate from changing the pylon position within an existing city. */
     String checkRelocation(City city, UUID actor, CityPlot target, java.util.function.Predicate<CityPlot> allowed) {
-        if (city == null || cities.get(city.getId()) != city || !city.getOwner().equals(actor)) {
-            return "Перенос доступен только владельцу города.";
+        if (city == null || cities.get(city.getId()) != city || !city.isAdmin(actor)) {
+            return "Перенос доступен мэру и его заместителям.";
         }
         if (warBoundariesFixed(city) || city.getClaimedPlots().stream().anyMatch(this::occupiedAfterWar))
             return "Перенос города недоступен во время войны или оккупации.";
@@ -1398,8 +1398,8 @@ public class CityManager extends SavedData {
     /** Run before item consumption, and again at the actual block placement commit. */
     String placeRelocation(City city, UUID actor, UUID token, ResourceLocation dimension, BlockPos pos,
                            java.util.function.Predicate<CityPlot> allowed, boolean commit) {
-        if (city == null || cities.get(city.getId()) != city || !city.getOwner().equals(actor)) {
-            return "Только владелец города может установить пилон.";
+        if (city == null || cities.get(city.getId()) != city || !city.isAdmin(actor)) {
+            return "Установить пилон может мэр или его заместитель.";
         }
         var plan = pendingMoves.get(city.getId());
         if (city.isPylonActive() || plan == null || !plan.token().equals(token)) {

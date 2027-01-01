@@ -9,7 +9,7 @@ import net.minecraft.world.item.Items;
 import net.neoforged.fml.loading.LoadingModList;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
-/** Inventory-only check. No running client, game server or level. */
+/** Mine recovery and inventory checks without a running client, game server or level. */
 public final class MineGatewayCheck {
     private MineGatewayCheck() {}
     private static int checks;
@@ -21,10 +21,25 @@ public final class MineGatewayCheck {
         if(LoadingModList.get()==null)LoadingModList.of(List.of(),List.of(),List.of(),List.of(),Map.of());
         net.minecraft.SharedConstants.tryDetectVersion();
         net.minecraft.server.Bootstrap.bootStrap();
+        for (int cycle : new int[]{0, 100, 200}) {
+            require(IndustrialMineService.recoveryLoad(cycle), "apply test load");
+            require(!IndustrialMineService.recoverySampleReady(cycle), "ignore unloaded readings");
+            require(IndustrialMineService.recoverySampleReady(cycle + 5), "check under load");
+            for (int t = cycle + 10; t < cycle + 100; t++) {
+                require(!IndustrialMineService.recoveryLoad(t), "shed load during brownout");
+                require(!IndustrialMineService.recoverySampleReady(t), "do not mine on standby");
+            }
+        }
         var lookup=RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
         var iron=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("createcityexpansioncore","iron");
-        require(MineOutputMapping.outputItem(iron).orElseThrow()==Items.RAW_IRON,"mine produces raw ore");
-        require(MineOutputMapping.outputItem(iron.withPath("zinc")).orElse(null)!=Items.AIR,"missing zinc never becomes air");
+        // This bootstrap has vanilla items only. Registered concentrates and their recipes run in ZincMineGameTest.
+        for(String metal:List.of("iron","copper","gold","zinc")){
+            var resource=iron.withPath(metal);
+            require(MineOutputMapping.outputItem(resource).isEmpty(),"missing concentrate must not fall back to raw "+metal);
+            require(MineOutputMapping.physicalAmountFor(resource,5)==5,"one concentrate per unit of "+metal);
+        }
+        require(MineOutputMapping.outputItem(iron.withPath("coal")).orElseThrow()==Items.COAL,"coal output");
+        require(MineOutputMapping.outputItem(iron.withPath("limestone")).orElseThrow()==Items.CALCITE,"limestone output");
         int[] changes={0};
         var gateway=new MineGatewayBuffer(()->changes[0]++);
         var output=gateway.handler();
@@ -32,6 +47,7 @@ public final class MineGatewayCheck {
         var storage=new ItemStackHandler(10);
         var any=ItemStack.EMPTY;
         require(MineDelivery.move(output,player,any).isEmpty(),"empty gateway");
+        // Existing inventories can still contain ore from before the change.
         for(int i=0;i<128;i++) gateway.insertExact(new ItemStack(Items.RAW_IRON,5));
         require(gateway.itemCount()==640 && !gateway.canInsert(new ItemStack(Items.RAW_IRON,5)),"full after mine cycles");
         player.setStackInSlot(0,new ItemStack(Items.RAW_IRON,62));

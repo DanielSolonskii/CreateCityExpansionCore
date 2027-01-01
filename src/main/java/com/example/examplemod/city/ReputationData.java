@@ -13,6 +13,7 @@ final class ReputationData extends SavedData {
     private static final Factory<ReputationData> FACTORY=new Factory<>(ReputationData::new,ReputationData::load,null);
     private static final DateTimeFormatter TIME=DateTimeFormatter.ofPattern("dd.MM HH:mm").withZone(WarCampaign.TIME_ZONE);
     private final Map<UUID,ReputationScore> scores=new HashMap<>();
+    final MilitaryStock stock=new MilitaryStock();
     // Sparse hourly playtime buckets. Players keep their activity when moving between cities.
     private final Map<UUID,Map<Long,Integer>> activity=new HashMap<>();
     record Pair(UUID attacker, UUID target) {}
@@ -89,7 +90,14 @@ final class ReputationData extends SavedData {
         score.log(TIME.format(Instant.ofEpochMilli(score.updated))+" "+cause.label+detail+" −"+points(applied));
     }
 
+    static void stockCharge(ReputationScore score,long count,double amount) {
+        if (count==0 && amount<=0) return;
+        double applied=score.charge(ReputationScore.Axis.PRODUCTION,amount,false);
+        score.log(TIME.format(Instant.ofEpochMilli(score.updated))+" Учёт запасов ×"+count+" −"+points(applied));
+    }
+
     @Override public CompoundTag save(CompoundTag tag,HolderLookup.Provider registries) {
+        tag.put("InitialStock",stock.save());
         var cities=new CompoundTag();
         scores.forEach((id,score)->cities.put(id.toString(),score.save()));
         tag.put("Cities",cities);
@@ -114,6 +122,7 @@ final class ReputationData extends SavedData {
 
     static ReputationData load(CompoundTag tag,HolderLookup.Provider registries) {
         var data=new ReputationData();
+        data.stock.load(tag.getCompound("InitialStock"));
         var cities=tag.getCompound("Cities");
         for (String id:cities.getAllKeys()) data.scores.put(UUID.fromString(id),ReputationScore.load(cities.getCompound(id)));
         var players=tag.getCompound("Activity");

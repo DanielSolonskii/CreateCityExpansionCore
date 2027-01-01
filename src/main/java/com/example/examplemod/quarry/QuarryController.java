@@ -93,6 +93,11 @@ public final class QuarryController extends HorizontalDirectionalBlock implement
         if(entity instanceof ServerPlayer player && level.getBlockEntity(pos) instanceof QuarryMachine machine)machine.bind(player);
     }
     protected ItemInteractionResult useItemOn(ItemStack stack,BlockState state,Level world,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit){
+        if(stack.getItem() instanceof com.example.examplemod.belt.ShelfConnector){
+            if(player instanceof ServerPlayer server)
+                QuarryLiftPlacement.place(server,anchor(state,pos),state.getValue(FACING),stack);
+            return ItemInteractionResult.sidedSuccess(world.isClientSide);
+        }
         if(hit.getDirection()!=state.getValue(FACING) || !QuarryRocks.contains(stack.getItem()))return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         if(player instanceof ServerPlayer p && world.getBlockEntity(anchor(state,pos)) instanceof QuarryMachine machine)machine.sample(p,stack);
         return ItemInteractionResult.sidedSuccess(world.isClientSide);

@@ -1,8 +1,39 @@
 import {useEffect,useState} from 'react';
+
+const limit=8*1024*1024;
+
 export default function NewsPhoto({id,proof}:{id:string;proof:string}){
- const [url,setUrl]=useState<string|null>(null);
- useEffect(()=>{const abort=new AbortController();let object:string|null=null,active=true;
- void fetch(`/api/mini-app/media/${encodeURIComponent(id)}`,{headers:{Authorization:`tma ${proof}`},credentials:'omit',cache:'no-store',redirect:'error',signal:abort.signal}).then(async r=>{if(!r.ok||!['image/jpeg','image/png'].includes(r.headers.get('content-type')??''))return;const blob=await r.blob();if(active&&blob.size<=8*1024*1024){object=URL.createObjectURL(blob);setUrl(object);}}).catch(()=>{});
- return()=>{active=false;abort.abort();if(object)URL.revokeObjectURL(object);};},[id,proof]);
- return url?<img style={{width:'100%',borderRadius:18,height:'auto'}} src={url} alt="Фото публикации RE:CREATED"/>:<p className="muted">Фото доступно в публикации бота; здесь оно появится после загрузки.</p>;
+  const [url,setUrl]=useState<string|null>(null);
+  const [failed,setFailed]=useState(false);
+  const [attempt,setAttempt]=useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),15000);
+    let object:string|undefined;
+    let active=true;
+    setUrl(null);
+    setFailed(false);
+    void fetch('/api/mini-app/media/'+encodeURIComponent(id),{
+      headers:{Authorization:'tma '+proof},credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal
+    }).then(async response=>{
+      const type=response.headers.get('content-type')?.split(';')[0];
+      if(!response.ok || (type!=='image/jpeg'&&type!=='image/png') || Number(response.headers.get('content-length'))>limit)throw Error();
+      const blob=await response.blob();
+      if(!active)return;
+      if(!blob.size||blob.size>limit)throw Error();
+      object=URL.createObjectURL(blob);
+      setUrl(object);
+    }).catch(()=>{if(active)setFailed(true);}).finally(()=>clearTimeout(timer));
+    return()=>{
+      active=false;
+      clearTimeout(timer);
+      controller.abort();
+      if(object)URL.revokeObjectURL(object);
+    };
+  },[id,proof,attempt]);
+  if(failed)return <div role="status" className="muted">Фото не загрузилось.
+    <button className="text-link" onClick={()=>setAttempt(a=>a+1)}>Загрузить ещё раз</button>
+  </div>;
+  return url?<img src={url} alt="Фото публикации RE:CREATED" onError={()=>setFailed(true)}/>
+    :<p className="muted" role="status">Загружаем фото…</p>;
 }

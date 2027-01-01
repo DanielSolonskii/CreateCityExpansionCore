@@ -93,7 +93,14 @@ public final class DiplomacyCheck {
         check(!site.allows(cities,worker,true) && economy.treasury(b.getId())==490,"ended without refund");
         send(a,offer(MANAGEMENT,0),"ok");
         p=find(MANAGEMENT);
-        send(b,order(p,SIGN),"ok");
+        UUID deputy=UUID.randomUUID();
+        b.addMember(deputy,CityMember.Role.ADMIN);
+        check(book.apply(cities,deputy,b,order(p,SIGN),"deputy",now).equals("ok")
+                && site.allows(cities,deputy,true),"deputy signs and manages the estate");
+        b.setMemberRole(deputy,CityMember.Role.RESIDENT);
+        check(!site.allows(cities,deputy,true)
+                && book.apply(cities,deputy,b,order(p,END),"former deputy",now).equals("permission"),
+                "demotion revokes treaty powers immediately");
         check(site.allows(cities,b.getOwner(),true) && !site.allows(cities,worker,true),"manager only");
         var grant=new Command(GRANT,p.id,p.revision,worker,null,null,0,0,"");
         send(a,grant,"permission");

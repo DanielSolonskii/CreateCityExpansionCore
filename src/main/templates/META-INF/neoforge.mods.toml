@@ -134,6 +134,14 @@ config="${mod_id}.powerbridge.mixins.json"
 #[features.${mod_id}]
 #openGLVersion="[3.2,)"
 
+# The render-only prop has no item. Load our empty loot table after the affected release.
+[[dependencies.${mod_id}]]
+    modId="create_sa"
+    type="optional"
+    versionRange="[0,)"
+    ordering="AFTER"
+    side="BOTH"
+
 [[dependencies.${mod_id}]]
     modId="farmersdelight"
     type="required"

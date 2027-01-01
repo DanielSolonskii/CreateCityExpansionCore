@@ -86,17 +86,42 @@ public class MayorService {
         var world=companion.worldProfile(p.id());
         requireLive("CURRENT".equals(world.cityState()));
         if(world.snapshot().cities().stream().anyMatch(c->member(c,p.id()))) return List.of();
-        var applied=new HashSet<>(db.queryForList("""
-            SELECT city FROM mayor_application WHERE server_id=? AND applicant=? AND resolved=FALSE AND created_at>=?
-            """,UUID.class,server,p.id(),clock.millis()-WEEK));
+        var applied=new HashSet<>(applied(p.id()));
         return world.snapshot().cities().stream().map(c->new Listing(c.id(),c.name(),applied.contains(c.id())))
                 .sorted(Comparator.comparing(Listing::name,String.CASE_INSENSITIVE_ORDER)).toList();
     }
 
+    @Transactional(readOnly=true)
+    public List<UUID> applied(UUID actor) {
+        return db.queryForList("""
+                SELECT DISTINCT city FROM mayor_application
+                WHERE server_id=? AND applicant=? AND resolved=FALSE AND created_at>=? ORDER BY city
+                """, UUID.class, server, actor, clock.millis()-WEEK);
+    }
+
     public void apply(long telegram, UUID city, String message) {
-        String text=MayorActions.clean(message,160,false);
         lock(db);
-        var p=player(telegram);
+        submitApplication(player(telegram), city, message, false);
+    }
+
+    public void applyToOpening(long telegram, UUID city, String message) {
+        lock(db);
+        submitApplication(player(telegram), city, message, true);
+    }
+
+    public boolean applyToOpening(UUID actor, UUID city) {
+        lock(db);
+        var applicant = db.query("""
+                SELECT m.minecraft_uuid,m.current_name FROM minecraft_identity m
+                JOIN platform_user u ON u.id=m.platform_user_id AND u.status='ACTIVE'
+                JOIN telegram_identity t ON t.platform_user_id=u.id WHERE m.minecraft_uuid=?
+                """, (r,i) -> new Player(r.getObject(1,UUID.class), r.getString(2)), actor)
+                .stream().findFirst().orElseThrow(() -> new AccountFailure(403, "ACCOUNT_UNAVAILABLE"));
+        return submitApplication(applicant, city, "Хочу присоединиться к городу", true);
+    }
+
+    private boolean submitApplication(Player p, UUID city, String message, boolean requireOpening) {
+        String text=MayorActions.clean(message,160,false);
         var world=companion.worldProfile(p.id());
         requireLive("CURRENT".equals(world.cityState()));
         var cities=world.snapshot().cities();
@@ -104,10 +129,12 @@ public class MayorService {
         var target=cities.stream().filter(c->city.equals(c.id())).findFirst()
                 .orElseThrow(()->new AccountFailure(404,"CITY_UNAVAILABLE"));
         long now=clock.millis();
+        if (requireOpening && target.opening(now, world.snapshot().observedAt()) == null)
+            throw new AccountFailure(404, "CITY_UNAVAILABLE");
         if(db.queryForObject("""
             SELECT COUNT(*) FROM mayor_application WHERE server_id=? AND city=? AND applicant=?
                 AND resolved=FALSE AND created_at>=?
-            """,Integer.class,server,city,p.id(),now-WEEK)>0) return;
+            """,Integer.class,server,city,p.id(),now-WEEK)>0) return false;
         if(db.queryForObject("SELECT COUNT(*) FROM mayor_application WHERE server_id=? AND applicant=? AND created_at>=?",
                 Integer.class,server,p.id(),now-86_400_000L)>=5) throw new AccountFailure(429,"RATE_LIMITED");
         var id=UUID.randomUUID();
@@ -115,6 +142,7 @@ public class MayorService {
                 id,server,city,p.id(),text,now);
         target.members().stream().filter(m->"OWNER".equals(m.role())).findFirst().ifPresent(m ->
                 notifications.application(target,m.minecraftUuid(),id,p.name()));
+        return true;
     }
 
     @Transactional(readOnly=true)
@@ -266,13 +294,49 @@ public class MayorService {
         long now=clock.millis();
         if(db.queryForObject("SELECT COUNT(*) FROM mayor_action WHERE id=?",Integer.class,request.request())>0)
             throw new AccountFailure(409,"REQUEST_CONFLICT");
+        checkActionLimit(actor, now);
+        var command=MayorActions.prepare(db,server,city,request,state.desk(),now);
+        return enqueue(a, telegram, request, fingerprint, command, now);
+    }
+
+    // This is the only command available to non-owners. Never accept a command kind or actor from the launcher.
+    public void recruit(long telegram, UUID city, String specialty) {
+        if (!"closed".equals(specialty) && (specialty == null || !CompanionService.Recruitment.SPECIALTIES.contains(specialty)))
+            throw MayorActions.invalid();
+        lock(db);
+        var a = access(telegram, city, false);
+        requireLive(a.current());
+        UUID actor = a.player().id();
+        if (!a.city().canRecruit(actor)) throw new AccountFailure(403, "MAYOR_ACCESS_DENIED");
+
+        var request = new MayorActions.Request(UUID.randomUUID(), "RECRUIT", Map.of("specialty", specialty));
+        String fingerprint = fingerprint(request);
+        long now = clock.millis();
+        var pending = db.query("""
+                SELECT actor,fingerprint FROM mayor_action WHERE server_id=? AND city=? AND kind='RECRUIT'
+                AND status='PENDING' AND created_at>=?
+                """, (r,i) -> actor.equals(r.getObject(1,UUID.class)) && fingerprint.equals(r.getString(2)),
+                server, city, now-ACTION_TTL);
+        if (!pending.isEmpty()) {
+            if (pending.getFirst()) return;
+            throw new AccountFailure(409, "MAYOR_STALE");
+        }
+        checkActionLimit(actor, now);
+        String label = "closed".equals(specialty) ? "Закрыть набор в город" : "Открыть набор в город";
+        enqueue(a, telegram, request, fingerprint, new MayorActions.Prepared(label, request.args()), now);
+    }
+
+    private void checkActionLimit(UUID actor, long now) {
         if(db.queryForObject("SELECT COUNT(*) FROM mayor_action WHERE actor=? AND created_at>=?",Integer.class,
                 actor,now-60_000L)>=10) throw new AccountFailure(429,"RATE_LIMITED");
-        var command=MayorActions.prepare(db,server,city,request,state.desk(),now);
+    }
+
+    private Entry enqueue(Access a, long telegram, MayorActions.Request request, String fingerprint,
+                          MayorActions.Prepared command, long now) {
         db.update("""
             INSERT INTO mayor_action(id,server_id,city,actor,telegram_id,author,kind,args,fingerprint,label,created_at,status)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,'PENDING')
-            """,request.request(),server,city,actor,telegram,a.player().name(),request.kind(),
+            """,request.request(),server,a.city().id(),a.player().id(),telegram,a.player().name(),request.kind(),
                 JSON.writeValueAsString(command.args()),fingerprint,command.label(),now);
         return new Entry(request.request(),request.kind(),command.label(),"PENDING",now);
     }

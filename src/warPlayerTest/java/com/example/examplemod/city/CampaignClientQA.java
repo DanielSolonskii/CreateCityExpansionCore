@@ -247,7 +247,6 @@ public final class CampaignClientQA {
             }
             if (failure!=null) throw failure;
             if (Util.getMillis()>deadline) throw new AssertionError("Timeout stage "+stage+" "+mc.screen);
-            if (mc.screen instanceof DailyRewardsScreen rewards) { rewards.onClose(); return; }
             ticks++;
             if (mc.getOverlay()!=null || frames<3 || ticks<8) return;
             switch(stage) {

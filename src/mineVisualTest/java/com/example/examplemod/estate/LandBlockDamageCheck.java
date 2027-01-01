@@ -6,17 +6,23 @@ import com.example.examplemod.territory.LandGuard;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.LevelBasedValue;
 import net.minecraft.world.item.enchantment.effects.ReplaceDisk;
 import net.minecraft.world.level.Explosion;
@@ -58,6 +64,7 @@ final class LandBlockDamageCheck {
         h.assertTrue(world.getBlockState(inside).is(Blocks.GLASS) && world.isEmptyBlock(outside),
                 "A blast must destroy only the unclaimed half of the wall");
 
+        checkEnchantmentIndustry(h, world, inside, outside);
         world.setBlock(inside, Blocks.CHEST.defaultBlockState(), 3);
         var chest = (Container) world.getBlockEntity(inside);
         chest.setItem(0, new ItemStack(Items.DIAMOND));
@@ -116,5 +123,49 @@ final class LandBlockDamageCheck {
         // Even the forced fallback must not carve an exit in the middle of an estate.
         h.assertTrue(world.getPortalForcer().createPortal(inside.east(25), Direction.Axis.X).isEmpty(),
                 "A portal from another dimension carved into the estate");
+    }
+
+    private static void checkEnchantmentIndustry(GameTestHelper h, ServerLevel world, BlockPos inside, BlockPos outside) {
+        var charged = BuiltInRegistries.BLOCK.getOptional(
+                ResourceLocation.parse("create_enchantment_industry:super_experience_block"));
+        try (var strike = LandEditScope.lightning(inside)) {
+            h.assertTrue(!world.setBlockAndUpdate(inside, Blocks.FIRE.defaultBlockState())
+                    && !world.destroyBlock(inside, false), "Lightning damaged protected glass");
+            if (charged.isEmpty()) return; // CEI is optional on the development server.
+            h.assertTrue(!world.setBlockAndUpdate(inside, charged.get().defaultBlockState()),
+                    "Lightning converted a non-experience block");
+        }
+        var experience = BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse("create:experience_block")).orElseThrow();
+        world.setBlockAndUpdate(inside, experience.defaultBlockState());
+        try (var strike = LandEditScope.lightning(outside)) {
+            h.assertTrue(!world.setBlockAndUpdate(inside, charged.get().defaultBlockState()),
+                    "Lightning charged across the claim boundary");
+        }
+        try (var blast = LandEditScope.destruction()) {
+            h.assertTrue(!world.setBlockAndUpdate(inside, charged.get().defaultBlockState()),
+                    "Other destructive effects inherited the lightning exception");
+        }
+        var bolt = new LightningBolt(EntityType.LIGHTNING_BOLT, world);
+        bolt.setPos(inside.getBottomCenter().add(0, 1, 0));
+        bolt.setVisualOnly(true);
+        bolt.getPersistentData().putBoolean("ExperienceCharge", true);
+        world.tickNonPassenger(bolt);
+        h.assertTrue(world.getBlockState(inside).is(charged.get()), "CEI failed to charge claimed experience");
+
+        // Verify effective rules after resource pack merging, without requiring CEI on the compile classpath.
+        var enchantments = world.registryAccess().registryOrThrow(Registries.ENCHANTMENT);
+        try {
+            var rules = Class.forName("plus.dragons.createenchantmentindustry.common.processing.EnchantmentProcessingRules");
+            for (var name : List.of("blazeEnchanterLevelExtension", "blazeForgerLevelExtension")) {
+                var extension = rules.getMethod(name, Holder.class);
+                for (var key : List.of(Enchantments.SHARPNESS, Enchantments.INFINITY, Enchantments.MENDING)) {
+                    int expected = key.equals(Enchantments.SHARPNESS) ? 3 : 0;
+                    int actual = (int) extension.invoke(null, enchantments.getHolderOrThrow(key));
+                    h.assertTrue(actual == expected, name + " returned " + actual + " for " + key.location());
+                }
+            }
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException("Cannot verify CEI enchantment limits", ex);
+        }
     }
 }

@@ -198,8 +198,12 @@ public final class MinimapClient {
    if(!wait)WarIntelArt.markers(g,panel,war.target(),com.example.examplemod.client.WarHud.intelligence(war),true,!s.reducedMotion);
   }
   FriendMinimapLayer.render(g,panel,layout);
-  float partial=event.getPartialTick().getGameTimeDeltaPartialTick(false);
-  float yaw=net.minecraft.util.Mth.rotLerp(partial,mc.player.yRotO,mc.player.getYRot());
+  // A mounted camera can rotate with the aircraft independently of the player's local yaw.
+  var camera=mc.gameRenderer.getMainCamera();
+  var forward=camera.getLookVector();
+  float yaw=forward.x()*forward.x()+forward.z()*forward.z()<1e-6f
+          ? camera.getYRot() : (float)Math.toDegrees(Math.atan2(-forward.x(),forward.z()));
+  if(mc.options.getCameraType().isMirrored())yaw+=180;
   MinimapInstrument.pointer(g,layout,yaw);
   g.disableScissor();
   MinimapInstrument.readout(g,layout,mc.font,mc.player.blockPosition(),panel.zoom());

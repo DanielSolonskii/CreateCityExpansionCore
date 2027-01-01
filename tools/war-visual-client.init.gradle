@@ -30,6 +30,13 @@ gradle.projectsEvaluated {
     def mods = p.tasks.register('prepareWarVisualClient', Copy) {
         notCompatibleWithConfigurationCache('Each QA run needs a fresh game directory and world')
         from(p.configurations.devRuntimeMods)
+        if (p.findProperty('artificeMods')) {
+            from(p.fileTree(p.property('artificeMods')) {
+                include 'irons_artifice*.jar', 'irons_lib*.jar', 'geckolib*.jar', 'curios-neoforge*.jar',
+                        'cbc_at*.jar', 'create_radar*.jar', 'sable-*.jar', 'create-aeronautics-bundled*.jar',
+                        'create_submarine*.jar', 'sodium-neoforge*.jar'
+            })
+        }
         from(p.file('libs/FarmersDelight-1.21.1-1.3.4.jar'))
         from(p.configurations.tfmgDevMod)
         from(p.file('libs/electroenergetics-1.21.1-1.1.2.jar'))

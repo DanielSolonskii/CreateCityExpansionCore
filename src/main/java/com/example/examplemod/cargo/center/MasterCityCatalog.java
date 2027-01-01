@@ -43,6 +43,9 @@ public final class MasterCityCatalog {
             ResourceLocation.parse("createcityexpansioncore:master_city/prohibited"));
     private static final TagKey<Item> EXTRAS = TagKey.create(Registries.ITEM,
             ResourceLocation.parse("createcityexpansioncore:master_city/extra_blocks"));
+    // Keep resources earned through gameplay off the city shelf without blocking player-owned offers.
+    private static final TagKey<Item> NOT_FOR_SALE = TagKey.create(Registries.ITEM,
+            ResourceLocation.parse("createcityexpansioncore:master_city/not_for_sale"));
     private static final TagKey<Block> DENIED_BLOCKS = TagKey.create(Registries.BLOCK, DENIED.location());
     private static final Set<String> TECHNICAL = Set.of(
             "minecraft:barrier", "minecraft:bedrock", "minecraft:light", "minecraft:structure_void",
@@ -159,7 +162,7 @@ public final class MasterCityCatalog {
             String result;
             if (item == Items.AIR) result = "no_item";
             else if (!block.isEnabled(features) || !item.isEnabled(features)) result = "disabled";
-            else if (technical(key) || block.defaultBlockState().is(DENIED_BLOCKS) || prohibited(new ItemStack(item)))
+            else if (technical(key) || block.defaultBlockState().is(DENIED_BLOCKS) || !forSale(new ItemStack(item)))
                 result = "prohibited";
             else {
                 result = BuiltInRegistries.ITEM.getKey(item).toString();
@@ -175,7 +178,7 @@ public final class MasterCityCatalog {
             if (!item.isEnabled(features) || aliases.containsKey(item)) continue;
             ItemStack stack = new ItemStack(item);
             if (item instanceof BlockItem bi ? bi.getBlock().isEnabled(features) : stack.is(EXTRAS)) {
-                if (!prohibited(stack)) products.put(BuiltInRegistries.ITEM.getKey(item).toString(), item);
+                if (forSale(stack)) products.put(BuiltInRegistries.ITEM.getKey(item).toString(), item);
             }
         }
         var rates = MasterCityPricing.calculate(server, products);
@@ -195,6 +198,10 @@ public final class MasterCityCatalog {
         LOG.info("Моржеград: {} товаров, {} блоков в реестре, {} цен по рецептам",
                 entries.size(), coverage.size(), rates.values().stream().filter(p -> p.source().startsWith("recipe ")).count());
         return new Index(List.copyOf(entries.values()), Map.copyOf(entries), Collections.unmodifiableMap(coverage), rates);
+    }
+
+    private static boolean forSale(ItemStack stack) {
+        return !stack.is(NOT_FOR_SALE) && !prohibited(stack);
     }
 
     private static Item placementItem(Block block, ResourceLocation key) {

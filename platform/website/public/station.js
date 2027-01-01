@@ -14,6 +14,7 @@
       const posts = (await response.json())
         .filter(p => p && typeof p.title === 'string' && typeof p.body === 'string' && Number.isFinite(Date.parse(p.publishedAt)))
         .sort((a,b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0,3);
+      if (posts.length) document.dispatchEvent(new CustomEvent('news-feature', {detail:posts[0]}));
       panel.replaceChildren();
       if (!posts.length) panel.textContent = 'Публикаций пока нет.';
       for (const post of posts) {

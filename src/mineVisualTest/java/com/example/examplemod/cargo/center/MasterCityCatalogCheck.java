@@ -5,6 +5,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
@@ -45,9 +46,23 @@ public final class MasterCityCatalogCheck {
         });
         for (String id : List.of("minecraft:stone", "minecraft:oak_door", "minecraft:oak_sign", "minecraft:torch",
                 "minecraft:water_bucket", "minecraft:powder_snow_bucket", "minecraft:red_bed", "minecraft:diamond_block",
-                "minecraft:budding_amethyst", "create:shaft", "create:track", "create:belt_connector", "create:copper_backtank",
+                "minecraft:amethyst_shard", "minecraft:lapis_lazuli", "minecraft:redstone", "minecraft:quartz",
+                "create:shaft", "create:track", "create:belt_connector", "create:copper_backtank",
                 "create:chocolate_bucket", "create:honey_bucket", "createcityexpansioncore:cargo_router",
                 "createcityexpansioncore:city_pylon")) require(ids.contains(id), "missing " + id);
+        var excluded = new HashSet<String>();
+        excluded.add("tfmg:oil_deposit");
+        for (String mineral : List.of("amethyst", "quartz", "lapis", "redstone")) {
+            String mod = mineral.equals("amethyst") ? "minecraft:" : "createcityexpansioncore:";
+            excluded.add(mod + "budding_" + mineral);
+            excluded.add(mod + mineral + "_cluster");
+            for (String stage : List.of("small", "medium", "large")) excluded.add(mod + stage + "_" + mineral + "_bud");
+        }
+        for (String id : excluded) {
+            require(!ids.contains(id) && MasterCityCatalog.find(server, id) == null, "store still offers " + id);
+            if (coverage.containsKey(id)) require("prohibited".equals(coverage.get(id)), "wrong exclusion " + id);
+        }
+        require(!MasterCityCatalog.prohibited(new ItemStack(Items.BUDDING_AMETHYST)), "player trade blocked");
         for (String id : List.of("minecraft:bedrock", "minecraft:barrier", "minecraft:command_block", "minecraft:light",
                 "minecraft:elytra", "minecraft:shulker_box", "minecraft:red_shulker_box", "minecraft:spawner",
                 "create:creative_motor", "create:creative_fluid_tank", "create:creative_crate", "create:handheld_worldshaper",
@@ -77,10 +92,49 @@ public final class MasterCityCatalogCheck {
         require(MasterCityCatalog.find(server,"minecraft:iron_ingot").matches("железный слиток"), "ingot search");
         require(MasterCityCatalog.find(server,"create:cardboard").basePrice() < 20, "cardboard fallback");
         require(MasterCityCatalog.find(server,"minecraft:damaged_anvil").basePrice() > 100, "anvil too cheap");
+        recipePrices(server);
         procurement(server);
         System.out.println("MASTER_CATALOG_CHECK blocks=" + coverage.size() + " products=" + catalog.size()
                 + " prohibited=" + coverage.values().stream().filter("prohibited"::equals).count()
                 + " no_item=" + coverage.values().stream().filter("no_item"::equals).count());
+    }
+
+    private static long price(MinecraftServer server, String id) {
+        var product = MasterCityCatalog.find(server, id);
+        require(product != null, "missing " + id);
+        return product.basePrice();
+    }
+
+    private static void recipePrices(MinecraftServer server) {
+        long mushroom = price(server, "minecraft:red_mushroom");
+        require(mushroom == 3 && price(server, "minecraft:brown_mushroom") == mushroom, "mushroom price");
+        long sheet = price(server, "create:iron_sheet");
+        require(sheet == 11, "pressing");
+        long beam = price(server, "createcityexpansioncore:structural_beam");
+        require(price(server, "createcityexpansioncore:rail_profile") == Math.ceilDiv(beam * 110, 200), "batch yield");
+        long belt = price(server, "create:belt_connector") + 4 * price(server, "tfmg:heavy_plate");
+        require(price(server, "createcityexpansioncore:shelf_belt") == Math.ceilDiv(belt * 140, 100), "assembly loops");
+        require(price(server, "create:sturdy_sheet") == Math.ceilDiv((price(server, "create:powdered_obsidian") + 5) * 110, 100),
+                "half bucket of lava");
+        require(price(server, "createbigcannons:steel_cannon_chamber") > price(server, "createbigcannons:steel_cannon_barrel"),
+                "cannon layer costs");
+        for (var color : DyeColor.values()) {
+            require(price(server, "create:" + color.getName() + "_toolbox") == price(server, "create:brown_toolbox"),
+                    "toolbox colour discount");
+        }
+        if (BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse("simulated:red_portable_engine"))) {
+            long assembly = Math.ceilDiv(sheet * 180 * 2, 100); // Eight loops at 50% success.
+            long engine = Math.ceilDiv((price(server, "minecraft:blast_furnace") + sheet + assembly) * 110, 100);
+            for (var color : DyeColor.values())
+                require(price(server, "simulated:" + color.getName() + "_portable_engine") == engine, "engine " + color);
+        }
+        if (BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse("travelersbackpack:warden"))) {
+            long copy = Math.ceilDiv((7 * price(server, "minecraft:diamond") + price(server, "minecraft:cobbled_deepslate")) * 110, 100);
+            long warden = price(server, "travelersbackpack:standard") + 7 * 120 + copy;
+            require(price(server, "travelersbackpack:warden") == Math.ceilDiv(warden * 110, 100), "template duplication");
+            require(price(server, "travelersbackpack:netherite") > price(server, "travelersbackpack:diamond")
+                    + price(server, "minecraft:netherite_ingot"), "smithing upgrade");
+        }
     }
 
     private static void procurement(MinecraftServer server) {
@@ -125,9 +179,15 @@ public final class MasterCityCatalogCheck {
         line.putString("Id","minecraft:stone");
         line.putLong("Price",9999);
         cart.add(line);
+        for (String id : List.of("tfmg:oil_deposit", "minecraft:budding_amethyst", "createcityexpansioncore:quartz_cluster")) {
+            var stale = new CompoundTag();
+            stale.putString("Id", id);
+            cart.add(stale);
+        }
         q.put("Cart",cart);
         var response = new CompoundTag();
         MasterStorePrices.list(server,b,q,response);
+        require(response.getList("CartPrices",10).size() == 1, "price returned for excluded product");
         require(response.getInt("Total")==1 && response.getList("Rows",10).getCompound(0).getUUID("Contract").equals(contract.id()),
                 "wrong procurement filter");
         require(response.getCompound("ProductRow").getLong("Price")==10

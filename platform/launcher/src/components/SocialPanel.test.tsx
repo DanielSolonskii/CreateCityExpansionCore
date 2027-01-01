@@ -23,7 +23,7 @@ it("accepts only the selected request at the displayed revision", async () => {
   invoke.mockResolvedValueOnce(view).mockResolvedValueOnce(null).mockResolvedValue({...view,pending:true});
   render(<Panel/>);
   fireEvent.click(await screen.findByText("Принять"));
-  await screen.findByText("Синхронизация…");
+  await screen.findByText("Обновляем список…");
   expect(invoke).toHaveBeenCalledWith("social_action",{owner:"me",kind:"ACCEPT",target:"peer",revision:7});
 });
 
@@ -49,7 +49,7 @@ it("distinguishes a first request from a failed response, including malformed ev
   let finish!: (result: unknown) => void;
   invoke.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   render(<Panel/>);
-  expect(screen.getByText("Получаем данные с сервера…")).toBeTruthy();
+  expect(screen.getByText("Загружаем друзей и уведомления…")).toBeTruthy();
   finish({ ...view, snapshot: { ...view.snapshot, events: [null] } });
   await screen.findByText(/Не удалось получить список друзей/);
   expect(screen.queryByText("Alice")).toBeNull();

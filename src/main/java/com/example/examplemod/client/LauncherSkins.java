@@ -19,6 +19,7 @@ public final class LauncherSkins {
 
     public static void receive(Skin skin) {
         var textures=Minecraft.getInstance().getTextureManager();
+        MenuProfile.rememberSkin(skin);
         var old=skins.remove(skin.player());
         if (old!=null) textures.release(old.texture());
         if (skin.pixels()==null || skins.size()>=256) return;

@@ -72,6 +72,9 @@ public final class CityClaimRecoveryCheck {
                 "bound mine left behind");
         require(m.removeProject(city, mine.projectId()) != null, "remove mine");
         require(m.checkRelocation(city, A, next, p -> true).isEmpty(), "valid move");
+        UUID deputy = UUID.randomUUID();
+        city.addMember(deputy, CityMember.Role.ADMIN);
+        require(m.checkRelocation(city, deputy, next, p -> true).isEmpty(), "deputy preview");
         var plan = CityRelocation.Plan.ticket(city, next);
         m.beginRelocation(city, plan);
         require(!city.isPylonActive() && m.getClaimOwner(old) == city && m.getClaimOwner(side) == city
@@ -120,8 +123,13 @@ public final class CityClaimRecoveryCheck {
         require(m.estates().reserve(port, A) == EstateManager.Reservation.OK, "independent estate");
         m = CityManager.load(m.save(new CompoundTag(), null), null);
         city = m.getCity(id);
-        require(m.placeRelocation(city, A, current.token(), dimension, target, p -> true, true).isEmpty()
-                && m.isDirty() && city.getPylonPos().equals(target) && city.isPylonActive(), "commit after restart");
+        city.setMemberRole(deputy, CityMember.Role.RESIDENT);
+        require(!m.placeRelocation(city, deputy, current.token(), dimension, target, p -> true, true).isEmpty(),
+                "demotion blocks placement with a valid ticket");
+        city.setMemberRole(deputy, CityMember.Role.ADMIN);
+        require(m.placeRelocation(city, deputy, current.token(), dimension, target, p -> true, true).isEmpty()
+                && city.isOwner(A) && m.isDirty() && city.getPylonPos().equals(target) && city.isPylonActive(),
+                "deputy commits after restart without changing owner");
         m = CityManager.load(m.save(new CompoundTag(), null), null);
         city = m.getCity(id);
         require(m.isPlotFree(old) && m.isPlotFree(side) && m.getClaimOwner(next) == city

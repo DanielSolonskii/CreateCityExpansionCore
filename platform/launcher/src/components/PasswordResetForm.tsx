@@ -1,7 +1,7 @@
 import { KeyRound, LockKeyhole, UserRound } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { QRCodeSVG } from "qrcode.react";
-import { accountApi, errorMessage, openTelegram, type PasswordReset } from "../services/accountApi";
+import { TelegramPrompt } from "./TelegramPrompt";
+import { accountApi, errorMessage, passwordIssue, validResetCode, type PasswordReset } from "../services/accountApi";
 
 export function PasswordResetForm({ initialUsername, onBack, onComplete }: {
   initialUsername: string;
@@ -16,6 +16,9 @@ export function PasswordResetForm({ initialUsername, onBack, onComplete }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const active = useRef<AbortController | null>(null);
+  const codeInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const repeatInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => active.current?.abort(), []);
 
@@ -23,9 +26,23 @@ export function PasswordResetForm({ initialUsername, onBack, onComplete }: {
     event.preventDefault();
     if (active.current) return;
     setError("");
-    if (reset && password !== confirmation) {
-      setError("Пароли не совпадают.");
-      return;
+    if (reset) {
+      if (!validResetCode(code)) {
+        setError("Проверьте код из Telegram. В нём 10 знаков, дефис можно пропустить.");
+        codeInput.current?.focus();
+        return;
+      }
+      const problem = passwordIssue(password);
+      if (problem) {
+        setError(problem);
+        passwordInput.current?.focus();
+        return;
+      }
+      if (password !== confirmation) {
+        setError("Пароли не совпадают.");
+        repeatInput.current?.focus();
+        return;
+      }
     }
     const controller = new AbortController();
     active.current = controller;
@@ -52,31 +69,23 @@ export function PasswordResetForm({ initialUsername, onBack, onComplete }: {
 
   return <>
     <h2>Восстановление пароля</h2>
-    <p>{reset ? "Отсканируйте QR или откройте бота из привязанного Telegram. Нажмите «Старт» и введите код в лаунчере."
-      : "Введите логин. Для восстановления понадобится Telegram, привязанный к аккаунту."}</p>
-    {reset && <>
-      <div className="phone-verification-qr"><QRCodeSVG value={reset.telegramDeepLink} size={128} role="img" aria-label="QR-код восстановления пароля" /></div>
-      <small>Запрос действует до {new Date(reset.expiresAt).toLocaleTimeString()}.</small>
-      <button className="auth-switch" type="button"
-      onClick={() => void openTelegram(reset.telegramDeepLink).catch(() => setError("Не удалось открыть Telegram. Повторите попытку."))}>
-      <strong>Открыть Telegram</strong>
-      </button>
-    </>}
-    <form onSubmit={submit}>
+    {reset ? <TelegramPrompt link={reset.telegramDeepLink} resetExpiresAt={reset.expiresAt} />
+      : <p>Введите логин. Вам понадобится тот же Telegram, что и при регистрации.</p>}
+    <form onSubmit={submit} onInput={() => setError("")}>
       {!reset ? <label><span>Логин</span><div><UserRound size={17} />
-        <input autoFocus autoComplete="username" value={username} disabled={busy}
+        <input autoFocus autoComplete="username" spellCheck={false} value={username} disabled={busy}
           onChange={(event) => setUsername(event.target.value)} required />
       </div></label> : <>
         <label><span>Код из Telegram</span><div><KeyRound size={17} />
-          <input autoFocus autoComplete="one-time-code" spellCheck={false} maxLength={11} value={code}
+          <input ref={codeInput} autoFocus autoComplete="one-time-code" spellCheck={false} value={code}
             onChange={(event) => setCode(event.target.value)} disabled={busy} required />
         </div></label>
         <label><span>Новый пароль</span><div><LockKeyhole size={17} />
-          <input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)}
+          <input ref={passwordInput} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)}
             placeholder="Минимум 12 символов" disabled={busy} required />
         </div></label>
         <label><span>Повторите новый пароль</span><div><LockKeyhole size={17} />
-          <input type="password" autoComplete="new-password" value={confirmation}
+          <input ref={repeatInput} type="password" autoComplete="new-password" value={confirmation}
             onChange={(event) => setConfirmation(event.target.value)} disabled={busy} required />
         </div></label>
       </>}
@@ -85,9 +94,11 @@ export function PasswordResetForm({ initialUsername, onBack, onComplete }: {
         {busy ? "Подождите…" : reset ? "Сохранить новый пароль" : "Продолжить"}
       </button>
     </form>
-    {reset && <button type="button" className="auth-switch" disabled={busy} onClick={() => {
-      setReset(null); setCode(""); setPassword(""); setConfirmation(""); setError("");
-    }}>Начать заново</button>}
-    <button type="button" className="auth-switch" onClick={onBack}>Вернуться ко входу</button>
+    <div className="reset-actions">
+      {reset && <button type="button" className="auth-switch" disabled={busy} onClick={() => {
+        setReset(null); setCode(""); setPassword(""); setConfirmation(""); setError("");
+      }}>Начать заново</button>}
+      <button type="button" className="auth-switch" onClick={onBack}>Вернуться ко входу</button>
+    </div>
   </>;
 }

@@ -14,8 +14,22 @@ import java.util.*;
 /** Public identity and member-only council/chat are deliberately different projections. No bridge/outbox. */
 public final class AllianceService {
     private AllianceService(){}
+    public static AllianceBook.CityRef cityRef(City city) {
+        var members = new HashSet<UUID>();
+        var administrators = new HashSet<UUID>();
+        members.add(city.getOwner());
+        administrators.add(city.getOwner());
+        for (var member : city.getPrimaryMembers()) {
+            members.add(member.getPlayerId());
+            if (member.isAdmin()) administrators.add(member.getPlayerId());
+        }
+        return new AllianceBook.CityRef(city.getId(), city.getName(), city.getOwner(), members, administrators);
+    }
+
     public static Map<UUID,AllianceBook.CityRef> directory(CityManager manager){
-        var out=new LinkedHashMap<UUID,AllianceBook.CityRef>();for(var c:manager.getCities()){var members=new HashSet<UUID>();for(var m:c.getPrimaryMembers())members.add(m.getPlayerId());members.add(c.getOwner());out.put(c.getId(),new AllianceBook.CityRef(c.getId(),c.getName(),c.getOwner(),members));}return out;
+        var out = new LinkedHashMap<UUID,AllianceBook.CityRef>();
+        for (var city : manager.getCities()) out.put(city.getId(), cityRef(city));
+        return out;
     }
     public static boolean mayReadPrivate(AllianceBook.Alliance alliance,AllianceBook.CityRef own,UUID actor){return alliance!=null&&own!=null&&own.members().contains(actor)&&alliance.cities.contains(own.id());}
     public static CompoundTag summary(AllianceBook.Alliance a,Map<UUID,AllianceBook.CityRef> cities){
@@ -52,7 +66,7 @@ public final class AllianceService {
                                    EconomyManager economy) {
         if (!selected.founded) return;
         out.putBoolean("LeaderRole", actor.equals(selected.leader) && own.id().equals(selected.leaderCity));
-        if (own.owner().equals(actor)) out.putLong("CityBalance", economy.treasury(own.id()));
+        if (own.isAdmin(actor)) out.putLong("CityBalance", economy.treasury(own.id()));
         StateTreasuries funds = economy.states();
         out.putLong("Balance", funds.balance(selected.id));
         out.putLong("DefenceHold",funds.reserved(selected.id));
@@ -104,8 +118,10 @@ public final class AllianceService {
             Map<UUID, AllianceBook.CityRef> cities, AllianceBook.Proposal proposal) {
         for (UUID id : proposal.electorate) {
             var city = cities.get(id);
-            if (city != null && state.cities.contains(id))
-                recipients.add(proposal.mayors() ? city.owner() : book.representative(state,city));
+            if (city == null || !state.cities.contains(id)) continue;
+            UUID seat = book.representative(state,city);
+            if (proposal.mayors() || seat.equals(city.owner())) recipients.addAll(city.administrators());
+            else recipients.add(seat);
         }
     }
 
@@ -182,14 +198,18 @@ public final class AllianceService {
         }
         if(mutation&&Set.of("ok","proposed","voted","sent").contains(result)&&prior!=null){
             var inbox=com.example.examplemod.community.CommunityInbox.get(server);
-            for(UUID city:prior.invitations.keySet())if(!oldInvites.contains(city)&&cities.containsKey(city))inbox.add(cities.get(city).owner(),c.request(),"alliance_invite",p.getUUID(),null,prior.id,prior.name,now);
+            for (UUID city : prior.invitations.keySet()) {
+                if (oldInvites.contains(city) || !cities.containsKey(city)) continue;
+                for (UUID recipient : cities.get(city).administrators())
+                    inbox.add(recipient,c.request(),"alliance_invite",p.getUUID(),null,prior.id,prior.name,now);
+            }
             boolean newVote=prior.proposals.keySet().stream().anyMatch(id->!oldProposals.containsKey(id));
             for (UUID recipient : ballotRecipients(book,prior,cities,oldProposals))
                 inbox.add(recipient,c.request(),newVote?"council_proposal":"council_closed",p.getUUID(),null,prior.id,prior.name,now);
             if(result.equals("sent"))for(UUID city:prior.cities){var ref=cities.get(city);if(ref!=null)for(UUID member:ref.members())if(!member.equals(p.getUUID()))inbox.add(member,c.request(),"alliance_message",p.getUUID(),null,prior.id,prior.name,now);}
         }
         out.putString("Result",result);out.putString("Action",c.action().name());
-        if(own!=null){out.putUUID("OwnCity",own.id());out.putBoolean("Owner",own.owner().equals(p.getUUID()));out.putString("OwnCityName",own.name());var ownAlliance=book.city(own.id());if(ownAlliance!=null){out.putUUID("OwnAlliance",ownAlliance.id);out.put("OwnSummary",summary(server,ownAlliance,cities));}}
+        if(own!=null){out.putUUID("OwnCity",own.id());out.putBoolean("Owner",own.isAdmin(p.getUUID()));out.putString("OwnCityName",own.name());var ownAlliance=book.city(own.id());if(ownAlliance!=null){out.putUUID("OwnAlliance",ownAlliance.id);out.put("OwnSummary",summary(server,ownAlliance,cities));}}
         var selected=c.alliance()==null?null:book.get(c.alliance());
         if(c.action()==AllianceBook.Action.CREATE&&own!=null)selected=book.city(own.id());
         if(c.action()==AllianceBook.Action.PLAYER){var target=c.target()==null?null:manager.getMemberCity(c.target());selected=target==null?null:book.city(target.getId());if(c.target()!=null)out.putUUID("Player",c.target());}
@@ -249,7 +269,7 @@ public final class AllianceService {
                 }
                 var invites=new ListTag();selected.invitations.forEach((id,expiry)->{var t=new CompoundTag();t.putUUID("Id",id);t.putString("Name",cities.get(id).name());t.putLong("Expires",expiry);invites.add(t);});out.put("Outgoing",invites);
                 int total=selected.chat.size(),page=Math.min(request.chatPage(),Math.max(0,(total-1)/40));out.putInt("ChatPage",page);out.putInt("ChatTotal",total);var messages=new ListTag();for(int i=Math.max(0,total-(page+1)*40);i<total-page*40;i++){var m=selected.chat.get(i);var t=new CompoundTag();t.putUUID("Id",m.id());t.putUUID("Author",m.author());t.putString("Name",PlayerNames.historical(server,m.author(),m.name()));t.putString("CityName",cities.containsKey(m.city())?cities.get(m.city()).name():"");t.putString("Text",m.text());t.putLong("Time",m.time());m.reactions().writeSummary(t,p.getUUID());messages.add(t);}out.put("Chat",messages);
-                if(own.owner().equals(p.getUUID())){var representatives=new ListTag();for(UUID id:own.members()){var t=new CompoundTag();t.putUUID("Id",id);t.putString("Name",PlayerNames.name(server,id));representatives.add(t);if(representatives.size()==64)break;}out.put("Representatives",representatives);}
+                if(own.isAdmin(p.getUUID())){var representatives=new ListTag();for(UUID id:own.members()){var t=new CompoundTag();t.putUUID("Id",id);t.putString("Name",PlayerNames.name(server,id));representatives.add(t);if(representatives.size()==64)break;}out.put("Representatives",representatives);}
             }
         }
         var incoming=new ListTag();if(own!=null)for(var a:book.all())if(a.invitations.containsKey(own.id())){incoming.add(summary(a,cities));if(incoming.size()==32)break;}out.put("Incoming",incoming);

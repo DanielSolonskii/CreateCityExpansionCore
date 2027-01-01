@@ -1,0 +1,134 @@
+#root .world-overview .starter-ticket {
+  display: grid;
+  grid-template-columns: 25% 1fr auto;
+  padding: 0;
+  gap: clamp(9px, 1vw, 16px);
+  overflow: clip;
+  background: #373023;
+  color: var(--ccec-text);
+  box-shadow: inset 0 0 0 1px #685839;
+}
+.world-overview .starter-ticket::before { display: none; }
+#root .starter-ticket:enabled:hover {
+  background: var(--ccec-selected);
+  box-shadow: inset 0 0 0 1px var(--ccec-accent);
+}
+.starter-ticket img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  object-position: 70% center;
+  image-rendering: pixelated;
+}
+.starter-ticket__copy { display: grid; gap: 5px; padding-block: 10px; }
+.starter-ticket__copy strong { font-size: clamp(16px, 1.48vw, 20px); line-height: 1.25; }
+.starter-ticket__copy small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ccec-accent);
+  font-size: 15px;
+  line-height: 1.25;
+}
+.starter-ticket__stub {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  padding-inline: clamp(6px, .9vw, 14px);
+  border-left: 2px dashed #7e6a46;
+  color: var(--ccec-accent);
+}
+.starter-ticket__stub::before, .starter-ticket__stub::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  position: absolute;
+  right: calc(clamp(6px, .9vw, 14px) * 2 + 15px);
+  border-radius: 50%;
+  background: var(--ccec-surface);
+}
+.starter-ticket__stub::before { top: -6px; }
+.starter-ticket__stub::after { bottom: -6px; }
+.starter-shade {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #100e0bbd;
+  z-index: 110;
+}
+.starter-dialog {
+  width: min(940px, 94vw);
+  max-height: 94vh;
+  overflow-y: auto;
+  color: var(--ccec-text);
+  border: 1px solid #6f614b;
+  background: var(--ccec-surface);
+  box-shadow: 0 26px 72px #0008;
+  border-radius: 9px;
+  padding: 26px;
+}
+.starter-dialog :is(header, footer), .starter-passenger, .starter-key {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.starter-dialog :is(header, footer) { justify-content: space-between; }
+.starter-dialog header { align-items: flex-start; }
+.starter-passenger { color: var(--ccec-accent); font-size: 16px; }
+.starter-dialog h2 { margin: 10px 0 22px; font-size: 32px; line-height: 1.15; }
+.starter-dialog :is(header, footer) button {
+  color: var(--ccec-text);
+  border: 1px solid var(--ccec-edge);
+  background: var(--ccec-raised);
+  border-radius: 5px;
+  padding: 10px 14px;
+  font-size: 16px;
+}
+.starter-dialog header button { display: grid; place-items: center; padding: 8px; }
+.starter-dialog :is(header, footer) button:hover { border-color: var(--ccec-accent); }
+.starter-destinations {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.starter-destinations button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  border: 1px solid var(--ccec-edge);
+  border-radius: 6px;
+  color: var(--ccec-text);
+  background: var(--ccec-inset);
+}
+.starter-destinations button:is(:hover, [aria-pressed=true]) {
+  border-color: var(--ccec-accent);
+}
+.starter-destinations button[aria-pressed=true] { background: var(--ccec-selected); }
+.starter-destinations img { width: 100%; aspect-ratio: 320 / 144; image-rendering: pixelated; }
+.starter-destinations strong { margin: 18px 16px 8px; font-size: 19px; line-height: 1.25; }
+#root .starter-dialog .starter-hint, #root .starter-dialog footer > span {
+  color: var(--ccec-muted);
+  font: 500 14px/1.5 Manrope, sans-serif;
+}
+.starter-hint { margin: 0 16px 18px; }
+.starter-key {
+  color: var(--ccec-accent);
+  margin: auto 16px 0;
+  padding-block: 13px;
+  border-top: 1px dashed #6a5942;
+  font-size: 15px;
+}
+.starter-key > span { display: flex; align-items: center; gap: 5px; margin-left: auto; }
+:is(.starter-ticket, .starter-key) kbd {
+  color: #281e0e;
+  background: #ffda96;
+  border-bottom: 3px solid #bc894e;
+  border-radius: 4px;
+  padding: 3px 6px;
+  line-height: 1;
+}
+.starter-dialog footer { margin-top: 22px; }

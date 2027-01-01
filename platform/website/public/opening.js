@@ -11,12 +11,19 @@ for (const installer of hero.querySelectorAll('#launcher a')) {
 for (const link of document.querySelectorAll('[data-play]')) {
   link.setAttribute('aria-haspopup', 'dialog');
   link.addEventListener('click', event => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (link.href && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
     event.preventDefault();
+    const register = instructions.querySelector('button.signup-link:not([hidden])');
+    if (link.dataset.play === 'signup' && register) {
+      register.click();
+      return;
+    }
     instructions.showModal();
     instructions.scrollTop = 0;
   });
 }
+hero.querySelector('#launcher .signup-unavailable').hidden = true;
+hero.querySelector('#launcher [data-play]').hidden = false;
 instructions.querySelector('.start-close').addEventListener('click', () => instructions.close());
 
 const copyLauncher = instructions.querySelector('.copy-launcher');
@@ -43,9 +50,19 @@ if (typeof navigator.clipboard?.writeText === 'function') {
 }
 
 const signup = document.getElementById('signup');
+signup.querySelector('.existing-account').addEventListener('click', () => instructions.close());
 signup.addEventListener('signup-complete', () => {
-  instructions.querySelector('.account-step').hidden = true;
-  instructions.querySelector('.account-ready').hidden = false;
+  instructions.querySelector('.account-step').closest('li').hidden = true;
   instructions.querySelector('.platform-note').hidden = true;
-  if (instructions.open) downloads.querySelector('a')?.focus();
+  const heading = instructions.querySelector('h2');
+  heading.classList.add('account-ready');
+  heading.textContent = 'Аккаунт подтверждён ✓';
+  hero.querySelector('#launcher [data-play]').hidden = true;
+  // A late response after dismissal must not reopen the guide.
+  if (signup.open) {
+    signup.close();
+    if (!instructions.open) instructions.showModal();
+    heading.focus();
+    instructions.scrollTop = 0;
+  }
 });

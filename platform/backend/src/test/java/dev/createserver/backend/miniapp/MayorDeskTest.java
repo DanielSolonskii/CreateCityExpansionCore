@@ -1,11 +1,14 @@
 package dev.createserver.backend.miniapp;
 
 import dev.createserver.backend.account.AccountFailure;
+import dev.createserver.backend.account.Secrets;
 import java.net.URI;
 import java.net.http.*;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.JsonNode;
@@ -79,6 +82,58 @@ class MayorDeskTest extends MiniAppContract {
         assertThat(exchange.exchange(batch(null)).watch()).isEqualTo(new MayorExchange.Watch(city,mc));
         exchange.exchange(batch(capture(false)));
         assertThat(service.desk(telegram,city).current()).isTrue();
+    }
+
+    @ParameterizedTest @ValueSource(booleans = {true, false})
+    void gameAndLauncherShareOneApplicationAndOnlyTheGameCanSubmitAnActor(boolean launcherFirst) throws Exception {
+        String endpoint = "/api/internal/game/city-application";
+        String header = "X-Game-Service-Secret", secret = "game-test-only-independent-secret-at-least-32";
+        var application = new GameCityApplicationController.Request("mini-test", peer, city);
+        assertThat(post(endpoint, application, "Authorization", "tma " + proof(applicant)).statusCode()).isEqualTo(401);
+        assertThat(post(endpoint, application, header, "telegram-test-only-independent-secret-at-least-32")
+                .statusCode()).isEqualTo(401);
+        var foreign = new GameCityApplicationController.Request("other", peer, city);
+        assertThat(post(endpoint, foreign, header, secret).statusCode()).isEqualTo(403);
+        assertThat(post(endpoint, application, header, secret).body()).isEqualTo("{\"result\":\"closed\"}");
+
+        var listing = new CompanionService.Recruitment("build", System.currentTimeMillis() + 60_000, mc);
+        var town = new CompanionService.City(city, "Ладога", 3, 5, 1200,
+                List.of(new CompanionService.Member(mc, "OWNER")), null, listing);
+        observed = Math.max(System.currentTimeMillis(), observed + 2);
+        var update = new CompanionService.Snapshot("mini-test", boot, Instant.ofEpochMilli(observed), List.of(town), List.of());
+        assertThat(post("/api/internal/game/companion", update, header, secret).statusCode()).isEqualTo(200);
+        var ownerRequest = new GameCityApplicationController.Request("mini-test", mc, city);
+        assertThat(post(endpoint, ownerRequest, header, secret).body()).isEqualTo("{\"result\":\"membership\"}");
+        db.update("UPDATE platform_user SET status='DISABLED' WHERE id=?", other);
+        assertThat(post(endpoint, application, header, secret).body()).isEqualTo("{\"result\":\"unavailable\"}");
+        db.update("UPDATE platform_user SET status='ACTIVE' WHERE id=?", other);
+        db.update("DELETE FROM telegram_identity WHERE platform_user_id=?", other);
+        assertThat(post(endpoint, application, header, secret).body()).isEqualTo("{\"result\":\"unavailable\"}");
+        db.update("INSERT INTO telegram_identity(telegram_user_id,platform_user_id,verified_at) VALUES(?,?,CURRENT_TIMESTAMP)",
+                applicant, other);
+
+        UUID device = UUID.randomUUID();
+        String credential = "d".repeat(43);
+        db.update("""
+                INSERT INTO trusted_device(id,platform_user_id,label,state,credential_hash,polling_hash,verification_hash,
+                  created_at,confirmation_expires_at,trusted_expires_at,approved_at)
+                VALUES(?,?,'Test','TRUSTED',?,?,?,CURRENT_TIMESTAMP,?,?,CURRENT_TIMESTAMP)
+                """, device, other, Secrets.hash("trusted-device-v1:credential:" + credential), "b".repeat(64), "c".repeat(64),
+                java.sql.Timestamp.from(Instant.now().plusSeconds(60)), java.sql.Timestamp.from(Instant.now().plusSeconds(900)));
+        try {
+            String launcher = "/api/auth/devices/" + device + "/cities/" + city + "/apply";
+            if (!launcherFirst) {
+                assertThat(post(endpoint, application, header, secret).body()).isEqualTo("{\"result\":\"ok\"}");
+            }
+            assertThat(post(launcher, Map.of("text", "Из лаунчера"), "Authorization", "Bearer " + credential)
+                    .statusCode()).isEqualTo(200);
+            assertThat(post(endpoint, application, header, secret).body()).isEqualTo("{\"result\":\"pending\"}");
+            assertThat(db.queryForList("SELECT message FROM mayor_application WHERE city=? AND applicant=?",
+                    String.class, city, peer)).containsExactly(launcherFirst ? "Из лаунчера" : "Хочу присоединиться к городу");
+            assertThat(exchange.exchange(batch(null)).commands()).isEmpty();
+        } finally {
+            db.update("DELETE FROM trusted_device WHERE id=?", device);
+        }
     }
 
     @Test void provisionedGameNamesAreSharedByProfileServerAndMemberList() throws Exception {

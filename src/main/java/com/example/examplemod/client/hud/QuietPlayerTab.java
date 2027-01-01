@@ -1,6 +1,7 @@
 package com.example.examplemod.client.hud;
 
 import com.example.examplemod.client.screen.CommunityPalette;
+import com.example.examplemod.client.screen.NewYearHeader;
 import com.example.examplemod.hud.TabCityLabel;
 import com.example.examplemod.mixin.BossHealthOverlayAccessor;
 import net.minecraft.client.Minecraft;
@@ -66,17 +67,17 @@ public final class QuietPlayerTab {
             g.pose().translate(layout.x(),layout.y(),0);g.pose().scale(layout.scale(),layout.scale(),1);
             int w=layout.width(),h=layout.height();
             g.fill(0,0,w,h,0xF1000000 | (CommunityPalette.INSET & 0xFFFFFF));
-            g.fill(1,1,w-1,31,CommunityPalette.RAISED);
+            NewYearHeader.draw(g,1,1,w-2);
             g.renderOutline(0,0,w,h,LINE);
-            g.fill(1,1,4,31,COPPER);
-            g.drawString(font,"RE:CREATED",12,12,COPPER,false);
+            int titleX=1+NewYearHeader.TITLE_X;
+            g.drawString(font,"RE:CREATED",titleX,13,NewYearHeader.GOLD,false);
             String[] headerLines=header.getString().split("\n",2);
             String stats=headerLines.length>1?headerLines[1]:"";
             // Header and footer never enlarge the player columns.
-            stats=fit(font,stats,w-24-font.width("RE:CREATED")-20);
+            stats=fit(font,stats,w-12-titleX-font.width("RE:CREATED")-14);
             int statsX=w-12-font.width(stats);
             if(!stats.isEmpty())g.fill(statsX-9,14,statsX-5,18,0xFF75D7AE);
-            g.drawString(font,stats,statsX,12,TEXT,false);
+            g.drawString(font,stats,statsX,13,TEXT,false);
             for(int col=0;col<layout.columns();col++){
                 int left=12+col*cellWidth;
                 if(col>0)g.fill(left-7,35,left-6,h-30,LINE);

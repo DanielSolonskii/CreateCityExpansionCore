@@ -10,12 +10,13 @@ import java.util.zip.ZipFile;
 public final class FeatureRemovalCheck {
     private static final Pattern RETIRED_CLASS = Pattern.compile(
             "com/example/examplemod/(railway/|coke/|blast/|steel/|client/freight/|"
+            + "daily/|client/(?:screen/)?DailyRewards|network/DailyRewards|"
             + "economy/(Freight|Trade|Market|Shipping|Shipment|IndustrialContract|IndustrialShipment|"
             + "ContractPackage|EconomyInfrastructure|EconomyNetwork|EconomyTypes|ExternalMarket|PrivateListing|SmartOrder)|"
             + "client/screen/(Freight|Logistics|Commerce|Market|TradeCheckout|RemoteMarket|Economy)|"
             + "network/(Railway|Freight|Economy|Infrastructure|Trade|CokeBattery|BlastFurnace|SteelConverter)|"
             + "item/DispatcherKey|event/DispatcherKey)");
-    private static final String RETIRED_ID = "(?:coke_battery_[a-z_]+|coke_oven_chamber|blast_furnace_[a-z_]+|"
+    private static final String RETIRED_ID = "(?:daily_rewards|coke_battery_[a-z_]+|coke_oven_chamber|blast_furnace_[a-z_]+|"
             + "steel_converter_[a-z_]+|steelmaking_blower_port|railway_track_marker|dispatcher_key|"
             + "contract_intake|contract_dispatch_terminal|warehouse_gateway|trading_warehouse|shipping_manifest|shipment_seal)";
     private static final Pattern RETIRED_RESOURCE = Pattern.compile(

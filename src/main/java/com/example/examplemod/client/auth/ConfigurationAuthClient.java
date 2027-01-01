@@ -29,17 +29,17 @@ public final class ConfigurationAuthClient {
         }
 
         if(!GameTlsTransport.protectedConnection(context.connection()) || WAITERS.size()>=4) {
-            context.disconnect(Component.literal("Нужен защищённый запуск через RE:CREATED Launcher"));return;
+            context.disconnect(Component.translatable("gui.createcityexpansioncore.menu.launcher_required"));return;
         }
         startReader();
         var future=new CompletableFuture<GameAuthPayloads.Proof>();
         var waiter=new Waiter(challenge,future);
-        if(WAITERS.putIfAbsent(challenge.connectionId(),waiter)!=null){context.disconnect(Component.literal("Повторный запрос входа"));return;}
+        if(WAITERS.putIfAbsent(challenge.connectionId(),waiter)!=null){context.disconnect(Component.translatable("gui.createcityexpansioncore.menu.already_connecting"));return;}
         future.orTimeout(25,TimeUnit.SECONDS).whenComplete((proof,error)-> {
             WAITERS.remove(challenge.connectionId(),waiter);
             context.enqueueWork(()-> {
                 if(error!=null || proof==null || !context.connection().isConnected() || !GameTlsTransport.protectedConnection(context.connection())) {
-                    context.disconnect(Component.literal("Разрешение входа недоступно. Откройте Launcher и повторите подключение."));return;
+                    context.disconnect(Component.translatable("gui.createcityexpansioncore.menu.login_retry"));return;
                 }
                 context.reply(proof);
             });

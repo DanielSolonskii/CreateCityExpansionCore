@@ -2,6 +2,7 @@ package com.example.examplemod.client;
 
 import com.example.examplemod.city.KnockdownRules.Action;
 import com.example.examplemod.client.hud.KnockdownLayout;
+import com.example.examplemod.client.screen.ClientPlayerNames;
 import com.example.examplemod.network.KnockdownNetwork.Input;
 import com.example.examplemod.network.KnockdownNetwork.View;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -141,7 +142,7 @@ public final class KnockdownClient {
                     .mul(event.getModelViewMatrix()).mul(event.getProjectionMatrix());
             if (clip.w <= 0 || Math.abs(clip.x) > clip.w || Math.abs(clip.y) > clip.w) continue;
             markers.add(new Marker(v.target(),(1 + clip.x / clip.w)/2,(1 - clip.y / clip.w)/2,
-                    Math.round(mc.player.distanceTo(player)),player.getScoreboardName()));
+                    Math.round(mc.player.distanceTo(player)),ClientPlayerNames.display(player.getUUID(),null)));
         }
     }
 

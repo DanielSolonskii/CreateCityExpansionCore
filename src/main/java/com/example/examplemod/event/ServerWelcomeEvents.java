@@ -70,10 +70,16 @@ public final class ServerWelcomeEvents {
                 Component.literal(name).withStyle(ChatFormatting.WHITE)
         ).withStyle(style -> style.withColor(0xADB7BA).withBold(false));
 
-        player.sendSystemMessage(Component.empty()
+        var welcome = Component.empty()
                 .append(Component.literal("RE:CREATED").withStyle(style -> style.withColor(0xC5A264)))
                 .append(Component.literal(" · ").withStyle(ChatFormatting.DARK_GRAY))
-                .append(greeting));
+                .append(greeting);
+        if (firstJoin) {
+            welcome.append(" ").append(Component.translatable("message.createcityexpansioncore.server.first_steps")
+                    .withStyle(style -> style.withColor(0xFFCA78).withUnderlined(true)
+                            .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/ccec guide"))));
+        }
+        player.sendSystemMessage(welcome);
 
         var report = Component.translatable("message.createcityexpansioncore.server.report_action")
                 .withStyle(style -> style.withColor(0x78BFC4).withBold(false)

@@ -4,38 +4,29 @@ import com.example.examplemod.CreateCityExpansionCore;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
 
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 /** One item per unit of geological production, shared by the gateway and instruments. */
 public final class MineOutputMapping {
 
-    /**
-     * Значения намеренно не eagerly создаются:
-     * класс может быть загружен раньше, чем
-     * отложенные реестровые владельцы будут разрешены.
-     * Предмет читается только в момент реального запроса.
-     */
-    private static final Map<ResourceLocation, Supplier<Item>> OUTPUTS = Map.of(
-            resource("iron"), () -> Items.RAW_IRON,
-            resource("copper"), () -> Items.RAW_COPPER,
-            resource("gold"), () -> Items.RAW_GOLD,
-            resource("coal"), () -> Items.COAL,
-            resource("limestone"), () -> Items.CALCITE,
-            resource("zinc"), () -> BuiltInRegistries.ITEM.getOptional(
-                    ResourceLocation.fromNamespaceAndPath("create", "raw_zinc")
-            ).orElse(null)
+    // Resolve items lazily. The geology model can load before mod items are registered.
+    private static final Map<ResourceLocation, ResourceLocation> OUTPUTS = Map.of(
+            resource("iron"), resource("iron_concentrate"),
+            resource("copper"), resource("copper_concentrate"),
+            resource("gold"), resource("gold_concentrate"),
+            resource("zinc"), resource("zinc_concentrate"),
+            resource("coal"), ResourceLocation.withDefaultNamespace("coal"),
+            resource("limestone"), ResourceLocation.withDefaultNamespace("calcite")
     );
 
     private MineOutputMapping() {
     }
 
     public static Optional<Item> outputItem(ResourceLocation geologicalResource) {
-        Supplier<Item> supplier = OUTPUTS.get(geologicalResource);
-        return supplier == null ? Optional.empty() : Optional.ofNullable(supplier.get());
+        var id = OUTPUTS.get(geologicalResource);
+        return id == null ? Optional.empty() : BuiltInRegistries.ITEM.getOptional(id);
     }
 
     /**

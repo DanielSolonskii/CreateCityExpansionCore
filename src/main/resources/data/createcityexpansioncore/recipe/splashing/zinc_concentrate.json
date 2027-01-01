@@ -1,0 +1,10 @@
+{
+  "type": "create:splashing",
+  "ingredients": [
+    { "item": "createcityexpansioncore:zinc_concentrate" }
+  ],
+  "results": [
+    { "id": "create:zinc_nugget", "count": 9 },
+    { "id": "minecraft:gunpowder", "chance": 0.25 }
+  ]
+}

@@ -197,7 +197,7 @@ public final class WarChronicleScreen extends Screen {
                 hits.add(new Hit(area,()->{player=m.player();shelf=true;request(i.war(),page.index());}));
                 var medal=Arrays.stream(Medal.values()).filter(v->(m.marks()&v.bit)!=0).findFirst().orElse(Medal.ASSAULT);
                 ChronicleArt.draw(g,medal,r+20,cy,true,1);
-                String name=m.name().isBlank()?"#"+m.player().toString().substring(0,6):m.name();
+                String name=ClientPlayerNames.display(m.player(),m.name());
                 label(txt(name+" · "+i.name(m.side())),r+38,cy-10,rw-45,CREAM,false);
                 var award=tr("medal."+medal.key()).copy();
                 if(Integer.bitCount(m.marks())>1)award.append("  +"+(Integer.bitCount(m.marks())-1));
@@ -213,9 +213,7 @@ public final class WarChronicleScreen extends Screen {
         button(x+w-82,bottom,82,tr(page.report()?"report":"archive"),false,page.report()?()->WarCampaignScreen.showReport(i.war(),this):null);
     }
     private void caseView(int x,int y,int w,int h){
-        String name=page.name();
-        if(minecraft.player!=null && minecraft.player.getUUID().equals(player))name=minecraft.player.getGameProfile().getName();
-        if(name.isBlank())name="#"+player.toString().substring(0,6);
+        String name=ClientPlayerNames.display(player,page.name());
         label(tr("owner",name),x+4,y+5,w/2-5,CREAM,false);
         label(tr("totals",page.tours(),page.awards().size()),x+w/2,y+5,w/2-4,ACCENT,true);
         int detail=h>=255?71:57;

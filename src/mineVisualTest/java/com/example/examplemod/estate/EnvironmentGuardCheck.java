@@ -18,6 +18,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.SnowGolem;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.vehicle.MinecartHopper;
 import net.minecraft.world.item.ItemStack;
@@ -43,6 +45,7 @@ final class EnvironmentGuardCheck {
         var area = BlockPos.betweenClosed(outside.offset(-1, 0, -1), inside.offset(3, 14, 2));
         for (var pos : area) h.assertTrue(world.isEmptyBlock(pos), "Expected an empty guard test area");
         try {
+            verifySnowTrail(h, world, inside.east(2).above(), outside.above());
             verifyBoundaryPistons(h, world, inside.above(), outside.above());
             verifyBoundaryFluids(h, world, inside.above(4), outside.above(4));
             verifyBoundaryStorage(h, world, inside.above(7), outside.above(7));
@@ -56,6 +59,37 @@ final class EnvironmentGuardCheck {
                 if (world.getBlockEntity(pos) instanceof Container storage) storage.clearContent();
                 world.setBlock(pos.immutable(), Blocks.AIR.defaultBlockState(), 18);
             }
+        }
+    }
+
+    private static void verifySnowTrail(GameTestHelper h, ServerLevel world, BlockPos inside, BlockPos outside) {
+        var griefing = world.getGameRules().getRule(GameRules.RULE_MOBGRIEFING);
+        boolean previous = griefing.get();
+        world.setBlock(inside.below(), Blocks.STONE.defaultBlockState(), 2);
+        try {
+            for (var origin : new BlockPos[]{outside, inside}) {
+                var golem = new SnowGolem(EntityType.SNOW_GOLEM, world);
+                golem.setNoAi(true);
+                golem.setNoGravity(true);
+                golem.setPos(origin.getBottomCenter());
+                try {
+                    h.assertTrue(world.addFreshEntity(golem), "Could not spawn snow golem");
+                    golem.setPos(inside.getBottomCenter());
+                    griefing.set(false, world.getServer());
+                    golem.aiStep();
+                    h.assertTrue(world.isEmptyBlock(inside), "Snow ignored mobGriefing=false");
+                    griefing.set(true, world.getServer());
+                    golem.aiStep();
+                    h.assertTrue(world.getBlockState(inside).is(Blocks.SNOW) == origin.equals(inside),
+                            "Only a local snow golem should lay snow in a claim");
+                } finally {
+                    golem.discard();
+                }
+            }
+        } finally {
+            griefing.set(previous, world.getServer());
+            world.setBlock(inside, Blocks.AIR.defaultBlockState(), 18);
+            world.setBlock(inside.below(), Blocks.AIR.defaultBlockState(), 18);
         }
     }
 

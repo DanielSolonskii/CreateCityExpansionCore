@@ -4,6 +4,8 @@ import com.example.examplemod.block.TransportRegistrationTerminalBlockEntity;
 import com.example.examplemod.block.TransportTerminalBinding;
 import com.example.examplemod.city.CityManager;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.block.propeller.BlockEntityPropeller;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -13,8 +15,11 @@ import java.util.Locale;
 import java.util.UUID;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
@@ -28,6 +33,8 @@ public final class PhysicsCommands {
     @SubscribeEvent
     public static void register(RegisterCommandsEvent event) {
         if (!ModList.get().isLoaded("sable")) return;
+        event.getDispatcher().register(Commands.literal("physid")
+                .executes(c -> Report.targetId(c.getSource())));
         var physics = Commands.literal("physics").requires(source -> source.hasPermission(2));
         physics.then(Commands.literal("top").executes(c -> Report.top(c.getSource(), 5))
                 .then(Commands.argument("limit", IntegerArgumentType.integer(1, 20))
@@ -49,6 +56,24 @@ public final class PhysicsCommands {
 
     // Keep references to the optional mod out of the event subscriber's method signatures.
     private static final class Report {
+        private static int targetId(CommandSourceStack source) throws CommandSyntaxException {
+            var player = source.getPlayerOrException();
+            var hit = player.pick(64.0, 1.0F, false);
+            if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) {
+                var body = Sable.HELPER.getContaining(player.serverLevel(), block.getBlockPos());
+                if (body != null) {
+                    String id = body.getUniqueId().toString();
+                    player.sendSystemMessage(Component.literal("ID конструкции: ")
+                            .append(Component.literal(id).withStyle(style -> style.withUnderlined(true)
+                                    .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, id))))
+                            .append(" (нажмите на ID, чтобы скопировать)"));
+                    return 1;
+                }
+            }
+            source.sendFailure(Component.literal("Наведитесь на блок физической конструкции в пределах 64 блоков."));
+            return 0;
+        }
+
         private record Row(ServerSubLevel body, double millis, int hits) {}
 
         private static void send(CommandSourceStack source, String line) {

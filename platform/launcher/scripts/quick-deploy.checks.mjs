@@ -24,14 +24,19 @@ test('next version is derived from signed current release, not a fixed historica
   for (const value of ['alpha-0.1.41-mac.1', 'latest', '../alpha-1.2.3']) assert.throws(() => nextVersion(value));
 });
 
-test('candidate replacement preserves auto-connect, other mods and filename', () => {
-  const launch = { game: ['--quickPlayMultiplayer', '186.246.28.214:25565'], mods: [
+test('candidate replacement removes auto-connect and preserves other arguments, mods and filename', () => {
+  const launch = { game: ['--username', 'Dev', '--quickPlayMultiplayer', '186.246.28.214:25565', '--width', '1280'], mods: [
     { path: 'instances/alpha/mods/createcityexpansioncore-1.0.2.jar', sha256: 'old' },
     { path: 'instances/alpha/mods/create.jar', sha256: 'unchanged' }
   ] };
   const before = structuredClone(launch), bytes = Buffer.from('new candidate');
   assert.equal(replaceMod(launch, bytes), before.mods[0].path);
-  assert.deepEqual(launch.game, before.game); assert.deepEqual(launch.mods[1], before.mods[1]);
+  assert.deepEqual(launch.game, ['--username', 'Dev', '--width', '1280']);
+  launch.game.push('--quickPlayMultiplayer=example.test', '--quickPlayMultiplayer', '--fullscreen');
+  replaceMod(launch, bytes);
+  replaceMod(launch, bytes);
+  assert.deepEqual(launch.game, ['--username', 'Dev', '--width', '1280', '--fullscreen']);
+  assert.deepEqual(launch.mods[1], before.mods[1]);
   assert.equal(launch.mods[0].sha256, digest(bytes));
   assert.throws(() => replaceMod({ mods: [] }, bytes));
   assert.throws(() => replaceMod({ mods: [before.mods[0], before.mods[0]] }, bytes));

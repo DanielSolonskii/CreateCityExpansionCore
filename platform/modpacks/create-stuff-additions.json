@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "install": [
+    {
+      "name": "create-stuff-additions_neoforge-1.21.1_v2.1.5a.jar",
+      "source": "libs/create-stuff-additions_neoforge-1.21.1_v2.1.5a.jar",
+      "sha256": "598bb668a67e9e9c7726c410654e01cf1f17203cba8f8b9ae25d493d31129987",
+      "server": true
+    }
+  ],
+  "clientRemove": [],
+  "serverRemove": []
+}

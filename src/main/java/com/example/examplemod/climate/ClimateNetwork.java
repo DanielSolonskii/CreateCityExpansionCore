@@ -59,10 +59,10 @@ public final class ClimateNetwork {
             var ledger=ClimateLedger.get(level);
             out.putInt("maxSeconds", ledger.maxSeconds());
             var station=ledger.stations.get(city.getId());
-            boolean owner=city.isOwner(player.getUUID());
+            boolean owner=city.isAdmin(player.getUUID());
             out.putBoolean("owner",owner);
             String message="";
-            if(request.action!=Action.VIEW && !owner)message="Только основатель может изменить план";
+            if(request.action!=Action.VIEW && !owner)message="Изменить план может мэр или его заместитель";
             else if(request.action==Action.START)message=ledger.start(level,city,request.plots);
             else if(request.action==Action.CANCEL && station!=null && !station.plan.isEmpty()){
                 ledger.cancel(station);message="План отменён";

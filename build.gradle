@@ -927,7 +927,6 @@ def railTestClasspathReceipt = layout.buildDirectory.file('logistics-implementat
     checkSocial: 'com.example.examplemod.social.SocialCheck',
     checkSocialWall: 'com.example.examplemod.social.SocialWallCheck',
     checkEconomyCompatibility: 'com.example.examplemod.economy.EconomyCompatibilityCheck',
-    checkDailyRewards: 'com.example.examplemod.daily.DailyRewardsCheck',
     checkOnboarding: 'com.example.examplemod.onboarding.OnboardingCheck',
     checkReleaseNews: 'com.example.examplemod.client.screen.ReleaseNewsCheck',
     checkJourneys: 'com.example.examplemod.journey.JourneyCheck'

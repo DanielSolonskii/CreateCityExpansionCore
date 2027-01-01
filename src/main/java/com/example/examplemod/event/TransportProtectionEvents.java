@@ -75,12 +75,10 @@ public class TransportProtectionEvents {
 
         // Взаимодействие с блоками sublevel'а (сундуки, клапаны,
         // панели). Грант пульта управления доступом открывает только
-        // взаимодействие; гайковёрт — это разборка конструкции, он
-        // идёт по строгой проверке прав изменения.
+        // взаимодействие. Для разборки и переноса жидкостей нужны права изменения.
         if (event.getLevel() instanceof ServerLevel level) {
-            boolean wrench = !event.getItemStack().isEmpty()
-                    && event.getItemStack().getItem() instanceof WrenchItem;
-            boolean allowed = wrench
+            var item = event.getItemStack().getItem();
+            boolean allowed = item instanceof WrenchItem || item instanceof net.minecraft.world.item.BucketItem
                     ? SimulatedCompat.canModifySubLevelBlock(player, level, event.getPos())
                     : SimulatedCompat.canInteractWithSubLevelBlock(player, level, event.getPos());
             if (!allowed) {

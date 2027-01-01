@@ -13,6 +13,19 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 /** Regression for offline alpha visitors, boundary logins and changing outfits after alpha. */
 public final class WardrobeCheck {
     public static void main(String[] args) throws Exception {
+        for (var handler : java.util.List.of(WardrobeServer.class, WardrobeNetwork.class)) {
+            var subscriber = handler.getAnnotation(net.neoforged.fml.common.EventBusSubscriber.class);
+            check(subscriber != null && java.util.Arrays.equals(subscriber.value(),
+                    new net.neoforged.api.distmarker.Dist[]{net.neoforged.api.distmarker.Dist.CLIENT}),
+                    "No free wardrobe on a dedicated server: " + handler.getSimpleName());
+        }
+        for (var handler : java.util.List.of(com.example.examplemod.shop.RrNetwork.class,
+                com.example.examplemod.shop.RrNetwork.Events.class)) {
+            var subscriber = handler.getAnnotation(net.neoforged.fml.common.EventBusSubscriber.class);
+            check(subscriber != null && java.util.Arrays.asList(subscriber.value())
+                    .contains(net.neoforged.api.distmarker.Dist.DEDICATED_SERVER),
+                    "Dedicated server must support RR: " + handler.getSimpleName());
+        }
         var old = UUID.randomUUID();
         var boundary = UUID.randomUUID();
         var later = UUID.randomUUID();
@@ -46,6 +59,7 @@ public final class WardrobeCheck {
             check(restored.equip(old,false) && restored.equip(old,true), "Returning owner");
             check(!restored.equip(boundary,true), "Boundary after restart");
             checkStyles(restored, old, boundary);
+            com.example.examplemod.shop.RrStoreCheck.run();
             com.example.examplemod.client.wardrobe.StyleAssetCheck.run();
         } finally {
             Files.deleteIfExists(save);

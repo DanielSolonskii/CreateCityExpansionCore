@@ -12,10 +12,10 @@ export function AboutPage({ onBack }: { onBack: () => void }) {
       <header className="about-hero">
         <button className="back-button" onClick={onBack}><ArrowLeft size={15} /> На главную</button>
         <div className="about-hero__mark"><Blocks size={31} /><span>R:R</span></div>
-        <span className="eyebrow">ИНДУСТРИАЛЬНЫЙ SURVIVAL · MINECRAFT 1.21.1</span>
+        <span className="eyebrow">ВЫЖИВАНИЕ С ДРУЗЬЯМИ · MINECRAFT 1.21.1</span>
         <h1>Мир, который<br /><em>строят игроки</em></h1>
         <p>В RE:CREATED игроки вместе строят города. Начните с мастерской, проложите путь к шахте и договоритесь с соседями о поставках. Из таких маршрутов складывается сеть железных дорог сервера.</p>
-        <div className="about-version"><span>СЕЗОН 01</span><i /> NeoForge · Create · EE</div>
+        <div className="about-version"><span>СЕЗОН 1</span><i /> Города и механизмы Create</div>
       </header>
 
       <div className="about-principles">

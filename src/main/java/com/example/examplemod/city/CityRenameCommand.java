@@ -34,9 +34,9 @@ public final class CityRenameCommand {
     }
 
     static String rename(CityManager cities, UUID actor, String name) {
-        City city = cities.getCityByOwner(actor);
-        if (city == null || !city.hasPrimaryMember(actor) || !city.getMember(actor).isOwner()) {
-            return "Переименовать город может только его мэр.";
+        City city = cities.getMemberCity(actor);
+        if (city == null || !city.isAdmin(actor)) {
+            return "Переименовать город может мэр или его заместитель.";
         }
         if (name.isBlank() || name.length() > 32 || name.indexOf('§') >= 0
                 || name.codePoints().anyMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT)) {

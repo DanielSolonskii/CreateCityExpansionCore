@@ -8,28 +8,49 @@ final class CommunityBot {
     private CommunityBot(){}
     private record Pending(UUID notice,long expires){}
     private static final Map<Long,Pending> replies=new LinkedHashMap<>(){protected boolean removeEldestEntry(Map.Entry<Long,Pending> e){return size()>1000;}};
+    static void leave(long actor) {
+        replies.remove(actor);
+    }
+
     static boolean handle(JsonNode update,long actor,BackendClient backend,TelegramClient telegram)throws IOException,InterruptedException {
         boolean callback=update.has("callback_query");var event=callback?update.path("callback_query"):update.path("message");String data=event.path("data").asText();
-        if(callback) replies.remove(actor);
         if(callback&&data.startsWith("community:")){
             telegram.answer(event.path("id").asText());String[] parts=data.split(":");if(parts.length!=3)return true;UUID notice;try{notice=UUID.fromString(parts[2]);}catch(IllegalArgumentException invalid){return true;}
-            String action=parts[1];if(action.equals("reply")){replies.put(actor,new Pending(notice,System.currentTimeMillis()+300000));telegram.send(actor,"✉️ Ответ игроку\n\nНапишите сообщение до 500 символов.\n/cancel — отменить ответ. Переход в меню также отменит ввод.",null);return true;}
+            String action=parts[1];
+            if(action.equals("reply")){
+                telegram.send(actor,"✉️ Ответ игроку\n\nНапишите сообщение до 500 символов в течение 5 минут.\n/cancel — отменить ответ. Переход в меню также отменит ввод.",null);
+                replies.put(actor,new Pending(notice,System.currentTimeMillis()+300000));
+                return true;
+            }
             if(!Set.of("accept","decline","mute").contains(action))return true;
             submit(update,actor,notice,action.toUpperCase(Locale.ROOT),"",backend,telegram);return true;
         }
         if(!callback&&replies.containsKey(actor)){
-            var pending=replies.get(actor);String text=event.path("text").asText();if(pending.expires()<System.currentTimeMillis()){replies.remove(actor);return false;}
-            if(text.trim().startsWith("/") || text.trim().matches("(?i)[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}-?[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}")) {
-                replies.remove(actor); return false;
+            var pending=replies.get(actor);String text=event.path("text").asText();if(pending.expires()<System.currentTimeMillis()){leave(actor);return false;}
+            if (text.isBlank() || text.length() > 500 || text.chars().anyMatch(c -> Character.isISOControl(c) || c == '§')) {
+                telegram.send(actor, "Напишите ответ в одну строку, до 500 символов, без знака §. Для отмены нажмите /cancel.", null);
+                return true;
             }
-            if(text.isBlank()||text.length()>500){telegram.send(actor,"Нужно текстовое сообщение до 500 символов. /cancel — отмена.",null);return true;}
-            submit(update,actor,pending.notice(),"REPLY",text,backend,telegram);replies.remove(actor);return true;
+            leave(actor);
+            submit(update,actor,pending.notice(),"REPLY",text,backend,telegram);
+            return true;
         }return false;
     }
     private static void submit(JsonNode update,long actor,UUID notice,String action,String text,BackendClient backend,TelegramClient telegram)throws InterruptedException,IOException {
         UUID request=UUID.nameUUIDFromBytes(("community:"+actor+":"+update.path("update_id").asLong()+":"+notice).getBytes(StandardCharsets.UTF_8));
-        try{var result=backend.deviceRequest("/api/internal/community/action",Map.of("telegramUserId",actor,"notice",notice,"action",action,"text",text,"request",request));telegram.send(actor,"QUEUED".equals(result.path("status").asText())?"Команда передана игровому серверу. Результат придёт отдельным уведомлением.":"Состояние команды: "+result.path("status").asText(),null);}
-        catch(IOException unavailable){telegram.send(actor,"Действие недоступно, устарело или аккаунт не привязан. Откройте «Сообщество» в игре и проверьте состояние.",null);}
+        String reply;
+        try {
+            var result = backend.deviceRequest("/api/internal/community/action",
+                Map.of("telegramUserId", actor, "notice", notice, "action", action, "text", text, "request", request));
+            reply = switch (result.path("status").asText()) {
+                case "QUEUED" -> "Запрос в очереди. Результат придёт отдельным сообщением.";
+                case "ok", "duplicate" -> "Игровой сервер уже подтвердил действие.";
+                default -> "Не удалось выполнить действие. Проверьте раздел «Сообщество» в игре.";
+            };
+        } catch (IOException unavailable) {
+            reply = "Не удалось подтвердить действие. Перед повтором проверьте раздел «Сообщество» в игре.";
+        }
+        telegram.send(actor, reply, null);
     }
     static void deliver(BackendClient backend,TelegramClient telegram)throws InterruptedException {
         try {
@@ -47,7 +68,16 @@ final class CommunityBot {
                         title = "RE:CREATED · Финансы";
                         body = financeText(kind, peer, body);
                     } else title="RE:CREATED · Результат действия";
-                    String outcome="UNCERTAIN";try{telegram.sendPage(actor,new BotPage(title+(body.isBlank()?"\nПодробности доступны в «Сообществе» в игре.":"\n"+body),buttons));outcome="SENT";}catch(TelegramClient.Rejected failure){outcome="FAILED";}catch(IOException uncertain){}
+                    String outcome;
+                    try {
+                        String detail = body.isBlank() ? "Подробности доступны в «Сообществе» в игре." : body;
+                        telegram.sendPage(actor, new BotPage(title + "\n" + detail, buttons));
+                        outcome = "SENT";
+                    } catch (TelegramClient.Rejected rejected) {
+                        outcome = rejected.status() >= 500 ? "UNCERTAIN" : "FAILED";
+                    } catch (IOException uncertain) {
+                        outcome = "UNCERTAIN";
+                    }
                     backend.deviceRequest("/api/internal/community/ack",Map.of("id",id,"attemptToken",token,"outcome",outcome));
                 }
             }

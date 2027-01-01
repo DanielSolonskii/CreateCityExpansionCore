@@ -10,9 +10,9 @@ export function WindowControls() {
   useEffect(()=>{
     let active=true;
     let unlisten:(()=>void)|undefined;
-    const refresh=()=>{ void windowGateway.isMaximized().then(value=>{if(active)setMaximized(value);}).catch(()=>{if(active)setError("Не удалось определить состояние окна.");}); };
+    const refresh=()=>{ void windowGateway.isMaximized().then(value=>{if(active)setMaximized(value);}).catch(()=>{if(active)setError("Не удалось узнать размер окна. Попробуйте перезапустить лаунчер.");}); };
     refresh();
-    void windowGateway.onResize(refresh).then(stop=>{ if(active)unlisten=stop;else stop(); }).catch(()=>{if(active)setError("Не удалось отслеживать состояние окна.");});
+    void windowGateway.onResize(refresh).then(stop=>{ if(active)unlisten=stop;else stop(); }).catch(()=>{if(active)setError("Если окно не разворачивается, перезапустите лаунчер.");});
     return ()=>{active=false;unlisten?.();};
   },[]);
   async function run(action:WindowAction) {
@@ -27,7 +27,7 @@ export function WindowControls() {
     <button aria-label="Скрыть в трей" title="Скрыть в трей" disabled={disabled} onClick={()=>void run("hide")}><PanelBottomClose size={15}/></button>
     <button aria-label="Свернуть" title="Свернуть" disabled={disabled} onClick={()=>void run("minimize")}><Minus size={15}/></button>
     <button aria-label={maximized?"Восстановить":"Развернуть"} title={maximized?"Восстановить":"Развернуть"} aria-pressed={maximized} disabled={disabled} onClick={()=>void run("maximize")}>{maximized?<Minimize2 size={13}/>:<Maximize2 size={13}/>}</button>
-    <button aria-label="Закрыть" title="Закрыть Launcher" disabled={disabled} onClick={()=>void run("close")}><X size={16}/></button>
+    <button aria-label="Закрыть" title="Закрыть лаунчер" disabled={disabled} onClick={()=>void run("close")}><X size={16}/></button>
     {error&&<span role="alert" className="window-control-error">{error}</span>}
   </div>;
 }

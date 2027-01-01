@@ -104,6 +104,22 @@ button:is(:enabled:hover, :focus-visible, [aria-current="page"]) .game-glyph::af
   scrollbar-color: var(--ccec-accent) var(--ccec-inset);
 }
 .companion-shell .page-transition { max-width: 1340px; }
+#root .session-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  margin-bottom: var(--gap);
+  padding: 8px 14px;
+  background: var(--ccec-selected);
+  border-left: 3px solid var(--ccec-accent);
+  border-radius: 5px;
+  color: var(--ccec-text);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.session-notice span { margin-right: auto; }
+.session-notice .text-button { flex: none; color: var(--ccec-muted); }
+.session-notice .text-button:first-of-type { color: var(--ccec-accent); }
 
 /* Navigation and player card */
 .companion-sidebar {
@@ -134,12 +150,15 @@ button:is(:enabled:hover, :focus-visible, [aria-current="page"]) .game-glyph::af
 .companion-account strong { font-size: 20px; line-height: 1.2; }
 #root .companion-account small {
   margin-top: 3px;
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 1.35;
   color: var(--ccec-muted);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .companion-account > .game-glyph { width: 18px; height: 18px; }
 .companion-sidebar nav { gap: 7px; }
@@ -188,6 +207,7 @@ button:is(:enabled:hover, :focus-visible, [aria-current="page"]) .game-glyph::af
 /* Industrial panorama and quick actions */
 .world-home { display: grid; gap: var(--gap); }
 .world-cover {
+  --cover-shade: linear-gradient(90deg, #201d19b8 24%, #201d19ad 43%, #201d1999 48%, #201d1940 61%, transparent 73%);
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -208,6 +228,15 @@ button:is(:enabled:hover, :focus-visible, [aria-current="page"]) .game-glyph::af
   min-width: 75%;
   background: var(--hero-image) right center / cover;
   mask-image: linear-gradient(90deg, transparent, #0003 20%, #000 54%);
+}
+/* Size the shade to the banner, even when the panorama extends beyond its left edge. */
+.world-cover::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: var(--cover-shade);
 }
 .world-cover__copy { width: 44%; min-width: 310px; }
 #root .companion-shell .world-cover h1 {
@@ -249,6 +278,7 @@ html[data-motion="minimal"] .opening-confetti { display: none; }
   pointer-events: none;
 }
 .companion-shell[data-season="new-year"] .world-cover {
+  --cover-shade: linear-gradient(90deg, #0d1a2aab 24%, #0d1a2abf 44%, #0d1a2ab3 49%, #0d1a2a40 63%, transparent 76%);
   background: linear-gradient(110deg, #162132, #23394e);
   padding-block: 34px 14px;
 }
@@ -258,12 +288,7 @@ html[data-motion="minimal"] .opening-confetti { display: none; }
 }
 [data-season="new-year"] .cabinet-cover { background-position: center, center, center 10%; }
 [data-season="new-year"] .world-cover::after {
-  content: "";
-  position: absolute;
-  inset: -2px 0 auto;
-  height: 26px;
-  background: url("./assets/garland.svg") center top / 208px 26px repeat-x;
-  pointer-events: none;
+  background: url("./assets/garland.svg") center -2px / 208px 26px repeat-x, var(--cover-shade);
 }
 [data-season="new-year"] .world-cover__copy {
   container-type: inline-size;
@@ -511,31 +536,10 @@ html[data-motion="minimal"] .opening-confetti { display: none; }
   background: var(--ccec-surface);
   border: none;
 }
-.server-picker { position: relative; flex: 1; min-width: 0; }
-.server-picker button {
-  display: flex; align-items: center; gap: 11px; padding: 6px 12px;
-  border: 1px solid transparent; background: transparent; border-radius: 4px;
-  text-align: left; cursor: pointer; font-size: 17px;
-}
-.server-picker .server-picker__toggle {
-  border-color: var(--ccec-edge); background: var(--ccec-control); max-width: 100%;
-}
-.server-picker__toggle span:nth-child(2) { display: grid; gap: 2px; min-width: 0; }
-.server-picker__toggle :is(small,strong) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.server-picker__toggle small { font-size: 14px; color: var(--ccec-muted); }
-.server-picker__toggle svg { color: var(--ccec-accent); flex: none; }
-.server-picker__toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
-.server-picker__options {
-  position: absolute; bottom: calc(100% + 8px); left: 0; padding: 5px;
-  border: 1px solid var(--ccec-edge); border-radius: 5px; background: var(--ccec-inset);
-  box-shadow: 0 6px 24px #0006; min-width: 250px;
-}
-.server-picker__options button { width: 100%; min-height: 44px; }
-.server-picker__options svg { margin-inline: 4px; }
-.server-picker button:disabled { color: var(--ccec-muted); cursor: not-allowed; }
-.server-picker button[aria-pressed], .server-picker button:enabled:hover {
-  color: var(--ccec-accent); background: var(--ccec-selected);
-}
+.launch-server { display: flex; flex: 1; min-width: 0; align-items: center; gap: 11px; font-size: 17px; }
+.launch-server > span { display: grid; gap: 2px; min-width: 0; }
+.launch-server :is(small,strong) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.launch-server small { font-size: 14px; color: var(--ccec-muted); }
 .job-seal { flex: none; color: var(--ccec-accent); }
 .job-copy { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 3px; font-variant-numeric: tabular-nums; }
 .job-copy strong { font-size: 19px; }
@@ -820,6 +824,8 @@ html[data-motion="minimal"] .opening-confetti { display: none; }
   .world-cover p, .opening-stamp { margin-top: 8px; }
 }
 @media (max-height: 740px) {
+  .companion-sidebar nav { gap: 5px; }
+  .companion-sidebar nav > button { min-height: 40px; padding-block: 6px; }
   .world-cover { min-height: 162px; }
   #root .companion-shell .world-cover h1 { font-size: clamp(40px, 4.3vw, 50px); }
   .world-cover p { font-size: 15px; }

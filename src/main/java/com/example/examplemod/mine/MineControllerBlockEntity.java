@@ -54,6 +54,7 @@ public final class MineControllerBlockEntity extends BlockEntity implements com.
     private UUID projectId;
     private boolean commissioned;
     private IndustrialMineState runtimeState = IndustrialMineState.STOPPED;
+    private long lowPowerSince;
     private MineElectricalState electricalState = MineElectricalState.NO_POWER;
     private boolean userRequestedStart;
     private int startupTicks;
@@ -296,8 +297,15 @@ public final class MineControllerBlockEntity extends BlockEntity implements com.
     }
 
     void setRuntimeState(IndustrialMineState state, String message) {
+        if (state == IndustrialMineState.LOW_POWER && runtimeState != state && level != null) {
+            lowPowerSince = level.getGameTime();
+        }
         runtimeState = Objects.requireNonNull(state, "state");
         statusMessage = Objects.requireNonNull(message, "message");
+    }
+
+    long lowPowerTicks() {
+        return level == null ? 0 : Math.max(0, level.getGameTime() - lowPowerSince);
     }
 
     MineElectricalState getElectricalState() {

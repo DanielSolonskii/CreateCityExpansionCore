@@ -20,35 +20,43 @@ export interface PasswordReset {
 }
 export class AccountError extends Error {
   constructor(public readonly code: string, public readonly status = 0) {
-    super(messages[code] ?? messages.BACKEND_ERROR);
+    super(Object.hasOwn(messages, code) ? messages[code] : messages.BACKEND_ERROR);
     this.name = "AccountError";
   }
 }
 const messages: Record<string, string> = {
+  RULES_REQUIRED: "Для регистрации нужно принять правила сервера.",
   NATIVE_REQUIRED: "Для входа откройте лаунчер RE:CREATED на компьютере.",
-  INVALID_DEVICE: "Доверие устройству отозвано или истекло. Войдите заново и подтвердите устройство.",
-  DEVICE_EXPIRED: "Запрос устройства истёк. Выполните вход заново, чтобы получить новый QR.",
-  DEVICE_LIMIT: "Слишком много устройств. Отзовите ненужные в Telegram: Аккаунт → Устройства.",
-  NOT_CONFIGURED: "Не удалось подключиться к сервису аккаунтов. Обновите лаунчер.",
+  INVALID_DEVICE: "Подтвердите этот компьютер ещё раз. Для этого войдите заново.",
+  DEVICE_EXPIRED: "Код больше не действует. Войдите заново, чтобы получить новый.",
+  DEVICE_LIMIT: "Уже подключено слишком много устройств. Удалите старое в Telegram → Аккаунт → Устройства.",
+  NOT_CONFIGURED: "Не удалось подключиться. Обновите лаунчер и попробуйте снова.",
   INVALID_ENDPOINT: "Обновите лаунчер и попробуйте войти снова.",
   NETWORK_ERROR: "Нет связи с сервером. Проверьте подключение и повторите попытку.",
-  INVALID_RESPONSE: "Не удалось получить ответ. Повторите попытку позже.",
-  INVALID_USERNAME: "Логин: 3–32 символа, первая — латинская буква, далее буквы, цифры или _.",
-  INVALID_PASSWORD: "Введите не меньше 12 символов. Если пароль уже длинный, попробуйте укоротить его.",
-  INVALID_PASSWORD_RESET: "Код неверен или запрос уже использован либо истёк. Проверьте код или запросите новый.",
-  INVALID_LOGIN: "Неверный логин/пароль или аккаунт ещё не подтверждён в Telegram.",
+  INVALID_RESPONSE: "Что-то пошло не так. Попробуйте ещё раз через минуту.",
+  INVALID_USERNAME: "Начните логин с латинской буквы. Используйте от 3 до 32 символов — латинские буквы, цифры и знак _.",
+  INVALID_PASSWORD: "Придумайте пароль от 12 символов. Если пароль длинный, попробуйте его сократить.",
+  INVALID_PASSWORD_RESET: "Проверьте код из Telegram. Если он больше не действует, запросите новый.",
+  INVALID_LOGIN: "Проверьте логин и пароль. Если вы только что создали аккаунт, подтвердите его в Telegram.",
   USERNAME_UNAVAILABLE: "Этот логин уже занят.",
   TELEGRAM_ALREADY_LINKED: "Этот Telegram уже связан с другим аккаунтом.",
   IDENTITY_CONFLICT: "Логин или Telegram уже связан с другим аккаунтом.",
-  INVALID_VERIFICATION: "Подтверждение недействительно или уже использовано.",
-  REGISTRATION_NOT_FOUND: "Регистрация не найдена или ключ проверки недействителен.",
-  REGISTRATION_EXPIRED: "Срок подтверждения истёк. Получите новый QR/код в этом окне.",
+  INVALID_VERIFICATION: "Этот код больше не подходит. Проверьте, что используете последний код.",
+  REGISTRATION_NOT_FOUND: "Не удалось найти регистрацию. Если вы уже подтвердили аккаунт, перейдите ко входу.",
+  REGISTRATION_EXPIRED: "Код больше не действует. Получите новый в этом окне.",
   REGISTRATION_UNAVAILABLE: "Эту регистрацию больше нельзя подтвердить.",
-  VERIFICATION_NOT_CONFIGURED: "Подтверждение Telegram временно недоступно на сервере.",
-  RATE_LIMITED: "Слишком много запросов. Подождите и повторите попытку.",
-  BACKEND_ERROR: "Сервис аккаунтов временно недоступен. Повторите попытку позже.",
+  VERIFICATION_NOT_CONFIGURED: "Сейчас подтвердить аккаунт в Telegram не получается. Попробуйте позже.",
+  RATE_LIMITED: "Слишком много попыток. Немного подождите и попробуйте снова.",
+  BACKEND_ERROR: "Сейчас не получается подключиться. Попробуйте позже.",
 };
 export const errorMessage = (error: unknown) => error instanceof AccountError ? error.message : messages.NETWORK_ERROR;
+export const validUsername = (name: string) => /^[A-Za-z][A-Za-z0-9_]{2,31}$/.test(name.trim());
+export const validResetCode = (code: string) => /^[0-9A-F]{5}-?[0-9A-F]{5}$/i.test(code.trim());
+export function passwordIssue(password: string): string {
+  if ([...password].length < 12) return "Введите не меньше 12 символов.";
+  if (new TextEncoder().encode(password).length > 72) return "Пароль слишком длинный. Сократите его на несколько символов.";
+  return "";
+}
 export const uuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const date = (value: unknown): value is string => typeof value === "string" && Number.isFinite(Date.parse(value));
 export function validateEndpoint(value: string): string {
@@ -76,7 +84,7 @@ export interface WireRequest {
   operation: Operation;
   registrationId?: string;
   pollingToken?: string;
-  body?: { username: string; password: string };
+  body?: { username: string; password: string; rulesAccepted?: boolean };
   reset?: { username: string } | { launcherToken: string; code: string; password: string };
 }
 export interface WireResponse { status: number; body: unknown }
@@ -123,14 +131,15 @@ export class AccountApi {
     const data = response.body && typeof response.body === "object" ? response.body as Record<string, unknown> : {};
     if (response.status < 200 || response.status >= 300) {
       const fallback: Record<number, string> = { 400: "INVALID_VERIFICATION", 401: "INVALID_LOGIN", 404: "REGISTRATION_NOT_FOUND", 409: "USERNAME_UNAVAILABLE", 410: "REGISTRATION_EXPIRED", 429: "RATE_LIMITED", 503: "VERIFICATION_NOT_CONFIGURED" };
-      throw new AccountError(typeof data.code === "string" && data.code in messages ? data.code : fallback[response.status] ?? "BACKEND_ERROR", response.status);
+      throw new AccountError(typeof data.code === "string" && Object.hasOwn(messages, data.code) ? data.code : fallback[response.status] ?? "BACKEND_ERROR", response.status);
     }
     return data;
   }
-  async register(username: string, password: string, signal?: AbortSignal): Promise<Registration> {
-    if (!/^[A-Za-z][A-Za-z0-9_]{2,31}$/.test(username.trim())) throw new AccountError("INVALID_USERNAME");
-    if ([...password].length < 12 || new TextEncoder().encode(password).length > 72) throw new AccountError("INVALID_PASSWORD");
-    const data = await this.request({ operation: "register", body: { username: username.trim(), password } }, signal);
+  async register(username: string, password: string, rulesAccepted: boolean, signal?: AbortSignal): Promise<Registration> {
+    if (rulesAccepted !== true) throw new AccountError("RULES_REQUIRED");
+    if (!validUsername(username)) throw new AccountError("INVALID_USERNAME");
+    if (passwordIssue(password)) throw new AccountError("INVALID_PASSWORD");
+    const data = await this.request({ operation: "register", body: { username: username.trim(), password, rulesAccepted } }, signal);
     if (!uuid(data.registrationId) || typeof data.pollingToken !== "string" || !/^[A-Za-z0-9_-]{32,64}$/.test(data.pollingToken) ||
         !validateDeepLink(data.telegramDeepLink) || !date(data.expiresAt) ||
         typeof data.verificationCode !== "string" || !/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/.test(data.verificationCode)) throw new AccountError("INVALID_RESPONSE");
@@ -158,7 +167,7 @@ export class AccountApi {
   }
   async startPasswordReset(username: string, signal?: AbortSignal): Promise<PasswordReset> {
     const login = username.trim();
-    if (!/^[A-Za-z][A-Za-z0-9_]{2,31}$/.test(login)) throw new AccountError("INVALID_USERNAME");
+    if (!validUsername(login)) throw new AccountError("INVALID_USERNAME");
     const data = await this.request({ operation: "resetstart", reset: { username: login } }, signal);
     if (typeof data.launcherToken !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(data.launcherToken) ||
         !validateDeepLink(data.telegramDeepLink) || !date(data.expiresAt) ||
@@ -168,11 +177,10 @@ export class AccountApi {
     return data as unknown as PasswordReset;
   }
   async completePasswordReset(reset: PasswordReset, code: string, password: string, signal?: AbortSignal): Promise<void> {
-    if ([...password].length < 12 || new TextEncoder().encode(password).length > 72) throw new AccountError("INVALID_PASSWORD");
+    if (passwordIssue(password)) throw new AccountError("INVALID_PASSWORD");
     const proof = code.trim().toUpperCase();
-    if (Date.now() >= Date.parse(reset.expiresAt) || !/^[0-9A-F]{5}-?[0-9A-F]{5}$/.test(proof)) {
-      throw new AccountError("INVALID_PASSWORD_RESET");
-    }
+    // The server checks the expiry. The launcher's clock can be ahead.
+    if (!validResetCode(proof)) throw new AccountError("INVALID_PASSWORD_RESET");
     const response = await this.request({
       operation: "resetcomplete", reset: { launcherToken: reset.launcherToken, code: proof, password },
     }, signal);

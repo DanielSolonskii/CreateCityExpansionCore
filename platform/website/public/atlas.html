@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111419">
+  <title>Атлас городов — RE:CREATED</title>
+  <meta name="description" content="Найди город, который сейчас принимает новых жителей. Сравни, чем заняты соседи, собери подборку с друзьями и открой приглашение.">
+  <link rel="canonical" href="https://recreated.ru/atlas.html">
+  <meta property="og:title" content="Где будем жить? · Атлас городов RE:CREATED">
+  <meta property="og:description" content="Выбери компанию для первой стройки, фабрики или железной дороги.">
+  <meta property="og:image" content="https://recreated.ru/assets/post-community.png">
+  <link rel="icon" href="/assets/walrus.png" type="image/png">
+  <link rel="stylesheet" href="valley.css">
+  <link rel="stylesheet" href="portal.css?v=2">
+  <link rel="stylesheet" href="atlas.css?v=1">
+  <script type="module" src="portal.js?v=3"></script>
+  <script type="module" src="atlas.js?v=1"></script>
+</head>
+<body>
+  <header data-portal><a href="/">RE:CREATED</a></header>
+  <main class="wrap atlas" id="main">
+    <div class="atlas-mast">
+      <div>
+        <p class="eyebrow">Моржеград и соседи</p>
+        <h1>Атлас городов</h1>
+        <p>Посмотри, кто зовёт к себе. Отметь звёздочкой до пяти городов и отправь подборку друзьям.</p>
+      </div>
+      <img src="/assets/city-atlas.png" width="300" height="250" alt="">
+    </div>
+    <noscript>Для просмотра приглашений включи JavaScript или открой «Города» в лаунчере.</noscript>
+    <div class="atlas-panel" hidden>
+      <div class="atlas-scope" role="group" aria-label="Подборки">
+        <button data-mode="all" aria-pressed="true">Все города <span></span></button>
+        <button data-mode="saved" aria-pressed="false">★ Избранное <span></span></button>
+        <button data-mode="list" aria-pressed="false" hidden>По ссылке <span></span></button>
+        <button id="atlas-update">↻ Обновить</button>
+      </div>
+      <div class="atlas-tools">
+        <input type="search" id="atlas-search" placeholder="Найти город" aria-label="Найти город по названию" maxlength="64">
+        <select id="atlas-occupation" aria-label="Чем хочешь заняться"></select>
+        <select id="atlas-order" aria-label="Порядок городов">
+          <option value="name">По названию</option>
+          <option value="small">Сначала малые</option>
+          <option value="big">Сначала крупные</option>
+          <option value="level">По уровню города</option>
+          <option value="expires">Набор скоро закроется</option>
+        </select>
+        <button id="atlas-share" hidden>Поделиться подборкой ↗</button>
+      </div>
+      <div class="atlas-filters" role="group" aria-label="Чем хочешь заняться">
+        <button data-topic="" aria-pressed="true">Любое занятие</button>
+        <button data-topic="community" aria-pressed="false">Помощь новичкам</button>
+        <button data-topic="build" aria-pressed="false">Строительство</button>
+        <button data-topic="industry" aria-pressed="false">Производство</button>
+        <button data-topic="rail" aria-pressed="false">Железная дорога</button>
+      </div>
+      <div class="atlas-notice">
+        <span id="atlas-count" role="status">Ищем открытые приглашения…</span>
+        <button id="atlas-reset" hidden>Сбросить фильтры</button>
+      </div>
+      <p id="atlas-feedback" role="status"></p>
+      <input id="atlas-address" type="text" aria-label="Ссылка на подборку" readonly hidden>
+      <div id="atlas-results"></div>
+      <button id="atlas-more" hidden>Показать ещё ↓</button>
+      <p id="atlas-empty" hidden></p>
+      <template id="city-tile">
+        <article class="atlas-tile">
+          <img width="480" height="240" alt="" loading="lazy">
+          <button type="button" class="atlas-pin">☆</button>
+          <div class="atlas-copy">
+            <h2></h2>
+            <p class="atlas-topic"></p>
+            <div class="atlas-facts"><span>Жителей <b></b></span><span>Уровень <b></b></span></div>
+            <time></time>
+            <a>К приглашению →</a>
+          </div>
+        </article>
+      </template>
+    </div>
+    <div class="atlas-help">
+      <a href="/guide.html#cities"><span>Переезд</span>Как вступить в город →</a>
+      <a href="/guide.html#invite"><span>Для жителей</span>Как открыть набор →</a>
+      <a href="/studio.html"><span>Мастерская</span>Придумать свой герб →</a>
+    </div>
+  </main>
+  <footer data-portal></footer>
+</body>
+</html>

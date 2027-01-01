@@ -11,7 +11,13 @@ public final class ReputationRules {
         PISTOL(2,"Пистолет"), SHOTGUN(3,"Дробовик"), RIFLE(5,"Стрелковое оружие"),
         SNIPER(6,"Снайперская винтовка"), MACHINE_GUN(8,"Пулемёт"), GRENADE(1,"Граната"),
         TNT(.5,"Взрывчатка"), SHELL(2,"Артиллерийский боеприпас"), CANNON(15,"Артиллерия"),
-        HEAVY(25,"Тяжёлое оружие"), KILL(25,"Убийство"), RESIDENT(40,"Убийство согражданина"),
+        HEAVY(25,"Тяжёлое оружие"), CANNON_PART(1,"Деталь орудия"), FUZE(.25,"Взрыватель"),
+        PROPELLANT(.5,"Метательный заряд"), ARMOR(.5,"Незеритовая броня"),
+        SHIELD(.5,"Щит"), ELECTRONICS(1,"Обнаружение и наведение"),
+        DEFENCE_EQUIPMENT(2,"Оборудование обороны"), NAPALM(1,"Напалм"),
+        GUN_PART(.25,"Оружейное оснащение"),
+        ORDNANCE_SUPPLY(.1,"Артиллерийское снабжение"),
+        KILL(25,"Убийство"), RESIDENT(40,"Убийство согражданина"),
         ALLY(50,"Убийство союзника"), NEUTRAL(60,"Убийство миротворца"),
         HOME(35,"Убийство на земле жертвы"), OFFENSIVE(3,"Убийство в наступлении"),
         DEFENSIVE(0,"Убийство в обороне"), SELF_DEFENCE(0,"Самооборона"), VILLAGER(5,"Убийство жителя"),
@@ -23,7 +29,7 @@ public final class ReputationRules {
 
     public static final ModConfigSpec SPEC;
     private static final Map<Cause,ModConfigSpec.DoubleValue> costs=new EnumMap<>(Cause.class);
-    static final ModConfigSpec.DoubleValue FIRST, SECOND, THIRD, LAST, NEUTRAL_BONUS, PEACE, POWER;
+    static final ModConfigSpec.DoubleValue FIRST, SECOND, THIRD, LAST, NEUTRAL_BONUS, PEACE, POWER, STOCK;
     static final ModConfigSpec.IntValue SECOND_DAY, THIRD_DAY, LAST_DAY, REPEAT, DEFENCE, ACTIVE;
     static final ModConfigSpec.ConfigValue<List<? extends String>> ITEMS;
     static {
@@ -42,6 +48,8 @@ public final class ReputationRules {
         NEUTRAL_BONUS=b.defineInRange("peacekeeperMultiplier",1.25,0,100);
         PEACE=b.defineInRange("peaceTreatyBonus",30d,0,1000);
         b.pop().push("production");
+        STOCK=b.comment("Множитель стоимости запасов при первом запуске обновления.")
+                .defineInRange("initialStockMultiplier",1d,0,100);
         POWER=b.comment("Штраф делится на число активных жителей в этой степени.")
                 .defineInRange("populationExponent",.5,0,1);
         ACTIVE=b.defineInRange("activeMinutesInWeek",120,1,10080);

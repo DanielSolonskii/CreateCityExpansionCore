@@ -8,6 +8,23 @@ use std::{fs::{self, File, OpenOptions}, io::{Read, Write}, path::{Path, PathBuf
 
 #[derive(Clone, Serialize, Debug, PartialEq)]
 pub enum Phase { STARTING, RUNNING, STOPPED, FAILED }
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StarterRoute { Explore, City, Community }
+
+fn set_starter_route(command: &mut Command, route: Option<StarterRoute>) {
+    // Never carry over a choice from the parent process or a different account.
+    command.env_remove("CCEC_FIRST_GOAL");
+    if let Some(route) = route {
+        command.env("CCEC_FIRST_GOAL", match route {
+            StarterRoute::Explore => "explore",
+            StarterRoute::City => "city",
+            StarterRoute::Community => "community",
+        });
+    }
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameStatus { pub state: Phase, pub pid: Option<u32>, pub message: String, pub log_path: Option<String> }
@@ -152,14 +169,14 @@ impl GameRuntime {
             }
             *status = GameStatus { state: Phase::STARTING, message: "Проверяем локальную сборку".into(), ..GameStatus::default() };
         }
-        let result = self.spawn(username,authentication);
+        let result = self.spawn(username,authentication,None,None);
         if let Err(message) = &result {
             let mut status = self.status.lock().unwrap();
             *status = GameStatus { state: Phase::FAILED, message: message.clone(), ..GameStatus::default() };
         }
         result
     }
-    fn spawn(&self, username: String, authentication:Option<crate::game_session::Context>) -> Result<GameStatus, String> {
+    fn spawn(&self, username: String, authentication:Option<crate::game_session::Context>, starter_route: Option<StarterRoute>, invite_city: Option<uuid::Uuid>) -> Result<GameStatus, String> {
         let expected_account=self.account.lock().unwrap().clone();
         let root = root()?;
         fs::create_dir_all(&root).map_err(|_| "Не удалось создать папку игры")?;
@@ -238,6 +255,9 @@ impl GameRuntime {
             .stdin(Stdio::piped()).stderr(Stdio::piped()).stdout(Stdio::piped());
         // Never inherit launcher credentials or JVM injection options.
         for key in ["JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "CLASSPATH"] { command.env_remove(key); }
+        set_starter_route(&mut command, starter_route);
+        command.env_remove("CCEC_INVITE_CITY");
+        if let Some(id) = invite_city { command.env("CCEC_INVITE_CITY", id.to_string()); }
         #[cfg(windows)] { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
         if authentication.is_some()&&(*self.account.lock().unwrap()!=expected_account||expected_account.is_none()){return Err("Аккаунт отключён; запуск отменён".into());}
         crate::optional_mods::apply(&root, manifest.mods.iter().map(|a| a.path.as_str()), &settings.disabled_mods)?;
@@ -330,8 +350,9 @@ pub async fn game_prepare(runtime: tauri::State<'_, GameRuntime>) -> Result<crat
     }
 }
 #[tauri::command]
-pub fn game_start(app:tauri::AppHandle,runtime:tauri::State<'_,GameRuntime>)->Result<GameStatus,String>{
+pub fn game_start(app:tauri::AppHandle,runtime:tauri::State<'_,GameRuntime>,starter_route:Option<StarterRoute>,invite_city:Option<String>)->Result<GameStatus,String>{
     use tauri::{Manager,Emitter};
+    let invite_city=invite_city.as_deref().and_then(crate::city_invites::canonical_city);
     let username=runtime.account.lock().unwrap().clone().ok_or("Сначала войдите в аккаунт")?;
     let options=crate::settings::load()?;
     let ready=runtime.begin_job(false)?;
@@ -355,7 +376,7 @@ pub fn game_start(app:tauri::AppHandle,runtime:tauri::State<'_,GameRuntime>)->Re
                 if let Some(a)=&attempt { a.event("AUTH_READY","OK",0); }
                 if runtime.account.lock().unwrap().as_ref()!=Some(&username){return Err("Аккаунт изменился; запуск отменён".into());}
                 if !username_valid(authentication.join_name()){return Err("Некорректное имя игрового профиля".into());}
-                runtime.spawn(authentication.join_name().to_owned(),Some(authentication))?;
+                runtime.spawn(authentication.join_name().to_owned(),Some(authentication),starter_route,invite_city)?;
             }Ok(())
         })).unwrap_or_else(|_|Err("Не удалось завершить фоновую задачу".into()));
         if let Err(error)=result{if let Some(a)=&attempt{a.failed();}runtime.fail_job(error);}
@@ -369,6 +390,24 @@ pub fn game_start(app:tauri::AppHandle,runtime:tauri::State<'_,GameRuntime>)->Re
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn starter_route_is_optional_and_only_sets_a_known_goal_on_the_child() {
+        use std::ffi::OsStr;
+        let mut command = Command::new("java");
+        command.env("CCEC_FIRST_GOAL", "old");
+        for id in ["explore", "city", "community"] {
+            let route = serde_json::from_value(serde_json::json!(id)).unwrap();
+            set_starter_route(&mut command, Some(route));
+            assert_eq!(command.get_envs().collect::<Vec<_>>(), vec![(OsStr::new("CCEC_FIRST_GOAL"), Some(OsStr::new(id)))]);
+        }
+        set_starter_route(&mut command, None);
+        assert_eq!(command.get_envs().collect::<Vec<_>>(), vec![(OsStr::new("CCEC_FIRST_GOAL"), None)]);
+        assert_eq!(command.get_args().count(), 0);
+        for invalid in ["", "none", "CITY", "explore\ncity", "-Dexample=value"] {
+            assert!(serde_json::from_value::<StarterRoute>(serde_json::json!(invalid)).is_err());
+        }
+    }
+
     #[test]
     fn retry_replaces_stale_progress_and_rejects_overlapping_jobs() {
         let runtime = GameRuntime::default();

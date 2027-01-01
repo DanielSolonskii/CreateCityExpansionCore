@@ -15,9 +15,9 @@ interface ModInfo {
 }
 const mods: ModInfo[] = [
   { id: "iris", name: "Iris Shaders", summary: "Поддержка шейдеров", load: [1,3,2,1],
-    details: "Шейдерпак выбирается в игре. Нагрузка указана с шейдерами и зависит от пакета. Для дальних пейзажей нужен пакет с поддержкой Distant Horizons. IrisVeil переключается вместе с Iris." },
+    details: "Выберите шейдеры в игре. От них зависит плавность картинки. Для дальних пейзажей нужны шейдеры с поддержкой Distant Horizons." },
   { id: "horizons", name: "Distant Horizons", summary: "Города и рельеф вдали", load: [3,2,3,3],
-    details: "Показывает упрощённые модели далёких чанков. При исследовании мира процессор строит модели, а кэш на диске растёт." },
+    details: "Позволяет видеть горы и города издалека. Чем больше мест вы исследуете, тем больше места на диске займут пейзажи." },
   { id: "rain", name: "Particle Rain", summary: "Объёмный дождь и снег", load: [2,2,1,1],
     details: "Добавляет отдельные частицы осадков и брызг. Больше всего влияет на частоту кадров в непогоду." },
   { id: "skins", name: "3D Skin Layers", summary: "Объёмные детали скинов", load: [1,1,1,1],
@@ -25,7 +25,7 @@ const mods: ModInfo[] = [
   { id: "sound", name: "Sound Physics Remastered", summary: "Эхо и приглушение звука", load: [2,1,1,1],
     details: "Учитывает стены и форму помещений. В шумных местах процессор обрабатывает больше источников звука." },
   { id: "worldedit", name: "WorldEdit", summary: "Редактирование мира", load: [1,1,1,1], tool: true,
-    details: "Выделение областей и крупные строительные операции. Для команд нужны права на сервере. Оценка дана для режима ожидания." },
+    details: "Позволяет копировать постройки и менять целые участки мира. Для этого нужны права на сервере. Во время строительства нагрузка может быть выше." },
   { id: "replay", name: "ReForgedPlayMod", summary: "Запись повторов", load: [2,1,2,3], tool: true,
     details: "Сохраняет события для повторов и съёмки с другой точки обзора. Долгие записи требуют свободного места на диске." },
 ];
@@ -61,7 +61,7 @@ export function ModSettings({ disabled, locked, loaded = true, totalGb, onChange
     mods.every(mod => mod.tool || disabled.includes(mod.id) === off.includes(mod.id)));
   const specs = [hardware?.cpu, ...(hardware?.gpus ?? []), totalGb && totalGb + " ГБ ОЗУ"].filter(Boolean);
   return <section className="mod-settings">
-    <div className="mod-machine"><Cpu size={18}/><span>{checking ? "Определяем оборудование…" : specs.join(" · ") || "Оборудование недоступно"}</span></div>
+    <div className="mod-machine"><Cpu size={18}/><span>{checking ? "Проверяем характеристики компьютера…" : specs.join(" · ") || "Не удалось узнать характеристики компьютера"}</span></div>
     <div className="mod-caption"><strong>Графика и звук</strong>{loaded && active < 0 && <span>Пользовательский</span>}</div>
     <div className="mod-presets">{presets.map(({name, icon: Icon, off}, index) =>
       <button key={name} disabled={locked || !loaded} aria-pressed={loaded && index === active} onClick={() =>

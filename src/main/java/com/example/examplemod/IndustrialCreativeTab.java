@@ -58,6 +58,10 @@ public final class IndustrialCreativeTab {
      */
 
     private static final List<ItemLike> TIER2 = List.of(
+            IndustrialMaterials.IRON_CONCENTRATE.get(),
+            IndustrialMaterials.COPPER_CONCENTRATE.get(),
+            IndustrialMaterials.GOLD_CONCENTRATE.get(),
+            IndustrialMaterials.ZINC_CONCENTRATE.get(),
             IndustrialMaterials.STRUCTURAL_BEAM.get(),
             IndustrialMaterials.INDUSTRIAL_FASTENER_PACK.get(),
             IndustrialMaterials.REINFORCEMENT_BUNDLE.get(),

@@ -38,7 +38,9 @@ public class AccountController {
 
     @PostMapping("/registrations")
     public ResponseEntity<AccountService.Started> register(@RequestBody Registration request) {
-        var started = accounts.register(request.username(), request.password(), request.referral());
+        if (!Boolean.TRUE.equals(request.rulesAccepted())) throw new AccountFailure(400, "RULES_REQUIRED");
+        var started = accounts.register(request.username(), request.password(), request.referral(),
+                request.starterRoute() instanceof String route ? route : null, request.selectedCity());
         // Keep the optional visit write outside the account transaction.
         visits.recordPending(request.referral(), request.visitId());
         return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(started);
@@ -73,7 +75,18 @@ public class AccountController {
     }
     // Older launchers can still send the retired field. Never forward it to the service.
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties("alphaKey")
-    public record Registration(String username, String password, String referral, Object visitId) {
+    public record Registration(String username, String password, String referral, Object visitId, Object rulesAccepted,
+                               Object starterRoute, Object starterCity) {
+        UUID selectedCity() {
+            if (!(starterCity instanceof String raw) || raw.length() != 36) return null;
+            try {
+                UUID id = UUID.fromString(raw);
+                return id.toString().equalsIgnoreCase(raw) ? id : null;
+            } catch (IllegalArgumentException ignored) {
+                return null;
+            }
+        }
+
         @Override public String toString() { return "Registration[redacted]"; }
     }
     public record TelegramConfirmation(String registrationToken, long telegramUserId, String telegramUsername) {

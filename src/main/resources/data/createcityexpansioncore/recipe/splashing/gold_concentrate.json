@@ -1,0 +1,10 @@
+{
+  "type": "create:splashing",
+  "ingredients": [
+    { "item": "createcityexpansioncore:gold_concentrate" }
+  ],
+  "results": [
+    { "id": "minecraft:gold_nugget", "count": 9 },
+    { "id": "minecraft:quartz", "chance": 0.5 }
+  ]
+}

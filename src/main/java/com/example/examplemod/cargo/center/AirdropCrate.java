@@ -29,9 +29,6 @@ public final class AirdropCrate extends Entity {
                 .clientTrackingRange(10).updateInterval(1).noSave().noSummon().fireImmune().build(ID.toString()));
     }
 
-    private double tx, ty, tz;
-    private int steps;
-
     AirdropCrate(EntityType<? extends AirdropCrate> type, Level level) {
         super(type,level);
         noPhysics = true;
@@ -55,17 +52,14 @@ public final class AirdropCrate extends Entity {
     }
 
     @Override public void lerpTo(double x,double y,double z,float yaw,float pitch,int duration) {
-        tx=x; ty=y; tz=z; steps=2;
+        // Off-screen entity ticks can be culled for the entire descent. Apply every
+        // tracking packet immediately so the last packet also moves the hitbox.
+        setPos(x,y,z);
     }
 
     @Override public void tick() {
         super.tick();
-        if (level().isClientSide) {
-            if (steps > 0) {
-                setPos(getX()+(tx-getX())/steps,getY()+(ty-getY())/steps,getZ()+(tz-getZ())/steps);
-                steps--;
-            }
-        } else MasterAirdrop.update(this);
+        if (!level().isClientSide) MasterAirdrop.update(this);
     }
 
     @Override public InteractionResult interact(Player player,InteractionHand hand) {

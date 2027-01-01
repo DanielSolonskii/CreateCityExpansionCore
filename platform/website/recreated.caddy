@@ -24,9 +24,23 @@ recreated.ru {
 
 	@publicLauncher {
 		method GET HEAD
-		path /api/launcher/server-status /api/launcher/news /api/website/players
+		path /api/launcher/server-status /api/launcher/news /api/website/players /api/website/cities /api/website/articles /api/website/gazette
 	}
 	handle @publicLauncher {
+		reverse_proxy 127.0.0.1:8080
+	}
+	@newsPhoto {
+		method GET HEAD
+		path_regexp newsPhoto ^/api/launcher/news/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/image$
+	}
+	handle @newsPhoto {
+		reverse_proxy 127.0.0.1:8080
+	}
+	@articleCover {
+		method GET HEAD
+		path_regexp articleCover ^/api/website/articles/(rail|neighbors|workshop|walk|a-[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12})/image$
+	}
+	handle @articleCover {
 		reverse_proxy 127.0.0.1:8080
 	}
 
@@ -67,6 +81,20 @@ recreated.ru {
 	handle {
 		root * /srv/recreated-site/current
 		file_server
+	}
+	handle_errors 404 {
+		@lostPage {
+			header Accept *text/html*
+			not path /api/* /analytics/* /downloads/*
+		}
+		handle @lostPage {
+			root * /srv/recreated-site/current
+			rewrite * /404.html
+			file_server
+		}
+		handle {
+			respond 404
+		}
 	}
 }
 

@@ -33,7 +33,9 @@ public final class DcBridgeDualGameTest {
         level.setBlockAndUpdate(remote,BuiltInRegistries.BLOCK.get(ResourceLocation.parse("tfmg:cable_connector")).defaultBlockState()
                 .setValue(com.drmangotea.tfmg.base.blocks.WallMountBlock.FACING,Direction.UP));
         level.setBlockAndUpdate(remote.below(),BuiltInRegistries.BLOCK.get(ResourceLocation.parse("tfmg:creative_generator")).defaultBlockState());
-        var player=h.makeMockPlayer(net.minecraft.world.level.GameType.CREATIVE);
+        // The spool checks both endpoints against a server-side player before linking.
+        var player=net.neoforged.neoforge.common.util.FakePlayerFactory.get(level,
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"BridgeWireTest"));
         var spool=BuiltInRegistries.ITEM.stream().filter(i->i instanceof com.drmangotea.tfmg.content.machinery.misc.winding_machine.SpoolItem s
                 && !s.cableTypeKey.getPath().equals("empty")).findFirst().orElseThrow();
         var stack=new ItemStack(spool);stack.set(com.drmangotea.tfmg.registry.TFMGDataComponents.SPOOL_AMOUNT,1000);

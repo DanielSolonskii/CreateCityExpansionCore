@@ -1,6 +1,7 @@
 package com.example.examplemod.mixin;
 
 import com.example.examplemod.territory.CreateAction;
+import com.example.examplemod.territory.ContraptionReturn;
 import com.example.examplemod.territory.LandEditScope;
 import com.example.examplemod.territory.LandGuard;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -27,10 +28,14 @@ import java.util.Set;
 import java.util.UUID;
 
 @Mixin(Contraption.class)
-public abstract class ContraptionGuardMixin implements CreateAction.Anchored {
+public abstract class ContraptionGuardMixin implements CreateAction.Anchored, ContraptionReturn {
     @Shadow protected abstract BlockPos toLocalPos(BlockPos global);
     @Unique private BlockPos ccec$base;
     @Unique private UUID ccec$domain;
+
+    @Override public BlockPos ccec$unclaimedBase() {
+        return ccec$domain == null ? ccec$base : null;
+    }
 
     @Override
     public void ccec$controller(Level level, BlockPos pos) {

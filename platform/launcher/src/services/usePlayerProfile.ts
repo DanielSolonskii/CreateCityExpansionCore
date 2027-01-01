@@ -17,8 +17,14 @@ export function usePlayerProfile(owner: string) {
       return;
     }
     let active = true;
+    let loading = false;
+    let lastRequest = 0;
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
+      if (!active || loading) return;
+      clearTimeout(timer);
+      loading = true;
+      lastRequest = Date.now();
       setState(previous => previous.owner === owner ? {...previous, busy: true} : {owner, busy: true});
       try {
         const result = await loadProfile(owner);
@@ -30,12 +36,23 @@ export function usePlayerProfile(owner: string) {
           owner, busy: false, error: denied ? "denied" : "offline",
           result: !denied && previous.owner === owner ? previous.result : undefined,
         }));
-        if (denied) return;
+        if (denied) { active = false; return; }
       }
-      if (active) timer = setTimeout(refresh, 60000);
+      loading = false;
+      if (active) timer = setTimeout(refresh, document.hidden ? 60000 : 15000);
+    }
+    function resume() {
+      if (!document.hidden && Date.now() - lastRequest > 3000) void refresh();
     }
     void refresh();
-    return () => { active = false; clearTimeout(timer); };
+    window.addEventListener("focus", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      window.removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
   }, [owner, attempt]);
   const current = state.owner === owner ? state : {owner, busy: Boolean(owner)};
   return {...current, retry: () => setAttempt(value => value + 1)};

@@ -1,5 +1,6 @@
 package com.example.examplemod.city;
 
+import com.example.examplemod.auth.PlayerNames;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.commands.*;
 import net.minecraft.network.chat.Component;
@@ -95,7 +96,7 @@ public final class ReputationEvents {
         } else if (event.getEntity() instanceof Villager) cause=Cause.VILLAGER;
         else return;
         charge(data.score(wars,city.getId(),now),AGGRESSION,cause,cost(cause),
-                cause!=Cause.SELF_DEFENCE && cause!=Cause.DEFENSIVE," · "+killer.getGameProfile().getName());
+                cause!=Cause.SELF_DEFENCE && cause!=Cause.DEFENSIVE," · "+PlayerNames.name(killer));
     }
 
     @SubscribeEvent public static void register(RegisterCommandsEvent event) {
@@ -130,9 +131,9 @@ public final class ReputationEvents {
                 +"\nАгрессия −"+points(score.loss(AGGRESSION))
                 +"\nМеждународная репутация −"+points(score.loss(DIPLOMACY))
                 +"\n§aВосстановление "+(score.paused?"приостановлено":"+"+points(rate)+" в сутки");
-        if (source.hasPermission(2) || player!=null && city.getOwner().equals(player.getUUID())) {
+        if (source.hasPermission(2) || player!=null && city.isAdmin(player.getUUID())) {
             report+="\n§7Активных жителей за неделю "+data.active(city,now);
-            for (var entry:score.history.stream().limit(6).toList()) report+="\n"+entry;
+            for (var entry:ReputationDelivery.history(score,6,id->PlayerNames.name(server,id))) report+="\n"+entry;
         }
         source.sendSystemMessage(Component.literal(report));
         return 1;

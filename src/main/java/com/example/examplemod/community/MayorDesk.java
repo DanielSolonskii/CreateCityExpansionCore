@@ -36,6 +36,14 @@ public final class MayorDesk {
     }
 
     public static String execute(MinecraftServer server, UUID actor, UUID cityId, String kind, JsonObject args, UUID requestId) {
+        if ("RECRUIT".equals(kind)) {
+            if (actor == null || cityId == null || !server.isSameThread()) return "permission";
+            City recruiting = CityManager.get(server.overworld()).getCity(cityId);
+            if (!CityRecruitment.allowed(recruiting, actor)) return "permission";
+            if (requestId == null || !valid(kind, args)) return "invalid";
+            return MayorDeskReceipts.get(server).once(requestId, actor, cityId, kind, args, () ->
+                    CityRecruitment.get(server).change(recruiting, actor, text(args, "specialty"), System.currentTimeMillis()));
+        }
         City city = owned(server, actor, cityId);
         if (city == null) return "permission";
         if (requestId == null || !valid(kind, args)) return "invalid";
@@ -86,6 +94,7 @@ public final class MayorDesk {
     static boolean valid(String kind, JsonObject args) {
         if (kind == null || args == null) return false;
         return switch (kind) {
+            case "RECRUIT" -> args.size() == 1 && CityRecruitment.valid(text(args, "specialty"));
             case "INVITE" -> args.size() == 1 && id(args, "target") != null;
             case "REVOKE" -> args.size() == 1 && id(args, "token") != null;
             case "ROLE" -> args.size() == 3 && id(args, "target") != null

@@ -80,6 +80,26 @@ public final class TopicTelegram {
             "action", "typing")).asBoolean()) throw new IOException("Report topic unavailable");
     }
 
+    void promptReport(long chatId, String text) throws IOException, InterruptedException {
+        post("sendMessage", Map.of("chat_id", chatId, "text", text,
+            "reply_markup", Map.of("force_reply", true, "input_field_placeholder", "Описание проблемы")), true);
+    }
+
+    void replyPrompt(long thread, long source, String text, List<List<Map<String,String>>> keyboard)
+            throws IOException, InterruptedException {
+        post("sendMessage", Map.of("chat_id", ReportTopic.CHAT, "message_thread_id", thread,
+                "reply_parameters", Map.of("message_id", source), "text", text,
+                "link_preview_options", Map.of("is_disabled", true),
+                "reply_markup", Map.of("inline_keyboard", keyboard)), true);
+    }
+
+    void sendPlayerReply(long recipient, String text) throws IOException, InterruptedException {
+        var sent = post("sendMessage", Map.of("chat_id", recipient, "text", text,
+                "link_preview_options", Map.of("is_disabled", true)), true);
+        if (sent.path("chat").path("id").asLong() != recipient || sent.path("message_id").asLong() <= 0)
+            throw new IOException("Unconfirmed player reply");
+    }
+
     long sendReportCard(long chatId, long thread, String html) throws IOException, InterruptedException {
         var sent = post("sendMessage", Map.of("chat_id", chatId, "message_thread_id", thread,
             "text", html, "parse_mode", "HTML", "link_preview_options", Map.of("is_disabled", true)), true);

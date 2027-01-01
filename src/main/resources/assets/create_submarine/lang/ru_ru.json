@@ -1,0 +1,7 @@
+{
+  "create_submarine.electrolyzer.alternator_hint": "Вставьте вал в этот слот и подведите вращение спереди или сзади, чтобы питать электролизёр.",
+  "create_submarine.electrolyzer.generating": "Генератор вырабатывает %s FE/т",
+  "create_submarine.ponder.electrolyzer.text_5": "Вставьте вал в слот модуля в меню электролизёра. Вал пройдёт сквозь блок от передней стороны к задней.",
+  "create_submarine.ponder.electrolyzer.text_6": "Раскрутите вал, и электролизёр сам выработает энергию. Внешнее питание не потребуется.",
+  "message.create_submarine.machine_zone.obstructed": "Это место занято механизмом"
+}

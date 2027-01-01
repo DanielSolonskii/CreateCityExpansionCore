@@ -22,7 +22,9 @@ abstract class LandLevelMixin {
             at = @At("HEAD"), cancellable = true)
     private void ccec$guardWrite(BlockPos pos, BlockState state, int flags, int recursion,
                                  CallbackInfoReturnable<Boolean> ci) {
-        if ((Object) this instanceof ServerLevel level && !LandEditScope.permits(level, pos)) ci.setReturnValue(false);
+        if ((Object) this instanceof ServerLevel level && !LandEditScope.permitsWrite(level, pos, state)) {
+            ci.setReturnValue(false);
+        }
     }
 
     // destroyBlock emits drops and break effects BEFORE calling setBlock.

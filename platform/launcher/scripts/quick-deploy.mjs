@@ -53,6 +53,19 @@ export function checkEnvelope(envelope, publicKey, version, platform) {
 export function replaceMod(launch, bytes) {
   const mods = launch.mods.filter(m => /^instances\/alpha\/mods\/createcityexpansioncore(?:[-_.][^/]*)?\.jar$/i.test(m.path));
   if (mods.length !== 1) throw new Error('Expected exactly one managed CCEC mod');
+  // Start at the branded title screen. The launcher still supplies the TLS endpoint.
+  if (Array.isArray(launch.game)) {
+    const args = [];
+    for (let i = 0; i < launch.game.length; i++) {
+      const arg = launch.game[i];
+      if (arg === '--quickPlayMultiplayer') {
+        if (i + 1 < launch.game.length && !launch.game[i + 1].startsWith('--')) i++;
+      } else if (!arg.startsWith('--quickPlayMultiplayer=')) {
+        args.push(arg);
+      }
+    }
+    launch.game = args;
+  }
   mods[0].sha256 = digest(bytes);
   return mods[0].path;
 }

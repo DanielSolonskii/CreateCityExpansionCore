@@ -1,0 +1,22 @@
+// Run in platform/backend with JDK 21. Stop with Ctrl+C. Each start resets the preview database.
+//   .\gradlew.bat -I ..\website\tests\newsroom-preview.gradle newsroomPreview
+//   java '@build/newsroom-preview.args'
+// Open http://127.0.0.1:4188/preview to sign in again using a fresh single-use ticket.
+// Use a Java argument file so the long Windows classpath doesn't hold Gradle locks while editing.
+rootProject { project ->
+    project.pluginManager.withPlugin('java') {
+        project.tasks.register('newsroomPreview') {
+            group = 'verification'
+            description = 'Prepare the isolated loopback newsroom preview with the H2 test classpath.'
+            dependsOn project.tasks.named('testClasses')
+            def runtime = project.sourceSets.test.runtimeClasspath
+            def output = project.layout.buildDirectory.file('newsroom-preview.args')
+            doLast {
+                // Load the editor's HTML/CSS/JS from source for immediate browser reloads.
+                def classpath = project.files('src/main/resources', runtime).asPath.replace('\\', '/')
+                output.get().asFile.setText("-cp\n\"${classpath}\"\ndev.createserver.backend.newsroom.NewsroomPreview\n", 'UTF-8')
+                logger.lifecycle("Start with: java '@build/newsroom-preview.args'")
+            }
+        }
+    }
+}

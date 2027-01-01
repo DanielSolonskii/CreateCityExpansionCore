@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /api/
+Disallow: /analytics/
+Disallow: /downloads/
+
+Sitemap: https://recreated.ru/sitemap.xml

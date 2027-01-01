@@ -82,13 +82,16 @@ describe("Launcher self-update", () => {
   });
   it("does not loop automatically after an aborted helper installation", async () => {
     const original=invoke.getMockImplementation()!;
-    invoke.mockImplementation((command:string)=>command==="launcher_update_check" ? Promise.resolve({available:true,version:"0.1.2",mandatory:false,automatic:false,message:"Нужен ручной повтор"}) : original(command));
+    invoke.mockImplementation((command:string)=>command==="launcher_update_check" ? Promise.resolve({available:true,version:"0.1.2",mandatory:false,automatic:false,message:"private installer log"}) : original(command));
     const required=vi.fn();
     render(<LauncherUpdate onRequired={required} />);
-    await screen.findByText("Доступна новая версия лаунчера.");
+    await screen.findByText(/Прошлая установка не завершилась/);
+    expect(document.body.textContent).not.toContain("private installer log");
     expect(invoke).not.toHaveBeenCalledWith("launcher_update_download");
+    expect(invoke).not.toHaveBeenCalledWith("launcher_update_install");
     expect(required).toHaveBeenLastCalledWith(false);
-    fireEvent.click(screen.getByText("Повторить автообновление"));
+    fireEvent.click(screen.getByText("Повторить установку"));
     await waitFor(()=>expect(invoke).toHaveBeenCalledWith("launcher_update_install"));
+    expect(invoke.mock.calls.filter(([op]) => op === "launcher_update_download")).toHaveLength(1);
   });
 });

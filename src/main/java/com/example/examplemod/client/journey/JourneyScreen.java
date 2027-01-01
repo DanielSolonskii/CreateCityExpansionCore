@@ -113,6 +113,10 @@ public final class JourneyScreen extends Screen {
         addRenderableWidget(button(right - 140, 9, 68, "tab.2", () -> selectTab(2)));
         addRenderableWidget(button(right - 68, 9, 68, "tab.1", () -> selectTab(1)));
         int bottom = height - 29;
+        if (items.isEmpty()) {
+            addRenderableWidget(button(x, LIST_TOP + 6, w, "first_steps",
+                    () -> minecraft.setScreen(new com.example.examplemod.client.screen.OnboardingHelpScreen(this))));
+        }
         addRenderableWidget(builder(Component.literal("‹"), b -> { page--; rebuildWidgets(); })
                 .bounds(x, bottom, 26, 20).build()).active = page > 0;
         addRenderableWidget(builder(Component.literal("›"), b -> { page++; rebuildWidgets(); })
@@ -131,8 +135,8 @@ public final class JourneyScreen extends Screen {
     private void summary(GuiGraphics g, int x, int w) {
         var place = JourneyClient.markers.get(marker != null ? marker : JourneyClient.target);
         var quest = marker == null ? JourneyHud.currentQuest() : null;
-        String heading = tr("guide.ready").getString();
-        String action = tr(tab == 1 ? "guide.walks" : "journal_hint").getString();
+        String heading = tr(items.isEmpty() ? "empty" : "guide.ready").getString();
+        String action = tr(items.isEmpty() ? "empty_hint" : tab == 1 ? "guide.walks" : "journal_hint").getString();
         int available = w - 24;
         if (JourneyClient.hasAtlasGoal() && marker == null) {
             heading = tr("guide.destination").getString();
@@ -187,7 +191,6 @@ public final class JourneyScreen extends Screen {
             if (font.width(detail) > space) detail = font.plainSubstrByWidth(detail, space - font.width("…")) + "…";
             g.drawString(font, detail, tx, y + 20, MUTED, false);
         }
-        if (items.isEmpty()) g.drawString(font, tr("empty"), x + 8, LIST_TOP + 10, MUTED, false);
         String counter = (page + 1) + " / " + Math.max(1, (items.size() + rows() - 1) / rows());
         if (tab == 2) counter += "   ·   " + tr("guide.visited", JourneyClient.visited.size(), items.size()).getString();
         g.drawString(font, font.plainSubstrByWidth(counter, w - 160), x + 64, height - 23, MUTED, false);

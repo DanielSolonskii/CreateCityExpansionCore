@@ -1697,6 +1697,14 @@ public final class WarCheck {
         check(desk.commander() && desk.own().equals(p) && desk.side(h).city() && desk.side(h).neighbor()
                 && common.equals(desk.side(h).parent()),"mayor scope with adjacent sister city");
         check(desk.side(h).online()==1 && desk.side(p).online()==1,"member city preview counts");
+        UUID deputy=UUID.randomUUID();
+        port.addMember(deputy, CityMember.Role.ADMIN);
+        var deputyView=wars.view(deputy,DIM,online,now,"view",p);
+        check(deputyView.commander() && deputyView.policy().mayor(), "deputy can command city and set policy");
+        port.setMemberRole(deputy, CityMember.Role.RESIDENT);
+        check(!wars.view(deputy,DIM,online,now,"view",p).policy().mayor()
+                && wars.action(DECLARE,deputy,DIM,p,0,h,online,now).equals("permission"),
+                "demoted deputy cannot command city");
         check(wars.action(REPARATIONS,mayor,DIM,h,0,p,online,now).equals("permission"),"forged mayor identity");
         check(wars.action(REPARATIONS,mayor,DIM,null,0,h,online,now).equals("invalid"),"country cannot target itself");
         check(wars.action(REPARATIONS,mayor,DIM,p,0,b,online,now).equals("invalid"),"no city versus state");

@@ -3,7 +3,7 @@ import type { ServerProfile } from "../services/profileGateway";
 export function ProfileStudio({ profile }: { profile?: ServerProfile }) {
   const about = profile?.about;
   const message = !profile ? "Данные сообщества пока недоступны."
-    : !profile.minecraftUuid ? "Войдите на игровой сервер, чтобы привязать персонажа."
+    : !profile.minecraftUuid ? "Зайдите на сервер, чтобы здесь появился ваш персонаж."
     : about == null ? "Описание пока недоступно."
     : about.trim() || "Игрок пока не заполнил описание.";
   return <div className="profile-studio">

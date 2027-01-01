@@ -305,7 +305,7 @@ public final class CityPylonWorkspace extends Screen {
         return page == overview && valid() && root.getMenu().canManageTerritory();
     }
     private boolean canCollect(){return page==overview&&valid()&&minecraft.gameMode!=null&&minecraft.player!=null
-            &&minecraft.player.getUUID().equals(root.getMenu().getOwner());}
+            &&root.getMenu().canManageTerritory();}
     private Component navLabel(int index) {return Component.translatable("gui.createcityexpansioncore.city.tab."+SECTIONS[index]);}
     private static boolean in(double x,double y,int left,int top,int w,int h) {return x>=left&&x<left+w&&y>=top&&y<top+h;}
     @Override public boolean mouseClicked(double x,double y,int button) {

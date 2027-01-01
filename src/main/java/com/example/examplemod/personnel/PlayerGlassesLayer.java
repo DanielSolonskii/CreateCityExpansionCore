@@ -63,7 +63,8 @@ public final class PlayerGlassesLayer extends RenderLayer<AbstractClientPlayer, 
     public void render(PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player,
                        float swing, float amount, float partial, float age, float yaw, float pitch) {
         if (player.isInvisible() || player.isSpectator()) return;
-        StyleLayer.draw(getParentModel(), WardrobeClient.style(player), pose, buffers, light, age, amount);
+        StyleLayer.draw(getParentModel(), WardrobeClient.style(player), pose, buffers, light, age, amount,
+                com.example.examplemod.client.shop.RrClient.ornaments(player));
         for (var item : WardrobeItem.CATALOG) {
             if (!WardrobeClient.shows(player,item)) continue;
             var parent = getParentModel();

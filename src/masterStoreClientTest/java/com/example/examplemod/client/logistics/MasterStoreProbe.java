@@ -1,6 +1,5 @@
 package com.example.examplemod.client.logistics;
 
-import com.example.examplemod.client.screen.DailyRewardsScreen;
 import com.example.examplemod.cargo.center.MasterStoreWorld;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.Util;
@@ -138,7 +137,6 @@ public final class MasterStoreProbe {
             }
             if (MasterStoreWorld.failure != null) throw new AssertionError("Server failure",MasterStoreWorld.failure);
             if (Util.getMillis() > deadline) throw new AssertionError("Timeout at " + stage + " " + mc.screen);
-            if (mc.screen instanceof DailyRewardsScreen rewards) { rewards.onClose(); return; }
             if (stage >= 3 && field("pending") != null) { ticks = 0; return; }
             if (mc.getOverlay() != null || ++ticks < 10) return;
             switch (stage) {

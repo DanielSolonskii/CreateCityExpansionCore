@@ -7,15 +7,21 @@
   <meta name="referrer" content="no-referrer">
   <title>Редакция · RE:CREATED</title>
   <link rel="stylesheet" href="./newsroom.css">
+  <link rel="stylesheet" href="./articles.css?v=1">
   <script src="./vendor/markdown-it-15.0.3.min.js" defer></script>
   <script src="./vendor/dompurify-3.4.18.min.js" defer></script>
   <script src="./newsroom-markdown.js" defer></script>
-  <script src="./newsroom.js" defer></script>
+  <script src="./articles.js?v=1" defer></script>
+  <script src="./newsroom.js?v=2" defer></script>
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
   <header class="topbar">
     <a class="brand" href="./" aria-label="RE:CREATED — редакция"><span class="brand-mark" aria-hidden="true">R</span><span>RE:CREATED<small>РЕДАКЦИЯ</small></span></a>
+    <nav id="desk-tabs" aria-label="Разделы редакции" hidden>
+      <button id="news-switch" type="button" aria-pressed="true" aria-controls="workspace">Новости</button>
+      <button id="article-switch" type="button" aria-pressed="false" aria-controls="articles">Статьи сайта</button>
+    </nav>
     <div class="topbar-note"><span class="status-dot" aria-hidden="true"></span><span id="session-label">Защищённый вход</span></div>
     <button id="exit-button" class="quiet" hidden>Завершить сеанс</button>
   </header>
@@ -23,12 +29,126 @@
   <main id="gate" class="gate">
     <div class="gate-emblem" aria-hidden="true">↗</div>
     <span class="eyebrow">Единая редакция</span>
-    <h1>Новости, которые<br>связывают игроков.</h1>
-    <p>Напишите один пост. Проверьте, как он выглядит.<br>Опубликуйте в Telegram, лаунчере или обоих каналах.</p>
+    <h1>Редакция<br>Моржеграда</h1>
+    <p>Статьи для газеты на сайте и новости для Telegram и лаунчера.</p>
     <div id="gate-status" class="gate-status" role="status">Проверяем ссылку…</div>
     <a id="gate-link" class="button primary" href="https://t.me/recreating_bot" target="_blank" rel="noopener noreferrer" hidden>Открыть бота ↗</a>
-    <small>В боте: «Администрирование» → «Редакция новостей».<br>Для входа нужна свежая персональная ссылка администратора.</small>
+    <small>В разделе «Администрирование» выберите «Редактор новостей».<br>Для входа нужна свежая персональная ссылка администратора.</small>
   </main>
+
+  <main id="articles" hidden>
+    <aside class="art-library">
+      <div class="art-row"><h1>Статьи <span id="art-total"></span></h1><button id="art-reload" aria-label="Обновить список статей" title="Обновить список статей">↻</button></div>
+      <button id="art-new" class="button secondary">＋ Написать статью</button>
+      <input id="art-search" type="search" placeholder="Поиск по статьям" aria-label="Поиск по статьям" autocomplete="off" maxlength="80">
+      <div class="art-filters" role="group" aria-label="Статус статьи">
+        <button data-art-filter="all" aria-pressed="true">Все</button>
+        <button data-art-filter="draft" aria-pressed="false">Черновики</button>
+        <button data-art-filter="live" aria-pressed="false">На сайте</button>
+      </div>
+      <div id="art-list" aria-label="Материалы"></div>
+      <button class="quiet" id="art-more" hidden>Показать ещё ↓</button>
+      <a class="art-site" id="art-journal" target="_blank" rel="noopener noreferrer">Открыть газету ↗</a>
+    </aside>
+    <div class="art-main">
+      <div class="art-bar">
+        <button id="art-library-btn" class="button secondary">Все статьи</button>
+        <div class="art-state">
+          <strong id="art-state-text">Статьи сайта</strong>
+          <span id="art-save-time" role="status"></span>
+        </div>
+        <div class="art-actions">
+          <button id="art-save" class="button secondary" title="Сохранить черновик (Ctrl + S)">Сохранить</button>
+          <button id="art-publish" class="button primary">Опубликовать</button>
+          <details id="art-menu">
+            <summary aria-label="Другие действия" title="Другие действия">•••</summary>
+            <div>
+              <button id="art-copy">Создать копию</button>
+              <button id="art-link">Скопировать ссылку</button>
+              <button id="art-export">Скачать текст</button>
+              <button id="art-discard">Вернуть текст с сайта</button>
+              <button id="art-unpublish">Снять с публикации</button>
+              <button id="art-delete">Удалить черновик</button>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div id="art-alert" hidden>
+        <span id="art-alert-text" role="status"></span>
+        <input id="art-url" type="text" readonly hidden aria-label="Ссылка на статью">
+        <button id="art-fresh" hidden>Открыть свежую версию</button>
+        <button id="art-rescue" hidden>Сохранить копию</button>
+        <button id="art-backup" hidden>Скачать текст</button>
+      </div>
+      <div id="art-initial" role="status">Загружаем статьи…</div>
+      <div class="art-panels" hidden>
+        <div class="art-work">
+          <div class="art-row"><span class="eyebrow">Материал для газеты</span><button class="art-expand" id="art-open-preview">Предпросмотр ↗</button></div>
+          <fieldset id="art-fields">
+            <label for="art-title">Заголовок</label>
+            <textarea id="art-title" rows="2" placeholder="О чём эта история?" maxlength="120"></textarea>
+            <label for="art-topic">Рубрика</label>
+            <input id="art-topic" placeholder="Например, Жизнь города" maxlength="48" autocomplete="off" list="art-topics">
+            <datalist id="art-topics"></datalist>
+            <label for="art-summary">Вступление <span id="art-summary-count"></span></label>
+            <textarea id="art-summary" rows="3" placeholder="Что читатель узнает из статьи?" maxlength="420"></textarea>
+            <div class="art-row art-head"><strong>Обложка</strong><button id="art-pick" class="art-link">Загрузить свою ↑</button></div>
+            <input id="art-upload" type="file" accept="image/png,image/jpeg" hidden>
+            <div id="art-gallery" role="group" aria-label="Обложки"></div>
+            <small id="art-cover-help">Подойдёт PNG или JPEG размером до 8 МБ.</small>
+            <div class="art-row art-head"><strong>Разделы</strong><span id="art-length"></span></div>
+            <small>Для нового абзаца оставьте пустую строку.</small>
+            <div id="art-blocks"></div>
+            <button id="art-add" class="button secondary">＋ Добавить раздел</button>
+            <label for="art-target">Кнопка в конце статьи</label>
+            <select id="art-target">
+              <option value="">Без кнопки</option>
+              <option value="/#launcher">Скачать лаунчер</option>
+              <option value="/#trip">Выбрать билет</option>
+              <option value="/#cities">Приглашения городов</option>
+              <option value="/atlas.html">Атлас городов</option>
+              <option value="/studio.html">Мастерская гербов</option>
+              <option value="/guide.html#start">С чего начать игру</option>
+              <option value="/guide.html#cities">Как вступить в город</option>
+              <option value="/guide.html#founding">Как основать город</option>
+              <option value="/guide.html#travel">Карта и поездки</option>
+              <option value="/guide.html#projects">Работа и стройки</option>
+              <option value="/guide.html#controls">Клавиши и команды</option>
+              <option value="/rules.html#chapter-1">Правила сервера</option>
+              <option value="/#follow">Сообщество</option>
+            </select>
+            <label id="art-caption-row" hidden>Подпись кнопки<input id="art-caption" maxlength="64"></label>
+          </fieldset>
+        </div>
+        <aside class="art-proof">
+          <div class="art-proof-inner">
+            <div class="art-row"><div class="art-view" role="group" aria-label="Версия для просмотра">
+              <button id="art-current" aria-pressed="true">В работе</button>
+              <button id="art-online" aria-pressed="false">На сайте</button>
+            </div><button id="art-full" aria-label="Развернуть предпросмотр" title="Развернуть предпросмотр">⛶</button></div>
+            <div class="art-reader" id="art-reader"></div>
+            <div class="art-row art-foot"><span>Только на сайте</span><a id="art-open" target="_blank" rel="noopener noreferrer" hidden>Читать в газете ↗</a></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+  <dialog id="art-confirm" aria-labelledby="art-ask-title">
+    <h2 id="art-ask-title"></h2>
+    <p id="art-ask-body"></p>
+    <div class="dialog-actions">
+      <button id="art-no" class="button secondary" autofocus>Назад</button>
+      <button id="art-yes" class="button primary"></button>
+    </div>
+  </dialog>
+  <dialog id="art-modal" aria-label="Предпросмотр статьи">
+    <div class="art-row">
+      <div class="art-view"><button id="art-wide" aria-pressed="true">Компьютер</button><button id="art-narrow" aria-pressed="false">Телефон</button></div>
+      <button id="art-compare" class="art-link" hidden>На сайте</button>
+      <button id="art-close" aria-label="Закрыть предпросмотр">×</button>
+    </div>
+    <div class="art-reader"></div>
+  </dialog>
 
   <main id="workspace" class="workspace" hidden>
     <aside class="library" aria-label="Публикации">

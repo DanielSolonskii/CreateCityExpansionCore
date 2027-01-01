@@ -18,7 +18,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
-/** Owner-approved, two-step move. A carried pylon is never a reservation at the destination. */
+/** Two-step move approved by the mayor or a deputy. A carried pylon is never a reservation at the destination. */
 public final class CityRelocation {
     private static final String MOVE_KEY = "createcityexpansioncore:pylon_move";
 
@@ -76,7 +76,7 @@ public final class CityRelocation {
     public static String preview(ServerPlayer player, City city, CityPlot target) {
         ServerLevel level = player.serverLevel();
         var manager = CityManager.get(level.getServer().overworld());
-        if (city == null || !city.isPylonActive() || !city.getOwner().equals(player.getUUID())
+        if (city == null || !city.isPylonActive() || !city.isAdmin(player.getUUID())
                 || !player.isAlive() || player.isSpectator() || !player.getAbilities().mayBuild
                 || !(player.containerMenu instanceof CityPylonMenu menu)
                 || !menu.getPylonPos().equals(city.getPylonPos())
@@ -85,7 +85,7 @@ public final class CityRelocation {
                 || player.distanceToSqr(city.getPylonPos().getCenter()) > 64
                 || !level.hasChunkAt(city.getPylonPos())
                 || !level.getBlockState(city.getPylonPos()).is(CreateCityExpansionCore.CITY_PYLON.get())) {
-            return "Владелец должен открыть настройки рядом с действующим пилоном.";
+            return "Мэру или заместителю нужно открыть настройки рядом с действующим пилоном.";
         }
         return manager.checkRelocation(city, player.getUUID(), target, p -> allowedPlot(player, level, p));
     }

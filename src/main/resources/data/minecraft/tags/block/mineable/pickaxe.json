@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    { "id": "cbc_at:steel_autocannon_silencer", "required": false },
     "createcityexpansioncore:city_pylon",
     "createcityexpansioncore:chunk_loader",
     "createcityexpansioncore:mine_frame",

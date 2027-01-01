@@ -17,19 +17,25 @@ final class ReportTopic {
     private final TopicTelegram telegram;
     private final Set<Long> admins;
     private final Pattern submit;
+    private final String botUsername;
+    static final String PROMPT = "Опишите проблему отдельным ответом на это сообщение (от 5 до 1000 символов). Текст в команде /report не принимается.";
     private final Pattern bind;
+    private final ReportReplies replies;
     private Instant retryAt = Instant.MIN;
 
     ReportTopic(String username, BackendClient backend, TopicTelegram telegram, Set<Long> admins) {
         this.backend = backend;
         this.telegram = telegram;
         this.admins = admins;
+        this.botUsername = username;
+        this.replies = new ReportReplies(backend, telegram, admins);
         String suffix = "(?:@" + Pattern.quote(username) + ")?";
         submit = Pattern.compile("(?is)^/report" + suffix + "(?:\\s(.*))?$");
         bind = Pattern.compile("(?i)^/reporttopic" + suffix + "$");
     }
 
-    boolean handle(JsonNode update) throws IOException, InterruptedException {
+    boolean handle(BotHandler handler, JsonNode update) throws IOException, InterruptedException {
+        if (replies.handle(update)) return true;
         var message = update.path("message");
         var sender = message.path("from");
         long userId = sender.path("id").asLong();
@@ -56,12 +62,22 @@ final class ReportTopic {
         }
 
         if (chatId != userId || !message.path("chat").path("type").asText().equals("private")) return false;
-        var command = submit.matcher(text);
-        if (!command.matches()) return false;
-        String body = command.group(1);
-        if (body == null || body.strip().length() < 5 || body.length() > 1000
+        if (submit.matcher(text).matches()) {
+            handler.leaveInput(userId);
+            telegram.promptReport(chatId, PROMPT);
+            return true;
+        }
+        var prompt = message.path("reply_to_message");
+        if (text.startsWith("/") || !message.has("text") || prompt.has("forward_origin")
+                || prompt.path("chat").path("id").asLong() != chatId
+                || !prompt.path("from").path("is_bot").asBoolean()
+                || !botUsername.equalsIgnoreCase(prompt.path("from").path("username").asText(""))
+                || !PROMPT.equals(prompt.path("text").asText(""))) return false;
+        handler.leaveInput(userId);
+        String body = text.strip();
+        if (body.length() < 5 || body.length() > 1000
             || body.chars().anyMatch(c -> Character.isISOControl(c) && c != '\n' && c != '\t')) {
-            telegram.send(chatId, "Отправьте /report и текст обращения длиной от 5 до 1000 символов.", null);
+            telegram.promptReport(chatId, PROMPT);
             return true;
         }
         String username = sender.path("username").asText();
@@ -71,13 +87,18 @@ final class ReportTopic {
         if (player.isBlank()) player = "Игрок Telegram";
         if (player.codePointCount(0, player.length()) > 75) player = player.substring(0, player.offsetByCodePoints(0, 75));
 
-        var saved = backend.deviceRequest(API + "/submit", Map.of("userId", userId,
-            "messageId", message.path("message_id").asLong(), "player", player, "text", body));
-        if (saved.path("cooldown").asBoolean()) {
-            telegram.send(chatId, "Подождите минуту между обращениями и отправьте текст ещё раз.", null);
-            return true;
+        String reply;
+        try {
+            var saved = backend.deviceRequest(API + "/submit", Map.of("userId", userId,
+                "messageId", message.path("message_id").asLong(), "player", player, "text", body));
+            reply = saved.path("cooldown").asBoolean()
+                ? "Подождите минуту и снова введите /report."
+                : "Обращение #" + UUID.fromString(saved.path("id").asText()) + " сохранено.";
+        } catch (IOException | IllegalArgumentException unavailable) {
+            reply = "Не удалось проверить, сохранилось ли обращение. Чтобы избежать дубля, "
+                + "не повторяйте команду сразу. Если нужна помощь, напишите в поддержку через /support.";
         }
-        telegram.send(chatId, "Обращение #" + UUID.fromString(saved.path("id").asText()) + " сохранено.", null);
+        telegram.send(chatId, reply, null);
         return true;
     }
 

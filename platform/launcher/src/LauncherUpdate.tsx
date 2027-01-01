@@ -35,7 +35,11 @@ export function LauncherUpdate({ onRequired, onChecking }: {
       }
       const next = await invoke<Update>("launcher_update_check");
       candidate.current = next; verified.current = false;
-      setUpdate(next); setMessage(next.available ? "Доступна новая версия лаунчера." : "У вас последняя версия."); setDownloaded(false); setWaiting(false);
+      setUpdate(next);
+      setMessage(!next.available ? "У вас последняя версия."
+        : next.automatic === false ? "Прошлая установка не завершилась. Повторите установку, когда будете готовы."
+        : "Доступна новая версия лаунчера.");
+      setDownloaded(false); setWaiting(false);
       onRequired(next.available && next.mandatory);
       onChecking?.(false);
       if (next.available) setExpanded(true);
@@ -104,7 +108,9 @@ export function LauncherUpdate({ onRequired, onChecking }: {
     </button>
     {expanded && <div className="launcher-update__body">
       <p role="status">{message}</p>
-      {update?.available ? <button className="text-button" disabled={busy || waiting} onClick={() => { setFailed(false); void install(); }}>{waiting ? "Ожидаем закрытия Minecraft" : downloaded ? "Повторить установку" : "Повторить автообновление"}</button>
+      {update?.available ? <button className="text-button" disabled={busy || waiting} onClick={() => { setFailed(false); void install(); }}>
+        {waiting ? "Ожидаем закрытия Minecraft" : busy ? "Обновляем…" : downloaded || update.automatic === false ? "Повторить установку" : "Скачать ещё раз"}
+      </button>
         : <button className="text-button" disabled={busy} onClick={() => void check()}>Проверить обновления</button>}
       <button className="text-button" onClick={() => { setExpanded(false); summary.current?.focus(); }}>Скрыть</button>
     </div>}

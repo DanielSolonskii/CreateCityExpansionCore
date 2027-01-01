@@ -33,6 +33,128 @@ class BotTest {
     private boolean news = true;
     private final String deviceId = "12345678-1234-1234-1234-123456789abc";
 
+    @Test void visibleButtonsLeadToTheirSectionsEvenWithoutMiniApp() throws Exception {
+        var h = handler();
+        incoming(h, "/start", 10);
+        var guest = json.readTree(messages.getLast()).path("reply_markup").path("keyboard");
+        var sections = Map.of("📥 Скачать лаунчер", "Windows (x64)", "🔑 У меня есть код", "Код регистрации",
+            "🌍 Сервер", "Сервер RE:CREATED", "💬 Помощь", "Чем помочь?", "👤 Мой профиль", "engineer",
+            "🏙 Города", "Мои города", "🔔 Уведомления", "support:availability");
+        Set<String> visited = new HashSet<>();
+        for (int status : List.of(404, 200)) {
+            lookupStatus = status;
+            incoming(h, "/menu", 11 + visited.size());
+            var rows = json.readTree(messages.getLast()).path("reply_markup").path("keyboard");
+            if (status == 404) assertThat(rows).isEqualTo(guest);
+            assertThat(rows.size()).isEqualTo(status == 404 ? 2 : 3);
+            for (var row : rows) {
+                assertThat(row.size()).isEqualTo(2);
+                for (var button : row) {
+                    var label = button.path("text").asText();
+                    assertThat(sections).containsKey(label);
+                    visited.add(label);
+                    incoming(h, label, 30 + messages.size());
+                    assertThat(messages.getLast()).contains(sections.get(label)).doesNotContain("Не понял", "web_app");
+                }
+            }
+        }
+        assertThat(visited).isEqualTo(sections.keySet());
+        assertThat(backendBodies).isEmpty();
+    }
+
+    @Test void invalidCodeCommandDoesNotSendArbitraryTextToBackendOrRepeatItInChat() throws Exception {
+        var h = handler();
+        incoming(h, "/code@create_test_bot secret-password", 15);
+        assertThat(messages.getLast()).contains("Проверьте код", "menu:v1:help_code").doesNotContain("secret-password");
+        assertThat(backendBodies).isEmpty();
+        incoming(h, "/code abcdefghjk", 16);
+        assertThat(backendBodies).singleElement().asString().contains("abcdefghjk");
+        navigate(h, "verify:" + token, 2);
+        assertThat(edits.getLast()).contains("Аккаунт подтверждён", "menu:v1:launcher", "menu:v1:home")
+            .doesNotContain(token, "verify:");
+    }
+
+    @Test void availabilityNoticeOpensServerWithoutAdoptingTheNoticeAsMenu() throws Exception {
+        var h = handler();
+        incoming(h, "/menu", 15);
+        navigate(h, "menu:v1:server", 99);
+        var edit = json.readTree(edits.getLast());
+        assertThat(edit.path("message_id").asLong()).isEqualTo(1);
+        assertThat(edit.path("text").asText()).contains("Сервер RE:CREATED").doesNotContain("Добро пожаловать");
+        assertThat(backendBodies).isEmpty();
+    }
+
+    @Test void invisibleSupportPromptCannotTurnTheNextMessageIntoATicket() throws Exception {
+        var h = handler();
+        incoming(h, "/menu", 14);
+        editStatus = 500;
+        assertThatThrownBy(() -> navigate(h, "support:new:login", 1)).isInstanceOf(java.io.IOException.class);
+        editStatus = 200;
+        incoming(h, "Обычное сообщение", 15);
+        assertThat(messages.getLast()).contains("Не понял сообщение").doesNotContain("обращение", "отправку");
+    }
+
+    @Test void menuLabelsAndCodesAreNeverSentToAPlayer() throws Exception {
+        backend.createContext("/api/internal/community/action", exchange -> {
+            backendBodies.add("unexpected community action");
+            exchange.sendResponseHeaders(400, -1);
+            exchange.close();
+        });
+        var h = handler();
+        for (String label : List.of("  📥 Скачать лаунчер  ", "📥 Скачать игру", "💬 Нужна помощь", "💬 Помощь")) {
+            navigate(h, "community:reply:" + deviceId, 1);
+            incoming(h, label, messages.size() + 10);
+            assertThat(messages.getLast()).contains(label.contains("Скачать") ? "Windows (x64)" : "Чем помочь?");
+        }
+        assertThat(backendBodies).isEmpty();
+        navigate(h, "community:reply:" + deviceId, 1);
+        incoming(h, "ABCDE-FGHJK", 50);
+        assertThat(backendBodies).singleElement().asString().contains("verificationCode");
+    }
+
+    @Test void communityReplyKeepsInputAfterMultilineTextAndAcceptsOneCorrectedMessage() throws Exception {
+        backend.createContext("/api/internal/community/action", exchange -> {
+            backendBodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] data = json.writeValueAsBytes(Map.of("status", "QUEUED"));
+            exchange.sendResponseHeaders(200, data.length);
+            exchange.getResponseBody().write(data);
+            exchange.close();
+        });
+        var h = handler();
+        navigate(h, "community:reply:" + deviceId, 1);
+        incoming(h, "первая\\nвторая", 15);
+        assertThat(messages.getLast()).contains("одну строку");
+        assertThat(backendBodies).isEmpty();
+        incoming(h, "Ответ игроку", 16);
+        assertThat(messages.getLast()).contains("Запрос в очереди").doesNotContain("QUEUED");
+        incoming(h, "Обычное сообщение", 17);
+        assertThat(backendBodies).singleElement().asString().contains("Ответ игроку");
+    }
+
+    @Test void fullSupportThreadDoesNotAcceptRepliesEvenFromOlderButtons() throws Exception {
+        var requests = new ArrayList<String>();
+        backend.createContext("/api/internal/support/", exchange -> {
+            requests.add(exchange.getRequestMethod());
+            var line = Map.of("authorRole", "PLAYER", "createdAt", "2026-01-01T00:00:00Z", "text", "Вопрос");
+            var detail = Map.of("ticket", Map.of("id", deviceId, "username", "engineer", "status", "IN_PROGRESS"),
+                "messages", Collections.nCopies(30, line));
+            byte[] data = json.writeValueAsBytes(detail);
+            exchange.sendResponseHeaders(200, data.length);
+            exchange.getResponseBody().write(data);
+            exchange.close();
+        });
+        var panel = new BotSupportPanel(Set.of(111L), backendClient(), telegramClient());
+        for (String action : List.of("ticket:", "reply:", "admin_ticket:", "admin_reply:", "admin_close:")) {
+            long actor = action.startsWith("admin") ? 111L : 123L;
+            var page = panel.page(actor, "support:" + action + deviceId);
+            assertThat(page.text()).contains("30 сообщений");
+            assertThat(page.keyboard().toString()).doesNotContain("support:reply:", "support:admin_reply:", "support:admin_close:");
+            if (actor == 123L) assertThat(page.keyboard().toString()).contains("support:new", "← Поддержка");
+            assertThat(panel.message(actor, 7L, json.readTree("{\"text\":\"Ещё вопрос\"}"))).isNull();
+        }
+        assertThat(requests).hasSize(5).containsOnly("GET");
+    }
+
     @BeforeEach
     void startFakes() throws Exception {
         backend = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -178,7 +300,7 @@ class BotTest {
     @Test void deviceRevocationHasConfirmationAndBackendFailureIsSafe() throws Exception {
         handler().handle(json.readTree(deviceCallback("drop",123456789012L)));
         assertThat(backendBodies.getLast()).contains("/telegram/123456789012");
-        assertThat(edits.getLast()).contains("Отозвать устройство");
+        assertThat(edits.getLast()).contains("Отозвать устройство", "Устройство: Windows PC");
         handler().handle(json.readTree(deviceCallback("revoke",123456789012L)));
         assertThat(backendBodies.getLast()).contains("/revoke");
         assertThat(edits.getLast()).contains("Доверие устройству отозвано");
@@ -196,7 +318,8 @@ class BotTest {
         assertThat(welcome.path("text").asText()).contains("RE:CREATED", "Мир городов");
         var controls = welcome.path("reply_markup");
         assertThat(controls.path("is_persistent").asBoolean()).isTrue();
-        assertThat(controls.path("keyboard").toString()).contains("Скачать игру", "У меня есть код", "Нужна помощь");
+        assertThat(controls.path("keyboard").size()).isEqualTo(2);
+        assertThat(controls.path("keyboard").toString()).contains("Скачать лаунчер", "У меня есть код", "Помощь", "Сервер");
         assertThat(controls.has("inline_keyboard")).isFalse();
         assertThat(backendBodies).isEmpty();
     }
@@ -318,7 +441,7 @@ class BotTest {
         var handler = new BotHandler("create_test_bot", "https://example.com/launcher", null,
                 backendClient(), telegramClient(), Set.of(), "https://example.com/mini/");
         handler.handle(json.readTree(update("/start", "private")));
-        assertThat(messages.getFirst()).contains("Мой профиль", "Сервер", "Скачать игру", "Помощь", "🏙 Города", "Уведомления")
+        assertThat(messages.getFirst()).contains("Мой профиль", "Сервер", "Скачать лаунчер", "Помощь", "🏙 Города", "Уведомления")
             .doesNotContain("У меня есть код", "Мои города", "Обновить");
         navigate(handler, "menu:v1:account", 1);
         assertThat(edits.getLast()).contains("👤 engineer", "Нет свежих данных", "menu:v1:cities", "menu:v1:devices")
@@ -328,13 +451,14 @@ class BotTest {
         navigate(handler, "menu:v1:server", 1);
         assertThat(edits.getLast()).contains("Нет свежих данных").doesNotContain("25565", "Игроков: 0", "онлайн");
         navigate(handler, "menu:v1:notifications", 1);
-        assertThat(edits.getLast()).contains("Настройки общие с Mini App", "Новости · вкл.", "menu:v1:pref:news:off");
+        assertThat(edits.getLast()).contains("Настройки общие с Mini App", "Новости · вкл.", "menu:v1:pref:news:off")
+            .containsOnlyOnce("support:availability");
         navigate(handler, "menu:v1:launcher", 1);
-        assertThat(edits.getLast()).contains("Windows (x64)", "Назад", "https://example.com/launcher");
+        assertThat(edits.getLast()).contains("Windows (x64)", "← Главное меню", "https://example.com/launcher");
         navigate(handler, "menu:v1:launcher_windows", 1);
         assertThat(edits.getLast()).contains("https://example.com/launcher");
         navigate(handler, "menu:v1:help", 1);
-        assertThat(edits.getLast()).contains("Не получается войти", "Код или QR не работает", "menu:v1:help_code");
+        assertThat(edits.getLast()).contains("Не получается войти", "Код или QR", "menu:v1:help_code", "support:home");
         navigate(handler, "menu:v1:home", 1);
         handler.handle(json.readTree(update("/start", "private")));
         assertThat(messages).hasSize(1);
@@ -347,7 +471,7 @@ class BotTest {
         var handler = handler();
         handler.handle(json.readTree(update("/start", "private")));
         navigate(handler, "menu:v1:code", 1);
-        assertThat(edits.getLast()).contains("короткий код", "отсканируйте QR", "вернитесь в окно регистрации");
+        assertThat(edits.getLast()).contains("короткий код", "отсканировать QR", "вернитесь в окно регистрации");
         navigate(handler, "menu:v1:account", 1);
         assertThat(edits.getLast()).doesNotContain("Имя: engineer", "Аккаунт").contains("Создайте аккаунт");
         handler.handle(json.readTree(update("/unknown secret", "private")));
@@ -482,8 +606,8 @@ class BotTest {
         navigate(handler, "menu:v1:account", 1);
         // Changing the persistent keyboard requires a new Telegram message.
         assertThat(messages).hasSize(2);
-        assertThat(messages.getLast()).contains("аккаунт пока не активен", "У меня есть код")
-                .doesNotContain("engineer", "🏙 Города", "web_app");
+        assertThat(messages.getLast()).contains("аккаунт пока не активен", "🆘 Поддержка")
+                .doesNotContain("engineer", "🏙 Города", "web_app", "У меня есть код");
         assertThat(retired).hasSize(1);
         assertThat(json.readTree(retired.getFirst()).path("message_id").asLong()).isEqualTo(1);
         int count = edits.size();
@@ -519,7 +643,7 @@ class BotTest {
         assertThat(messages).hasSize(2);
         incoming(handler, "/menu", 104);
         assertThat(messages).hasSize(3);
-        assertThat(messages.getLast()).contains("Добро пожаловать", "Скачать игру", "У меня есть код")
+        assertThat(messages.getLast()).contains("Добро пожаловать", "Скачать лаунчер", "У меня есть код")
                 .doesNotContain("Не понял сообщение");
         assertThat(retired).hasSize(2);
         assertThat(json.readTree(retired.getLast()).path("message_id").asLong()).isEqualTo(2);
@@ -584,7 +708,7 @@ class BotTest {
         assertThat(edits.getLast()).contains("https://example.com/windows").doesNotContain("https://example.com/mac");
         for (String topic : List.of("start", "code", "login", "game", "access")) {
             navigate(handler, "menu:v1:help_" + topic, 1);
-            assertThat(edits.getLast()).contains("← Назад", "support:new:" + topic, "menu:v1:help").doesNotContain("Сервис аккаунтов");
+            assertThat(edits.getLast()).contains("← Помощь", "support:new:" + topic, "menu:v1:help").doesNotContain("Сервис аккаунтов");
         }
         assertThat(backendBodies).isEmpty();
     }
@@ -625,7 +749,7 @@ class BotTest {
         navigate(handler,"broadcast:new",1);
         navigate(handler,"community:reply:"+deviceId,1);
         handler.handle(json.readTree(update("/cancel","private")));
-        assertThat(messages.getLast()).contains("Ввод отменён", "Скачать игру", "Администрирование");
+        assertThat(messages.getLast()).contains("Ввод отменён", "Скачать лаунчер", "Администрирование");
         handler.handle(json.readTree(update("ordinary text","private")));
         assertThat(edits.getLast()).contains("Не понял сообщение");
         assertThat(backendBodies).isEmpty();
@@ -638,7 +762,7 @@ class BotTest {
         assertThat(json.readTree(backendBodies.getFirst()).path("verificationCode").asText()).isEqualTo("ABCDE-FGHJK");
         navigate(handler,"broadcast:new",1);
         handler.handle(json.readTree(update("  /cancel  ","private")));
-        assertThat(messages.getLast()).contains("Ввод отменён", "Скачать игру", "Администрирование");
+        assertThat(messages.getLast()).contains("Ввод отменён", "Скачать лаунчер", "Администрирование");
         assertThat(backendBodies).hasSize(1);
     }
     @Test void replyStillSubmitsOnceAndInvalidTextKeepsInputMode() throws Exception {
@@ -663,14 +787,15 @@ class BotTest {
         navigate(handler,"menu:v1:pref:news:off",1);
         navigate(handler,"menu:v1:pref:news:off",1);
         assertThat(backendBodies).hasSize(2).allMatch(body->body.contains("\"enabled\":false"));
-        assertThat(edits.getLast()).contains("Новости · выкл.", "menu:v1:pref:news:on").doesNotContain("menu:v1:pref:news:off");
+        assertThat(edits.getLast()).contains("Новости · выкл.", "menu:v1:pref:news:on").containsOnlyOnce("support:availability")
+            .doesNotContain("menu:v1:pref:news:off");
         navigate(handler,"menu:v1:pref:news:on",99);
         assertThat(backendBodies).hasSize(2);
         handler.handle(json.readTree("{\"callback_query\":{\"id\":\"cross\",\"data\":\"menu:v1:pref:news:on\",\"from\":{\"id\":999},\"message\":{\"message_id\":1,\"chat\":{\"id\":123456789012,\"type\":\"private\"}}}}"));
         assertThat(backendBodies).hasSize(2);
         accountStatus="DISABLED";navigate(handler,"menu:v1:pref:news:on",1);
         assertThat(backendBodies).hasSize(2);
-        assertThat(messages.getLast()).contains("аккаунт пока не активен", "У меня есть код").doesNotContain("menu:v1:pref:", "web_app");
+        assertThat(messages.getLast()).contains("аккаунт пока не активен", "🆘 Поддержка").doesNotContain("menu:v1:pref:", "web_app", "У меня есть код");
     }
     @Test void failedPreferenceWriteNeverClaimsSuccessOrBlindlyRepeatsMutation() throws Exception {
         lookupStatus=200;var handler=handler();handler.handle(json.readTree(update("/start","private")));
@@ -684,14 +809,14 @@ class BotTest {
     @Test void v21StartDownloadAndProfileNavigation() throws Exception {
         var h=new BotHandler("create_test_bot","https://example.com/win","https://example.com/mac",backendClient(),telegramClient(),Set.of());
         incoming(h,"/start",20);
-        assertThat(messages.getLast()).contains("Скачать игру","У меня есть код","Нужна помощь");
+        assertThat(messages.getLast()).contains("Скачать лаунчер","У меня есть код","Помощь");
         incoming(h,"📥 Скачать игру",21);
         assertThat(messages.getLast()).contains("https://example.com/win","Windows (x64)","https://example.com/mac","Apple Silicon");
         lookupStatus=200;
         incoming(h,"/menu",22);
         var rows=json.readTree(messages.getLast()).path("reply_markup").path("keyboard");
-        assertThat(rows.size()).isEqualTo(2);
-        assertThat(rows.toString()).contains("Сервер","Мой профиль","Помощь","Скачать игру");
+        assertThat(rows.size()).isEqualTo(3);
+        assertThat(rows.toString()).contains("Сервер","Мой профиль","Помощь","Скачать лаунчер","Города","Уведомления");
         incoming(h,"👤 Мой профиль",23);
         assertThat(messages.getLast()).contains("Устройства","Мои города","Уведомления");
     }

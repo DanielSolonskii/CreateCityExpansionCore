@@ -33,7 +33,7 @@ public final class DefenseController extends HorizontalDirectionalBlock implemen
             String key="ward_incomplete";
             if(city!=null && pos.equals(city.defense().anchor) && city.defense().tier>0){
                 var r=city.defense();
-                if(!city.isOwner(player.getUUID())) key="ward_owner";
+                if(!city.isAdmin(player.getUUID())) key="ward_owner";
                 else{
                     r.configure(r.tier,!r.paused,System.currentTimeMillis());
                     CityManager.get(server).setDirty();

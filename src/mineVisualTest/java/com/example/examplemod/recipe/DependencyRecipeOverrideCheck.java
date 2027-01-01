@@ -80,9 +80,30 @@ public final class DependencyRecipeOverrideCheck {
             }
 
             require(root.has("type"), id + " must declare a recipe type");
-            require(root.has("result"), id + " must declare a result");
-
-            JsonObject result = root.getAsJsonObject("result");
+            JsonObject result;
+            String type = root.get("type").getAsString();
+            if (id.equals("electroenergetics:mixing/transformer_oil")) {
+                require("tfmg:vat_machine_recipe".equals(type), "Oil requires the chemical vat");
+                var outputs = root.getAsJsonArray("results");
+                require(outputs != null && outputs.size() == 1, "Expected one vat output");
+                var fluid = outputs.get(0).getAsJsonObject();
+                require("electroenergetics:transformer_oil".equals(fluid.get("id").getAsString())
+                        && fluid.get("amount").getAsInt() == 125, "Expected 125 mB of transformer oil");
+                var serverPack = packRoot.resolve("../../../../../server-datapacks/industrial-ee").normalize();
+                require(root.equals(readJson(resolveRecipe(serverPack, id))), "Server and bundled oil recipes differ");
+                continue;
+            }
+            if ("create:cutting".equals(type) || "create:milling".equals(type)) {
+                if ("create:milling".equals(type))
+                    require(root.has("processing_time") && root.get("processing_time").getAsInt() > 0,
+                            id + " must start the millstone timer");
+                var results = root.getAsJsonArray("results");
+                require(results != null && results.size() == 1, id + " must declare one processing output");
+                result = results.get(0).getAsJsonObject();
+            } else {
+                require(root.has("result"), id + " must declare a result");
+                result = root.getAsJsonObject("result");
+            }
             require(result.has("id"), id + " must declare a result id");
             require(result.has("count") && result.get("count").getAsInt() > 0,
                     id + " must produce at least one item");
@@ -184,7 +205,7 @@ public final class DependencyRecipeOverrideCheck {
 
     private static Set<String> recipeFiles(Path packRoot) {
         Set<String> found = new LinkedHashSet<>();
-        for (String namespace : List.of("create", "electroenergetics", "tfmg")) {
+        for (String namespace : List.of("create", "electroenergetics", "tfmg", "cbc_at", "createbigcannons")) {
             Path recipes = packRoot.resolve("data").resolve(namespace).resolve("recipe");
             if (!Files.isDirectory(recipes)) {
                 continue;

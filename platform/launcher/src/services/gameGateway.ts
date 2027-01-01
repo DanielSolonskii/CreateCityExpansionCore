@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { isStarterRoute, type StarterRoute } from "./starterRoute";
+import { cityId } from "./cityInvites";
 
 export type GamePhase = "STARTING" | "RUNNING" | "STOPPED" | "FAILED";
 export interface GameStatus { state: GamePhase; pid: number | null; message: string; logPath: string | null }
@@ -36,10 +38,14 @@ export const gameGateway = {
     if (!("__TAURI_INTERNALS__" in window)) return stopped;
     return invoke<GameStatus>("game_status");
   },
-  async start(): Promise<GameStatus> {
+  async start(starterRoute?: StarterRoute, inviteCity?: string): Promise<GameStatus> {
     nativeOnly();
     // No username, Java path, shell command, password or game token from the WebView.
-    return invoke<GameStatus>("game_start");
+    const options = {
+      ...(isStarterRoute(starterRoute) && { starterRoute }),
+      ...(cityId(inviteCity) && { inviteCity }),
+    };
+    return Object.keys(options).length ? invoke<GameStatus>("game_start", options) : invoke<GameStatus>("game_start");
   },
   async logout(): Promise<void> {
     if ("__TAURI_INTERNALS__" in window) await invoke("game_logout");

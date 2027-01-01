@@ -1,7 +1,10 @@
 package com.example.examplemod.alliance;
 
 import com.example.examplemod.client.screen.AllianceLayout;
+import com.example.examplemod.city.CityManager;
+import com.example.examplemod.city.CityMember;
 import com.example.examplemod.network.*;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -18,6 +21,7 @@ public final class AllianceCheck {
     private static String apply(AllianceBook b,Action action,AllianceBook.Alliance a,UUID target,String text,AllianceBook.CityRef city,Map<UUID,AllianceBook.CityRef> cities){return b.apply(command(action,a,target,text),city.owner(),city,cities,"Owner",NOW);}
     public static void main(String[] args){
         StateCheck.run();
+        deputyAuthority();
         com.example.examplemod.client.screen.WarPresentationCheck.run();
         var aCity=city("Alpha");var bCity=city("Beta");var cCity=city("Gamma");var outsider=city("Outside");
         var cities=new LinkedHashMap<UUID,AllianceBook.CityRef>();for(var c:List.of(aCity,bCity,cCity,outsider))cities.put(c.id(),c);
@@ -81,5 +85,70 @@ public final class AllianceCheck {
         var buf=new RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(),RegistryAccess.EMPTY);try{var request=new AllianceRequestPayload(command(Action.CHAT,a,null,"bounded"),3,4);AllianceRequestPayload.STREAM_CODEC.encode(buf,request);eq(AllianceRequestPayload.STREAM_CODEC.decode(buf),request,"bounded command codec");buf.clear();var state=new AllianceStatePayload(publicView);AllianceStatePayload.STREAM_CODEC.encode(buf,state);eq(AllianceStatePayload.STREAM_CODEC.decode(buf).data(),publicView,"public response codec");}finally{buf.release();}
         for(int[] size:new int[][]{{320,180},{426,240},{640,360},{960,540},{1920,1080}}){var l=AllianceLayout.calculate(size[0],size[1]);require(l.x()>=0&&l.y()>=0,"centered frame fits viewport");require(l.width()*l.scale()<=size[0]&&l.height()*l.scale()<=size[1],"small GUI scale fit");for(var r:List.of(l.close(),l.sidebar(),l.body(),l.field(0),l.field(1),l.compose(),l.send(),l.footer(),l.modal())){require(r.x()>=0&&r.y()>=0&&r.right()<=l.width()&&r.bottom()<=l.height(),"geometry within frame");var screen=l.screen(r,0);require(r.contains(l.localX(screen.x()+screen.width()/2d),l.localY(screen.y()+screen.height()/2d)),"render and hit transform agree");}require(l.field(1).bottom()+111<l.body().bottom()-35,"creation guidance clear of primary action");}
         System.out.println("PASS: "+count+" alliance authority, council, replay, privacy, persistence, codec and adaptive layout assertions");
+    }
+
+    private static void deputyAuthority() {
+        var towns = new CityManager();
+        UUID mayor = UUID.randomUUID(), deputy = UUID.randomUUID(), delegate = UUID.randomUUID();
+        var town = towns.createCity("Harbor", mayor, BlockPos.ZERO);
+        town.addMember(deputy, CityMember.Role.ADMIN);
+        town.addMember(delegate, CityMember.Role.RESIDENT);
+        var cities = AllianceService.directory(towns);
+        var own = cities.get(town.getId());
+        var other = city("Hill");
+        cities.put(other.id(), other);
+        var book = new AllianceBook();
+        eq(own.administrators(), Set.of(mayor, deputy), "live city authority excludes residents");
+        eq(book.apply(command(Action.CREATE, null, null, "Union"), deputy, own, cities, "Deputy", NOW),
+                "created", "deputy can start an alliance");
+        var state = book.city(own.id());
+        eq(book.representative(state, own), mayor, "deputy's action preserves the mayor's seat");
+        eq(book.apply(command(Action.INVITE, state, other.id(), ""), deputy, own, cities, "Deputy", NOW),
+                "proposed", "deputy can exercise the default council seat");
+        eq(apply(book, Action.ACCEPT, state, null, "", other, cities), "ok", "second city joins");
+        eq(book.apply(command(Action.REPRESENTATIVE, state, delegate, ""), deputy, own, cities, "Deputy", NOW),
+                "ok", "deputy can appoint a representative");
+        require(!book.council(state, own, deputy) && !book.council(state, own, mayor)
+                && book.council(state, own, delegate), "a named delegate keeps the council seat");
+        eq(apply(book, Action.FOUND, state, own.id(), "Charter", other, cities), "proposed", "founding vote");
+        var motion = state.proposals.values().iterator().next();
+        require(book.canVote(state, own, deputy, motion) && !book.canVote(state, own, delegate, motion),
+                "mayoral votes remain independent of council delegation");
+        eq(AllianceService.ballotRecipients(book, state, cities, Map.of()), Set.of(mayor, deputy, other.owner()),
+                "all city decision makers receive the founding notice");
+        eq(book.apply(command(Action.YES, state, motion.id, ""), deputy, own, cities, "Deputy", NOW),
+                "voted", "deputy ratifies the charter");
+        require(state.founded, "charter ratified");
+
+        eq(apply(book, Action.REPRESENTATIVE, state, deputy, "", own, cities), "ok", "deputy appointed personally");
+        eq(book.apply(command(Action.ELECT, state, own.id(), ""), deputy, own, cities, "Deputy", NOW),
+                "proposed", "elect the named deputy");
+        motion = state.proposals.values().iterator().next();
+        eq(apply(book, Action.YES, state, motion.id, "", other, cities), "voted", "election resolved");
+        require(book.activeLeader(state, cities, NOW) && state.leader.equals(deputy) && town.isOwner(mayor),
+                "elected deputy leads the state without replacing the mayor");
+        eq(apply(book, Action.REPRESENTATIVE, state, mayor, "", own, cities), "ok", "replace the delegate");
+        require(state.leader == null, "former delegate loses office despite retaining deputy rights");
+
+        state.representatives.remove(own.id());
+        eq(book.apply(command(Action.ELECT, state, own.id(), ""), deputy, own, cities, "Deputy", NOW),
+                "proposed", "default seat nominates the real mayor");
+        motion = state.proposals.values().iterator().next();
+        eq(apply(book, Action.YES, state, motion.id, "", own, cities), "already_voted", "one vote per city");
+        eq(apply(book, Action.YES, state, motion.id, "", other, cities), "voted", "mayor elected");
+        eq(book.apply(command(Action.HERALDRY, state, null, ""), deputy, own, cities, "Deputy", NOW),
+                "leader_only", "elected powers do not extend to deputies");
+        require(town.transferOwnership(mayor, deputy), "mayor hands over the city");
+        var afterTransfer = AllianceService.cityRef(town);
+        cities.put(own.id(), afterTransfer);
+        book.reconcile(cities, NOW);
+        require(state.leader == null && book.council(state, afterTransfer, mayor),
+                "a former mayor loses elected office but retains deputy authority");
+        town.setMemberRole(mayor, CityMember.Role.RESIDENT);
+        cities.put(own.id(), AllianceService.cityRef(town));
+        eq(book.apply(command(Action.LEAVE, state, null, ""), mayor, afterTransfer, cities, "Former", NOW),
+                "city_required", "stale administrator snapshot rejected");
+        eq(book.apply(command(Action.LEAVE, state, null, ""), mayor, cities.get(own.id()), cities, "Former", NOW),
+                "owner_only", "demotion immediately revokes management");
     }
 }

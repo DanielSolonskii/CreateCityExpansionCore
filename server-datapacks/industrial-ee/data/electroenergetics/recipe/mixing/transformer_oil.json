@@ -1,11 +1,11 @@
 {
   "type": "tfmg:vat_machine_recipe",
-  "heat_requirement": "heated",
+  "heat_level": 1,
   "ingredients": [
     {
-      "type": "neoforge:tag",
+      "type": "neoforge:single",
       "amount": 250,
-      "tag": "c:plantoil"
+      "fluid": "electroenergetics:plant_oil"
     },
     {
       "type": "neoforge:single",

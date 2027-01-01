@@ -149,7 +149,30 @@
   background: #766047;
 }
 #start li strong { font: 700 18px/1.3 Arial, sans-serif; }
-#start li .account-ready { color: #b5eea6; }
+#recreated-opening #start .account-ready { color: #b5eea6; }
+#recreated-opening #start .account-ready + ol .launch-links a {
+  color: #201a13;
+  background: var(--amber);
+  border-color: transparent;
+}
+#recreated-opening #start .account-ready + ol .launch-links a:hover { background: #ffce90; }
+#recreated-opening #start .first-goal { margin-top: 12px; color: var(--paper); }
+#start kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid var(--rim);
+  border-radius: 4px;
+  color: var(--amber);
+  font: 700 14px var(--mono);
+}
+#signup .existing-account {
+  display: block;
+  padding: 14px 0 0;
+  color: var(--amber);
+  font-size: 15px;
+  text-align: center;
+  text-underline-offset: 3px;
+}
 #recreated-opening #start .launch-links {
   display: flex;
   align-items: stretch;
@@ -194,7 +217,7 @@
   font: 16px/1.35 Arial, sans-serif;
 }
 #signup input:focus { outline: 2px solid var(--amber); }
-#signup input:user-invalid { border-color: #ffab92; }
+#signup input:user-invalid, #signup input[aria-invalid=true] { border-color: #ffab92; }
 #signup .password-field input { padding-right: 96px; }
 #recreated-opening #signup .toggle-password {
   position: absolute;
@@ -208,8 +231,13 @@
   font-size: 14px;
 }
 #signup p:empty, #signup small:empty { display: none; }
-#recreated-opening #signup [role=alert] { color: #ffab92; margin-top: 14px; }
-#recreated-opening #signup [role=status] { color: var(--paper); margin-top: 14px; }
+#recreated-opening #signup [role=alert] {
+  color: #ffab92;
+  margin: 8px 0;
+  scroll-margin-block: 12px;
+}
+#signup [role=alert]:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+#recreated-opening #signup [role=status] { color: var(--paper); margin: 12px 0; text-align: center; }
 #signup .verification { text-align: center; }
 #signup canvas {
   display: block;
@@ -236,7 +264,6 @@
   color: var(--paper);
   user-select: all;
 }
-#signup .verification + [role=status] { text-align: center; }
 @media (max-width: 560px), (pointer: coarse) and (hover: none) and (max-width: 1024px) {
   #start .handoff { display: block; }
   #start .platform-note { display: none; }
@@ -262,6 +289,8 @@
   #recreated-opening dialog .signup-link { width: 100%; padding-inline: 8px; }
   #recreated-opening dialog p { font-size: 14px; }
   #signup canvas { width: min(134px, 100%); }
+}
+@media (max-width: 560px), (max-height: 560px), (pointer: coarse) and (hover: none) and (max-width: 1024px) {
   #signup .verification { display: flex; flex-direction: column; align-items: center; }
   #signup .verification .primary-action { order: -1; margin: 0 0 10px; }
 }
@@ -285,8 +314,12 @@
   #recreated-opening #start .launch-links a { flex-wrap: wrap; }
   #signup code { font-size: 14px; }
 }
-@media (max-height: 560px) {
+@media (max-height: 680px) {
   #recreated-opening :is(#start, #signup) { max-height: 96dvh; }
+  #signup form > label { margin-top: 10px; }
+  #recreated-opening #signup form .primary-action { margin-top: 10px; }
+}
+@media (max-height: 560px) {
   #signup .verification canvas { width: min(126px, 100%); }
 }
 @media (forced-colors: active) {

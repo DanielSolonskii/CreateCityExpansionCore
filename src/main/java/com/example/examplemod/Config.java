@@ -41,6 +41,10 @@ public class Config {
             .comment("Maximum value accepted by one economy operation.")
             .defineInRange("economy.maximumTransaction", 1_000_000_000L, 1L, Long.MAX_VALUE);
 
+    public static final ModConfigSpec.IntValue ENCHANTMENT_PROTECTION_CAP_PERCENT = BUILDER
+            .comment("Maximum damage reduction from protection enchantments, in percent. Vanilla is 80. Does not affect armor.")
+            .defineInRange("combat.enchantmentProtectionCapPercent", 95, 0, 100);
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean validateItemName(final Object obj) {

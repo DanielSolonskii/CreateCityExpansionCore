@@ -141,7 +141,7 @@ final class CargoMarketScreen extends Screen implements CenterResponseScreen {
         input.setMaxLength(64);
         input.setHint(tr("search"));
         input.setValue(current);
-        input.setResponder(value -> {
+        input.setResponder(new SearchTextChange(input.getValue(), value -> {
             scroll = 0;
             cursor = -1;
             if (view == Page.PRODUCTS) {
@@ -151,7 +151,7 @@ final class CargoMarketScreen extends Screen implements CenterResponseScreen {
                 moreProducts = false;
                 schedule(350);
             } else filter = value;
-        });
+        }));
         addRenderableWidget(input);
     }
 

@@ -21,7 +21,7 @@ final class ReputationScenes {
             var server=java.util.Objects.requireNonNull(mc.getSingleplayerServer());
             var uuid=mc.player.getUUID();
             server.execute(()->com.example.examplemod.city.ReputationLiveScene.open(
-                    server.getPlayerList().getPlayer(uuid),LOG));
+                    server.getPlayerList().getPlayer(uuid),id.endsWith("bench")?List.of():LOG));
             return;
         }
         if (id.endsWith("community")) {
@@ -60,8 +60,15 @@ final class ReputationScenes {
             views.setAccessible(true);
             var packet=(ReputationPayload)((java.util.Map<?,?>)views.get(null)).get(mc.player.containerMenu);
             if (packet==null) return false;
-            if (!packet.privileged() || packet.events().size()!=LOG.size() || Math.abs(packet.total()-742.35)>.2)
-                throw new AssertionError("Server rating did not reach the mayor");
+            boolean bench=id.endsWith("bench");
+            boolean artifice=bench && net.neoforged.fml.ModList.get().isLoaded("irons_artifice");
+            int expectedEntries=artifice?11:bench?6:LOG.size();
+            double expectedTotal=bench?956.5:742.35;
+            if (bench && net.neoforged.fml.ModList.get().isLoaded("create_radar")) {
+                expectedEntries++;
+            }
+            if (!packet.privileged() || packet.events().size()!=expectedEntries || Math.abs(packet.total()-expectedTotal)>.02)
+                throw new AssertionError("Server rating did not reach the mayor: "+packet);
         }
         var field=CityPylonWorkspace.class.getDeclaredField("page");
         field.setAccessible(true);

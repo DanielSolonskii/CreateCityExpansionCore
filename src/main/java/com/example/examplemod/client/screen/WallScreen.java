@@ -317,7 +317,7 @@ public final class WallScreen extends CommunityPage {
         if (other) tabButton(g, 3, tabs, Component.literal(profileName), Icon.PROFILE, () -> load(Filter.AUTHOR, profile, 0),
                 ready, profile.equals(author));
         if (search != null) {
-            tabButton(g, tabs - 1, tabs, tr("wall.saved"), Icon.SAVE, () -> load(Filter.SAVED, null, 0), ready, filter == Filter.SAVED);
+            tabButton(g, tabs - 1, tabs, tr("wall.saved"), Icon.BOOKMARK, () -> load(Filter.SAVED, null, 0), ready, filter == Filter.SAVED);
             topics(g, 16, 118, 588, false);
         }
 
@@ -500,7 +500,7 @@ public final class WallScreen extends CommunityPage {
         hint(link, tr("wall.profile", label));
         if (entry.getBoolean("CanDelete")) {
             var remove = new Rect(r.right() - 36, top, 24, 21);
-            button(g, remove, Component.empty(), Icon.CLOSE, () -> {
+            button(g, remove, Component.empty(), Icon.TRASH, () -> {
                 removal = new Removal(post, comment ? entry.getUUID("Id") : null);
                 clearHits();
             }, ready, false);
@@ -561,20 +561,22 @@ public final class WallScreen extends CommunityPage {
                         clearHits();
                     }, ready && !comments.isEmpty(), open);
             var respond = new Rect(242, top, 117, 22);
-            button(g, respond, tr(drafts.containsKey(id) ? "wall.draft" : "wall.reply"), Icon.CHAT_SEND,
+            button(g, respond, tr(drafts.containsKey(id) ? "wall.draft" : "wall.reply"), Icon.REPLY,
                     () -> compose(post), writable && comments.size() < SocialWall.MAX_COMMENTS, false);
             if (post.getBoolean("ReadOnly")) hint(respond, tr("wall.read_only"));
             else if (comments.size() >= SocialWall.MAX_COMMENTS) hint(respond, tr("wall.full"));
+            else hint(respond, tr("wall.public"));
             if (search != null) {
                 boolean saved = post.getBoolean("Saved");
                 var bookmark = new Rect(367, top, 116, 22);
-                button(g, bookmark, tr(saved ? "wall.bookmarked" : "wall.save"), Icon.SAVE,
+                button(g, bookmark, tr(saved ? "wall.bookmarked" : "wall.save"), saved ? Icon.BOOKMARKED : Icon.BOOKMARK,
                         () -> change(Action.BOOKMARK, id, null), writable, saved);
                 hint(bookmark, tr(saved ? "wall.unsave" : "wall.save_hint"));
                 UUID writer = post.getUUID("Author");
                 if (!writer.equals(minecraft.player.getUUID()) && !post.getBoolean("ReadOnly")) {
-                    var message = new Rect(491, top, 101, 22);
-                    button(g, message, tr("wall.dm"), Icon.MESSAGES, () -> SocialScreen.open(this, writer), true, false);
+                    g.fill(491, top + 3, 492, top + 19, EDGE);
+                    var message = new Rect(499, top, 93, 22);
+                    button(g, message, tr("wall.dm"), Icon.DIRECT, () -> SocialScreen.openFromWall(this, writer, name(post)), true, false);
                     hint(message, tr("wall.dm_hint", name(post)));
                 }
             }
@@ -631,7 +633,7 @@ public final class WallScreen extends CommunityPage {
         int extra = !choose ? 0 : attachment == null ? 29 : 58;
         rounded(g, 72, mid - 112 - extra, 476, 224 + extra, 7, EDGE);
         rounded(g, 73, mid - 111 - extra, 474, 222 + extra, 6, SURFACE);
-        Icon.EDIT.draw(g, 90, mid - 99 - extra, true, 0);
+        (reply ? Icon.REPLY : Icon.EDIT).draw(g, 90, mid - 99 - extra, true, 0);
         text(g, editorTitle(), 114, mid - 95 - extra, 406, ACCENT);
         text(g, tr("wall.public"), 90, mid - 76 - extra, 434, MUTED);
         if (choose) {
@@ -660,7 +662,7 @@ public final class WallScreen extends CommunityPage {
                 : !result.equals("ok") ? tr("wall." + result) : tr("wall.shortcut");
         text(g, note, 91, mid + 49, 357, error ? ROSE : MUTED);
         button(g, new Rect(90, mid + 70, 116, 26), tr("cancel"), this::dismiss, pending == null, false);
-        button(g, new Rect(369, mid + 70, 161, 26), tr(pending != null ? "wall.sending" : reply ? "wall.reply" : "wall.publish"),
+        button(g, new Rect(369, mid + 70, 161, 26), tr(pending != null ? "wall.sending" : "wall.publish"),
                 Icon.CHAT_SEND, this::publish, canPublish(), true);
     }
 

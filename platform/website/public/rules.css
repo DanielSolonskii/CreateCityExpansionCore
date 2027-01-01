@@ -1,0 +1,72 @@
+#server-rules {
+  box-sizing: border-box;
+  width: min(1050px, 95vw);
+  height: min(780px, 92vh);
+  height: min(780px, 92dvh);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #63513b;
+  border-radius: 12px;
+  background: #211e1a;
+  color: #eee3d2;
+  font: 500 15px/1.65 Manrope, Arial, sans-serif;
+  text-align: left;
+  color-scheme: dark;
+  user-select: text;
+  overflow: hidden;
+}
+#server-rules[open] { display: flex; flex-direction: column; }
+#server-rules::backdrop { background: #070808cc; backdrop-filter: blur(6px); }
+#server-rules header {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  background: linear-gradient(110deg, #423322, #27231e); padding: 12px 20px; border-bottom: 1px solid #5e4d39;
+}
+#server-rules h2, #server-rules h3, #server-rules h4 { font: 800 21px/1.3 Manrope, Arial, sans-serif; margin: 0; color: #fff1d5; }
+#server-rules h3 { font-size: clamp(20px, 2.4vw, 28px); }
+#server-rules h4 { font-size: 18px; color: #f3bf80; }
+#server-rules button {
+  cursor: pointer; display: flex; gap: 10px; align-items: baseline; background: transparent;
+  padding: 10px; color: #d3cabb; border: 1px solid transparent; border-radius: 6px; font: 600 14px/1.45 Manrope, Arial, sans-serif; text-align: left;
+}
+#server-rules header button { font: 28px/1 Arial, sans-serif; padding: 5px 11px; }
+#server-rules button:hover, #server-rules button[aria-pressed=true] { border-color: #89633b; background: #3a2c20; color: #ffcd8d; }
+#server-rules :focus-visible { outline: 2px solid #ffcd8d; outline-offset: -2px; }
+#server-rules .rulebook { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(210px, 30%) 1fr; }
+#server-rules nav, #server-rules .rule-pages { overflow: auto; overscroll-behavior: contain; scrollbar-color: #74614b transparent; scrollbar-width: thin; }
+#server-rules nav { background: #191714; padding: 14px; }
+#server-rules nav button { width: 100%; margin-top: 6px; }
+#server-rules nav b { color: #deab70; font-variant-numeric: tabular-nums; }
+#server-rules input { padding: 10px 12px; box-sizing: border-box; width: 100%; font: inherit; background: #282520; color: inherit; border: 1px solid #554b41; border-radius: 6px; }
+#server-rules .rule-pages { padding: clamp(16px, 3vw, 36px); }
+#server-rules article { padding: 22px 0; }
+#server-rules article + article { border-top: 1px solid #453c32; }
+#server-rules strong { font-weight: 800; color: #ffd298; }
+#server-rules p { margin: 12px 0 0; }
+#server-rules > p { padding: 18px; }
+#server-rules > p button { display: block; margin-top: 12px; border-color: #89633b; color: #ffcd8d; }
+#server-rules .rulebook [hidden] { display: none; }
+#server-rules ul, #server-rules ol { list-style: revert; padding-left: 26px; }
+#server-rules li { margin-top: 8px; }
+#server-rules li::marker { color: #ebb772; }
+@media (max-width: 700px) {
+  #server-rules .rulebook { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  #server-rules header { padding: 8px 14px; }
+  #server-rules h2 { font-size: 17px; }
+  #server-rules nav { padding: 8px; }
+  #server-rules nav div { display: flex; overflow: auto; gap: 5px; }
+  #server-rules nav button { flex: none; width: 215px; font-size: 12px; padding: 6px; }
+}
+.register-modal .rules-agreement, #signup .rules-agreement {
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0;
+  color: #efe4d4; font: 500 14px/1.45 Manrope, Arial, sans-serif; text-align: left;
+}
+.register-modal .rules-agreement label, #signup .rules-agreement label {
+  display: flex; align-items: center; gap: 9px; font: inherit; color: inherit; cursor: pointer; margin: 0;
+}
+.register-modal .rules-agreement input[type=checkbox], #signup .rules-agreement input {
+  flex: none; appearance: auto; width: 18px; height: 18px; margin: 0; padding: 0; accent-color: #f4ba73; cursor: pointer;
+}
+.register-modal .rules-agreement button, #recreated-opening #signup .rules-agreement button {
+  padding: 0 0 0 27px; min-height: 0; background: none; border: none; color: #ffcb86;
+  cursor: pointer; text-decoration: underline; text-underline-offset: 3px; font: inherit;
+}

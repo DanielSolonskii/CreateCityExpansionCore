@@ -24,7 +24,9 @@ function outline(plots:Plot[]){
 }
 const style:Record<string,[string,string]>={self:['●','#fff'],friend:['●','#88e4ae'],train:['◆','#ffc074'],station:['■','#a1c9ff']};
 export default function FullscreenAtlas({id,name,proof,onClose}:{id:string;name:string;proof:string;onClose:()=>void}){
-  const [anchor,setAnchor]=useState<Anchor|null>(null),[view,setView]=useState<View>({tiles:[],cities:[]});
+  const [loaded,setLoaded]=useState<{proof:string;anchor:Anchor}|null>(null);
+  const anchor=loaded?.proof===proof && loaded.anchor.id===id ? loaded.anchor : null;
+  const [view,setView]=useState<View>({tiles:[],cities:[]});
   const [live,setLive]=useState<{markers:Mark[];rails:Rail[]}|null>(null);
   const [error,setError]=useState(''),[viewError,setViewError]=useState(false),[revision,retry]=useState(0);
   const [camera,move]=useState<Camera|null>(null),[size,resize]=useState({w:320,h:500});
@@ -51,9 +53,25 @@ export default function FullscreenAtlas({id,name,proof,onClose}:{id:string;name:
     return res.json();
   }
   function denied(e:unknown){const status=(e as {status?:number})?.status;return status===401||status===403||status===404;}
+  function clearMap(reason:string){
+    setLoaded(null);
+    setView({tiles:[],cities:[]});
+    setLive(null);
+    setLabel('');
+    move(null);
+    setViewError(false);
+    setError(reason);
+  }
   useEffect(()=>{
-    const c=new AbortController();setError('');
-    get<Anchor>('',c.signal).then(a=>{if(!c.signal.aborted&&a.id===id)setAnchor(a);}).catch(e=>{if(!c.signal.aborted)setError(denied(e)?'Нет доступа к карте этого города.':'Не удалось открыть карту.');});
+    const c=new AbortController();
+    clearMap('');
+    get<Anchor>('',c.signal).then(a=>{
+      if(c.signal.aborted)return;
+      if(a?.id!==id){setError('Не удалось открыть карту этого города.');return;}
+      setLoaded({proof,anchor:a});
+    }).catch(e=>{
+      if(!c.signal.aborted)setError(denied(e)?'Нет доступа к карте этого города.':'Не удалось открыть карту.');
+    });
     return ()=>c.abort();
   },[id,proof,revision]);
   const radius=Math.min(8192,Math.max(32,Math.ceil(Math.max(size.w,size.h)*cam.scale*.56)));
@@ -62,7 +80,11 @@ export default function FullscreenAtlas({id,name,proof,onClose}:{id:string;name:
     if(!anchor||error)return;const c=new AbortController();
     const timer=setTimeout(()=>{get<View>(`/view?x=${x}&z=${z}&radius=${radius}`,c.signal).then(v=>{
       if(!c.signal.aborted){setView(v);setViewError(false);}
-    }).catch(e=>{if(!c.signal.aborted){setViewError(true);if(denied(e))setError('Нет доступа к карте этого города.');}});},120);
+    }).catch(e=>{
+      if(c.signal.aborted)return;
+      if(denied(e))clearMap('Нет доступа к карте этого города.');
+      else setViewError(true);
+    });},120);
     return ()=>{clearTimeout(timer);c.abort();};
   },[anchor,x,z,radius,proof,revision,error]);
   useEffect(()=>{
@@ -70,11 +92,16 @@ export default function FullscreenAtlas({id,name,proof,onClose}:{id:string;name:
     const load=async()=>{if(busy)return;if(document.hidden){setLive(null);return;}busy=true;try{
       const data=await get<{markers:Mark[];rails:Rail[];time:number}>('/live',c.signal);
       if(!c.signal.aborted)setLive(data);
-    }catch(e){if(!c.signal.aborted){setLive(null);if(denied(e))setError('Нет доступа к карте этого города.');}}finally{busy=false;}};
+    }catch(e){
+      if(c.signal.aborted)return;
+      if(denied(e))clearMap('Нет доступа к карте этого города.');
+      else {setLive(null);setLabel('');}
+    }finally{busy=false;}};
     void load();const t=setInterval(load,3000);document.addEventListener('visibilitychange',load);
     return ()=>{clearInterval(t);c.abort();document.removeEventListener('visibilitychange',load);};
   },[anchor,proof,error]);
   const change=(old:Point,next:Point,ratio:number)=>{
+    if(!anchor)return;
     move(c=>{const current=c??cam;const scale=clamp(current.scale*ratio,.12,15000/Math.max(size.w,size.h));
       return {x:clamp(current.x+(old.x-size.w/2)*current.scale-(next.x-size.w/2)*scale,-29999984,29999984),
         z:clamp(current.z+(old.y-size.h/2)*current.scale-(next.y-size.h/2)*scale,-29999984,29999984),scale};});

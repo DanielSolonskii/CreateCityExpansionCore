@@ -10,11 +10,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.AbstractCookingRecipe;
-import net.minecraft.world.item.crafting.CraftingRecipe;
-import net.minecraft.world.item.crafting.StonecutterRecipe;
 import org.slf4j.Logger;
+import rbasamoyai.createbigcannons.crafting.BlockRecipesManager;
 
 import java.io.IOException;
 import java.util.*;
@@ -29,29 +26,37 @@ final class MasterCityPricing {
         Price(long cr, String source) { this(cr, source, 0); }
     }
 
-    private record Rule(String id, Item result, int count, List<Item[]> inputs, int fee) {
+    record Input(Item[] choices, int thousandths) {
+        Input(Item... choices) { this(choices, 1000); }
+    }
+
+    record Rule(String id, Item result, int count, List<Input> inputs, long fluidCost, int fee, double chance) {
         long cost(Map<Item, Price> prices, boolean recovery) {
-            long total = 0;
-            for (var choices : inputs) {
+            // A player can supply bulk fluid without buying a bucket from the city.
+            long total = recovery ? 0 : fluidCost;
+            for (var input : inputs) {
                 long cheapest = Long.MAX_VALUE;
-                for (Item choice : choices) {
+                for (Item choice : input.choices()) {
                     Price price = prices.get(choice);
                     if (price != null) cheapest = Math.min(cheapest, price.cr());
                 }
                 if (cheapest == Long.MAX_VALUE) return Long.MAX_VALUE;
-                total += recovery ? minimumAsk(cheapest) : cheapest;
+                total += recovery ? minimumAsk(cheapest) * input.thousandths() / 1000
+                        : Math.ceilDiv(cheapest * input.thousandths(), 1000);
             }
-            if (recovery) return (total - 1) / count;
-            return Math.min(LIMIT, Math.max(2, Math.ceilDiv(total * (100 + fee), 100L * count)));
+            if (recovery) return Math.max(0, total - 1) / count;
+            // Charge for the expected number of attempts. Buyback must be safe even on the first attempt.
+            return Math.clamp((long) Math.ceil(total * (100d + fee) / (100d * count * chance)), 2, LIMIT);
         }
     }
 
     static Map<String, Price> calculate(MinecraftServer server, Map<String, Item> products) {
         var known = new IdentityHashMap<Item, Price>();
         var overrides = new LinkedHashMap<Item, Price>();
-        int fee = load(server, overrides);
+        var fluids = new HashMap<ResourceLocation, Long>();
+        int fee = load(server, overrides, fluids);
         known.putAll(overrides);
-        var rules = recipes(server, fee);
+        var rules = recipes(server, fee, fluids);
         var crafted = new HashSet<Item>();
         for (var rule : rules) crafted.add(rule.result());
         for (Item item : BuiltInRegistries.ITEM) {
@@ -89,34 +94,27 @@ final class MasterCityPricing {
 
     private static long minimumAsk(long cr) { return Math.max(1, cr * 70 / 100); }
 
-    private static List<Rule> recipes(MinecraftServer server, int fee) {
+    private static List<Rule> recipes(MinecraftServer server, int fee, Map<ResourceLocation, Long> fluids) {
         var rules = new ArrayList<Rule>();
+        var reader = new MasterCityRecipes(server, fee, fluids);
         for (var holder : server.getRecipeManager().getRecipes()) {
             try {
-                var recipe = holder.value();
-                // Skip probabilistic, fluid-only and dynamic outputs. Their displayed item is not a cost formula.
-                boolean mechanical = "create:mechanical_crafting".equals(
-                        BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType()).toString());
-                if (!(recipe instanceof CraftingRecipe || recipe instanceof AbstractCookingRecipe
-                        || recipe instanceof StonecutterRecipe || mechanical))
-                    continue;
-                var result = recipe.getResultItem(server.registryAccess());
-                if (result.isEmpty() || recipe.isSpecial() && !mechanical) continue;
-                var inputs = new ArrayList<Item[]>();
-                for (var ingredient : recipe.getIngredients()) {
-                    if (ingredient.isEmpty()) continue;
-                    Item[] choices = Arrays.stream(ingredient.getItems()).filter(s -> !s.isEmpty())
-                            .map(ItemStack::getItem).distinct().toArray(Item[]::new);
-                    if (choices.length == 0) { inputs.clear(); break; }
-                    inputs.add(choices);
-                }
-                if (inputs.isEmpty() || inputs.size() > 256) continue;
-                int surcharge = recipe instanceof AbstractCookingRecipe ? fee * 2 : fee;
-                rules.add(new Rule(holder.id().toString(), result.getItem(), result.getCount(), inputs, surcharge));
+                Rule rule = reader.read(holder);
+                if (rule != null) rules.add(rule);
             } catch (RuntimeException e) {
                 LOG.warn("Моржеград: не удалось оценить рецепт {}", holder.id(), e);
             }
         }
+        for (var recipe : BlockRecipesManager.getRecipes()) {
+            try {
+                Rule rule = reader.blockRecipe(recipe);
+                if (rule != null) rules.add(rule);
+            } catch (RuntimeException e) {
+                LOG.warn("Моржеград: не удалось оценить блочный рецепт {}", recipe, e);
+            }
+        }
+        reader.addAssemblyParts(rules);
+        reader.addVariants(rules);
         rules.sort(Comparator.comparing(Rule::id));
         return rules;
     }
@@ -136,7 +134,7 @@ final class MasterCityPricing {
                 || path.contains("brick") || path.contains("concrete") || path.contains("stone")) return "Строительство";
         return switch (key.getNamespace()) {
             case "create", "tfmg", "createcityexpansioncore", "electroenergetics", "bits_n_bobs" -> "Промышленность";
-            case "createbigcannons" -> "Артиллерия";
+            case "createbigcannons", "cbc_at" -> "Артиллерия";
             case "farmersdelight", "sliceanddice" -> "Фермерство";
             default -> "Прочее";
         };
@@ -156,7 +154,7 @@ final class MasterCityPricing {
         return new Price(cr, "fallback " + category);
     }
 
-    private static int load(MinecraftServer server, Map<Item, Price> overrides) {
+    private static int load(MinecraftServer server, Map<Item, Price> overrides, Map<ResourceLocation, Long> fluids) {
         int fee = 10;
         for (var resource : server.getResourceManager().getResourceStack(PRICES)) {
             try (var reader = resource.openAsReader()) {
@@ -165,9 +163,13 @@ final class MasterCityPricing {
                         ? json.get("processingPercent").getAsBigDecimal().intValueExact() : fee;
                 if (nextFee < 0 || nextFee > 100) throw new IllegalArgumentException("processingPercent: 0..100");
                 var layer = new LinkedHashMap<Item, Price>();
+                var liquidLayer = new HashMap<ResourceLocation, Long>();
+                if (json.has("fluids")) json.getAsJsonObject("fluids").entrySet().forEach(pair ->
+                        liquidLayer.put(ResourceLocation.parse(pair.getKey()), amount(pair.getValue())));
                 if (json.has("tags")) read(json.getAsJsonObject("tags"), true, layer);
                 if (json.has("items")) read(json.getAsJsonObject("items"), false, layer);
                 overrides.putAll(layer);
+                fluids.putAll(liquidLayer);
                 fee = nextFee;
             } catch (IOException | RuntimeException e) {
                 LOG.error("Моржеград: пропущен файл цен из пакета {}", resource.sourcePackId(), e);
@@ -176,11 +178,16 @@ final class MasterCityPricing {
         return fee;
     }
 
+    private static long amount(com.google.gson.JsonElement value) {
+        long cr = value.getAsBigDecimal().longValueExact();
+        if (cr < 1 || cr > LIMIT) throw new IllegalArgumentException("Invalid price: " + cr);
+        return cr;
+    }
+
     private static void read(JsonObject values, boolean tag, Map<Item, Price> target) {
         for (var pair : values.entrySet()) {
             var key = ResourceLocation.parse(pair.getKey());
-            long cr = pair.getValue().getAsBigDecimal().longValueExact();
-            if (cr < 1 || cr > LIMIT) throw new IllegalArgumentException("Invalid price " + key + ": " + cr);
+            long cr = amount(pair.getValue());
             var rate = new Price(cr, (tag ? "tag " : "item ") + key);
             if (tag) {
                 BuiltInRegistries.ITEM.getTag(TagKey.create(Registries.ITEM, key))

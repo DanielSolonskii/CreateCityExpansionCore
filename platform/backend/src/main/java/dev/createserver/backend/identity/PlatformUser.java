@@ -19,15 +19,34 @@ public class PlatformUser {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "starter_route", length = 16, updatable = false)
+    private String starterRoute;
+
+    @Column(name = "starter_city", updatable = false)
+    private UUID starterCity;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
     protected PlatformUser() {}
 
     public static PlatformUser create() {
+        return create(null);
+    }
+
+    public static PlatformUser create(String starterRoute) {
+        return create(starterRoute, null);
+    }
+
+    public static PlatformUser create(String starterRoute, UUID starterCity) {
         PlatformUser user = new PlatformUser();
         user.id = UUID.randomUUID();
         user.status = UserStatus.ACTIVE;
+        user.starterRoute = switch (starterRoute) {
+            case "explore", "city", "community" -> starterRoute;
+            case null, default -> null;
+        };
+        user.starterCity = starterCity;
         return user;
     }
 

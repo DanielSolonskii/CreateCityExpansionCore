@@ -15,6 +15,21 @@ const player: ServerProfile = {
 };
 const actions = { onRefresh: vi.fn(), onEdit: vi.fn(), onLogout: vi.fn(), refreshing: false };
 
+it("keeps support codes out of the profile text and allows copying them", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  try {
+    render(<CompanionProfile profile={account} serverProfile={player} {...actions}/>);
+    fireEvent.click(screen.getByText("Данные аккаунта"));
+    expect(screen.queryByText(account.accountId)).toBeNull();
+    expect(screen.queryByText(player.minecraftUuid!)).toBeNull();
+    fireEvent.click(screen.getByRole("button", {name: "Скопировать код игрока"}));
+    await screen.findByText("Скопировано");
+    expect(writeText).toHaveBeenCalledWith(player.minecraftUuid);
+    expect(screen.queryByText(player.minecraftUuid!)).toBeNull();
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it("renders a legacy backend response and retries after a network error", () => {
   render(<CompanionProfile profile={account} serverProfile={player} error="offline" {...actions}/>);
   expect(screen.getByText("Порт")).toBeTruthy();

@@ -565,18 +565,24 @@ public final class LandCoreCheck {
         for (var invalid : List.of(List.of(anchor), List.of(side), List.of(side, edge), List.of(ORIGIN))) {
             require(!reg.transact(city, MAYOR, id, null, dim, null, invalid, true, reject).isEmpty(), "invalid release");
         }
-        require(!reg.transact(city, NEIGHBOR, id, null, dim, null, List.of(edge), true, reject).isEmpty(),
-                "admin cannot surrender land");
-        require(reg.transact(city, MAYOR, id, null, dim, null, List.of(edge), true, null).isEmpty(), "preview release");
+        require(reg.transact(city, NEIGHBOR, id, null, dim, null, List.of(edge), true, null).isEmpty(),
+                "deputy previews release");
         require(!m.isDirty() && reg.at(edge) == estate, "release preview has no side effects");
         require(m.allowsInteraction(city, dim, gate, block), "preview does not revoke a grant");
         var charges = new ArrayList<Long>();
-        require(reg.transact(city, MAYOR, id, null, dim, null, List.of(edge), true, charges::add).isEmpty(),
-                "owner releases edge");
+        require(reg.transact(city, NEIGHBOR, id, null, dim, null, List.of(edge), true, charges::add).isEmpty(),
+                "deputy releases edge");
         require(charges.equals(List.of(0L)) && m.isDirty() && m.isPlotFree(edge) && reg.at(anchor) == reg.at(side)
                 && reg.at(anchor).level() == 2 && reg.at(anchor).plots().size() == 2, "no refund or downgrade");
         var restored = CityManager.load(m.save(new CompoundTag(), null), null);
         require(restored.isPlotFree(edge) && restored.estates().byId(id).equals(reg.byId(id)), "release persisted");
+        var savedCity = restored.getCity(city.getId());
+        require(restored.estates().transact(savedCity, NEIGHBOR, id, null, dim, null, List.of(side), true,
+                cost -> cost == 0).isEmpty(), "deputy can release the last plot around the office");
+        savedCity.setMemberRole(NEIGHBOR, CityMember.Role.RESIDENT);
+        require(!restored.estates().release(id, NEIGHBOR), "demotion immediately prevents closure");
+        savedCity.setMemberRole(NEIGHBOR, CityMember.Role.ADMIN);
+        require(restored.estates().release(id, NEIGHBOR) && restored.isPlotFree(anchor), "deputy closes the office");
         require(reg.transact(city, NEIGHBOR, id, null, dim, null, List.of(edge), false, p -> p == 350).isEmpty(),
                 "admin may buy back released plot at current price");
         require(!m.allowsInteraction(city, dim, gate, block), "rebuy cannot restore a revoked public block");

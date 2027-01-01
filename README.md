@@ -76,7 +76,7 @@ bash ./gradlew build
 
 GitHub Actions выполняет корневой `./gradlew build`. Задача `check` запускает предметные проверки мода и анализ состава JAR. Для проверки синхронизации базы знаний используйте `./gradlew -I tools/knowledge-check.init.gradle checkKnowledgeSync`. [Конфигурация CI](.github/workflows/build.yml).
 
-Команда `./gradlew -I tools/auger-gametest.init.gradle runGameTestServer` запускает отдельный игровой сервер для проверки промышленной шахты и ежедневных наград. Gradle копирует в тестовый каталог проверенные JAR Create, Ponder, Electro Energetics и Create: The Factory Must Grow. Для TFMG 1.2.0 подготовка использует локальный `../tfmg-1.2.0.jar`, если он есть, либо получает закреплённый выпуск из CurseMaven. Путь к другой локальной копии задаётся параметром `-PtfmgJar=/путь/к/tfmg-1.2.0.jar`.
+Команда `./gradlew -I tools/auger-gametest.init.gradle runGameTestServer` запускает отдельный игровой сервер для проверки промышленной шахты. Gradle копирует в тестовый каталог проверенные JAR Create, Ponder, Electro Energetics и Create: The Factory Must Grow. Для TFMG 1.2.0 подготовка использует локальный `../tfmg-1.2.0.jar`, если он есть, либо получает закреплённый выпуск из CurseMaven. Путь к другой локальной копии задаётся параметром `-PtfmgJar=/путь/к/tfmg-1.2.0.jar`.
 
 Backend и Telegram-бот собираются своими Gradle Wrapper. В `platform/launcher` команды `npm ci`, `npm test` и `npm run build` проверяют интерфейс. В `src-tauri` команда `cargo test --locked` проверяет Rust-часть на поддерживаемой платформе. Установщик выпускается отдельно. [Сборка лаунчера](platform/launcher/README.md) · [История публикаций](platform/STATE.md).
 

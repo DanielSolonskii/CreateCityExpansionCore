@@ -348,7 +348,9 @@ public class CityPylonMenu extends AbstractContainerMenu implements com.example.
             if (member.getPlayerId().equals(playerId)) {
 
                 member.setRole(role);
-
+                if (playerId.equals(viewer.getUUID())) {
+                    canManageTerritory = member.isOwner() || member.isAdmin();
+                }
                 return;
             }
         }
@@ -361,6 +363,8 @@ public class CityPylonMenu extends AbstractContainerMenu implements com.example.
     public void replaceMembers(List<CityMember> authoritative) {
         this.members.clear();
         this.members.addAll(authoritative);
+        canManageTerritory = members.stream().anyMatch(member -> member.getPlayerId().equals(viewer.getUUID())
+                && (member.isOwner() || member.isAdmin()));
     }
 
     public void removeMember(UUID playerId) {
@@ -385,7 +389,7 @@ public class CityPylonMenu extends AbstractContainerMenu implements com.example.
                 || !level.getBlockState(pylonPos).is(CreateCityExpansionCore.CITY_PYLON.get())) return false;
         var manager = com.example.examplemod.city.CityManager.get(server.getServer().overworld());
         var city = manager.getCityByPylon(dimensionId, pylonPos);
-        if (city == null || !city.getOwner().equals(server.getUUID())) return false;
+        if (city == null || !city.isAdmin(server.getUUID())) return false;
         if (server.getInventory().getFreeSlot() < 0) {
             server.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.createcityexpansioncore.pylon.inventory_full")
                     .withStyle(net.minecraft.ChatFormatting.RED));

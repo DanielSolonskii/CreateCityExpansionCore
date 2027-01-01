@@ -2,6 +2,7 @@ package com.example.examplemod.city;
 
 import com.example.examplemod.alliance.AllianceBook;
 import com.example.examplemod.alliance.AllianceService;
+import com.example.examplemod.auth.PlayerNames;
 import com.example.examplemod.city.WarView.*;
 import com.example.examplemod.city.WarSettlement.Command;
 import com.example.examplemod.city.WarSettlement.Terms;
@@ -99,7 +100,7 @@ final class WarBook {
                 m.campaign.sample(entry.player(),nation,m.target,nation.equals(m.turn),now);
                 if(entry.world()==null) continue;
                 var soldier=entry.world().getServer().getPlayerList().getPlayer(entry.player());
-                if(soldier!=null) m.campaign.remember(entry.player(),soldier.getGameProfile().getName());
+                if(soldier!=null) m.campaign.remember(entry.player(),PlayerNames.name(soldier));
             }
         }
     }
@@ -762,7 +763,7 @@ final class WarBook {
         var state=land.politics().city(city.getId());
         var mode=diplomacy.status(city.getId());
         boolean locked=busy(city.getId()) || state!=null && (byState.containsKey(state.id) || reserved.contains(state.id));
-        return new CityPolicy(city.getId(),city.getName(),actor.equals(city.getOwner()),mode.neutral(),mode.until(),locked);
+        return new CityPolicy(city.getId(),city.getName(),city.isAdmin(actor),mode.neutral(),mode.until(),locked);
     }
 
     private String changePolicy(Action action,UUID actor,UUID city,long version,long now) {
@@ -796,12 +797,12 @@ final class WarBook {
         if (state==null || actor==null)return false;
         var city=land.cities().getMemberCity(actor);
         if(city!=null && state.equals(city.getId()))
-            return actor.equals(city.getOwner()) && city.hasPrimaryMember(actor) && !neutral(state);
+            return city.isAdmin(actor) && city.hasPrimaryMember(actor) && !neutral(state);
         var s=land.politics().get(state);
         if(s==null || !s.founded)return false;
         if (city==null || !city.hasPrimaryMember(actor) || !s.cities.contains(city.getId())) return false;
         var cities=AllianceService.directory(land.cities());
-        if (s.leader!=null && s.leaderCity!=null && !neutral(s.leaderCity) && s.termEnds>now && land.politics().council(s,cities.get(s.leaderCity),s.leader))
+        if (s.leaderCity!=null && !neutral(s.leaderCity) && land.politics().activeLeader(s,cities,now))
             return actor.equals(s.leader) && city.getId().equals(s.leaderCity);
         return land.politics().council(s,cities.get(city.getId()),actor);
     }

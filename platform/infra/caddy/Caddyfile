@@ -1,5 +1,41 @@
 api.recreated.ru {
-	# Only the built Mini App and the Telegram-authenticated browser API.
+	# Newsroom sessions are exchanged in the admin browser. Ticket creation is internal.
+	@newsroomStatic {
+		method GET HEAD
+		path /newsroom /newsroom/ /newsroom/newsroom.js /newsroom/newsroom.css /newsroom/newsroom-markdown.js /newsroom/articles.js /newsroom/articles.css /newsroom/covers/* /newsroom/vendor/*
+	}
+	handle @newsroomStatic {
+		reverse_proxy 127.0.0.1:8080
+	}
+	@newsroomRead {
+		method GET
+		path /api/newsroom/session /api/newsroom/recipients /api/newsroom/posts /api/newsroom/posts/* /api/newsroom/media/* /api/newsroom/articles
+	}
+	handle @newsroomRead {
+		reverse_proxy 127.0.0.1:8080
+	}
+	@newsroomUpload {
+		method POST
+		header Origin https://api.recreated.ru
+		path /api/newsroom/media
+	}
+	handle @newsroomUpload {
+		request_body {
+			max_size 8388608
+		}
+		reverse_proxy 127.0.0.1:8080
+	}
+	@newsroomWrite {
+		method POST PUT DELETE
+		header Origin https://api.recreated.ru
+		path /api/newsroom/session /api/newsroom/logout /api/newsroom/posts /api/newsroom/posts/* /api/newsroom/articles /api/newsroom/articles/*
+	}
+	handle @newsroomWrite {
+		request_body {
+			max_size 256KiB
+		}
+		reverse_proxy 127.0.0.1:8080
+	}
 	# Game exchange and bot claims stay on the private backend interface.
 	redir /companion /companion/ 308
 	handle_path /companion/* {
@@ -82,6 +118,23 @@ api.recreated.ru {
 	handle @launcherProfile {
 		reverse_proxy 127.0.0.1:8080
 	}
+	@cityDirectory {
+		method GET
+		path_regexp cityDirectory ^/api/auth/devices/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/cities$
+	}
+	handle @cityDirectory {
+		reverse_proxy 127.0.0.1:8080
+	}
+	@cityRecruitment {
+		method POST
+		path_regexp cityRecruitment ^/api/auth/devices/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/cities/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/(apply|recruit)$
+	}
+	handle @cityRecruitment {
+		request_body {
+			max_size 4KB
+		}
+		reverse_proxy 127.0.0.1:8080
+	}
 	@gameCapability {
 		method POST
 		path_regexp gameCapability ^/api/auth/devices/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/game-session-capability$
@@ -114,7 +167,7 @@ api.recreated.ru {
 	}
 	@read {
 		method GET
-		path /api/health /api/version /api/launcher/server-status
+		path /api/health /api/version /api/launcher/server-status /api/website/cities /api/website/gazette
 	}
 	@credentials {
 		method POST

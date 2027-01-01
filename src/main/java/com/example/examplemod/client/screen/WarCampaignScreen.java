@@ -410,7 +410,7 @@ public final class WarCampaignScreen extends Screen {
         }
         list(out,x,top,w,bottom-top);
     }
-    private String label(WarCampaign.Soldier s) {return s.name().isBlank()?tr("member").getString():s.name();}
+    private String label(WarCampaign.Soldier s) {return ClientPlayerNames.display(s.player(),s.name());}
     private Component award(WarCampaign.Soldier s) {
         return tr("award."+(s.saves()>0?"saviour":s.returns()>0?"return":s.stops()>0?"wall":s.captures()>0?"attack":
                 s.artillery()>0?"gun":s.attack()+s.defence()>=600_000?"veteran":"member"));

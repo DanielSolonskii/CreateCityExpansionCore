@@ -56,7 +56,23 @@ public final class AuthenticationStartupPolicyCheck {
         integratedCannotOpenProductionWorld();
         reasonsExplainEveryRejection();
 
-        System.out.println("PASS: " + checks + " authentication startup policy checks");
+        var limits = new java.util.HashMap<java.util.UUID, Long>();
+        var player = java.util.UUID.randomUUID();
+        check(CityApplicationRelay.reserve(limits, player, 0), "initial application permitted");
+        check(!CityApplicationRelay.reserve(limits, player, 14_999), "duplicate clicks throttled per character");
+        check(CityApplicationRelay.reserve(limits, java.util.UUID.randomUUID(), 1), "different player can apply");
+        check(CityApplicationRelay.reserve(limits, player, 15_000), "application cooldown expires");
+        var response = new com.google.gson.JsonObject();
+        for (String code : java.util.List.of("ok", "pending", "closed", "membership", "busy", "unavailable")) {
+            response.addProperty("result", code);
+            check(code.equals(CityApplicationRelay.result(response)), "application status " + code);
+        }
+        response.addProperty("result", "unexpected diagnostic");
+        check("unavailable".equals(CityApplicationRelay.result(response)), "never forward backend details to chat");
+        response.addProperty("result", 1);
+        check("unavailable".equals(CityApplicationRelay.result(response)), "ignore malformed application receipt");
+        check("unavailable".equals(CityApplicationRelay.result(null)), "missing application receipt");
+        System.out.println("PASS: " + checks + " authentication startup policy and city application checks");
     }
 
     // -------------------------------------------------------------------------- server id

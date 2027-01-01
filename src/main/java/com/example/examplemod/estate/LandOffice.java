@@ -200,8 +200,8 @@ public final class LandOffice {
         return switch (request.action()) {
             case "OPEN" -> estate == null ? info("") : view("LIST", estate, estate.office(), List.of(), null, "");
             case "MOVE", "RELOCATE" -> {
-                if (!(player.containerMenu instanceof CityPylonMenu) || !city.isOwner(player.getUUID()))
-                    yield info("Перенос доступен мэру в настройках своего пилона.");
+                if (!(player.containerMenu instanceof CityPylonMenu) || !city.isAdmin(player.getUUID()))
+                    yield info("Мэр или его заместитель может перенести город в настройках пилона.");
                 if (request.action().equals("MOVE")) yield moveView(null, "");
                 var target = CityPlot.at(city.getPylonDimension(), request.x(), request.z());
                 String error = CityRelocation.preview(player, city, target);
@@ -226,9 +226,9 @@ public final class LandOffice {
     }
 
     private LandViewPayload close(Estate estate, boolean confirmed) {
-        if (!city.isOwner(player.getUUID()) || estate.plots().size() != 1) {
+        if (!city.isAdmin(player.getUUID()) || estate.plots().size() != 1) {
             return view("EXPAND", estate, estate.office(), List.of(), null,
-                    "Только мэр может закрыть владение. Сначала освободите все участки вокруг конторы.");
+                    "Закрыть владение может мэр или его заместитель. Сначала освободите все участки вокруг конторы.");
         }
         if (city.getProjects().stream().anyMatch(p -> estate.plots().contains(CityPlot.at(p.dimensionId(), p.controllerPos())))) {
             return view("EXPAND", estate, estate.office(), List.of(), null, "Сначала отвяжите предприятие на участке конторы.");
@@ -278,7 +278,7 @@ public final class LandOffice {
             return info(STALE);
         }
         if (offer.mode.equals("MOVE")) {
-            if (!(player.containerMenu instanceof CityPylonMenu) || !city.isOwner(player.getUUID())) return info(STALE);
+            if (!(player.containerMenu instanceof CityPylonMenu) || !city.isAdmin(player.getUUID())) return info(STALE);
             String error = CityRelocation.collect(player, city, CityPlot.at(offer.dimension, offer.center));
             return error.isEmpty() ? null : moveView(null, error);
         }

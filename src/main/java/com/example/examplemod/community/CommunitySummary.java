@@ -60,13 +60,13 @@ public final class CommunitySummary {
             projectTotal++;String action=CommunityActions.attention(project,actor);if(!action.isBlank()&&tasks.size()<24){var t=task("project",project.id(),project.title(),action);t.putString("Status",project.status().name());t.putBoolean("Allowed",true);tasks.add(t);}
         }
         var alliances=AllianceSavedData.get(s).book;
-        if(own!=null){var a=alliances.city(own.getId());if(a!=null){out.putUUID("AllianceId",a.id);out.putString("AllianceName",a.name);var ref=new AllianceBook.CityRef(own.getId(),own.getName(),own.getOwner(),own.getMembers().stream().map(CityMember::getPlayerId).collect(java.util.stream.Collectors.toSet()));
+        if(own!=null){var a=alliances.city(own.getId());if(a!=null){out.putUUID("AllianceId",a.id);out.putString("AllianceName",a.name);var ref=AllianceService.cityRef(own);
             UUID read=inbox.allianceRead(p.getUUID(),a.id);int at=-1;for(int i=0;i<a.chat.size();i++)if(a.chat.get(i).id().equals(read))at=i;
             boolean unread=read==null?inbox.history(p.getUUID()).stream().anyMatch(e->!e.read()&&e.kind().equals("alliance_message")&&a.id.equals(e.alliance())):a.chat.subList(at+1,a.chat.size()).stream().anyMatch(m->!m.author().equals(p.getUUID()));out.putInt("AllianceUnread",unread?1:0);
             for(var vote:a.proposals.values())if(tasks.size()<24&&vote.expires>System.currentTimeMillis()
                     && alliances.canVote(a,ref,p.getUUID(),vote))tasks.add(task("council",a.id,a.name,"vote"));
         }
-            for(var incoming:alliances.all())if(tasks.size()<24&&incoming.invitations.getOrDefault(own.getId(),0L)>System.currentTimeMillis()){var t=task("alliance",incoming.id,incoming.name,"alliance");t.putBoolean("Allowed",own.isOwner(p.getUUID()));tasks.add(t);}
+            for(var incoming:alliances.all())if(tasks.size()<24&&incoming.invitations.getOrDefault(own.getId(),0L)>System.currentTimeMillis()){var t=task("alliance",incoming.id,incoming.name,"alliance");t.putBoolean("Allowed",own.isAdmin(p.getUUID()));tasks.add(t);}
         }
         out.putInt("ProjectCount",projectTotal);out.put("Tasks",tasks);out.putInt("TaskCount",tasks.size());out.putString("Result","ok");return out;
     }

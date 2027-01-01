@@ -20,13 +20,22 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" as="image" href="assets/sunset.jpg">
   <link rel="stylesheet" href="valley.css">
-  <link rel="stylesheet" href="signup.css?v=16">
-  <script type="module" src="opening.js?v=16"></script>
-  <script type="module" src="signup.js?v=19"></script>
+  <link rel="stylesheet" href="signup.css?v=18">
+  <link rel="stylesheet" href="rules.css?v=2">
+  <link rel="stylesheet" href="tickets.css?v=1">
+  <link rel="stylesheet" href="cities.css?v=1">
+  <link rel="stylesheet" href="portal.css?v=2">
+  <script type="module" src="portal.js?v=3"></script>
+  <link rel="stylesheet" href="vestnik.css?v=1">
+  <script type="module" src="vestnik.js?v=1"></script>
+  <script type="module" src="opening.js?v=18"></script>
+  <script type="module" src="signup.js?v=26"></script>
+  <script type="module" src="routes.js?v=2"></script>
+  <script type="module" src="cities.js?v=2"></script>
   <script defer src="downloads.js?v=16"></script>
   <script defer src="journey.js?v=20"></script>
-  <script defer src="station.js?v=20"></script>
-  <script type="module" src="world.js"></script>
+  <script type="module" src="station.js?v=21"></script>
+  <script type="module" src="world.js?v=2"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
@@ -86,12 +95,19 @@
         <header class="masthead">
           <a class="brand" href="#recreated-opening" aria-label="RE:CREATED, главная"><img src="assets/walrus.png" width="42" height="42" alt=""><span>RE<b>:</b>CREATED</span></a>
           <nav aria-label="На сайте" id="navigation">
-            <a href="#world">Мир сервера</a>
-            <a href="#bulletin">Новости</a>
-            <a href="#help">Как играть</a>
-            <a href="#follow">Сообщество</a>
+            <a href="/atlas.html">Города</a>
+            <a href="/news.html">Газета</a>
+            <a href="/vestnik.html">Вестник</a>
+            <a href="/guide.html">Путеводитель</a>
+            <a href="/studio.html">Гербы</a>
+            <a href="/rules.html">Правила</a>
+            <a class="on-home" href="#cities" hidden>Приглашения</a>
+            <a class="on-home" href="#bulletin">Новости и онлайн</a>
+            <a class="on-home" href="#help">Частые вопросы</a>
+            <a class="on-home" href="#follow">Сообщество</a>
           </nav>
           <div class="departure">
+            <button type="button" class="portal-find" aria-label="Поиск по сайту" aria-haspopup="dialog" hidden></button>
             <a class="online-link" href="#station"><span role="status">Онлайн</span><svg aria-hidden="true"><use href="#down"/></svg></a>
             <div class="networks">
               <a href="https://t.me/servercp42" aria-label="Telegram" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#telegram"/></svg></a>
@@ -137,14 +153,14 @@
                 <use href="#colon" fill="#ffbd39"/>
               </svg>
           </h1>
-          <p class="lead">Сервер Minecraft, где игроки строят фабрики, торгуют друг с другом и&nbsp;управляют государствами.</p>
+          <p class="lead">Запусти мельницу, построй с&nbsp;друзьями город и&nbsp;отправь первый поезд с&nbsp;товарами к&nbsp;соседям.</p>
           <div class="actions">
-            <a class="action primary" href="#launcher" data-play><svg aria-hidden="true"><use href="#play"/></svg>Начать играть</a>
+            <a class="action primary" href="#launcher" data-play="signup"><svg aria-hidden="true"><use href="#play"/></svg>Начать играть</a>
             <a class="action" href="#launcher"><svg aria-hidden="true"><use href="#download"/></svg>Скачать лаунчер</a>
           </div>
         </div>
         <div class="hero-foot">
-          <a class="explore" href="#world"><svg aria-hidden="true"><use href="#down"/></svg>Мир сервера</a>
+          <a class="explore" href="#world"><svg aria-hidden="true"><use href="#down"/></svg><span>Мир сервера</span></a>
           <div class="controls">
             <button class="light-switch" aria-label="Ночной вид" title="Ночной вид" aria-pressed="false" type="button" hidden>
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1H4v1H3v1H2v2H1v6h1v2h2v1h2v1h5v-1h2v-2h1v-2h-2v1H9v-1H7V8H6V6H5V3h1zM12 1h1v2h2v1h-2v2h-1V4h-2V3h2Z"/></svg>
@@ -156,6 +172,127 @@
             </button>
           </div>
         </div>
+      </div>
+    </section>
+    <a class="v-strip wrap" href="/vestnik.html" data-vestnik>
+      <strong>Вестник Моржеграда</strong>
+      <span>События из городского центра</span><b>Читать выпуск →</b>
+    </a>
+    <nav class="front-desk wrap" aria-label="На сервере">
+      <a class="press-feature" href="/news.html">
+        <img src="assets/post-rail.png" width="480" height="240" alt="">
+        <span><small>Газета Моржеграда</small><strong>Свежие выпуски и статьи</strong></span>
+      </a>
+      <a href="/atlas.html">
+        <img src="assets/post-community.png" width="480" height="240" alt="">
+        <span><small>Атлас городов</small><strong>Где тебя ждут?</strong></span>
+      </a>
+      <a href="/guide.html#start">
+        <img src="assets/post-build.png" width="480" height="240" alt="">
+        <span><small>Путеводитель</small><strong>Первый вечер в игре</strong></span>
+      </a>
+    </nav>
+    <section id="trip" aria-labelledby="trip-title" hidden>
+      <div class="wrap trip-layout">
+        <div class="trip-choices">
+          <p class="eyebrow">Первый рейс</p>
+          <h2 id="trip-title">С чего начнёшь?</h2>
+          <p class="trip-intro">Выбери цель на первый вечер или позови друга пройти этот путь вместе.</p>
+          <fieldset>
+            <legend>Цель в игре</legend>
+            <label>
+              <input type="radio" name="trip" value="explore" checked>
+              <svg aria-hidden="true"><use href="#lens"/></svg><span>Исследовать Моржеград</span>
+            </label>
+            <label>
+              <input type="radio" name="trip" value="city">
+              <svg aria-hidden="true"><use href="#plan"/></svg><span>Основать город</span>
+            </label>
+            <label>
+              <input type="radio" name="trip" value="community">
+              <svg aria-hidden="true"><use href="#flag"/></svg><span>Найти компанию</span>
+            </label>
+          </fieldset>
+        </div>
+        <div class="ticket-holder">
+          <article class="trip-ticket" aria-live="polite" aria-atomic="true">
+            <div class="ticket-main">
+              <img alt="" width="320" height="144">
+              <div class="ticket-copy">
+                <p class="ticket-label">Билет в Моржеград</p>
+                <h3></h3>
+                <p class="ticket-step"></p>
+                <a class="ticket-cities" href="#cities" hidden>Посмотреть приглашения городов ↓</a>
+              </div>
+            </div>
+            <div class="ticket-stub" aria-hidden="true">
+              <span class="ticket-number"></span>
+              <div><small>В игре</small><b></b></div>
+              <span class="ticket-brand">RE:CREATED</span>
+            </div>
+          </article>
+          <div class="trip-actions">
+            <a class="action primary" data-play="signup" href="#launcher">Выбрать и играть →</a>
+            <button type="button" class="invite-copy"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 1h5v5h-2V3h-3V1zM8 3h2v2H8zm-2 2h2v2H6zm5 1h2v2h-2zm-2 2h2v2H9zm-2 2h2v2H7zm0-6H5V2h2zM3 5h2v2H3zm-2 2h2v6h6v-2h2v2H9v2H1z"/></svg>Позвать друга</button>
+            <button type="button" class="invite-image"><svg aria-hidden="true"><use href="#download"/></svg>Скачать билет</button>
+          </div>
+          <p class="trip-feedback" role="status"></p>
+          <input type="text" class="trip-address" aria-label="Ссылка на маршрут" readonly hidden>
+        </div>
+      </div>
+    </section>
+    <section id="cities" aria-labelledby="cities-title" hidden>
+      <div class="wrap">
+        <div class="city-heading">
+          <div>
+            <p class="eyebrow">Почта Моржеграда</p>
+            <h2 id="cities-title">Города приглашают</h2>
+          </div>
+          <button type="button" class="city-refresh">Обновить</button>
+        </div>
+        <p class="city-empty" role="status">Собираем приглашения…</p>
+        <div class="city-board" hidden>
+          <div class="city-spotlight">
+            <article class="city-post" aria-live="polite" aria-atomic="true">
+              <div class="city-art">
+                <img width="480" height="240" alt="">
+                <span aria-hidden="true">RE:CREATED</span>
+              </div>
+              <div class="city-ink">
+                <div class="city-meta"><span></span><time></time></div>
+                <h3></h3>
+                <p></p>
+              </div>
+            </article>
+            <div class="city-tools">
+              <a class="action primary" data-play="signup" href="#launcher">Выбрать город и играть →</a>
+              <button type="button" class="city-share">Поделиться</button>
+              <button type="button" class="city-download"><svg aria-hidden="true"><use href="#download"/></svg>Скачать открытку</button>
+            </div>
+            <p class="city-response" role="status"></p>
+            <input class="city-link" type="text" readonly hidden aria-label="Ссылка на приглашение города">
+            <p class="city-next"></p>
+          </div>
+          <aside class="city-directory" aria-label="Открытые приглашения">
+            <div class="city-directory-heading">
+              <strong>Открытые приглашения</strong>
+              <span class="city-count"></span>
+            </div>
+            <input type="search" class="city-search" placeholder="Найти город" maxlength="64" aria-label="Поиск по названию города">
+            <div class="city-options"></div>
+            <p class="city-no-match" hidden>Такого города в списке нет. Попробуй другое название.</p>
+            <a class="atlas-link" href="/atlas.html">Сравнить города в атласе →</a>
+          </aside>
+        </div>
+        <details class="city-guide">
+          <summary>У меня уже есть аккаунт. Как откликнуться?</summary>
+          <p>Открой в игре <kbd>O</kbd> → «Мой город» → «Города приглашают». Выбери город, нажми «Откликнуться» и подтверди отправку. Если хочешь написать главе города, отправь заявку сразу из лаунчера. Получив личное приглашение, реши, хочешь ли вступить.</p>
+        </details>
+        <details class="city-guide">
+          <summary>Как пригласить игроков в свой город?</summary>
+          <p>Глава, заместитель или строитель может открыть набор в разделе «Города» лаунчера или в игре через <kbd>/cities</kbd>. Выбери, чем займётесь вместе. Приглашение появится здесь на семь дней. Набор можно продлить или закрыть раньше.</p>
+          <p>Хочешь позвать конкретного игрока? Введи в игре <kbd>/cities invite</kbd> и через пробел укажи его ник. Он сам решит, вступать ли в город.</p>
+        </details>
       </div>
     </section>
     <section class="chapter wrap" id="world" aria-labelledby="world-title">
@@ -191,7 +328,7 @@
         <div class="item-label"><svg aria-hidden="true"><use href="#lens"/></svg>Исследования</div>
         <h3>Знакомство с Моржеградом</h3>
         <p>У каждого нового места в Моржеграде есть своя отметка в журнале. Выбери точку, найди её в мире и возвращайся за следующей. Журнал запомнит, где ты уже побывал.</p>
-        <p class="hint">Нажми <kbd>F9</kbd> и открой «Места Моржеграда». Если менял клавиши, введи /ccec quests.</p>
+        <p class="hint">Нажми <kbd>F9</kbd> и выбери первую цель в журнале «Места Моржеграда».</p>
       </article>
       <article class="story" role="tabpanel" id="crate-story" tabindex="0" aria-labelledby="crate-tab" hidden>
         <div class="item-label"><svg aria-hidden="true"><use href="#crate"/></svg>Торговля</div>
@@ -218,7 +355,8 @@
           <p class="eyebrow">Minecraft 1.21.1</p>
           <h2 id="launcher-title">Скачать лаунчер</h2>
           <p>Лаунчер установит сборку и подключит тебя к серверу.</p>
-          <button class="text-link" type="button" data-play>Как создать аккаунт <span>→</span></button>
+          <button class="text-link" type="button" data-play="signup" hidden>Создать аккаунт →</button>
+          <p class="signup-unavailable">Создай аккаунт в лаунчере для Windows или открой сайт в другом браузере.</p>
         </div>
           <div class="launch-links">
             <a href="https://api.recreated.ru/launcher/latest/RE-CREATED-Launcher-x64-setup.exe">
@@ -238,7 +376,7 @@
         <h2>Новости сервера</h2>
         <div id="headlines"><p>Загружаем новости…</p></div>
         <button class="text-link" type="button" hidden>Попробовать снова</button>
-        <a class="text-link" href="https://t.me/servercp42" target="_blank" rel="noopener noreferrer">Все новости в Telegram ↗</a>
+        <a class="text-link" href="/news.html">Все выпуски газеты →</a>
       </div>
       <div class="roster">
         <div class="station-signal" role="status">Проверяем онлайн…</div>
@@ -253,6 +391,7 @@
         <div>
           <p class="eyebrow">Памятка новичка</p>
           <h2 id="help-title">Как играть</h2>
+          <div class="handbook-links"><a href="/guide.html">Путеводитель →</a><a href="/rules.html">Правила сервера →</a></div>
           <img class="workshop" src="assets/workshop.jpg" width="1920" height="1080" loading="lazy" alt="Игрок у станков и сундуков в мастерской на сервере RE:CREATED">
           <dl aria-label="Клавиши по умолчанию">
             <div><dt><kbd>F8</kbd></dt><dd>Первые шаги</dd></div>
@@ -269,7 +408,7 @@
           </details>
           <details name="help">
             <summary>Что нужно для входа?</summary>
-            <p>Регистрация открыта, альфа-ключ не нужен. Придумай логин и пароль, подтверди аккаунт в Telegram и установи лаунчер. При первом входе с компьютера подтверди устройство в Telegram.</p>
+            <p>Создай аккаунт на сайте или в лаунчере для Windows. В Telegram подтверди регистрацию, а при первом входе — свой компьютер. Лаунчер сам установит сборку.</p>
             <p><a href="#launcher" data-play>Создать аккаунт и скачать лаунчер →</a></p>
           </details>
           <details name="help">
@@ -284,7 +423,7 @@
           </details>
           <details name="help">
             <summary>Куда обратиться за помощью?</summary>
-            <p>Если не получается войти, отправь <code>/help</code> боту, в котором подтверждаешь аккаунт. Не передавай другим игрокам пароль и код регистрации.</p>
+            <p>Если не получается войти, открой «Помощь» в меню бота, в котором подтверждаешь аккаунт. Не передавай другим игрокам пароль и код регистрации.</p>
             <p>Чтобы сообщить об ошибке в игре, введи в чат <code>/report</code> и через пробел опиши, что случилось.</p>
           </details>
         </div>
@@ -293,7 +432,7 @@
     <dialog id="start" aria-labelledby="opening-help">
       <button type="button" class="start-close" aria-label="Закрыть">×</button>
       <div class="boarding-line" aria-hidden="true">RE:CREATED</div>
-      <h2 id="opening-help">Как начать играть</h2>
+      <h2 id="opening-help" tabindex="-1">Как начать играть</h2>
       <ol>
         <li>
           <div class="account-step">
@@ -302,7 +441,6 @@
             <button type="button" class="signup-link" aria-haspopup="dialog" hidden>Создать аккаунт →</button>
             <p class="signup-unavailable">Если форма не появилась, обнови страницу или зарегистрируйся в лаунчере для Windows.</p>
           </div>
-          <strong class="account-ready" hidden>Аккаунт подтверждён ✓</strong>
         </li>
         <li>
           <strong>Установи лаунчер</strong>
@@ -313,7 +451,13 @@
         </li>
         <li>
           <strong>Войди и нажми «Играть»</strong>
-          <p>Подтверди вход в Telegram. Лаунчер сам установит сборку и подключит тебя к серверу.</p>
+          <p>Введи логин и пароль от аккаунта. В Telegram нажми «Подтвердить устройство». Лаунчер установит сборку и подключит тебя к серверу.</p>
+          <p class="first-goal">В игре нажми <kbd>F8</kbd>, чтобы узнать, как основать свой город.</p>
+            <div class="ready-invite" hidden>
+              <button type="button">Позвать друга →</button>
+              <div role="status" class="trip-feedback"></div>
+              <input type="text" class="trip-address" aria-label="Ссылка для друга" readonly hidden>
+            </div>
         </li>
       </ol>
     </dialog>
@@ -322,33 +466,41 @@
       <div class="boarding-line" aria-hidden="true">RE:CREATED</div>
       <h2 id="signup-title" tabindex="-1">Создать аккаунт</h2>
       <form method="post">
-        <p>Запомни логин и пароль для входа в лаунчер. Следующий шаг — подтверждение в Telegram.</p>
+        <p>Запомни логин и пароль для входа в лаунчер.</p>
+        <input type="hidden" name="starterRoute">
+          <input type="hidden" name="starterCity">
+        <div class="signup-route" hidden><span></span><button type="button">Убрать</button></div>
         <label for="signup-login">Логин</label>
         <input id="signup-login" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="32" pattern="[A-Za-z][A-Za-z0-9_]{2,31}" aria-describedby="login-help">
-        <small id="login-help">3–32 символа. Начни с латинской буквы, дальше можно добавить цифры и знак _.</small>
+        <small id="login-help">3–32 символа из латинских букв, цифр и _. Начни с буквы.</small>
         <label for="signup-pass">Пароль</label>
         <div class="password-field">
           <input id="signup-pass" name="password" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false" required minlength="12" aria-describedby="password-help">
           <button type="button" class="toggle-password" aria-controls="signup-pass">Показать</button>
         </div>
         <small id="password-help">Не менее 12 символов.</small>
+        <div class="rules-agreement">
+          <label><input name="rulesAccepted" type="checkbox" required>Я принимаю правила сервера</label>
+          <button type="button" aria-haspopup="dialog">Прочитать правила</button>
+        </div>
         <button type="submit" class="primary-action">Продолжить в Telegram →</button>
+        <a class="existing-account" href="#launcher">Уже есть аккаунт? Скачать лаунчер</a>
       </form>
+      <p role="status"></p>
       <div class="verification" hidden>
-        <p>Открой бота и нажми «Подтвердить регистрацию». Затем вернись сюда.</p>
+        <p id="confirmation-help">Открой бота и нажми «Подтвердить регистрацию». Затем вернись сюда.</p>
         <canvas role="img" aria-label="QR-код для подтверждения регистрации"></canvas>
-        <a class="primary-action" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Открыть Telegram ↗</a>
+        <a class="primary-action" aria-describedby="confirmation-help" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Открыть Telegram ↗</a>
         <small class="code-lifetime"></small>
         <details>
           <summary>Не получается открыть бота?</summary>
-          <p>Отправь боту <strong></strong> команду</p>
+          <p>Отправь этот код боту <strong></strong>. Затем нажми «Подтвердить регистрацию».</p>
           <code></code>
-          <button type="button" class="copy-command">Скопировать команду</button>
+          <button type="button" class="copy-command">Скопировать код</button>
         </details>
         <small>Никому не передавай код. Не закрывай вкладку до подтверждения.</small>
       </div>
-      <p role="status"></p>
-      <p role="alert"></p>
+      <p id="signup-error" role="alert" tabindex="-1"></p>
       <button type="button" id="signup-restart" class="primary-action" hidden>Получить новый код</button>
       <button type="button" id="signup-done" class="primary-action" hidden>Готово</button>
     </dialog>
@@ -368,6 +520,9 @@
       </div>
       <div class="footer-bar">
         <a class="brand" href="#recreated-opening"><img src="assets/walrus.png" width="36" height="36" alt=""><span>RE<b>:</b>CREATED</span></a>
+        <nav class="portal-links" aria-label="Разделы сайта">
+          <a href="/atlas.html">Атлас городов</a><a href="/news.html">Газета</a><a href="/vestnik.html">Вестник Моржеграда</a><a href="/guide.html">Путеводитель</a><a href="/studio.html">Мастерская гербов</a><a href="/rules.html">Правила</a>
+        </nav>
         <a href="#recreated-opening">Наверх ↑</a>
       </div>
       <div class="footer-bottom">

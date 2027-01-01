@@ -23,7 +23,7 @@ public final class ClientPlayerNames {
         return fallback(id,info.getProfile().getName());
     }
 
-    static String display(UUID id, String supplied) {
+    public static String display(UUID id, String supplied) {
         if (!PlayerDisplayNames.placeholder(id,supplied)) return supplied.strip();
         if (id == null) id = PlayerDisplayNames.id(supplied);
         if (id == null) return unknown();

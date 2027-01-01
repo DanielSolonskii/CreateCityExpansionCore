@@ -1,0 +1,9 @@
+{
+  "values": [
+    { "id": "#create_enchantment_industry:blaze_enchanter/super_enchanting", "required": false }
+  ],
+  "remove": [
+    "minecraft:infinity",
+    "minecraft:mending"
+  ]
+}

@@ -141,7 +141,7 @@ public final class TreatyBook {
         if (p==null || !p.active(now) || !estate.cityId().equals(p.owner)) return false;
         var guest=cities.getCity(p.guest);
         return guest!=null && guest.hasPrimaryMember(actor)
-                && (p.kind==Kind.LEASE || actor.equals(guest.getOwner()) || p.builders.contains(actor));
+                && (p.kind==Kind.LEASE || guest.isAdmin(actor) || p.builders.contains(actor));
     }
 
     private boolean conflict(Pact p) {
@@ -238,7 +238,7 @@ public final class TreatyBook {
     }
     public String apply(CityManager cities, UUID actor, City own, Command cmd, String author, long now) {
         if (!available()) return "unavailable";
-        if (own==null || cities.getCity(own.getId())!=own || !own.getOwner().equals(actor)
+        if (own==null || cities.getCity(own.getId())!=own || !own.isAdmin(actor)
                 || !own.hasPrimaryMember(actor)) return "permission";
         reconcile(cities,now);
         UUID city=own.getId();
@@ -249,7 +249,7 @@ public final class TreatyBook {
         if (cmd.action==Action.PROPOSE) {
             if (cmd.other==null || cmd.kind==null || cmd.kind.land()!=(cmd.estate!=null)) return "invalid";
             var guest=cities.getCity(cmd.other);
-            if (guest==null || city.equals(cmd.other) || actor.equals(guest.getOwner())) return "invalid";
+            if (guest==null || city.equals(cmd.other) || guest.isAdmin(actor)) return "invalid";
             var site=cmd.estate==null ? null : cities.estates().byId(cmd.estate);
             if (cmd.estate!=null && (site==null || !city.equals(site.cityId()))) return "invalid";
             if (live.size()>=CAP || full(city) || full(cmd.other)) return "limit";

@@ -1,0 +1,25 @@
+.souvenir-open, .souvenir-layer button {
+  display: inline-flex; gap: 8px; align-items: center; justify-content: center;
+  font: inherit; color: #ffda92; padding: 8px 13px; background: #312a1f;
+  border: 1px solid #816438; border-radius: 5px; cursor: pointer;
+}
+.souvenir-layer {
+  position: fixed; inset: 0; z-index: 1100; display: grid; place-items: center; padding: 18px;
+  background: #0c0a08cf; color: #fff3da; font: 14px/1.45 Manrope, Arial, sans-serif;
+}
+.souvenir-layer section {
+  max-width: min(94vw, 1080px); max-height: 94vh; overflow-y: auto;
+  background: #25211d; border: 1px solid #766145; padding: 16px 21px;
+  border-radius: 8px; box-shadow: 0 24px 72px #0009;
+}
+.souvenir-layer img { width: min(83vw, calc((100vh - 222px) * 1.4545), 1024px); display: block; margin: 14px auto; }
+.souvenir-layer header, .souvenir-layer footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.souvenir-layer h2 { font-size: 21px; margin: 0; }
+.souvenir-layer label { display: flex; align-items: center; gap: 7px; color: #ebdec4; min-height: 36px; cursor: pointer; }
+.souvenir-layer input { width: 17px; height: 17px; accent-color: #ffcd7b; }
+.souvenir-layer [role=status] { color: #ffda92; overflow-wrap: anywhere; }
+.souvenir-layer button { flex-shrink: 0; min-height: 39px; }
+.souvenir-layer header button { padding: 8px; color: inherit; border-color: transparent; background: transparent; }
+.souvenir-layer button:enabled:hover, .souvenir-open:hover { color: #ffe2aa; background: #513e24; }
+.souvenir-layer button:focus-visible, .souvenir-open:focus-visible { outline: 2px solid #ffcc78; outline-offset: 3px; }
+.souvenir-layer button:disabled { opacity: .6; cursor: wait; }

@@ -140,12 +140,12 @@ public final class CommunityDashboard extends CommunityPage {
         shortcuts.beginFrame();
         drawHeader(g);
         var tasks = tr("tasks").copy();
-        int due = summary.getInt("TaskCount") + (DailyRewardsClient.available() ? 1 : 0);
+        int due = summary.getInt("TaskCount");
         if (due > 0) tasks.append(" · " + due);
         boolean news = ReleaseNewsClient.available();
         boolean wall = WallScreen.available();
         int tabs = 2 + (news ? 1 : 0) + (wall ? 1 : 0);
-        tabButton(g, 0, tabs, tasks, SocialHubIcons.Icon.HOME, () -> select(0), confirmation == null, tab == 0);
+        tabButton(g, 0, tabs, tasks, SocialHubIcons.Icon.TASKS, () -> select(0), confirmation == null, tab == 0);
         tabButton(g, 1, tabs, tr("projects"), SocialHubIcons.Icon.PROJECTS, () -> select(1), confirmation == null, tab == 1);
         if (news) {
             int count=ReleaseNewsClient.unread();
@@ -153,7 +153,7 @@ public final class CommunityDashboard extends CommunityPage {
             if (count>0) label.append(" · "+count).withColor(ACCENT);
             tabButton(g,2,tabs,label,SocialHubIcons.Icon.RECEIPT,SocialHubScreen::openNewspaper,confirmation==null,false);
         }
-        if (wall) tabButton(g, tabs - 1, tabs, tr("wall"), SocialHubIcons.Icon.EDIT,
+        if (wall) tabButton(g, tabs - 1, tabs, tr("wall"), SocialHubIcons.Icon.WALL,
                 () -> WallScreen.open(this), confirmation == null, false);
         clip(g);
         if (tab == 0) drawTasks(g);
@@ -177,14 +177,9 @@ public final class CommunityDashboard extends CommunityPage {
         shortcut(g, 0, SocialHubIcons.Icon.MESSAGES, tr("dialogs"),
                 summary.getInt("Unread") + summary.getInt("AllianceUnread"), 0xff77bdd2,
                 () -> SocialScreen.openDialogs(this));
-        shortcut(g, 1, SocialHubIcons.Icon.FRIENDS, Component.translatable("gui.createcityexpansioncore.social.incoming_requests"),
+        shortcut(g, 1, SocialHubIcons.Icon.FRIEND_REQUEST, Component.translatable("gui.createcityexpansioncore.social.incoming_requests"),
                 summary.getInt("FriendRequests"), 0xff8cc7aa, () -> SocialScreen.openRequests(this));
         int y = 56;
-        if (DailyRewardsClient.available()) {
-            task(g, y, SocialHubIcons.Icon.GIFT, tr("daily"), tr("daily_hint"), tr("collect"),
-                    SocialHubScreen::openDailyRewards, ACCENT);
-            y += 68;
-        }
         for (var raw : summary.getList("Tasks", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag)raw;
             var id = entry.getUUID("Id");
@@ -271,11 +266,11 @@ public final class CommunityDashboard extends CommunityPage {
         boolean ready = listRequest == null;
         var filter = category == 6 ? tr("all_categories") : Component.translatable(
                 "gui.createcityexpansioncore.projects.category." + Project.Category.values()[category].name().toLowerCase(Locale.ROOT));
-        button(g, layout.footer(0, 4), filter, SocialHubIcons.Icon.PROJECTS, () -> {
+        button(g, layout.footer(0, 4), filter, SocialHubIcons.Icon.FILTER, () -> {
             category = (category + 1) % 7;
             changeProjectPage(0);
         }, ready, category != 6);
-        button(g, layout.footer(1, 4), tr("history"), () -> {
+        button(g, layout.footer(1, 4), tr("history"), SocialHubIcons.Icon.HISTORY, () -> {
             history = !history;
             changeProjectPage(0);
         }, ready, history);
@@ -340,8 +335,7 @@ public final class CommunityDashboard extends CommunityPage {
         text(g,title,r.x()+39,r.y()+10,r.width()-190,TEXT);
         text(g,detail,r.x()+39,r.y()+31,r.width()-190,MUTED);
         var control=new SocialHubLayout.Rect(r.right()-140,r.y()+16,128,28);
-        button(g,control,action,icon==SocialHubIcons.Icon.GIFT?SocialHubIcons.Icon.GIFT:SocialHubIcons.Icon.CHEVRON,
-                run,run!=null,false);
+        button(g, control, action, SocialHubIcons.Icon.CHEVRON, run, run != null, false);
         if (font.width(title) > r.width() - 190) hint(new SocialHubLayout.Rect(r.x()+39, r.y()+5, r.width()-190, 18), title);
         if (font.width(detail) > r.width() - 190) hint(new SocialHubLayout.Rect(r.x()+39, r.y()+26, r.width()-190, 22), detail);
     }

@@ -9,7 +9,7 @@ final class BotControls {
 
    static String command(String text) {
       return switch (text) {
-         case "📥 Скачать игру" -> "/play";
+         case "📥 Скачать лаунчер", "📥 Скачать игру" -> "/play";
          case "🔑 У меня есть код" -> "/code";
          case "💬 Нужна помощь", "💬 Помощь" -> "/help";
          case "👤 Мой профиль" -> "/profile";
@@ -27,19 +27,15 @@ final class BotControls {
       };
    }
 
-   static List<List<String>> keyboard(boolean active, boolean admin, boolean appEnabled) {
+   static List<List<String>> keyboard(BackendClient.Account account, boolean admin) {
       ArrayList<List<String>> rows = new ArrayList<>();
-      if (active) {
-         if (appEnabled) {
-            rows.add(List.of("👤 Мой профиль", "🏙 Города"));
-            rows.add(List.of("🌍 Сервер", "🔔 Уведомления"));
-         } else {
-            rows.add(List.of("🌍 Сервер", "👤 Мой профиль"));
-         }
-         rows.add(List.of("💬 Помощь", "📥 Скачать игру"));
+      if (account != null && account.active()) {
+         rows.add(List.of("👤 Мой профиль", "🏙 Города"));
+         rows.add(List.of("🌍 Сервер", "🔔 Уведомления"));
+         rows.add(List.of("📥 Скачать лаунчер", "💬 Помощь"));
       } else {
-         rows.add(List.of("📥 Скачать игру", "🔑 У меня есть код"));
-         rows.add(List.of("💬 Нужна помощь"));
+         rows.add(List.of("📥 Скачать лаунчер", account == null ? "🔑 У меня есть код" : "🆘 Поддержка"));
+         rows.add(List.of("🌍 Сервер", "💬 Помощь"));
       }
       if (admin) {
          rows.add(List.of("\ud83d\udee0 Администрирование"));

@@ -2,6 +2,9 @@ package com.example.examplemod.client.wardrobe;
 
 import static com.example.examplemod.wardrobe.WardrobeItem.text;
 import com.example.examplemod.client.screen.LogisticsCommunityChrome;
+import com.example.examplemod.client.shop.RrClient;
+import com.example.examplemod.client.shop.RrScreen;
+import com.example.examplemod.shop.RrProduct;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
@@ -18,19 +21,22 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 @EventBusSubscriber(modid = "createcityexpansioncore", value = Dist.CLIENT)
 public final class WardrobeInventoryButton extends AbstractButton {
     private final AbstractContainerScreen<?> inventory;
+    private final boolean shop;
 
-    private WardrobeInventoryButton(AbstractContainerScreen<?> inventory) {
-        super(0, 0, 20, 18, text("title"));
+    private WardrobeInventoryButton(AbstractContainerScreen<?> inventory, boolean shop) {
+        super(0, 0, 20, 18, shop ? RrProduct.text("title") : text("title"));
         this.inventory = inventory;
+        this.shop = shop;
         setTooltip(Tooltip.create(getMessage()));
         place();
     }
 
     @SubscribeEvent
     public static void add(ScreenEvent.Init.Post event) {
-        if (WardrobeClient.available() && event.getScreen() instanceof AbstractContainerScreen<?> inventory
+        if (event.getScreen() instanceof AbstractContainerScreen<?> inventory
                 && (inventory instanceof InventoryScreen || inventory instanceof CreativeModeInventoryScreen)) {
-            event.addListener(new WardrobeInventoryButton(inventory));
+            boolean wardrobe = WardrobeClient.available();
+            if (wardrobe || RrClient.available()) event.addListener(new WardrobeInventoryButton(inventory, !wardrobe));
         }
     }
 
@@ -55,7 +61,7 @@ public final class WardrobeInventoryButton extends AbstractButton {
 
     @Override public void onPress() {
         if (active && inventory.getMenu().getCarried().isEmpty()) {
-            Minecraft.getInstance().setScreen(new WardrobeScreen(inventory));
+            Minecraft.getInstance().setScreen(shop ? new RrScreen(inventory) : new WardrobeScreen(inventory));
         }
     }
 
@@ -63,6 +69,10 @@ public final class WardrobeInventoryButton extends AbstractButton {
         int x = getX(), y = getY();
         int ink = active ? LogisticsCommunityChrome.ACCENT : LogisticsCommunityChrome.MUTED;
         boolean hover = active && isHoveredOrFocused();
+        if (shop) {
+            RrScreen.entry(g, x, y, width, height, hover);
+            return;
+        }
         LogisticsCommunityChrome.badge(g, x, y, width, height, hover ? ink : LogisticsCommunityChrome.EDGE);
         LogisticsCommunityChrome.badge(g, x+1, y+1, width-2, height-2,
                 hover ? LogisticsCommunityChrome.RAISED : LogisticsCommunityChrome.SIDEBAR);

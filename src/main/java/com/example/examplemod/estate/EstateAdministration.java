@@ -119,7 +119,7 @@ final class EstateAdministration {
                 governor == null ? "" : EstateDesk.residentName(player, governor),
                 details ? gov.powers() : 0, details ? gov.expiresAt() : 0,
                 details ? gov.budget() : 0, details ? gov.spent() : 0,
-                city.isOwner(actor), staff, admin || gov.allows(actor, EstateGovernment.RENAME),
+                admin, staff, admin || gov.allows(actor, EstateGovernment.RENAME),
                 admin || gov.allows(actor, EstateGovernment.EXPAND),
                 city.hasPrimaryMember(actor) && !city.canBuild(actor) && !access.permits(actor)
                         && !gov.governs(actor) && !pending,

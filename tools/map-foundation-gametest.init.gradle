@@ -6,7 +6,12 @@ gradle.projectsEvaluated {
     def navigation = p.hasProperty('mapNavigationChecks')
     def acceptance = p.hasProperty('mapAcceptanceChecks')
     def session = p.hasProperty('mapSessionChecks')
-    def landCore = p.hasProperty('landCoreChecks')
+    // -PgameplayChecks adds the crafter, mould, enchantment cap, zinc and reputation regressions.
+    // Supply -PgameplayMods=<profile mods directory> to exercise CBC AT, CEI and Create Connected.
+    // Supply -PsubmarineMods=<profile mods directory> to test the Create Deep Seas electrolyzer.
+    def gameplay = p.hasProperty('gameplayChecks')
+    def submarine = gameplay && p.hasProperty('submarineMods')
+    def landCore = p.hasProperty('landCoreChecks') || gameplay
     def states = p.hasProperty('stateChecks')
     def cargoPhase = p.findProperty('cargoScenarioPhase')
     def cargoRun = p.findProperty('cargoScenarioRun')
@@ -18,11 +23,14 @@ gradle.projectsEvaluated {
         throw new GradleException('Run landCoreChecks as a separate test world')
     if (states && (landCore || cargoPhase || industrial || navigation || acceptance || session || p.hasProperty('boardOrderChecks')))
         throw new GradleException('Run stateChecks as a separate test world')
-    def expected = landCore ? 4 : cargoPhase ? (cargoPhase == 'write' ? 9 : 1) : acceptance || session ? 1 : navigation ? 4 : timing ? 9 : industrial ? 8 : 1
+    def expected = landCore ? (gameplay ? 10 : 4) : cargoPhase ? (cargoPhase == 'write' ? 9 : 1) : acceptance || session ? 1 : navigation ? 4 : timing ? 9 : industrial ? 8 : 1
+    if (gameplay) expected += 11
+    if (submarine) expected += 2
     def runDirectory = p.layout.buildDirectory.dir(cargoPhase ? "checks/cargo-scenarios/${cargoRun}" : "checks/terrain-server/${UUID.randomUUID()}").get().asFile
     if (cargoPhase == 'write' && runDirectory.exists() || cargoPhase in ['read','fault'] && !new File(runDirectory,'pending-order.nbt').isFile())
         throw new GradleException('Write requires a fresh test directory; read requires the saved cargo order')
-    def fixture = p.sourceSets.create('foundationQa') {
+    // Keep stale Cargo test classes from other runs out of the gameplay server.
+    def fixture = p.sourceSets.create(gameplay ? 'gameplayQa' : 'foundationQa') {
         java.srcDirs = [p.file('src/mineVisualTest/java')]
         if (timing) java.include('com/example/examplemod/cargo/center/ExchangeTiming.java')
         if (cargoPhase) java.include('com/example/examplemod/cargo/center/CargoScenarioGameTest.java')
@@ -31,6 +39,14 @@ gradle.projectsEvaluated {
                          'com/example/examplemod/city/War*Check.java',
                          'com/example/examplemod/estate/CannonDamageCheck.java')
         } else if (landCore) {
+            if (submarine) java.include('com/example/examplemod/electrical/ElectrolyzerGameTest.java',
+                                        'com/example/examplemod/block/VehicleBucketGameTest.java')
+            if (gameplay) java.include('com/example/examplemod/recipe/FunnelCrafterGameTest.java',
+                                       'com/example/examplemod/recipe/CompatibilityGameTest.java',
+                                       'com/example/examplemod/quarry/EquipmentGameTest.java',
+                                       'com/example/examplemod/city/ProductionReputationGameTest.java',
+                                       'com/example/examplemod/personnel/ZincMineGameTest.java',
+                                       'com/example/examplemod/policy/ProtectionCapGameTest.java')
             java.include('com/example/examplemod/city/LandPurchaseTest.java',
                          'com/example/examplemod/estate/EstateFacilitiesCheck.java',
                          'com/example/examplemod/estate/CannonDamageCheck.java',
@@ -52,6 +68,10 @@ gradle.projectsEvaluated {
                                           'com/example/examplemod/places/AtlasPlaceGameTest.java')
         } else if (p.hasProperty('boardOrderChecks')) {
             java.include('com/example/examplemod/projectboard/BoardOrdersGameTest.java')
+        } else if (p.hasProperty('moderationChecks')) {
+            java.include('com/example/examplemod/command/ModerationGameTest.java')
+        } else if (p.hasProperty('graveLedgerMods')) {
+            java.include('com/example/examplemod/compat/GraveLedgerNamesGameTest.java')
         } else java.include('com/example/examplemod/city/TerrainSurfaceGameTest.java')
         if ((industrial || cargoPhase == 'write') && !(cargoPhase in ['read','fault']) && !navigation && !acceptance && !session) {
             java.include('com/example/examplemod/community/ProjectPlanGameTest.java',
@@ -85,7 +105,29 @@ gradle.projectsEvaluated {
     }
     def mods = p.tasks.register('prepareFoundationTestMods', Copy) {
         from(p.configurations.devRuntimeMods)
-        if (landCore && p.hasProperty('landSimulatedChecks')) {
+        if (p.hasProperty('graveLedgerMods')) {
+            from(p.file(p.property('graveLedgerMods'))) {
+                include 'youre-in-grave-danger-*.jar', 'blockledger-*.jar', 'cloth-config-*.jar', 'architectury-*.jar'
+            }
+        }
+        if (gameplay && p.hasProperty('gameplayMods')) {
+            def directory = p.file(p.property('gameplayMods'))
+            from(directory) {
+                include 'create_connected-*.jar', 'travelersbackpack-*.jar', 'curios-*.jar', 'create-stuff-additions_*.jar'
+            }
+            for (name in ['cbc_at_Neoforge_1.21.1_0.1.4c.jar', 'create-enchantment-industry-2.5.4b.jar', 'CreateDragonsPlus-1.11.9.jar']) {
+                def mod = new File(directory, name)
+                if (!mod.isFile()) throw new GradleException("Missing gameplay test dependency: ${mod}")
+                from(mod)
+            }
+        }
+        if (submarine) {
+            def directory = p.file(p.property('submarineMods'))
+            // Aeronautics already bundles Simulated.
+            from(directory) {
+                include 'create_submarine-*.jar', 'create-aeronautics-bundled-*.jar', 'sable-neoforge-*.jar'
+            }
+        } else if (landCore && p.hasProperty('landSimulatedChecks')) {
             from(p.file('libs/sable-neoforge-1.21.1-2.0.6.jar'))
             from(p.file('libs/simulated-neoforge-1.21.1-1.3.2.jar'))
         }

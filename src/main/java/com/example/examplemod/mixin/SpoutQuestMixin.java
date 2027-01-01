@@ -18,9 +18,13 @@ public abstract class SpoutQuestMixin {
             remap = false, require = 1, allow = 1)
     private ItemStack ccec$creditFirstFilling(Level level, int amount, ItemStack input, FluidStack fluid) {
         FluidStack before = fluid.copy();
+        var ingredient = input.getItem();
         ItemStack result = FillingBySpout.fillItem(level, amount, input, fluid);
         if (level instanceof ServerLevel server) {
             CreateQuestState.filled((SpoutBlockEntity) (Object) this, server, before, amount, result);
+            var spout = (SpoutBlockEntity)(Object)this;
+            if (!spout.isVirtual() && !result.is(ingredient))
+                com.example.examplemod.city.ReputationProduction.crafted(server,spout.getBlockPos(),null,result);
         }
         return result;
     }

@@ -1,10 +1,16 @@
 # RE:CREATED Companion
 
 Open the Telegram bot and tap **Приложение**. The app sends Telegram initData
-to the backend for verification. Account registration still takes place in the
-launcher. The Mini App does not ask for a password.
+to the backend for verification. Start registration on recreated.ru or in the
+Windows launcher. The Mini App does not ask for a password.
 
-The four main tabs cover home, server, news and profile. Players can view
+The app uses the launcher's local Minecraft typeface and warm color palette.
+On phones, the four main tabs sit at the bottom. From 860 px they move to the
+left. Home shows the player, server capacity and three recent posts. Search
+the online list by player name, or filter news by text and release version.
+The app loads a post's media only when the reader opens it.
+
+Players can view
 reports, manage trusted devices and notifications, and open **Мои города**
 to see their city map, residents and announcements. Players without a city
 can apply to join one. Engineers can inspect projects, treasurers can inspect

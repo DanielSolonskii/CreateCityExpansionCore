@@ -40,3 +40,14 @@ it("rejects mismatches locally and removes password inputs after success", async
   await screen.findByText("Пароль изменён.");
   expect(screen.queryByLabelText("Текущий пароль")).toBeNull();
 });
+it("explains an oversized password without showing encoding details", () => {
+  render(<AccountChanges owner="owner" player={player} onRefresh={vi.fn()}/>);
+  fireEvent.click(screen.getByText("Сменить пароль"));
+  fill("Текущий пароль", "current-password");
+  fill("Новый пароль", "я".repeat(37));
+  fill("Повторите новый пароль", "я".repeat(37));
+  fireEvent.click(screen.getByText("Сохранить пароль"));
+  expect(screen.getByRole("alert").textContent).toContain("Пароль слишком длинный");
+  expect(document.body.textContent).not.toMatch(/байт|UTF-8|INVALID_PASSWORD/i);
+  expect(invoke).not.toHaveBeenCalled();
+});

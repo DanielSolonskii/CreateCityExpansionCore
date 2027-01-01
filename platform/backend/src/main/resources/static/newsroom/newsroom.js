@@ -35,6 +35,7 @@
     try { return moscowDate.format(new Date(date)) + ' МСК'; } catch { return 'Дата не получена'; }
   };
   const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  let articles;
 
   class ApiError extends Error {
     constructor(status, code) { super(code || 'REQUEST_FAILED'); this.status = status; this.code = code; }
@@ -43,6 +44,7 @@
   function expireSession() {
     state.expired = true;
     state.token = null;
+    articles?.expired();
     $('session-label').textContent = 'Сеанс завершён';
     $('session-reopen').hidden = false;
     notify('Сеанс редактора истёк. Получите новую ссылку в админском разделе бота. Несохранённый текст остаётся в этом окне — его можно скопировать.', 'error');
@@ -69,6 +71,7 @@
 
   async function api(path, method = 'GET', body, anonymous = false) {
     const options = { method };
+    if (path === '/articles' || path.startsWith('/articles/')) options.signal = AbortSignal.timeout(25000);
     if (body !== undefined) {
       options.headers = { 'Content-Type': 'application/json' };
       options.body = JSON.stringify(body);
@@ -648,6 +651,11 @@
       state.token = session.token; state.expiresAt = session.expiresAt;
       $('session-label').textContent = 'Сеанс до ' + formatDate(session.expiresAt);
       $('gate').hidden = true; $('workspace').hidden = false; $('exit-button').hidden = false;
+      if (typeof window.mountArticleEditor === 'function') {
+        articles = window.mountArticleEditor({api,request});
+        $('desk-tabs').hidden = false;
+        if (new URLSearchParams(location.search).get('tab') === 'articles') $('article-switch').click();
+      }
       try {
         await refreshList();
         try { state.recipients = await api('/recipients'); } catch { state.recipients = []; }
@@ -703,7 +711,11 @@
     state.photoFileId = null; state.imageUrl = null; resetImage(); updatePreview();
   });
   $('exit-button').addEventListener('click', () => {
+    if (articles && !articles.mayExit()) return;
     afterDiscard(() => {
+      if (state.token) void api('/logout','POST').catch(() => {});
+      articles?.destroy();
+      $('desk-tabs').hidden = true;
       state.token = null; state.expired = true; state.dirty = false; resetImage();
       $('workspace').hidden = true; $('gate').hidden = false; $('exit-button').hidden = true;
       $('session-label').textContent = 'Сеанс завершён';
@@ -721,7 +733,11 @@
     if (state.dirty || state.busy || state.uploading) { event.preventDefault(); event.returnValue = ''; }
   });
   document.addEventListener('keydown', (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && state.token) { event.preventDefault(); save(); }
+    if ((event.metaKey || event.ctrlKey) && event.code === 'KeyS' && state.token) {
+      event.preventDefault();
+      if (document.querySelector('dialog[open]')) return;
+      if (!$('articles').hidden) articles.save(); else save();
+    }
     if ((event.metaKey || event.ctrlKey) && document.activeElement === fields.body && fields.format.value === 'MARKDOWN') {
       if (event.key.toLowerCase() === 'b') { event.preventDefault(); insertMarkdown('bold'); }
       if (event.key.toLowerCase() === 'i') { event.preventDefault(); insertMarkdown('italic'); }

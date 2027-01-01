@@ -79,8 +79,8 @@ final class EstateGovernmentCheck {
 
     private void appointments() {
         manager.setDirty(false);
-        for (var actor : List.of(ADMIN, GOVERNOR, OUTSIDER))
-            check(!appoint(actor, GOVERNOR, STAFF, 7, 0).isEmpty(), "only mayor can appoint");
+        for (var actor : List.of(WORKER, GOVERNOR, OUTSIDER))
+            check(!appoint(actor, GOVERNOR, STAFF, 7, 0).isEmpty(), "residents and outsiders cannot appoint");
         for (var target : List.of(OUTSIDER, ADMIN, MAYOR))
             check(!appoint(MAYOR, target, STAFF, 7, 0).isEmpty(), "only a non-admin resident can be appointed");
         check(!appoint(MAYOR, GOVERNOR, 0, 7, 0).isEmpty()
@@ -91,8 +91,10 @@ final class EstateGovernmentCheck {
                 && !appoint(MAYOR, GOVERNOR, EXPAND, 7, 1_000_000_001L).isEmpty()
                 && !manager.isDirty() && registry.history(id).isEmpty(), "invalid terms cannot create authority or audit entries");
         long start = System.currentTimeMillis();
-        check(appoint(MAYOR, GOVERNOR, RENAME, 1, 0).isEmpty() && manager.isDirty(), "mayor appoints for one day");
+        check(appoint(ADMIN, GOVERNOR, RENAME, 1, 0).isEmpty() && manager.isDirty(), "deputy appoints for one day");
         var appointment = registry.government(id);
+        check(MAYOR.equals(appointment.grantor()) && registry.history(id).getFirst().actor().equals(ADMIN),
+                "mandate follows the mayor's term and records the deputy's signature");
         check(appointment.governs(GOVERNOR) && appointment.allows(GOVERNOR, RENAME)
                 && !appointment.allows(WORKER, RENAME) && !appointment.allows(GOVERNOR, STAFF)
                 && appointment.expiresAt() >= start + 86_400_000L
@@ -102,11 +104,12 @@ final class EstateGovernmentCheck {
         var port = registry.byId(id);
         check(!registry.updateAccess(port, GOVERNOR, WORKER, "BUILD").isEmpty()
                 && !registry.rename(registry.at(YARD), GOVERNOR, "Юг").isEmpty()
-                && !registry.release(id, GOVERNOR) && !decide(ADMIN, GOVERNOR, "UNSEAT").isEmpty(),
+                && !registry.release(id, GOVERNOR) && !decide(WORKER, GOVERNOR, "UNSEAT").isEmpty(),
                 "rename-only governor cannot grant, close or rename a different estate");
         check(registry.rename(port, GOVERNOR, "Север").isEmpty() && registry.byId(id).name().equals("Север")
                 && !registry.govern(port, MAYOR, GOVERNOR, "UNSEAT", 0, 0, 0).isEmpty(), "stale estate identity rejected");
-        check(decide(MAYOR, GOVERNOR, "UNSEAT").isEmpty() && !builds(GOVERNOR, PORT), "dismissal takes effect immediately");
+        check(decide(ADMIN, GOVERNOR, "UNSEAT").isEmpty() && !builds(GOVERNOR, PORT),
+                "deputy dismissal takes effect immediately");
     }
 
     private void requests() {

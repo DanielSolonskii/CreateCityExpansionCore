@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 import { gameGateway, idleUpdate, stopped, type GameStatus } from "./gameGateway";
+import type { StarterRoute } from "./starterRoute";
 
 export type GameAction = "launch" | "check";
 
@@ -55,7 +56,7 @@ export function useGameJob() {
     };
   }, []);
 
-  async function run(action: GameAction) {
+  async function run(action: GameAction, starterRoute?: StarterRoute, inviteCity?: string) {
     if (pending.current || game.state === "RUNNING" || game.state === "STARTING") return;
     pending.current = true;
     const initialEvent = jobEvent.current;
@@ -70,7 +71,7 @@ export function useGameJob() {
         setUpdate(await repair);
         setGame(stopped);
       } else {
-        const initial = await gameGateway.start();
+        const initial = await gameGateway.start(starterRoute, inviteCity);
         // A fast native task can emit its final status before IPC returns STARTING.
         if (jobEvent.current === initialEvent) setGame(initial);
       }

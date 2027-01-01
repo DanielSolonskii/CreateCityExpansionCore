@@ -27,7 +27,7 @@ export function ProfilePopover({
       await navigator.clipboard.writeText(profile.accountId);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1400);
-    } catch { setCopyError("Не удалось скопировать ID. Выделите его вручную."); }
+    } catch { setCopyError("Не удалось скопировать. Выделите код и скопируйте вручную."); }
   }
 
   return (
@@ -68,8 +68,9 @@ export function ProfilePopover({
           <button onClick={onEdit}><Pencil size={15} /> Оформление профиля</button>
         </div>
         <details className="profile-technical"><summary>Данные аккаунта</summary>
-          <button className="account-id" aria-label="Скопировать ID аккаунта" onClick={() => void copyAccountId()}>{profile.accountId} {copied ? <Check size={14} /> : <Copy size={14} />}</button>
-          {copied && <small role="status">ID скопирован</small>}{copyError && <small role="alert">{copyError}</small>}
+          <button className="account-id" onClick={() => void copyAccountId()}>Скопировать код для поддержки {copied ? <Check size={14} /> : <Copy size={14} />}</button>
+          {copied && <small role="status">Код скопирован</small>}
+          {copyError && <><small role="alert">{copyError}</small><code style={{ userSelect: "text" }}>{profile.accountId}</code></>}
         </details>
         <button className="profile-logout" onClick={onLogout}><LogOut size={15} /> Выйти из профиля</button>
       </section>

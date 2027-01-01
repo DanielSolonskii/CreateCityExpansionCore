@@ -2,7 +2,7 @@ allprojects {
     afterEvaluate {
         tasks.register('compileCompanionBridge', JavaCompile) {
             source = fileTree('tools/companion-bridge/src') { include '**/*.java' }
-            classpath = sourceSets.main.compileClasspath + files('build/libs/createcityexpansioncore-1.0.2.jar')
+            classpath = sourceSets.main.compileClasspath + sourceSets.main.output
             destinationDirectory = layout.buildDirectory.dir('companion-bridge/classes')
             javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(21) }
             options.encoding = 'UTF-8'
@@ -13,6 +13,20 @@ allprojects {
             from 'tools/companion-bridge/resources'
             archiveFileName = 'recreated-companion-bridge-1.0.0.jar'
             destinationDirectory = layout.buildDirectory.dir('companion-bridge')
+        }
+        tasks.register('compilePublicGazetteCheck', JavaCompile) {
+            dependsOn 'compileCompanionBridge'
+            source = fileTree('tools/companion-bridge/test') { include '**/*.java' }
+            classpath = sourceSets.main.compileClasspath + sourceSets.main.output + files(layout.buildDirectory.dir('companion-bridge/classes'))
+            destinationDirectory = layout.buildDirectory.dir('companion-bridge/test')
+            javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(21) }
+            options.encoding = 'UTF-8'
+        }
+        tasks.register('checkCompanionGazette', JavaExec) {
+            dependsOn 'compilePublicGazetteCheck'
+            classpath = sourceSets.main.runtimeClasspath + files(layout.buildDirectory.dir('companion-bridge/classes'), layout.buildDirectory.dir('companion-bridge/test'))
+            mainClass = 'ru.recreated.companion.PublicGazetteCheck'
+            javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
         }
     }
 }

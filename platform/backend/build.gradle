@@ -30,6 +30,15 @@ dependencies {
 
 springBoot { buildInfo() }
 
+// Keep the editor's cover chooser on the same origin as its authenticated session.
+tasks.named('processResources') {
+    from('../website/public/assets') {
+        include 'viaduct.jpg', 'opening-day.jpg', 'workshop.jpg', 'moonrise.jpg', 'depot.jpg', 'sunset.jpg',
+                'post-rail.png', 'post-build.png', 'post-community.png', 'post-industry.png'
+        into 'static/newsroom/covers'
+    }
+}
+
 tasks.named('test') {
     useJUnitPlatform { excludeTags 'postgres' }
 }

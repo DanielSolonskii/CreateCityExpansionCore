@@ -1,0 +1,10 @@
+{
+  "values": {
+    "#createcityexpansioncore:extended_super_enchanting": {
+      "level_extension": {
+        "blaze_enchanter": 3,
+        "blaze_forger": 3
+      }
+    }
+  }
+}

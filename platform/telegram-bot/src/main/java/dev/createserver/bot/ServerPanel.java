@@ -33,31 +33,20 @@ public final class ServerPanel {
       JsonNode data = backend.deviceRequest("/api/internal/bridge/admin?telegramUserId=" + admin, null);
       JsonNode rows = data.path("players");
       if (rows.isArray() && rows.size() <= 100) {
-         String text = "\ud83d\udc65 Игроки RE:CREATED\n\n";
+         StringBuilder text = new StringBuilder("👥 Игроки RE:CREATED\n\n");
          if (!data.path("status").path("state").asText().equals("ONLINE")) {
-            text = text + "Нет свежего online-списка.";
+            text.append("Нет свежих данных об игроках.");
          } else if (rows.isEmpty()) {
-            text = text + "Сейчас игроков нет.";
+            text.append("Сейчас игроков нет.");
          } else {
-            int shown = 0;
-
+            text.append("В игре: ").append(rows.size()).append("\n");
             for (JsonNode row : rows) {
-               if (shown++ == 30) {
-                  text = text + "…";
-                  break;
-               }
-
-               String name = row.path("username").asText();
-               if (name.length() > 32) {
-                  throw new IOException("Invalid bridge player");
-               }
-
-               text = text + "• " + name + "\n";
+               text.append("• ").append(playerName(row)).append("\n");
             }
          }
 
          return new BotPage(
-            text,
+            text.toString(),
             List.of(
                List.of(adminButton("↻ Обновить", "players"), adminButton("\ud83d\udcca Статистика", "stats")),
                List.of(adminButton("← Администрирование", "home"))
@@ -75,7 +64,7 @@ public final class ServerPanel {
       if (admin == null) {
          String content = "\ud83c\udf10 Сервер RE:CREATED\n\n" + switch (state) {
             case "ONLINE" -> "\ud83d\udfe2 Сервер в сети\n\n" + population(status);
-            case "OFFLINE" -> "⚫ Сервер остановлен\n\nЗайти пока не получится. Обновите статус немного позже.";
+            case "OFFLINE" -> "⚫ Сервер остановлен\n\nС активным аккаунтом можно получить одно уведомление, когда сервер снова заработает.";
             default -> "⚪ Нет свежих данных о сервере\n\nНе удалось проверить, можно ли зайти. Обновите статус немного позже.";
          };
          if (!status.path("minecraftVersion").asText().isBlank()) {
@@ -84,7 +73,7 @@ public final class ServerPanel {
 
          var keys = new java.util.ArrayList<List<Map<String,String>>>();
          if (state.equals("OFFLINE")) keys.add(List.of(Map.of("text","🔔 Сообщить, когда сервер заработает","callback_data","support:availability:on")));
-         keys.add(List.of(BotPage.button("↻ Обновить","server"),BotPage.button("← Назад","home")));
+         keys.add(List.of(BotPage.button("↻ Обновить", "server"), BotPage.button("← Главное меню", "home")));
          return new BotPage(content,keys);
       } else {
          String text = "\ud83c\udfae Сервер RE:CREATED\n\n" + switch (state) {
@@ -93,14 +82,11 @@ public final class ServerPanel {
             default -> "⚪ Нет свежих данных";
          };
          if (state.equals("ONLINE")) {
-            text = text
-               + "\nИгроков: "
-               + status.path("playerCount").asInt()
-               + " / "
-               + status.path("maxPlayers").asInt()
-               + "\nUptime: "
-               + status.path("uptimeSeconds").asLong() / 60L
-               + " мин";
+            Capacity count = capacity(status);
+            text += count == null ? "\nЧисло игроков недоступно." : "\nИгроков: " + count.players() + " / " + count.maximum();
+            if (status.path("uptimeSeconds").isIntegralNumber()) {
+               text += "\nВремя работы: " + status.path("uptimeSeconds").asLong() / 60L + " мин";
+            }
          }
 
          if (!status.path("minecraftVersion").asText().isBlank()) {
@@ -121,7 +107,7 @@ public final class ServerPanel {
                + data.path("sessions").asLong()
                + "\nУчтено игрового времени: "
                + data.path("playtimeSeconds").asLong() / 60L
-               + " мин\nПропущено событий в текущем boot: "
+               + " мин\nПропущено событий с запуска: "
                + status.path("droppedEvents").asLong()
                + "\n\nТекущие игроки:";
             JsonNode players = data.path("players");
@@ -129,29 +115,29 @@ public final class ServerPanel {
                throw new IOException("Invalid bridge players");
             }
 
-            if (players.isEmpty()) {
-               text = text + "\n—";
-            }
-
-            int shown = 0;
-
-            for (JsonNode player : players) {
-               if (shown++ == 30) {
-                  text = text + "\n…";
-                  break;
+            if (!state.equals("ONLINE")) {
+               text += "\nНет свежих данных об игроках.";
+            } else if (players.isEmpty()) {
+               text += "\nСейчас игроков нет.";
+            } else {
+               for (int i = 0; i < Math.min(30, players.size()); i++) {
+                  text += "\n• " + playerName(players.get(i));
                }
-
-               String name = player.path("username").asText();
-               if (name.length() > 32) {
-                  throw new IOException("Invalid bridge player");
-               }
-
-               text = text + "\n• " + name;
+               if (players.size() > 30) text += "\n…и ещё " + (players.size() - 30);
             }
          }
 
-         return new BotPage(text, List.of(List.of(adminButton("↻ Обновить", "stats")), List.of(adminButton("← Администрирование", "home"))));
+         return new BotPage(text, List.of(
+            List.of(adminButton("↻ Обновить", "stats"), adminButton("👥 Все игроки", "players")),
+            List.of(adminButton("← Администрирование", "home"))
+         ));
       }
+   }
+
+   private static String playerName(JsonNode player) throws IOException {
+      String name = player.path("username").asText("");
+      if (name.isBlank() || name.length() > 32) throw new IOException("Invalid bridge player");
+      return name;
    }
 
    private static ServerPanel.Capacity capacity(JsonNode status) {

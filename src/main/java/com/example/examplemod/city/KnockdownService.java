@@ -1,5 +1,6 @@
 package com.example.examplemod.city;
 
+import com.example.examplemod.auth.PlayerNames;
 import com.example.examplemod.network.KnockdownNetwork.Input;
 import com.example.examplemod.network.KnockdownNetwork.View;
 import java.util.*;
@@ -176,7 +177,7 @@ public final class KnockdownService {
                 w.lastCall = time;
                 publish(actor,w);
                 for (var v : w.viewers) if (v != actor && allied(v,actor))
-                    v.displayClientMessage(Component.literal("§c✚ §f" + actor.getScoreboardName() + " зовёт на помощь"),true);
+                    v.displayClientMessage(Component.literal("§c✚ §f" + PlayerNames.name(actor) + " зовёт на помощь"),true);
             }
             return;
         }

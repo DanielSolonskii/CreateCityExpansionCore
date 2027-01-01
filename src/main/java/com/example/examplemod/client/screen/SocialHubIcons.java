@@ -22,7 +22,10 @@ public final class SocialHubIcons {
         RECEIPT(BankIcons.Icon.RECEIPT), SAVINGS(BankIcons.Icon.SAVINGS),
         MEDAL(HubGlyph.MEDAL), LEAVE(HubGlyph.LEAVE), DISSOLVE(HubGlyph.DISSOLVE), OWNERSHIP(HubGlyph.CROWN),
         EXPAND(HubGlyph.DOWN), COLLAPSE(HubGlyph.UP), COMPLETED(HubGlyph.COMPLETED),
-        JUMP(HubGlyph.JUMP), ADD_ACCOUNT(HubGlyph.ADD_ACCOUNT), CHEVRON(HubGlyph.RIGHT);
+        JUMP(HubGlyph.JUMP), ADD_ACCOUNT(HubGlyph.ADD_ACCOUNT), CHEVRON(HubGlyph.RIGHT),
+        DIRECT(HubGlyph.DIRECT), REPLY(HubGlyph.REPLY), WALL(HubGlyph.WALL), TRASH(HubGlyph.TRASH),
+        BOOKMARK(HubGlyph.BOOKMARK), BOOKMARKED(HubGlyph.BOOKMARKED), FRIEND_REQUEST(HubGlyph.FRIEND_REQUEST),
+        TASKS(HubGlyph.TASKS), WALLET(HubGlyph.WALLET), FILTER(HubGlyph.FILTER), HISTORY(HubGlyph.HISTORY);
 
         private final BankIcons.Icon bankGlyph;
         private final HubGlyph glyph;
@@ -52,12 +55,34 @@ public final class SocialHubIcons {
             }
         }
 
+        // The map and machine panels share these controls and retain their original textures.
+        HubGlyph glyphFor(boolean community) {
+            if (!community) return glyph;
+            return switch (this) {
+                case PROJECTS -> HubGlyph.BLUEPRINT;
+                case SEARCH -> HubGlyph.SEARCH;
+                case SETTINGS -> HubGlyph.SETTINGS;
+                case REFRESH -> HubGlyph.REFRESH;
+                case STATISTICS -> HubGlyph.STATISTICS;
+                case EDIT -> HubGlyph.EDIT;
+                case SAVE -> HubGlyph.SAVE;
+                case CHECK -> HubGlyph.CHECK;
+                case CHAT_SEND -> HubGlyph.SEND;
+                case CHAT_BLOCK -> HubGlyph.BLOCK;
+                case CHAT_MORE -> HubGlyph.MORE;
+                case CHAT_BACK -> HubGlyph.BACK;
+                case ACTION, NEXT -> HubGlyph.NEXT;
+                default -> glyph;
+            };
+        }
+
         void draw(GuiGraphics graphics, int x, int y, boolean highlighted, float hover) {
             graphics.pose().pushPose();
             try {
+                var sprite = glyphFor(SocialHubScreen.current() != null);
                 CommunityMotion.animate(graphics, this, x, y, hover);
                 if (bankGlyph != null) BankIcons.draw(graphics, bankGlyph, x, y);
-                else if (glyph != null) glyph.draw(graphics, x, y, highlighted);
+                else if (sprite != null) sprite.draw(graphics, x, y, highlighted);
                 else graphics.blit(highlighted ? active : idle, x, y, 0, 0, SIZE, SIZE, SIZE, SIZE);
             } finally {
                 graphics.pose().popPose();
@@ -74,7 +99,7 @@ public final class SocialHubIcons {
             case ALLIANCE -> Icon.ALLIANCE;
             case INBOX -> Icon.NOTIFICATIONS;
             case PROFILE -> Icon.PROFILE;
-            case FINANCES -> Icon.BANK;
+            case FINANCES -> Icon.WALLET;
         };
     }
 
@@ -118,7 +143,7 @@ public final class SocialHubIcons {
             case "save", "saving" -> Icon.SAVE;
             case "edit", "rename", "description_label", "change_role", "assign_role", "propose" -> Icon.EDIT;
             case "confirm", "accept", "join", "proceed", "apply", "claim", "submit", "assign", "vote_yes" -> Icon.CHECK;
-            case "collect", "daily" -> Icon.GIFT;
+            case "collect" -> Icon.GIFT;
             case "invite", "invitation", "invite_city", "invite_player", "friend_requests", "friends",
                     "add", "request", "apply_city", "representative" -> Icon.FRIENDS;
             case "blocked", "block", "unblock", "kick", "deny_land" -> Icon.CHAT_BLOCK;

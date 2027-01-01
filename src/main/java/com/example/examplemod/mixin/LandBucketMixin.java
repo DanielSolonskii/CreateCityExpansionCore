@@ -1,5 +1,6 @@
 package com.example.examplemod.mixin;
 
+import com.example.examplemod.block.SimulatedCompat;
 import com.example.examplemod.territory.LandGuard;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -23,7 +24,7 @@ abstract class LandBucketMixin {
             target = "Lnet/minecraft/world/level/Level;mayInteract(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/core/BlockPos;)Z"))
     private boolean ccec$bucketHit(Level level, Player player, BlockPos pos, Operation<Boolean> original) {
         return original.call(level, player, pos) && (!(level instanceof ServerLevel server)
-                || player instanceof ServerPlayer actor && LandGuard.canEdit(server, actor, pos));
+                || player instanceof ServerPlayer actor && ccec$mayUseBucket(server, actor, pos));
     }
 
     @Inject(method = "emptyContents(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/BlockHitResult;Lnet/minecraft/world/item/ItemStack;)Z",
@@ -31,6 +32,12 @@ abstract class LandBucketMixin {
     private void ccec$bucketTarget(Player player, Level level, BlockPos pos, BlockHitResult hit, ItemStack stack,
                                    CallbackInfoReturnable<Boolean> ci) {
         if (level instanceof ServerLevel server && player instanceof ServerPlayer actor
-                && !LandGuard.canEdit(server, actor, pos)) ci.setReturnValue(false);
+                && (!ccec$mayUseBucket(server, actor, pos)
+                || hit != null && !hit.getBlockPos().equals(pos)
+                && !ccec$mayUseBucket(server, actor, hit.getBlockPos()))) ci.setReturnValue(false);
+    }
+
+    private static boolean ccec$mayUseBucket(ServerLevel level, ServerPlayer player, BlockPos pos) {
+        return LandGuard.canEdit(level, player, pos) && SimulatedCompat.canModifySubLevelBlock(player, level, pos);
     }
 }

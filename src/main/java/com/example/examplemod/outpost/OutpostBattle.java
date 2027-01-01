@@ -1,5 +1,6 @@
 package com.example.examplemod.outpost;
 
+import com.example.examplemod.auth.PlayerNames;
 import net.minecraft.core.particles.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.*;
@@ -324,7 +325,7 @@ final class OutpostBattle implements AutoCloseable {
             charging = true;
             String advice = tier == 5 && shot == 0 ? "Первый снаряд пробивает защиту. Уходите от метки!"
                     : "Наведите луч на золотой отражатель!";
-            signal(aim.getGameProfile().getName() + " • " + advice,55);
+            signal(PlayerNames.name(aim) + " • " + advice,55);
             sound(SoundEvents.BEACON_ACTIVATE,.7f);
         }
         Vec3 muzzle = model.knight.muzzle();

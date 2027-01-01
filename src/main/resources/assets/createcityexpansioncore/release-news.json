@@ -1,68 +1,138 @@
 {
-  "id": "city-land-framed-2026-12-24",
+  "id": "outposts-year-2026-12-29",
   "title": {
-    "ru": "Расширение городов и личные метки",
-    "en": "City expansion and private markers"
+    "ru": "Аванпосты и итоги года",
+    "en": "Outposts and your year in review"
   },
   "sections": [
     {
       "heading": {
-        "ru": "Земля для города",
-        "en": "City expansion"
+        "ru": "Личные итоги года",
+        "en": "Your year on the server"
       },
       "body": {
-        "ru": "Город может бесплатно присоединить свободные участки своего государства. Выберите их на карте у пилона. Если в заявке есть и обычные участки, заплатите только за них.",
-        "en": "Cities can claim eligible land in their own state for free. Select plots on the pylon map. If you also select regular plots, you pay only for those."
+        "ru": "Откройте «Итоги года» в своём профиле лаунчера. Выберите месяц на графике и посмотрите время в игре. В итогах за год видны самая долгая сессия, число крафтов, поставленных и сломанных блоков и установленных механизмов. Доступ к этим данным есть только у вас.",
+        "en": "Open Year in Review in your launcher profile. Select a month to see your playtime. Check your longest session and yearly totals for blocks placed and broken, crafts and machines installed. Only you can see your recorded results."
       }
     },
     {
       "heading": {
-        "ru": "Личные метки на карте",
-        "en": "Private map markers"
+        "ru": "Правила всегда под рукой",
+        "en": "Find a rule"
       },
       "body": {
-        "ru": "На карте видны ваши могилы, в которых остались вещи. Наведите курсор на метку, чтобы узнать координаты. Другие игроки этих меток не видят.",
-        "en": "Your map shows your own unclaimed graves with items left inside. Hover over a marker to see its coordinates. Only you can see these markers."
+        "ru": "В лаунчере нажмите «Правила». Перейдите к главе или введите номер пункта либо слово в поиске. Читать можно и без сети. При регистрации на сайте и в лаунчере нужно принять правила.",
+        "en": "Open Rules in the launcher to browse chapters or search by clause number or keyword, even offline. New accounts must accept the rules on the website or in the launcher."
       }
     },
     {
       "heading": {
-        "ru": "Поиск в магазине Моржеграда",
-        "en": "Morzhegrad store search"
+        "ru": "Предупреждения и временные баны",
+        "en": "Warnings and temporary bans"
       },
       "body": {
-        "ru": "Ищите товары по русским и английским названиям на любом языке игры. Поиск работает вместе с фильтрами избранного и контрактов.",
-        "en": "Search by Russian or English item names in any game language. You can combine search with the favorites and contract filters."
+        "ru": "Команда /warn отправляет игроку номер предупреждения и причину. Через /tempban администрация задаёт срок, например 1h30m. На главной и в профиле лаунчера видно, сколько осталось ждать и когда откроется вход по местному времени.",
+        "en": "The /warn command sends a numbered warning with a reason. Staff can set a duration such as 1h30m with /tempban. The launcher home page and profile show the countdown and local time when you can join again."
       }
     },
     {
       "heading": {
-        "ru": "Строительство",
-        "en": "Building"
+        "ru": "Форты и рудники",
+        "en": "Forts and mines"
       },
       "body": {
-        "ru": "В сборку добавили Create: Framed для оформления построек. В чертеже амбара первого уровня убрали лишний блок травы.",
-        "en": "Create: Framed brings new decorative building options. We also removed a stray grass block from the tier 1 barn blueprint."
+        "ru": "Города могут штурмовать и удерживать аванпосты. Введите /outpost list, чтобы найти установленные арены и увидеть время штурмов. У ядра нажмите ПКМ по магнитному камню. Тактика боя доступна по /outpost help.",
+        "en": "Cities can capture and hold outposts. Use /outpost list to find arenas placed by staff and check upcoming assaults. Right-click the lodestone at the core for actions. Type /outpost help for tactics."
       }
     },
     {
       "heading": {
-        "ru": "Музыка для компании",
-        "en": "Shared music"
+        "ru": "Два стража аванпостов",
+        "en": "Two outpost guardians"
       },
       "body": {
-        "ru": "Включите пластинку в рюкзаке Traveler’s Backpack. Теперь в начале трека его услышат и игроки в радиусе 25 блоков.",
-        "en": "Play a disc in your Traveler’s Backpack. Players within 25 blocks when the track starts can hear it too."
+        "ru": "В форте следите за пушкой Железного коменданта. Когда ствол перестанет поворачиваться, уходите с линии огня. В руднике ловите момент захвата тросов Камнедробителя и включайте реверс.",
+        "en": "In a fort, watch the Iron Commandant’s cannon. Move clear once the barrel stops tracking you. In a mine, reverse the cableway as the Stone Crusher grabs the cables."
       }
     },
     {
       "heading": {
-        "ru": "Лаунчер для Windows",
-        "en": "Windows launcher"
+        "ru": "Карьер и промышленная шахта",
+        "en": "Quarries and industrial mines"
       },
       "body": {
-        "ru": "В версии 0.1.36 появилось зимнее оформление. Нажмите Ctrl + K, чтобы найти новость, открыть нужный раздел или перейти к чату с другом.",
-        "en": "Version 0.1.36 adds a winter theme. Press Ctrl + K to find a news post, open a page or jump to a chat with a friend."
+        "ru": "Для монтажа подъёмника нажмите ПКМ ремнём по контроллеру карьера. Возьмите с собой два вала. Исправили запуск шахты под нагрузкой и повторную проверку залежей в старых мирах.",
+        "en": "Right-click the quarry controller with the belt and bring two shafts to install the lift. Fixed mine startup under load and deposit checks in older worlds."
+      }
+    },
+    {
+      "heading": {
+        "ru": "Магазин Моржеграда и доставка",
+        "en": "Morzhgrad trade and deliveries"
+      },
+      "body": {
+        "ru": "Цены учитывают действующие рецепты. Часть добываемых ресурсов убрали с городской витрины. Игроки могут по-прежнему продавать их друг другу. У сброшенного груза исправили область взаимодействия после приземления вне поля зрения.",
+        "en": "Prices now reflect active recipes. Some resources must be earned in play and can still be traded between players. Airdrops that landed off screen now have the correct hitbox."
+      }
+    },
+    {
+      "heading": {
+        "ru": "Пушки и механизмы Create",
+        "en": "Cannons and Create machines"
+      },
+      "body": {
+        "ru": "При разборке готовых деталей пушки из незерстали подходящим инструментом вы получаете саму деталь. Исправили возврат ствола при поломке крепления и восстановление механизмов после изменения границ привата.",
+        "en": "Mining finished nethersteel cannon parts with the right tool returns the part. Fixed barrel placement after a broken mount and the return of contraptions after a claim boundary changes."
+      }
+    },
+    {
+      "heading": {
+        "ru": "Защита участков и хранилища",
+        "en": "Land protection and storage"
+      },
+      "body": {
+        "ru": "Для разборки техники ключом и переноса жидкостей ведром нужны права на изменение участка. Исправили работу составных хранилищ на границах чанков и проверку прав заместителей при переносе пилона.",
+        "en": "Dismantling machines with a wrench and moving liquids with a bucket require edit access. Fixed storage across chunk boundaries and deputy permissions when moving a city pylon."
+      }
+    },
+    {
+      "heading": {
+        "ru": "Рюкзаки и опыт",
+        "en": "Backpacks and XP"
+      },
+      "body": {
+        "ru": "Снятие или замена рюкзака хранителя корректно обновляет запас здоровья. Лазуритовый рюкзак больше не даёт повторный бонус за опыт, который уже хранился в жидкости или предметах.",
+        "en": "Removing or swapping a Warden backpack now updates health correctly. The lapis backpack no longer grants a second bonus for XP recovered from fluid or items."
+      }
+    },
+    {
+      "heading": {
+        "ru": "Полёты и мини-карта",
+        "en": "Flight and the minimap"
+      },
+      "body": {
+        "ru": "Крюк отцепляется при включении тяги реактивного ранца. Исправили направление мини-карты при повороте камеры в самолёте. Чтобы сообщить о проблеме с физикой, наведитесь на конструкцию и узнайте её номер через /physid.",
+        "en": "The grappling hook detaches when jetpack thrust starts. Fixed minimap orientation when the aircraft camera turns. Aim at a physics contraption and type /physid to get its ID for a report."
+      }
+    },
+    {
+      "heading": {
+        "ru": "Масло, двигатели и отделка",
+        "en": "Oil, engines and textures"
+      },
+      "body": {
+        "ru": "Новый рецепт трансформаторного масла смешивает растительное масло с водой в нагретом чане. Добавили подсказку о топливе и отводе CO₂ для радиального двигателя. Исправили стыки текстур Yuushya.",
+        "en": "Mix plant oil and water in a heated vat to make transformer oil. The radial engine tooltip explains fuel and CO₂ exhaust. Fixed connected textures on Yuushya blocks."
+      }
+    },
+    {
+      "heading": {
+        "ru": "Как обратиться за помощью",
+        "en": "Getting help"
+      },
+      "body": {
+        "ru": "Введите /report, выберите категорию и опишите проблему. Можно сразу написать /report и текст обращения. Для ответа в личных сообщениях бота привяжите Telegram к аккаунту.",
+        "en": "Type /report to choose a category, or follow /report with your message. Link Telegram to your account to receive a private reply from the bot."
       }
     }
   ]

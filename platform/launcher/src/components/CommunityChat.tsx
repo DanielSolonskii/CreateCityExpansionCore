@@ -84,7 +84,11 @@ export function CommunityChat({self, social, peer}:{self:string; social:Social; 
         if (epoch!==generation.current) return;
         if (data.result!=="ok") {
           if (data.result==="permission" && (cmd.op==="LIST" || cmd.op==="READ")) { setView(undefined); setPage(0); }
-          warn(data.result==="permission"?"Нет доступа к этому чату.":data.result==="full"?"Достигнут лимит.":"Сервер отклонил действие.");
+          warn(data.result==="permission"?"Нет доступа к этому чату.":
+            data.result==="full"?"В чате больше нет места.":
+            cmd.op==="SEND"?"Не удалось отправить сообщение. Попробуйте ещё раз.":
+            cmd.op==="CREATE"?"Не удалось создать группу. Проверьте название и список участников.":
+            "Не удалось обновить чат. Попробуйте ещё раз.");
           return;
         }
         if (!background || cmd.op==="LIST" || cmd.op==="READ") warn("");
@@ -95,7 +99,7 @@ export function CommunityChat({self, social, peer}:{self:string; social:Social; 
       } catch (reason) {
         if (epoch!==generation.current) return;
         warn(reason==="NOT_FOUND" && cmd.op==="FIND"?"Игрок не найден.": reason==="BUSY"?"Подождите секунду и повторите.":
-          background || cmd.op==="LIST" ? "Нет связи с игровым сервером. Повторяем…" : "Нет подтверждения. Проверьте чат перед повтором.");
+          background || cmd.op==="LIST" ? "Нет связи с игровым сервером. Пробуем снова…" : "Проверьте чат, прежде чем повторить попытку.");
       } finally {
         if (background) refreshing.current = false;
         else if (epoch===generation.current) lock(false);

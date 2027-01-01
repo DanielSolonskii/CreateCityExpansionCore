@@ -198,8 +198,13 @@ abstract class AccountDatabaseContract {
     @Test
     void httpRegistrationStatusConfirmationLoginAndServiceAuthentication() throws Exception {
         String username = username();
-        var response = http("POST", "/api/registrations",
+        var missing = http("POST", "/api/registrations",
                 "{\"username\":\"" + username + "\",\"password\":\"" + PASSWORD + "\"}", null, null);
+        assertThat(missing.statusCode()).isEqualTo(400);
+        assertThat(missing.body()).contains("RULES_REQUIRED");
+        assertThat(credentials.findByUsername(username)).isEmpty();
+        var response = http("POST", "/api/registrations",
+                "{\"rulesAccepted\":true,\"username\":\"" + username + "\",\"password\":\"" + PASSWORD + "\"}", null, null);
         assertThat(response.statusCode()).isEqualTo(201);
         UUID user = credentials.findByUsername(username).orElseThrow().getPlatformUserId();
         fixtures.add(user);
@@ -286,7 +291,7 @@ abstract class AccountDatabaseContract {
         String oldKey = key();
         for (String suffix : List.of("", ",\"alphaKey\":\"wrong\"", ",\"alphaKey\":\"" + oldKey + "\"")) {
             String name = username();
-            String body = "{\"username\":\"" + name + "\",\"password\":\"" + PASSWORD + "\"" + suffix + "}";
+            String body = "{\"rulesAccepted\":true,\"username\":\"" + name + "\",\"password\":\"" + PASSWORD + "\"" + suffix + "}";
             var response = http("POST", "/api/registrations", body, null, null);
             assertThat(response.statusCode()).isEqualTo(201);
             UUID user = credentials.findByUsername(name).orElseThrow().getPlatformUserId();

@@ -13,6 +13,8 @@ pub enum Operation { Register, Status, Login, Restart, ResetStart, ResetComplete
 pub struct Credentials {
     username: String,
     password: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rules_accepted: Option<bool>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -153,6 +155,10 @@ mod tests {
         assert_eq!(serde_json::to_value(body).unwrap(), serde_json::json!({
             "username": "engineer", "password": "test-password-only"
         }));
+        let accepted: Credentials = serde_json::from_value(serde_json::json!({
+            "username": "engineer", "password": "test-password-only", "rulesAccepted": true
+        })).unwrap();
+        assert_eq!(serde_json::to_value(accepted).unwrap()["rulesAccepted"], true);
     }
     #[test]
     fn only_secure_or_loopback_endpoints() {

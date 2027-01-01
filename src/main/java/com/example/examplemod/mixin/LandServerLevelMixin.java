@@ -19,7 +19,8 @@ abstract class LandServerLevelMixin {
     }, require = 2)
     private void ccec$projectileWrites(Entity entity, Operation<Void> original) {
         if (entity instanceof Projectile || entity instanceof LightningBolt) {
-            try (var ignored = LandEditScope.destruction()) {
+            try (var ignored = entity instanceof LightningBolt
+                    ? LandEditScope.lightning(entity.blockPosition()) : LandEditScope.destruction()) {
                 original.call(entity);
             }
         } else {

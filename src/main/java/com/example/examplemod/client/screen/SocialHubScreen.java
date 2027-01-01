@@ -1,4 +1,6 @@
 package com.example.examplemod.client.screen;
+import com.example.examplemod.client.shop.RrClient;
+import com.example.examplemod.client.shop.RrScreen;
 
 import com.example.examplemod.client.*;
 import com.example.examplemod.network.*;
@@ -158,7 +160,6 @@ public final class SocialHubScreen extends Screen {
         Minecraft.getInstance().setScreen(hub);
     }
     void suspendForChild() { suspended=true; }
-    public static void openDailyRewards(){var h=current();if(h!=null){h.suspendForChild();DailyRewardsClient.open(h);}}
     static void openNewspaper() {
         var hub=current();
         if (hub==null || !ReleaseNewsClient.available()) return;
@@ -390,6 +391,11 @@ public final class SocialHubScreen extends Screen {
     }
 
     private void renderNavigation(GuiGraphics g, double mx, double my, float blend) {
+        if (RrClient.available()) {
+            var shop = hubControl("rrShop", layout.nav(NAVIGATION.size()));
+            RrScreen.entry(g, shop.x(), shop.y(), shop.width(), shop.height(),
+                    inspected == null && shop.contains(mx,my));
+        }
         Section underPointer = null;
         for (var tab : NAVIGATION) {
             int index = tab.ordinal();
@@ -443,6 +449,7 @@ public final class SocialHubScreen extends Screen {
         if (settingsOpen()) return tr("settings");
         if (page instanceof PlayerProfileScreen profile && profile.searchView()) return tr("search");
         if (page instanceof ProjectWorkspaceScreen) return CommunityPage.tr("workspace");
+        if (page instanceof WallScreen) return tr("section.community").copy().append("  ›  ").append(CommunityPage.tr("wall"));
         if (page instanceof CommunityDashboard dashboard && !dashboard.home()) return CommunityPage.tr("projects");
         if (page instanceof SocialScreen social) {
             String name = social.chats() ? "chats" : social.requestsView() ? "requests" :
@@ -471,10 +478,13 @@ public final class SocialHubScreen extends Screen {
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float pt){UiEditLayout.clearElements("");buttonMotion.beginFrame();double mx=layout.localX(mouseX),my=layout.localY(mouseY);g.fill(0,0,width,height,CommunityPalette.SCRIM);g.pose().pushPose();g.pose().translate(layout.x(),layout.y(),0);g.pose().scale(layout.scale(),layout.scale(),1);panel(g,0,0,SocialHubLayout.WIDTH,layout.height());g.fill(SocialHubLayout.SIDEBAR,9,SocialHubLayout.SIDEBAR+1,layout.height()-9,EDGE);g.pose().popPose();
         if(section!=Section.INBOX&&page!=null)page.render(g,inspected==null?mouseX:-10000,inspected==null?mouseY:-10000,pt);
         g.pose().pushPose();g.pose().translate(layout.x(),layout.y(),0);g.pose().scale(layout.scale(),layout.scale(),1);
-        text(g, tr("title"), 16, 17, 140, 0xffffce83);
+        NewYearHeader.draw(g, 10, 6, SocialHubLayout.SIDEBAR-20);
+        text(g, tr("title"), 10+NewYearHeader.TITLE_X, 18, SocialHubLayout.SIDEBAR-26-NewYearHeader.TITLE_X, NewYearHeader.GOLD);
         button(g, hubControl("back", layout.back()), Component.literal("‹"), mx, my, !history.isEmpty());
-        text(g, pageTitle(), 201, 18, 304, TEXT);
-        button(g, hubControl("search", layout.search()), tr("search"), SocialHubIcons.Icon.SEARCH, mx, my, true);
+        var search = hubControl("search", layout.search());
+        int titleX = 201;
+        text(g, pageTitle(), titleX, 18, search.x() - titleX - 10, TEXT);
+        button(g, search, tr("search"), SocialHubIcons.Icon.SEARCH, mx, my, true);
         button(g, hubControl("close", layout.close()), Component.empty(), SocialHubIcons.Icon.CLOSE, mx, my, true);
 
         var info = minecraft.getConnection().getPlayerInfo(minecraft.player.getUUID());
@@ -501,9 +511,6 @@ public final class SocialHubScreen extends Screen {
         var cash=hubControl("balance",layout.balance());
         button(g,cash,Component.literal(BankClient.ready()?BankClient.money(BankClient.wallet())+" CR":"— CR"),
                 SocialHubIcons.Icon.BANK,mx,my,true);
-        var gift=hubControl("dailyGift",layout.dailyGift());
-        button(g,gift,Component.empty(),SocialHubIcons.Icon.GIFT,mx,my,true);
-        if(DailyRewardsClient.available()){int alpha=CommunityFx.reduced?180:100+(int)(75*(.5+.5*Math.sin(now/650d)));g.renderOutline(gift.x()+1,gift.y()+1,gift.width()-2,gift.height()-2,(alpha<<24)|(ACCENT&0xFFFFFF));}
         var settings = hubControl("settings", layout.settings());
         SocialHubIcons.paintButton(g, font, new WorldMapUiLayout.Rect(settings.x(), settings.y(), settings.width(), settings.height()),
                 tr("settings"), SocialHubIcons.Icon.SETTINGS, buttonMotion, settings.contains(mx,my), true, settingsOpen(), false);
@@ -517,8 +524,6 @@ public final class SocialHubScreen extends Screen {
             g.renderTooltip(font, tr("switch_hint"), mouseX, mouseY);
         } else if(inspected==null && hubControl("close",layout.close()).contains(mx,my)) {
             g.renderTooltip(font,Component.translatable("gui.createcityexpansioncore.common.close"),mouseX,mouseY);
-        } else if(inspected==null&&hubControl("dailyGift", layout.dailyGift()).contains(mx,my)) {
-            g.renderTooltip(font,DailyRewardsScreen.tr("title"),mouseX,mouseY);
         }
     }
     private SocialHubLayout.Rect inboxViewport() {
@@ -592,7 +597,7 @@ public final class SocialHubScreen extends Screen {
             case CITY -> SocialHubIcons.navigation(g, bounds, Section.CITY, false);
             case FRIENDS -> SocialHubIcons.navigation(g, bounds, Section.FRIENDS, false);
             case MESSAGES -> SocialHubIcons.navigation(g, bounds, Section.MESSAGES, false);
-            case WALL -> SocialHubIcons.Icon.EDIT.draw(g, x, y, false, 0);
+            case WALL -> SocialHubIcons.Icon.WALL.draw(g, x, y, false, 0);
             case PROJECTS -> SocialHubIcons.Icon.PROJECTS.draw(g, x, y, false, 0);
             case FINANCES -> SocialHubIcons.navigation(g, bounds, Section.FINANCES, false);
             case ALLIANCE -> SocialHubIcons.navigation(g, bounds, Section.ALLIANCE, false);
@@ -730,7 +735,13 @@ public final class SocialHubScreen extends Screen {
             return page.mouseClicked(x,y,button);
         if(button!=0)return false;double mx=layout.localX(x),my=layout.localY(y);if(inspected!=null){var r=layout.drawer(progress());if(!r.contains(mx,my)||drawerClose(r).contains(mx,my)){inspected=null;return true;}boolean busy=inspectRequest!=null||socialRequest!=null;var relation=inspectedSocial==null?SocialBook.Relation.UNAVAILABLE:inspectedSocial.relation();UUID id=inspected;
             if(hubControl("drawerAction[" + 0 + "]", layout.drawerAction(progress(),0)).contains(mx,my)&&!busy&&!id.equals(minecraft.player.getUUID())&&SocialBook.canMessage(relation))SocialScreen.open(this,id);else if(hubControl("drawerAction[" + 1 + "]", layout.drawerAction(progress(),1)).contains(mx,my)&&!busy){if(relation==SocialBook.Relation.NONE)inspectSocial(SocialBook.Action.REQUEST);else if(relation==SocialBook.Relation.INCOMING)inspectSocial(SocialBook.Action.ACCEPT);}else if(hubControl("drawerAction[" + 2 + "]", layout.drawerAction(progress(),2)).contains(mx,my)&&inspectedProfile!=null)PlayerProfileScreen.open(this,id);else if(hubControl("drawerAction[" + 3 + "]", layout.drawerAction(progress(),3)).contains(mx,my)&&inspectedProfile!=null&&inspectedProfile.city().isBlank()&&CommunityClient.canInvite()&&!id.equals(minecraft.player.getUUID()))CommunityScreen.invite(this,id);else if(hubControl("drawerAction[" + 4 + "]", layout.drawerAction(progress(),4)).contains(mx,my)&&!id.equals(minecraft.player.getUUID())&&canManageInspected())CommunityScreen.openRoles(this,id);else if(hubControl("drawerAction[" + 5 + "]", layout.drawerAction(progress(),5)).contains(mx,my)&&!id.equals(minecraft.player.getUUID())&&inspectedProfile!=null)BankScreen.open(this,id);return true;}
-        if(hubControl("balance", layout.balance()).contains(mx,my)){select(Section.FINANCES);return true;}if(hubControl("dailyGift", layout.dailyGift()).contains(mx,my)){openDailyRewards();return true;}if(hubControl("close", layout.close()).contains(mx,my)){onClose();return true;}if(hubControl("back", layout.back()).contains(mx,my)){if (!history.isEmpty()) goBack();return true;}if(hubControl("search", layout.search()).contains(mx,my)){if (!(page instanceof PlayerProfileScreen p && p.searchView())) PlayerProfileScreen.openSearch(this);return true;}if(hubControl("settings", layout.settings()).contains(mx,my)){if(!settingsOpen()) CommunityScreen.settings(this);return true;}for(var tab:NAVIGATION)if(navControl(tab).contains(mx,my)){select(tab);return true;}
+        if (RrClient.available() && hubControl("rrShop", layout.nav(NAVIGATION.size())).contains(mx,my)) {
+            suspendForChild();
+            CommunityFx.sound("click");
+            minecraft.setScreen(new RrScreen(this));
+            return true;
+        }
+        if(hubControl("balance", layout.balance()).contains(mx,my)){select(Section.FINANCES);return true;}if(hubControl("close", layout.close()).contains(mx,my)){onClose();return true;}if(hubControl("back", layout.back()).contains(mx,my)){if (!history.isEmpty()) goBack();return true;}if(hubControl("search", layout.search()).contains(mx,my)){if (!(page instanceof PlayerProfileScreen p && p.searchView())) PlayerProfileScreen.openSearch(this);return true;}if(hubControl("settings", layout.settings()).contains(mx,my)){if(!settingsOpen()) CommunityScreen.settings(this);return true;}for(var tab:NAVIGATION)if(navControl(tab).contains(mx,my)){select(tab);return true;}
         if (section == Section.INBOX) return clickInbox(mx, my);
         return page!=null&&layout.content().contains(mx,my)&&page.mouseClicked(x,y,button);}
     @Override public boolean mouseScrolled(double x,double y,double dx,double dy){if(inspected!=null)return true;if(section==Section.INBOX){inboxScroll-=(int)(dy*30);clampInboxScroll();return true;}return page!=null&&page.mouseScrolled(x,y,dx,dy);}

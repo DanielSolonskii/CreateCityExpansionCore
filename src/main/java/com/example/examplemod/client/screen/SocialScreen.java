@@ -23,6 +23,8 @@ import static com.example.examplemod.client.screen.WorldMapChrome.fit;
 /** Private social workspace. Only the server supplies relationships, history and online state. */
 public final class SocialScreen extends Screen {
     private SocialRequestPayload sendAttempt;
+    private record WallAuthor(UUID id, String name) {}
+    private WallAuthor wallAuthor;
     private UUID readPending;private long readCursor,readRequestedAt;
     private long openedAt;
     private long newestMessageAt, newestMessageId;
@@ -90,6 +92,12 @@ public final class SocialScreen extends Screen {
 
     public static void openRequests(Screen parent) { openPeople(parent, 1); }
     public static void openDialogs(Screen parent) { open(parent, null); }
+    static void openFromWall(Screen parent, UUID id, String name) {
+        open(parent, id);
+        var chat = SocialHubScreen.active(SocialScreen.class);
+        // The name is only a display fallback. The server still determines whether the peer exists.
+        if (chat != null) chat.wallAuthor = new WallAuthor(id, name);
+    }
     public static void openFriends(Screen parent) { openPeople(parent, -1); }
 
     private UUID queuedTarget, queuedAlliance, queuedGroup;
@@ -352,18 +360,21 @@ public final class SocialScreen extends Screen {
         if(!SocialHubScreen.embedded(this))g.fill(0,0,width,height,CommunityPalette.SCRIM);g.pose().pushPose();g.pose().translate(layout.x(),layout.y(),0);g.pose().scale(layout.scale(),layout.scale(),1);panel(g,0,0,layout.width(),layout.height());
         if (SocialHubScreen.embedded(this)) {
             g.fillGradient(2,2,layout.width()-2,43,0xFF3B362C,SURFACE);
-            var icon = chats() ? SocialHubIcons.Icon.MESSAGES : requestsView() ? SocialHubIcons.Icon.NOTIFICATIONS
+            var icon = chats() ? SocialHubIcons.Icon.MESSAGES : requestsView() ? SocialHubIcons.Icon.FRIEND_REQUEST
                     : blockedView() ? SocialHubIcons.Icon.CHAT_BLOCK : SocialHubIcons.Icon.FRIENDS;
             icon.draw(g,18,12,true,0);
             String hint = chats() ? "chats" : requestsView() ? "requests" : blockedView() ? "blocked" : "friends";
-            if (chats() && detailVisible() && state != null && SocialBook.canMessage(state.relation())
+            if (chats() && detailVisible() && state != null && target.equals(state.target())
+                    && !state.messages().isEmpty() && SocialBook.canMessage(state.relation())
                     && ChatEmoji.supported()) hint = "reactions";
             text(g,tr("help." + hint),42,17,layout.width()-(chats()?272:62),TEXT);
             if(chats()){
-                paintedButton(g,new SocialLayout.Rect(layout.width()-233,9,91,24),tr("new_dm"),
-                        SocialHubIcons.Icon.EDIT,()->PlayerProfileScreen.openSearch(this),true,false,mx,my);
+                // In the two-pane welcome view the primary action lives beside the privacy notice.
+                if (!layout.wide() || detailVisible() || groups.active())
+                    paintedButton(g,new SocialLayout.Rect(layout.width()-233,9,91,24),tr("new_dm"),
+                            SocialHubIcons.Icon.DIRECT,()->PlayerProfileScreen.openSearch(this),true,true,mx,my);
                 if(groups.supported())paintedButton(g,new SocialLayout.Rect(layout.width()-136,9,122,24),
-                        tr("new_group"),SocialHubIcons.Icon.FRIENDS,()->enterGroup(null,false,""),true,true,mx,my);
+                        tr("new_group"),SocialHubIcons.Icon.FRIENDS,()->enterGroup(null,false,""),true,false,mx,my);
             }
         } else {
         text(g,tr("title"),52,17,layout.width()-210,ACCENT);button(g,layout.back(),Component.literal("‹"),()->{if(target!=null&&!layout.wide())pick(null);else onClose();},true,false,mx,my);
@@ -405,7 +416,7 @@ public final class SocialScreen extends Screen {
         g.drawWordWrap(font,note,x,y+64,r.width()-40,MUTED);
         int actionY = y+76+font.wordWrapHeight(note,r.width()-40);
         if (actionY+24 <= r.bottom()-8) {
-            button(g,new SocialLayout.Rect(x,actionY,144,24),tr("find"),
+            paintedButton(g,new SocialLayout.Rect(x,actionY,144,24),tr("new_dm"),SocialHubIcons.Icon.DIRECT,
                     ()->PlayerProfileScreen.openSearch(this),true,true,mx,my);
         }
     }
@@ -420,11 +431,11 @@ public final class SocialScreen extends Screen {
                 () -> openDialogs(this), mx, my);
         modeButton(g, layout.tab(1, tabs), tr("friends"), SocialHubIcons.Icon.FRIENDS, 0, selected == 1,
                 () -> openPeople(this, 0), mx, my);
-        modeButton(g, layout.tab(2, tabs), tr("requests"), SocialHubIcons.Icon.NOTIFICATIONS, requests, selected == 2,
+        modeButton(g, layout.tab(2, tabs), tr("requests"), SocialHubIcons.Icon.FRIEND_REQUEST, requests, selected == 2,
                 () -> openRequests(this), mx, my);
         modeButton(g, layout.tab(3, tabs), tr("blocked"), SocialHubIcons.Icon.CHAT_BLOCK, 0, selected == 3,
                 () -> openBlocked(this), mx, my);
-        if (tabs == 5) modeButton(g, layout.tab(4, tabs), CommunityPage.tr("wall"), SocialHubIcons.Icon.EDIT,
+        if (tabs == 5) modeButton(g, layout.tab(4, tabs), CommunityPage.tr("wall"), SocialHubIcons.Icon.WALL,
                 0, false, () -> WallScreen.open(this), mx, my);
         var current = layout.tab(selected, tabs);
         modeLine.draw(g, current.x()+8, current.bottom()-1, current.width()-16);
@@ -451,8 +462,8 @@ public final class SocialScreen extends Screen {
         int y = row.y()+7;
         boolean ready = pending==null;
         switch (contact.relation()) {
-            case FRIEND -> paintedButton(g,new SocialLayout.Rect(x,y,106,24),SocialHubScreen.tr("write"),
-                    SocialHubIcons.Icon.MESSAGES,()->open(this,contact.id()),true,false,mx,my);
+            case FRIEND -> paintedButton(g,new SocialLayout.Rect(x,y,106,24),tr("direct"),
+                    SocialHubIcons.Icon.DIRECT,()->open(this,contact.id()),true,false,mx,my);
             case INCOMING -> {
                 paintedButton(g,new SocialLayout.Rect(x-108,y,106,24),tr("action.decline"),
                         SocialHubIcons.Icon.CLOSE,()->peopleAction(contact.id(),SocialBook.Action.DECLINE),ready,false,mx,my);
@@ -469,7 +480,8 @@ public final class SocialScreen extends Screen {
 
     private void renderList(GuiGraphics g,double mx,double my,float pt){var r=listBounds();rounded(g,r.x(),r.y(),r.width(),r.height(),4,INSET);
         rounded(g,r.x()+3,r.y()+3,r.width()-6,22,3,filterBox.isFocused()?RAISED:SURFACE);
-        SocialHubIcons.Icon.SEARCH.draw(g,r.x()+7,r.y()+6,filterBox.isFocused(),0);
+        SocialHubIcons.Icon.FILTER.draw(g,r.x()+7,r.y()+6,filterBox.isFocused(),0);
+        filterBox.setHint(tr("filter_hint." + filter));
         filterBox.render(g,(int)mx,(int)my,pt);
         visible.clear();
         String query = filterText.toLowerCase(Locale.ROOT);
@@ -486,12 +498,19 @@ public final class SocialScreen extends Screen {
         }
         if (visible.isEmpty() && groupOffset==0) {
             Component empty = state==null ? tr("result."+result) : filterText.isBlank() ? tr("empty."+filter)
-                    : Component.translatable("gui.createcityexpansioncore.profile.search_empty");
+                    : tr("no_matches");
             if (pending!=null && state==null) empty=tr("result.loading");
             g.drawWordWrap(font,empty,body.x()+12,body.y()+16,body.width()-24,MUTED);
-            if (state!=null && (filter==0 || chats() && !layout.wide())) {
-                var find = new SocialLayout.Rect(body.x()+12,body.y()+32+font.wordWrapHeight(empty,body.width()-24),144,24);
+            int nextY = body.y()+32+font.wordWrapHeight(empty,body.width()-24);
+            if (state != null && !filterText.isBlank()) {
+                var reset = new SocialLayout.Rect(body.x()+12,nextY,Math.min(144,body.width()-24),24);
+                if (reset.bottom() <= body.bottom()) paintedButton(g,reset,tr("clear_filter"),SocialHubIcons.Icon.CLOSE,
+                        () -> filterBox.setValue(""),true,false,mx,my);
+            } else if (state != null && filter == 0) {
+                var find = new SocialLayout.Rect(body.x()+12,nextY,144,24);
                 if (find.bottom()<=body.bottom()) button(g,find,tr("find"),()->PlayerProfileScreen.openSearch(this),true,true,mx,my);
+            } else if (state != null && chats() && !layout.wide()) {
+                g.drawWordWrap(font,tr("privacy_note"),body.x()+12,nextY,body.width()-24,MUTED);
             }
         }
         for(int i=0;i<visible.size();i++){var c=visible.get(i);var row=listRow(i+groupOffset,requestGroupSpace(i));
@@ -582,9 +601,17 @@ public final class SocialScreen extends Screen {
         drawPlayerHead(g,target,avatarX,header.y()+6,28);
         int labelX = avatarX+36;
         var player = minecraft.getConnection().getPlayerInfo(target);
-        Component name = state==null ? tr("result.loading") : playerName(target,state.name());
-        text(g,name,labelX,header.y()+8,layout.chatMenu().x()-labelX-8,TEXT);
+        boolean confirmed = state != null && target.equals(state.target());
+        Component name = state == null ? tr("result.loading") : playerName(target, confirmed ? state.name() : "");
+        if (wallAuthor != null && target.equals(wallAuthor.id())
+                && (state == null || name.getString().equals(ClientPlayerNames.unknown())))
+            name = playerName(target, wallAuthor.name());
+        text(g,tr("direct_to",name),labelX,header.y()+8,layout.chatMenu().x()-labelX-8,TEXT);
         if (state==null) return;
+        if (!confirmed) {
+            text(g,tr("recipient_unavailable"),labelX,header.y()+22,layout.chatMenu().x()-labelX-8,MUTED);
+            return;
+        }
         boolean online = player!=null;
         Component presence = Component.translatable("gui.createcityexpansioncore.profile."+(online?"online":"offline"));
         if (!state.city().isEmpty()) presence = presence.copy().append(" · ").append(state.city())

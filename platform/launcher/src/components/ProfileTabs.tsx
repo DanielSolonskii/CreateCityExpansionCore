@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Medal, UserRound } from "lucide-react";
+import { Medal, Sparkles, UserRound } from "lucide-react";
 import "./profile-tabs.css";
 
 const alpha = {
@@ -33,20 +33,24 @@ function MedalArt({ pixels }: { pixels: string[] }) {
   </svg>;
 }
 
-export function ProfileTabs({ achievements, children }: { achievements?: string[]; children: ReactNode }) {
-  const [showAwards, setShowAwards] = useState(false);
+export function ProfileTabs({ achievements, children, review }: { achievements?: string[]; children: ReactNode; review?: ReactNode }) {
+  const [section, setSection] = useState<"overview" | "awards" | "year">("overview");
   const known = medals.filter(medal => Array.isArray(achievements) && achievements.includes(medal.id));
   return <>
     <div className="profile-sections" role="group" aria-label="Разделы профиля">
-      <button type="button" aria-pressed={!showAwards} onClick={() => setShowAwards(false)}>
+      <button type="button" aria-pressed={section === "overview"} onClick={() => setSection("overview")}>
         <UserRound size={16}/>Обзор
       </button>
-      <button type="button" aria-pressed={showAwards} onClick={() => setShowAwards(true)}>
+      <button type="button" aria-pressed={section === "awards"} onClick={() => setSection("awards")}>
         <Medal size={17}/>Достижения
       </button>
+      {review && <button type="button" aria-pressed={section === "year"} onClick={() => setSection("year")}>
+        <Sparkles size={16}/>Итоги года
+      </button>}
     </div>
-    <div hidden={showAwards}>{children}</div>
-    {showAwards && <section className="profile-awards" aria-label="Достижения игрока">
+    <div hidden={section !== "overview"}>{children}</div>
+    {section === "year" && review}
+    {section === "awards" && <section className="profile-awards" aria-label="Достижения игрока">
       {!Array.isArray(achievements) ? <p role="status">Достижения пока недоступны. Обновите профиль позже.</p>
         : !achievements.length ? <p>Пока нет достижений.</p>
         : known.map(medal => <div key={medal.id} className="profile-award">

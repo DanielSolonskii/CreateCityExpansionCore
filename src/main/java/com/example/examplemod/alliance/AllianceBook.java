@@ -26,8 +26,18 @@ public final class AllianceBook {
         default boolean hasWarObligations(UUID state) { return false; }
         boolean transfer(UUID request, UUID state, UUID city, long amount, boolean deposit);
     }
-    public record CityRef(UUID id, String name, UUID owner, Set<UUID> members) {
-        public CityRef { members=Set.copyOf(members); }
+    /** A city still has one owner and one vote. Deputies may exercise that vote on its behalf. */
+    public record CityRef(UUID id, String name, UUID owner, Set<UUID> members, Set<UUID> administrators) {
+        public CityRef {
+            members = Set.copyOf(members);
+            administrators = Set.copyOf(administrators);
+            if (!administrators.contains(owner) || !members.containsAll(administrators))
+                throw new IllegalArgumentException("Invalid city administrators");
+        }
+        public CityRef(UUID id, String name, UUID owner, Set<UUID> members) {
+            this(id, name, owner, members, Set.of(owner));
+        }
+        public boolean isAdmin(UUID actor) { return actor != null && administrators.contains(actor); }
     }
     public record Command(UUID request,Action action,UUID alliance,UUID target,long revision,String text,String description,int color,int emblem) {}
     public record Message(UUID id, UUID author, UUID city, String name, String text, long time, ChatReactions reactions) {
@@ -78,10 +88,14 @@ public final class AllianceBook {
     public Alliance get(UUID id){return alliances.get(id);}
     public Alliance city(UUID city){return city==null?null:alliances.values().stream().filter(a->a.cities.contains(city)).findFirst().orElse(null);}
     public UUID representative(Alliance a,CityRef city){UUID r=a.representatives.get(city.id);return r!=null&&city.members.contains(r)?r:city.owner;}
-    public boolean council(Alliance a,CityRef city,UUID actor){return city!=null&&a.cities.contains(city.id)&&actor.equals(representative(a,city));}
+    public boolean council(Alliance a, CityRef city, UUID actor) {
+        if (city == null || !a.cities.contains(city.id)) return false;
+        UUID seat = representative(a, city);
+        return seat.equals(city.owner) ? city.isAdmin(actor) : seat.equals(actor);
+    }
     public boolean canVote(Alliance a, CityRef own, UUID actor, Proposal p) {
         return own != null && a.cities.contains(own.id) && p.electorate.contains(own.id)
-                && !p.votes.containsKey(own.id) && (p.mayors() ? own.owner.equals(actor) : council(a,own,actor));
+                && !p.votes.containsKey(own.id) && (p.mayors() ? own.isAdmin(actor) : council(a,own,actor));
     }
 
     public boolean reconcile(Map<UUID,CityRef> cities,long now){ return reconcile(cities,now,null); }
@@ -109,9 +123,11 @@ public final class AllianceBook {
         return changed;
     }
 
-    private boolean activeLeader(Alliance a, Map<UUID,CityRef> directory, long now) {
-        return a.leader != null && a.termEnds > now && a.cities.contains(a.leaderCity)
-                && council(a,directory.get(a.leaderCity),a.leader);
+    public boolean activeLeader(Alliance a, Map<UUID,CityRef> directory, long now) {
+        if (a.leader == null || a.termEnds <= now || !a.cities.contains(a.leaderCity)) return false;
+        var city = directory.get(a.leaderCity);
+        // Election is personal, even if a former mayor stays on as a deputy.
+        return city != null && a.leader.equals(representative(a, city));
     }
 
     private static void clearLeader(Alliance a) {
@@ -172,7 +188,7 @@ public final class AllianceBook {
 
     boolean canWithdraw(Alliance a, CityRef own, UUID actor, Proposal p) {
         return own != null && a.cities.contains(own.id) && p.votes.size()==1 && own.id.equals(p.sponsor())
-                && (p.mayors() ? own.owner.equals(actor) : council(a,own,actor));
+                && (p.mayors() ? own.isAdmin(actor) : council(a,own,actor));
     }
 
     private boolean current(Alliance a, Proposal p, Map<UUID,CityRef> directory, long now) {
@@ -202,7 +218,7 @@ public final class AllianceBook {
         if(switch(c.action){case INVITE,EXCLUDE,YES,NO,WITHDRAW,REPRESENTATIVE,FOUND,CAPITAL,ELECT,TRUST,UNTRUST,
                 PAYOUT,ACCESS,REVOKE_ACCESS -> c.target==null;default->false;})return "invalid";
         if(c.action==Action.CREATE){
-            String name=c.text.strip();if(!own.owner.equals(actor))return "owner_only";
+            String name=c.text.strip();if(!own.isAdmin(actor))return "owner_only";
             if(city(own.id)!=null)return "already_member";
             if(!validText(name,48,false)||!validText(c.description,180,true)||c.color<0||c.color>0xFFFFFF||c.emblem<0||c.emblem>2)return "invalid";
             if(!available(name,null))return "name_taken";if(alliances.size()>=MAX_ALLIANCES)return "full";
@@ -210,7 +226,7 @@ public final class AllianceBook {
         }
         var a=get(c.alliance);if(a==null)return "missing";
         if(c.action==Action.ACCEPT||c.action==Action.DECLINE){
-            if(!own.owner.equals(actor))return "owner_only";
+            if(!own.isAdmin(actor))return "owner_only";
             if(c.action==Action.ACCEPT && warLock.test(a.id))return "war";
             if(!a.invitations.containsKey(own.id)||a.invitations.get(own.id)<=now)return "expired";
             if(c.revision!=a.revision)return "stale";
@@ -242,7 +258,7 @@ public final class AllianceBook {
         }
         if(c.revision!=a.revision)return "stale";
         if(c.action==Action.LEAVE){
-            if(!own.owner.equals(actor))return "owner_only";
+            if(!own.isAdmin(actor))return "owner_only";
             if(warLock.test(a.id))return "war";
             if(a.cities.size()==1 && !canDissolve(a,funds)) return "treasury_not_empty";
             removeCity(a,own.id,directory,now);
@@ -250,7 +266,7 @@ public final class AllianceBook {
             return finish(a,c,"left");
         }
         if(c.action==Action.REPRESENTATIVE){
-            if(!own.owner.equals(actor))return "owner_only";if(!own.members.contains(c.target))return "invalid";
+            if(!own.isAdmin(actor))return "owner_only";if(!own.members.contains(c.target))return "invalid";
             a.representatives.put(own.id,c.target);
             if(own.id.equals(a.leaderCity) && !actorIsLeader(a,c.target,own.id))clearLeader(a);
             invalidate(a,directory,now,p->!current(a,p,directory,now));
@@ -258,7 +274,7 @@ public final class AllianceBook {
         }
         if (c.action == Action.CONTRIBUTE || c.action == Action.ACCESS || c.action == Action.REVOKE_ACCESS) {
             if (!a.founded) return "state_only";
-            if (!own.owner.equals(actor)) return "owner_only";
+            if (!own.isAdmin(actor)) return "owner_only";
             if (c.action == Action.CONTRIBUTE) {
                 long amount = money(c.text);
                 if (amount==0) return "invalid";
@@ -288,7 +304,7 @@ public final class AllianceBook {
         if (c.action==Action.YES || c.action==Action.NO) {
             var p=a.proposals.get(c.target);
             if (p==null || p.expires<=now) return "expired";
-            if (p.mayors() ? !own.owner.equals(actor) : !council(a,own,actor))
+            if (p.mayors() ? !own.isAdmin(actor) : !council(a,own,actor))
                 return p.mayors() ? "owner_only" : "council_only";
             if (!p.electorate.contains(own.id)) return "permission";
             if (p.votes.containsKey(own.id)) return "already_voted";
@@ -303,7 +319,7 @@ public final class AllianceBook {
         }
 
         if (c.action==Action.FOUND || c.action==Action.DISSOLVE) {
-            if (!own.owner.equals(actor)) return "owner_only";
+            if (!own.isAdmin(actor)) return "owner_only";
         } else if (!council(a,own,actor)) return "council_only";
         if (!isMotion(c.action)) return "invalid";
         if (!a.founded && !draftMotion(c.action)) return "state_only";

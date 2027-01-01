@@ -1,4 +1,6 @@
 import { ProfileTabs } from "./ProfileTabs";
+import { PersonalYear } from "./PersonalYear";
+import { BanNotice } from "./BanNotice";
 import { SkinEditor } from "./SkinEditor";
 import { useState } from "react";
 import { Building2, CalendarDays, Check, Clock3, Copy, LogOut, Palette, RefreshCw } from "lucide-react";
@@ -16,19 +18,20 @@ function observed(value?: string | null) {
 }
 
 function Identifier({ label, value }: { label: string; value: string }) {
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
-      setStatus("Скопировано");
-    } catch { setStatus("Выделите код и нажмите Ctrl+C"); }
+      setStatus("copied");
+    } catch { setStatus("failed"); }
   }
   return <div className="cabinet-id">
-    <span>{label}</span><code>{value}</code>
-    <button aria-label={`Скопировать ${label}`} onClick={copy}>
-      {status === "Скопировано" ? <Check size={15}/> : <Copy size={15}/>}
+    <span>{label}</span>
+    {status === "failed" ? <code>{value}</code> : <span>Для поддержки</span>}
+    <button aria-label={`Скопировать ${label.toLowerCase()}`} onClick={copy}>
+      {status === "copied" ? <Check size={15}/> : <Copy size={15}/>}
     </button>
-    {status && <small role="status">{status}</small>}
+    {status !== "idle" && <small role="status">{status === "copied" ? "Скопировано" : "Не удалось скопировать. Выделите код и скопируйте вручную."}</small>}
   </div>;
 }
 
@@ -44,8 +47,8 @@ export function CompanionProfile({ profile, serverProfile: player, error, refres
   const linked = Boolean(player?.minecraftUuid);
   const cities = player?.cities;
   const status = !player ? error ? "Профиль недоступен" : "Загрузка профиля…"
-    : !linked ? "Персонаж ещё не привязан"
-    : error ? "Последние полученные данные"
+    : !linked ? "Ещё не играли на сервере"
+    : error ? "Не удалось обновить профиль"
     : player.onlineState === "ONLINE" ? "На сервере"
     : player.onlineState === "OFFLINE" ? "Вне игры" : "Персонаж Minecraft";
   return <section className="player-cabinet" aria-label="Личный кабинет">
@@ -60,11 +63,13 @@ export function CompanionProfile({ profile, serverProfile: player, error, refres
       <button title="Обновить профиль" aria-label="Обновить профиль" disabled={refreshing} onClick={onRefresh}><RefreshCw size={16}/></button>
     </header>
     {error && <div className="cabinet-warning" role="alert">
-      {error === "denied" ? "Устройство потеряло доступ. Выйдите из аккаунта и войдите снова."
+      {error === "denied" ? "Выйдите из аккаунта и войдите снова, чтобы подтвердить этот компьютер."
         : player ? "Связь прервалась. Данные могли измениться." : "Не удалось загрузить профиль. Проверьте соединение."}
       <button disabled={refreshing} onClick={onRefresh}>Повторить</button>
     </div>}
-    {player && <ProfileTabs achievements={player.achievements}>
+    <BanNotice expiresAt={player?.banExpiresAt} stale={!!error}/>
+    {player && <ProfileTabs achievements={player.achievements}
+      review={<PersonalYear name={player.username} years={player.yearInReview} linked={linked}/>}>
     <div className="cabinet-columns">
       <div>
         <div className="cabinet-facts">
@@ -83,14 +88,13 @@ export function CompanionProfile({ profile, serverProfile: player, error, refres
         {linked && player.cityState !== "UNKNOWN" && cities?.length ? cities.map((city, index) =>
           <div className="cabinet-city" key={index}>
             <strong>{city.colorRgb != null && <span className="city-swatch"
-              title={"#" + city.colorRgb.toString(16).padStart(6, "0").toUpperCase()}
               style={{ backgroundColor: "#" + city.colorRgb.toString(16).padStart(6, "0") }}/>}
               {city.name}</strong><span>{roleLabel(city.role)}</span>
             <dl>{[["Уровень", city.level], ["Жители", city.residents], ["Участки", city.plots], ["Блоки территории", city.blocks]].map(([name, value]) =>
               <div key={name}><dt>{name}</dt><dd>{value.toLocaleString("ru-RU")}</dd></div>)}</dl>
           </div>) : <div className="cabinet-city"><strong>{profile.city}</strong>
           {linked && player.cityState !== "UNKNOWN" && player.city && <span>{profile.role}</span>}</div>}
-        {linked && player.cityObservedAt && <small>Снимок от {observed(player.cityObservedAt)}</small>}
+        {linked && player.cityObservedAt && <small>Обновлено {observed(player.cityObservedAt)}</small>}
       </div>
     </div>
     <AccountChanges owner={profile.accountId} player={player} onRefresh={onRefresh}/>
@@ -98,8 +102,8 @@ export function CompanionProfile({ profile, serverProfile: player, error, refres
     <footer>
       <details><summary>Данные аккаунта</summary>
         <p>Логин · {profile.id}</p>
-        {profile.accountId && <Identifier label="ID платформы" value={profile.accountId}/>}
-        {player?.minecraftUuid && <Identifier label="UUID Minecraft" value={player.minecraftUuid}/>}
+        {profile.accountId && <Identifier label="Код аккаунта" value={profile.accountId}/>}
+        {player?.minecraftUuid && <Identifier label="Код игрока" value={player.minecraftUuid}/>}
       </details>
       <button onClick={onLogout}><LogOut size={16}/>Выйти из аккаунта</button>
     </footer>

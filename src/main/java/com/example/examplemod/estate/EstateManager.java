@@ -203,22 +203,22 @@ public final class EstateManager {
         EstateGovernment next;
         switch (action) {
             case "APPOINT" -> {
-                if (!city.isOwner(actor)) return "Назначить губернатора может только мэр.";
+                if (!city.isAdmin(actor)) return "Назначить губернатора может мэр или его заместитель.";
                 if (city.isAdmin(target)) return "У этого жителя уже есть права администрации города.";
                 if (days != 0 && days != 1 && days != 7 && days != 30) return "Выберите срок назначения.";
                 long now = System.currentTimeMillis();
                 long expiresAt = days == 0 ? 0 : now + days * 86_400_000L;
                 if (!EstateGovernment.validMandate(powers, expiresAt, budget))
                     return "Проверьте полномочия и лимит на расширение.";
-                // A new appointment starts a new allowance, even if the same person is appointed again.
+                // A new allowance lasts at most until the mayor changes. The audit keeps the actual signer.
                 next = new EstateGovernment(target, powers, expiresAt, budget, 0,
-                        gov.withRequest(target, false).requests(), actor);
+                        gov.withRequest(target, false).requests(), city.getOwner());
                 putGovernment(id, next);
                 recordEvent(id, new EstateEvent(now, actor, action, target, 0, budget, powers, expiresAt));
                 return "";
             }
             case "UNSEAT" -> {
-                if (!city.isOwner(actor)) return "Снять губернатора может только мэр.";
+                if (!city.isAdmin(actor)) return "Снять губернатора может мэр или его заместитель.";
                 if (!gov.governs(target)) return "Губернатор уже сменился или срок назначения истёк.";
                 next = EstateGovernment.vacant(gov.requests());
             }
@@ -406,7 +406,6 @@ public final class EstateManager {
         if (current != null) area.addAll(current.plots());
         int level = current == null ? 1 : current.level();
         if (release) {
-            if (!city.isOwner(actor)) return "Освободить землю может только мэр.";
             if (additions.size() != 1) return "Выберите один крайний участок.";
             CityPlot plot = additions.getFirst();
             if (plot.equals(anchor)) return "Нельзя освободить участок конторы.";
@@ -465,12 +464,12 @@ public final class EstateManager {
         return Reservation.OK;
     }
 
-    /** Removing an office block or moving a pylon never calls this explicit owner action. */
+    /** Removing an office block or moving a pylon never calls this explicit administrative action. */
     public boolean release(UUID id, UUID actor) {
         Estate estate = records.get(id);
         if (estate == null || cities.estateUnderTreaty(id)) return false;
         City city = cities.getCity(estate.cityId());
-        if (city == null || !city.getOwner().equals(actor)) return false;
+        if (city == null || !city.isAdmin(actor)) return false;
         if (cities.warBoundariesFixed(city) || estate.plots().stream().anyMatch(cities::occupiedAfterWar)) return false;
         records.remove(id);
         permissions.remove(id);

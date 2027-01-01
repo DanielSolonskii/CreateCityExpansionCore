@@ -10,6 +10,17 @@ public final class LogisticsNavigatorCheck {
     private static int assertions;
     private static void require(boolean value,String message){assertions++;if(!value)throw new AssertionError(message);}
     public static void main(String[] args)throws Exception{
+        var requests = new ArrayList<String>();
+        var typing = new SearchTextChange("", requests::add);
+        typing.accept("цинк");
+        typing.accept("цинк");
+        var restored = new SearchTextChange("цинк", requests::add);
+        restored.accept("цинк");
+        require(requests.equals(List.of("цинк")), "caret restore must not restart search and disable product cards");
+        restored.accept("цинковая");
+        restored.accept("");
+        restored.accept("");
+        require(requests.equals(List.of("цинк","цинковая","")), "editing and clearing still refresh the catalog once");
         checkMarketChoices();
         for(int width:new int[]{320,400,580,699,700,960,1280,1600})for(int height:new int[]{180,240,360,720,900}){
             var layout=CargoNavigatorLayout.of(width,height);var boxes=List.of(layout.map(),layout.summary(),layout.back(),layout.worldMap(),layout.order());

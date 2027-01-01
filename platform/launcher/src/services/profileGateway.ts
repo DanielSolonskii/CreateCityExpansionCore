@@ -10,11 +10,25 @@ export interface Membership {
   blocks: number;
   colorRgb?: number | null;
 }
+export interface AnnualSummary {
+  year: number;
+  seconds: number;
+  sessions: number;
+  activeDays: number;
+  longestSeconds: number;
+  monthlySeconds: number[];
+  actions: { broken: number; placed: number; crafts: number; machines: number } | null;
+}
 export interface ServerProfile {
   minecraftUuid: string | null;
+  starterRoute?: string | null;
+  starterCity?: string | null;
+  starterCityName?: string | null;
   username: string;
   registeredAt: string;
   achievements?: string[];
+  banExpiresAt?: string | null;
+  yearInReview?: AnnualSummary[];
   city: string;
   role: string;
   cityState: "CURRENT" | "STALE" | "UNKNOWN";
@@ -36,6 +50,14 @@ export interface ProfileResult { profile: ServerProfile; skinData: string | null
 const date = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value));
 const text = (value: unknown, max: number) => typeof value === "string" && value.length <= max && !/[\u0000-\u001f]/.test(value);
 const count = (value: number) => Number.isSafeInteger(value) && value >= 0;
+function annual(value: AnnualSummary) {
+  return value && count(value.year) && value.year >= 2000 && value.year <= 9999 &&
+    [value.seconds, value.sessions, value.activeDays, value.longestSeconds].every(count) &&
+    value.activeDays <= 366 && value.longestSeconds <= value.seconds &&
+    Array.isArray(value.monthlySeconds) && value.monthlySeconds.length === 12 &&
+    value.monthlySeconds.every(count) && value.monthlySeconds.reduce((a, b) => a + b, 0) === value.seconds &&
+    (value.actions == null || [value.actions.broken, value.actions.placed, value.actions.crafts, value.actions.machines].every(count));
+}
 function membership(city: Membership) {
   return city && text(city.name, 128) && city.name.trim() && text(city.role, 32) &&
     (city.colorRgb == null || (count(city.colorRgb) && city.colorRgb <= 0xffffff)) &&
@@ -49,6 +71,9 @@ export async function loadProfile(owner?: string): Promise<ProfileResult> {
     throw new Error("PROFILE_UNAUTHORIZED");
   }
   if (!p || !text(p.username, 32) || !p.username.trim() || !date(p.registeredAt) ||
+      (p.banExpiresAt != null && !date(p.banExpiresAt)) ||
+      (p.yearInReview !== undefined && (!Array.isArray(p.yearInReview) || p.yearInReview.length > 2 ||
+        !p.yearInReview.every(annual))) ||
       (p.achievements !== undefined && (!Array.isArray(p.achievements) || p.achievements.length > 64 ||
         !p.achievements.every(id => typeof id === "string" && /^[a-z0-9_]{1,48}$/.test(id)))) ||
       (p.minecraftUuid !== null && !uuid(p.minecraftUuid)) || !text(p.city, 128) || !text(p.role, 32) ||

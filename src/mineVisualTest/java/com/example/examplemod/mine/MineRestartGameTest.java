@@ -35,7 +35,8 @@ public final class MineRestartGameTest {
         search: for(int x=0;x<1024;x+=8) for(int z=0;z<1024;z+=8) {
             var p=base.offset(x,0,z);
             if(GeologyManager.getRegion(level,p).getDeposits().stream()
-                    .anyMatch(d->d.localPotentialPerHour(p.getX(),p.getZ())>0)) {found=p;break search;}
+                    .anyMatch(d->d.getResourceId().getPath().equals("zinc")
+                            && d.localPotentialPerHour(p.getX(),p.getZ())>0)) {found=p;break search;}
         }
         h.assertTrue(found!=null,"Real deposit found");
         var pos=found;
@@ -50,7 +51,8 @@ public final class MineRestartGameTest {
         var validation=MineMultiblock.validate(level,pos);
         h.assertTrue(validation.assembled(),"Actual mine blueprint assembled: "+validation.message());
         var deposit=GeologyManager.getRegion(level,pos).getDeposits().stream()
-                .filter(d->d.localPotentialPerHour(pos.getX(),pos.getZ())>0).findFirst().orElseThrow();
+                .filter(d->d.getResourceId().getPath().equals("zinc")
+                        && d.localPotentialPerHour(pos.getX(),pos.getZ())>0).findFirst().orElseThrow();
         var owner=UUID.randomUUID();var project=UUID.randomUUID();
         var cities=CityManager.get(level.getServer().overworld());
         var city=cities.createCity("Restart "+owner.toString().substring(0,8),owner,level.dimension().location(),
@@ -61,6 +63,9 @@ public final class MineRestartGameTest {
         cities.addProject(city,new CityProject(project,city.getId(),CityProjectType.INDUSTRIAL_MINE,
                 level.dimension().location(),pos,owner,deposit.getId(),deposit.getResourceId(),deposit.getGrade()));
         controller.commission(city.getId(),project,deposit.getId(),deposit.getResourceId());
+        controller.setActiveDepositId(ResourceLocation.parse("test:retired_zinc_deposit"));
+        IndustrialMineService.inspectSnapshot(level,pos,controller);
+        h.assertTrue(controller.getActiveDepositId().orElseThrow().equals(deposit.getId()),"Repair a stale zinc binding");
         controller.setUserRequestedStart(true);
         controller.setRuntimeState(IndustrialMineState.RUNNING,"Before restart");
         controller.setStartupTicks(MineControllerBlockEntity.STARTUP_DURATION_TICKS);

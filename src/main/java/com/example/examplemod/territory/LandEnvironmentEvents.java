@@ -6,6 +6,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.SnowGolem;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.vehicle.MinecartHopper;
 import net.minecraft.world.level.block.Blocks;
@@ -56,7 +57,7 @@ public final class LandEnvironmentEvents {
     public static void rememberLandOrigin(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         Entity entity = event.getEntity();
-        if (!(entity instanceof FallingBlockEntity || entity instanceof MinecartHopper)) return;
+        if (!(entity instanceof FallingBlockEntity || entity instanceof MinecartHopper || entity instanceof SnowGolem)) return;
         // Vanilla's falling-block start position isn't saved. Preserve the origin across
         // chunk unloads and portals, without looking up any chunks during entity loading.
         var data = entity.getPersistentData();

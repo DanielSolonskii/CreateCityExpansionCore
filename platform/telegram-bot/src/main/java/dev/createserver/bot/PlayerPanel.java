@@ -3,6 +3,8 @@ package dev.createserver.bot;
 import java.io.IOException;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -12,7 +14,8 @@ import java.util.Set;
 import tools.jackson.databind.JsonNode;
 
 final class PlayerPanel {
-   private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm 'UTC+3'").withZone(ZoneOffset.ofHours(3));
+   private static final ZoneOffset ZONE = ZoneOffset.ofHours(3);
+   private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm 'UTC+3'").withZone(ZONE);
 
    private PlayerPanel() {
    }
@@ -72,32 +75,34 @@ final class PlayerPanel {
          case "UNKNOWN" -> "Нет свежих данных";
          default -> throw invalid();
       };
-      if (!bool(data,"minecraftLinked")) status = "Ещё нет игрового профиля";
+      boolean linked = bool(data, "minecraftLinked");
+      if (!linked) status = "Ещё нет игрового профиля. Войдите на сервер через лаунчер.";
       StringBuilder body = new StringBuilder("👤 ").append(name).append("\n\n").append(status);
-      var zone = ZoneOffset.ofHours(3);
-      var today = java.time.LocalDate.now(zone);
+      var today = LocalDate.now(ZONE);
       JsonNode play = data.path("playtimeSeconds");
-      if (play.isIntegralNumber() && play.canConvertToLong() && play.asLong() >= 0) {
+      if (linked && play.isIntegralNumber() && play.canConvertToLong() && play.asLong() >= 0) {
          long minutes = play.asLong()/60;
          body.append("\nВремя в игре: ").append(minutes/60).append(" ч ").append(minutes%60).append(" мин");
-         if (data.path("statsObservedAt").isString()) {
-            var date = Instant.parse(data.path("statsObservedAt").asText()).atOffset(zone).toLocalDate();
+         OffsetDateTime observed = timestamp(data, "statsObservedAt");
+         if (observed != null) {
+            var date = observed.toLocalDate();
             if (!date.equals(today)) body.append(" (на ").append(date.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))).append(")");
          }
-      } else {
+      } else if (linked) {
          body.append("\nИгровая статистика ещё не получена");
       }
-      if (account.path("lastSeen").isString()) {
-         var session = Instant.parse(account.path("lastSeen").asText()).atOffset(zone);
+      OffsetDateTime session = timestamp(account, "lastSeen");
+      if (session != null) {
          body.append("\nПоследняя сессия: ").append(session.toLocalDate().equals(today)
             ? "сегодня в "+session.format(DateTimeFormatter.ofPattern("HH:mm"))
-            : session.format(DateTimeFormatter.ofPattern("dd.MM.yyyy в HH:mm")));
+            : session.format(DateTimeFormatter.ofPattern("dd.MM.yyyy в HH:mm"))).append(" UTC+3");
       }
       if (!about.isBlank()) body.append("\n\nО себе\n").append(about);
       return new BotPage(body.toString(),List.of(
          List.of(BotPage.button("🏙 Мои города","cities"),BotPage.button("💻 Устройства","devices")),
          List.of(BotPage.button("📋 Игровые репорты","reports"),Map.of("text","💬 Поддержка","callback_data","support:home")),
-         List.of(BotPage.button("🔔 Уведомления","preferences"),BotPage.button("← Назад","home"))
+         List.of(BotPage.button("🔔 Уведомления", "preferences"), BotPage.button("↻ Обновить", "account")),
+         List.of(BotPage.button("← Главное меню", "home"))
       ));
    }
 
@@ -171,22 +176,22 @@ final class PlayerPanel {
    private static BotPage reports(JsonNode account, int requested) throws IOException {
       JsonNode rows = array(account, "reports", 30);
       int start = pageStart(requested, rows.size());
-      StringBuilder text = new StringBuilder("\ud83d\udcec Мои обращения\n\nПоследние обращения, отправленные из игры.");
+      StringBuilder text = new StringBuilder("📋 Игровые репорты");
       if (rows.isEmpty()) {
-         text.append("\n\nОбращений пока нет.");
+         text.append("\n\nВы ещё не отправляли репорты из игры.");
       }
 
       for (int i = start; i < Math.min(start + 5, rows.size()); i++) {
          JsonNode row = rows.get(i);
          String body = text(row, "text", 1000);
+         String id = row.path("id").asText("");
          text.append("\n\n")
-            .append(i + 1)
-            .append(". ")
+            .append(id.matches("[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}") ? "#" + id.substring(0, 8) + " · " : (i + 1) + ". ")
             .append(reportState(text(row, "status", 20)))
             .append(" · ")
             .append(time(row, "createdAt"))
             .append("\n")
-            .append(body.length() > 180 ? body.substring(0, 180) + "…" : body);
+            .append(body.codePointCount(0, body.length()) > 180 ? body.substring(0, body.offsetByCodePoints(0, 180)) + "…" : body);
       }
 
       return paged(text.toString(), "reports", start, rows.size());
@@ -197,17 +202,13 @@ final class PlayerPanel {
       boolean maintenance = bool(data, "maintenance");
       boolean reports = bool(data, "reports");
       return new BotPage(
-         "\ud83d\udd14 Уведомления\n\nВыберите, что получать в этом чате. Настройки общие с Mini App.\n\n"
-            + flag(news)
-            + " Новости и обновления\n"
-            + flag(maintenance)
-            + " Технические работы\n"
-            + flag(reports)
-            + " Ответы по обращениям\n\nНажмите на категорию, чтобы изменить её. Изменения действуют для новых уведомлений; сообщения из очереди могут ещё прийти.\n\nЭти настройки не влияют на подтверждения входа и сообщения сообщества.",
+         "🔔 Уведомления\n\nНажмите на категорию, чтобы включить или выключить её. Настройки общие с Mini App.\n\n"
+            + "После отключения сообщения из очереди могут ещё прийти. Подтверждения входа, ответы поддержки и сообщения сообщества приходят отдельно.",
          List.of(
             List.of(preference("Новости", "news", news)),
             List.of(preference("Технические работы", "maintenance", maintenance)),
-            List.of(preference("Ответы по обращениям", "reports", reports)),
+            List.of(preference("Статус игровых репортов", "reports", reports)),
+            List.of(Map.of("text", "🌍 Уведомление о запуске сервера", "callback_data", "support:availability")),
             List.of(BotPage.button("↻ Обновить", "preferences"), BotPage.button("← Главное меню", "home"))
          )
       );
@@ -219,22 +220,19 @@ final class PlayerPanel {
       );
    }
 
-   private static String flag(boolean enabled) {
-      return enabled ? "✅" : "➖";
-   }
-
    private static BotPage paged(String text, String action, int start, int total) {
       ArrayList<List<Map<String, String>>> keyboard = new ArrayList<>();
       ArrayList<Map<String, String>> pages = new ArrayList<>();
       if (start > 0) {
-         pages.add(BotPage.button("← Назад", action + ":" + (start - 5)));
+         pages.add(BotPage.button("← Предыдущие", action + ":" + (start - 5)));
       }
 
       if (start + 5 < total) {
-         pages.add(BotPage.button("Далее →", action + ":" + (start + 5)));
+         pages.add(BotPage.button("Следующие →", action + ":" + (start + 5)));
       }
 
       if (!pages.isEmpty()) {
+         text += "\n\nСтраница " + (start / 5 + 1) + " из " + ((total + 4) / 5);
          keyboard.add(pages);
       }
 
@@ -275,15 +273,17 @@ final class PlayerPanel {
    }
 
    private static String time(JsonNode object, String field) throws IOException {
+      OffsetDateTime value = timestamp(object, field);
+      return value == null ? "нет данных" : TIME.format(value);
+   }
+
+   private static OffsetDateTime timestamp(JsonNode object, String field) throws IOException {
       JsonNode value = object.path(field);
-      if (!value.isNull() && !value.isMissingNode()) {
-         try {
-            return TIME.format(Instant.parse(value.asText()));
-         } catch (DateTimeException var4) {
-            throw invalid();
-         }
-      } else {
-         return "нет данных";
+      if (value.isNull() || value.isMissingNode()) return null;
+      try {
+         return Instant.parse(value.asText()).atOffset(ZONE);
+      } catch (DateTimeException invalidDate) {
+         throw invalid();
       }
    }
 

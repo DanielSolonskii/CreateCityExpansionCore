@@ -1,5 +1,6 @@
 package dev.createserver.backend.miniapp;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.createserver.backend.account.*;
 import dev.createserver.backend.bridge.BridgeService;
 import dev.createserver.backend.game.GameSettings;
@@ -9,21 +10,59 @@ import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class CompanionService {
     public record Preferences(boolean news,boolean maintenance,boolean reports){}
     public record Member(UUID minecraftUuid,String role){}
-    public record City(UUID id,String name,int level,int plots,long blocks,List<Member> members,Integer colorRgb){
+    public record Recruitment(String specialty, long expiresAt, UUID actor) {
+        static final Set<String> SPECIALTIES = Set.of("build", "rail", "industry", "community");
+        static final Set<String> PUBLISHERS = Set.of("OWNER", "ADMIN", "BUILDER");
+    }
+    public record City(UUID id,String name,int level,int plots,long blocks,List<Member> members,Integer colorRgb,
+                       Recruitment recruitment){
         public City(UUID id,String name,int level,int plots,long blocks,List<Member> members) {
             this(id,name,level,plots,blocks,members,null);
+        }
+        public City(UUID id,String name,int level,int plots,long blocks,List<Member> members,Integer colorRgb) {
+            this(id,name,level,plots,blocks,members,colorRgb,null);
+        }
+
+        boolean canRecruit(UUID actor) {
+            return members.stream().anyMatch(m -> m.minecraftUuid().equals(actor) &&
+                    Recruitment.PUBLISHERS.contains(m.role()));
+        }
+
+        boolean displayableName() {
+            return name.length() <= 128 && name.codePoints().anyMatch(c -> !Character.isSpaceChar(c))
+                    && name.codePoints().noneMatch(c -> Character.isISOControl(c) || c == '§'
+                        || Character.getType(c) == Character.FORMAT || Character.getType(c) == Character.SURROGATE);
+        }
+
+        Recruitment opening(long now, Instant observedAt) {
+            if (recruitment == null || recruitment.expiresAt() <= now
+                    || recruitment.expiresAt() > Math.min(observedAt.toEpochMilli(), now) + MayorService.WEEK
+                    || recruitment.specialty() == null || !Recruitment.SPECIALTIES.contains(recruitment.specialty())
+                    || !canRecruit(recruitment.actor()) || !displayableName()) return null;
+            return recruitment;
         }
     }
     public record About(UUID minecraftUuid,String about,Long playTicks,String skinUrl){
         public About(UUID minecraftUuid,String about){this(minecraftUuid,about,null,null);}
     }
-    public record Snapshot(String serverId,UUID bootId,Instant observedAt,List<City> cities,List<About> profiles){}
+    public record Snapshot(String serverId, UUID bootId, Instant observedAt, List<City> cities, List<About> profiles,
+                           @JsonInclude(JsonInclude.Include.NON_NULL)
+                           @JsonDeserialize(converter = GazetteStory.Reader.class) List<GazetteStory> gazette) {
+        public Snapshot(String serverId, UUID bootId, Instant observedAt, List<City> cities, List<About> profiles) {
+            this(serverId, bootId, observedAt, cities, profiles, null);
+        }
+
+        public Snapshot {
+            gazette = GazetteStory.publicEdition(gazette, observedAt);
+        }
+    }
     public record CityView(UUID id,String name,String role,int level,int plots,long blocks,List<String> members){}
     public record ReportView(UUID id,String text,String status,Instant createdAt,Instant updatedAt){}
     public record Account(String username,boolean online,Instant lastSeen,String about,Instant profileObservedAt,
@@ -49,6 +88,24 @@ public class CompanionService {
     // The companion and status bridges generate independent boot UUIDs.
     @Transactional(readOnly=true)
     public WorldProfile worldProfile(UUID mc) {
+        return readWorld(mc, false);
+    }
+
+    // The directory, unlike a character's membership state, is available before first login.
+    @Transactional(readOnly=true)
+    public WorldProfile cityDirectory() {
+        return readWorld(null, true);
+    }
+
+    public String starterCityName(WorldProfile world, UUID cityId) {
+        if (cityId == null || !"CURRENT".equals(world.cityState())) return null;
+        long now = clock.millis();
+        return world.snapshot().cities().stream()
+                .filter(c -> c.id().equals(cityId) && c.opening(now, world.snapshot().observedAt()) != null)
+                .map(City::name).findFirst().orElse(null);
+    }
+
+    private WorldProfile readWorld(UUID mc, boolean directory) {
         var status = bridge.status();
         record Boot(Instant started, String players) {}
         var boots = db.query("""
@@ -65,7 +122,7 @@ public class CompanionService {
             online = live && Arrays.asList(boot.players().split(",")).contains(mc.toString()) ? "ONLINE" : "OFFLINE";
         }
         String state = "UNKNOWN";
-        if (snapshot != null && mc != null) {
+        if (snapshot != null && (directory || mc != null)) {
             Instant observed = snapshot.observedAt();
             state = live && !observed.isBefore(boot.started()) && !observed.isBefore(clock.instant().minusSeconds(120))
                 ? "CURRENT" : "STALE";

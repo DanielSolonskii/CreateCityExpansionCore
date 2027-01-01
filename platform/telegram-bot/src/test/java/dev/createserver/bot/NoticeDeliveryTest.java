@@ -19,6 +19,33 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NoticeDeliveryTest {
     private final JsonMapper json = JsonMapper.builder().build();
 
+    @ParameterizedTest
+    @ValueSource(strings = {"community", "companion"})
+    void serverErrorsLeaveDeliveryUncertainWithoutResending(String queue) throws Exception {
+        boolean companion = queue.equals("companion");
+        try (var server = new MockWebServer()) {
+            server.start(InetAddress.getByName("127.0.0.1"), 0);
+            URI base = URI.create("http://127.0.0.1:" + server.getPort() + "/");
+            var backend = new BackendClient(base, "test-secret", HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build());
+            var telegram = new TelegramClient(base, new OkHttpClient());
+            var claim = Map.of(companion ? "actionId" : "id", UUID.randomUUID(), "attemptToken", UUID.randomUUID(),
+                "telegramUserId", 200, "text", "Hello", "kind", "MESSAGE", "peer", "Friend");
+            server.enqueue(new MockResponse().setBody(json.writeValueAsString(List.of(claim))));
+            server.enqueue(new MockResponse().setResponseCode(502).setBody("{\"ok\":false}"));
+            server.enqueue(new MockResponse().setBody("{\"accepted\":true}"));
+            server.enqueue(new MockResponse().setBody("[]"));
+            if (companion) CompanionNotifications.deliver(Set.of(111L), backend, telegram);
+            else CommunityBot.deliver(backend, telegram);
+            assertThat(server.getRequestCount()).isEqualTo(4);
+            assertThat(server.takeRequest().getPath()).endsWith("/claim");
+            assertThat(server.takeRequest().getPath()).isEqualTo("/sendMessage");
+            var ack = server.takeRequest();
+            assertThat(ack.getPath()).endsWith("/ack");
+            assertThat(json.readTree(ack.getBody().readUtf8()).path("outcome").asText()).isEqualTo("UNCERTAIN");
+            assertThat(server.takeRequest().getPath()).endsWith("/claim");
+        }
+    }
+
     @org.junit.jupiter.api.Test void bankDeliveryIsPrivateAndHasNoActionButtons() throws Exception {
         try (var server = new MockWebServer()) {
             server.start(InetAddress.getByName("127.0.0.1"), 0);

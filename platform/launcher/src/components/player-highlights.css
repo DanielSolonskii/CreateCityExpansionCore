@@ -1,0 +1,59 @@
+.ban-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid #925340;
+  border-left: 4px solid #f88d69;
+  border-radius: 6px;
+  background: #39221f;
+  color: #ffba9e;
+  font: 600 14px/1.5 Manrope, sans-serif;
+}
+.player-cabinet .ban-notice { margin-top: 14px; }
+.ban-notice svg { flex: none; }
+.ban-notice span { display: block; color: #f0cfc4; font-weight: 500; }
+.ban-remaining { margin-left: auto; text-align: right; white-space: nowrap; }
+.ban-remaining b { display: block; color: #fff1de; font-size: 19px; font-variant-numeric: tabular-nums; }
+.personal-year { display: grid; gap: 14px; }
+.personal-year > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: clamp(18px, 3vw, 32px);
+  border: 1px solid #526565;
+  border-radius: 9px;
+  color: #fcf4dd;
+  background: linear-gradient(95deg, #102634fa 6%, #162a38d9 35%, #15263635 85%),
+              url("../assets/winter-city.svg") center 58% / cover;
+}
+.personal-year header span { color: #ffcc83; font-weight: 800; letter-spacing: .04em; }
+.personal-year header h2 { margin: 6px 0 12px; font: 800 clamp(24px, 3.2vw, 38px)/1.2 Manrope, sans-serif; }
+.personal-year header p { margin: 0; }
+.personal-year header b { font-size: 21px; }
+.personal-year header [role="group"] { display: flex; gap: 6px; }
+.personal-year header button[aria-pressed="true"] { background: #ffca85; border-color: #ffca85; color: #352312; }
+.personal-year dl { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; gap: 12px; }
+.personal-year dl.year-work { grid-template-columns: repeat(4, 1fr); }
+.personal-year dl > div, .year-chart {
+  padding: 16px; border: 1px solid var(--ccec-edge); background: var(--ccec-inset); border-radius: 7px;
+}
+.personal-year dt { display: flex; align-items: center; gap: 8px; color: var(--ccec-muted); }
+.personal-year dt svg { width: 17px; height: 17px; color: #f5bb78; flex-shrink: 0; }
+.personal-year dd { margin: 6px 0 0; font-size: 22px; font-weight: 800; }
+.year-chart > div:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; }
+.year-chart h3 { margin: 0; font-size: 15px; }
+.year-chart strong { color: #ffcb86; }
+.year-bars { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin-top: 12px; }
+.player-cabinet .year-bars button { display: grid; justify-content: stretch; min-width: 0; padding: 5px 0; color: var(--ccec-muted); border-color: transparent; background: none; }
+.year-bars span { display: flex; align-items: end; height: 72px; background: #ffffff08; border-bottom: 1px solid #655c51; }
+.year-bars i { width: 100%; background: #59998d; border-radius: 3px 3px 0 0; }
+.player-cabinet .year-bars button[aria-pressed="true"] { color: #ffcb86; }
+.year-bars button[aria-pressed="true"] i { background: #ffcb86; }
+@media (max-width: 930px) {
+  .personal-year dl.year-work { grid-template-columns: 1fr 1fr; }
+  .personal-year header, .ban-notice { flex-wrap: wrap; }
+  .personal-year dl > div { padding: 10px; }
+  .player-cabinet .year-bars button { font-size: 11px; }
+}

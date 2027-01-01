@@ -1,0 +1,13 @@
+{
+  "neoforge:conditions": [
+    { "type": "neoforge:mod_loaded", "modid": "createbigcannons" }
+  ],
+  "type": "create:milling",
+  "processing_time": 100,
+  "ingredients": [
+    { "item": "createbigcannons:hardened_nitro" }
+  ],
+  "results": [
+    { "id": "createbigcannons:nitropowder", "count": 2 }
+  ]
+}

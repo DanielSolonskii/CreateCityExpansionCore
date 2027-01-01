@@ -13,11 +13,15 @@ public final class PlayerDisplayNames {
 
     private PlayerDisplayNames() {}
 
+    public static boolean joinAlias(String value) {
+        return value != null && value.length() == 16 && ALIAS.matcher(value).matches();
+    }
+
     public static boolean placeholder(UUID player, String displayName) {
         if (displayName == null || displayName.isBlank()) return true;
         String value = displayName.strip();
         if (value.equals(UNKNOWN) || value.equals("?") || value.equals("—")) return true;
-        if (value.length() == 16 && ALIAS.matcher(value).matches()) return true;
+        if (joinAlias(value)) return true;
         if (value.length() >= 32) return id(value) != null;
         // A hexadecimal nickname is valid. Only reject a bare short ID if it matches this player.
         if (value.length() == 8 && player != null && player.toString().regionMatches(true, 0, value, 0, 8))

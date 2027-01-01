@@ -1,6 +1,12 @@
 package com.example.examplemod.cargo.center;
 
-import com.example.examplemod.client.screen.DailyRewardsScreen;
+import com.simibubi.create.foundation.model.BakedModelHelper;
+import com.simibubi.create.foundation.model.BakedQuadHelper;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -27,7 +33,7 @@ public final class AirdropProbe {
     private static final UUID NORMAL = UUID.randomUUID(), LATE = UUID.randomUUID();
     private static final int Y = 160;
     private static Path root;
-    private static int stage, ticks;
+    private static int stage, ticks, landedTicks;
     private static long deadline;
     private static final Flight normal = new Flight(), late = new Flight();
 
@@ -75,6 +81,23 @@ public final class AirdropProbe {
         Files.writeString(root.resolve("store.txt"),msg+System.lineSeparator(),StandardOpenOption.CREATE,StandardOpenOption.APPEND);
     }
 
+    private static void checkSlab(Minecraft mc, String id) throws Exception {
+        var state=BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse("yuushya:"+id)).orElseThrow().defaultBlockState();
+        var model=mc.getBlockRenderer().getBlockModel(state);
+        var face=model.getQuads(state, Direction.NORTH, net.minecraft.util.RandomSource.create(1)).getFirst();
+        var vertices=face.getVertices();
+        var slab=BakedModelHelper.cropAndMove(vertices,face.getSprite(),new AABB(0,0,0,1,.5,1),Vec3.ZERO);
+        double lo=1, hi=0;
+        for(int i=0;i<4;i++){
+            double v=BakedQuadHelper.getV(vertices,i);
+            lo=Math.min(lo,v); hi=Math.max(hi,v);
+        }
+        if(hi<=lo || !face.getSprite().contents().name().getNamespace().equals("yuushya")) throw new AssertionError(id);
+        for(int i=0;i<4;i++) if(BakedQuadHelper.getXYZ(slab,i).y==.5 &&
+                Math.abs(BakedQuadHelper.getV(slab,i)-(lo+hi)/2)>1e-6) throw new AssertionError("Wrong slab UV: "+id);
+        note("Slab UV passed "+id);
+    }
+
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         if (stage<0 || System.getProperty("ccec.qa.store")==null) return;
         var mc = Minecraft.getInstance();
@@ -88,8 +111,11 @@ public final class AirdropProbe {
             }
             if (Util.getMillis()>deadline) throw new AssertionError("Timeout "+stage+" "+normal+" "+late);
             if (mc.getOverlay()!=null) return;
-            if (mc.screen instanceof DailyRewardsScreen rewards) { rewards.onClose(); return; }
             if (stage==0 && mc.screen instanceof TitleScreen title) {
+                if (net.neoforged.fml.ModList.get().isLoaded("yuushya")) {
+                    checkSlab(mc,"a_orange_blindwall");
+                    checkSlab(mc,"b_lime_horizontal_compact");
+                }
                 stage++;
                 mc.createWorldOpenFlows().createFreshLevel("AirdropQA",MinecraftServer.DEMO_SETTINGS,
                         WorldOptions.DEMO_OPTIONS,WorldPresets::createNormalWorldDimensions,title);
@@ -110,8 +136,10 @@ public final class AirdropProbe {
                 if (LATE.equals(crate.getUUID())) late.sample(crate);
             }
             if (Double.isNaN(normal.last)) return;
-            mc.player.setYRot(0);
-            mc.player.setXRot((float)-Math.toDegrees(Math.atan2(normal.last,8)));
+            mc.player.setYRot(stage==4 && !normal.landed ? 180 : 0);
+            mc.player.setXRot((float)-Math.toDegrees(Math.atan2(normal.last-1,8)));
+            // Wait for the camera and occlusion cache to face both crates again.
+            if (stage==4 && normal.landed && late.landed && ++landedTicks<15) return;
             if (stage==2 && normal.last<55 || stage==3 && normal.last<16 || stage==4 && normal.landed && late.landed) {
                 try (var pixels=Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
                     pixels.writeToFile(root.resolve("screenshots/flight-"+stage+".png"));

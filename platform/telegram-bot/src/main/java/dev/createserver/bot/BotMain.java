@@ -59,22 +59,48 @@ public final class BotMain {
          Runtime.getRuntime().addShutdownHook(new Thread(broadcasts::shutdownNow));
          System.out.println("Create Server Telegram bot started (long polling).");
 
+         ReportTopicRuntime.start(handler);
          while (!Thread.currentThread().isInterrupted()) {
-            ReportTopicRuntime.start(handler);
-
             try {
-               for (JsonNode update : telegram.updates(offset)) {
-                  ReportTopicRuntime.handle(handler, update);
-                  offset = update.path("update_id").asLong() + 1L;
-               }
-            } catch (RuntimeException | IOException var20) {
-               System.err.println("Communication failed; retrying.");
-               Thread.sleep(3000L);
+               offset = pollOnce(telegram, offset, update -> ReportTopicRuntime.handle(handler, update));
+            } catch (RuntimeException | IOException failure) {
+               int delay = pollDelay(failure);
+               System.err.println("Telegram polling unavailable. Retrying in " + delay + " seconds.");
+               TimeUnit.SECONDS.sleep(delay);
             }
          }
       } else {
          throw new IllegalArgumentException("Invalid bot configuration");
       }
+   }
+
+   @FunctionalInterface
+   interface UpdateHandler {
+      void handle(JsonNode update) throws IOException, InterruptedException;
+   }
+
+   static int pollDelay(Exception failure) {
+      return failure instanceof TelegramClient.Rejected rejected && rejected.status() == 429
+         ? rejected.retryAfter() : 3;
+   }
+
+   static long pollOnce(TelegramClient telegram, long offset, UpdateHandler handler) throws IOException, InterruptedException {
+      JsonNode updates = telegram.updates(offset);
+      if (!updates.isArray()) throw new IOException("Invalid Telegram update batch");
+      for (JsonNode update : updates) {
+         JsonNode id = update.path("update_id");
+         if (!id.isIntegralNumber() || !id.canConvertToLong() || id.asLong() < offset || id.asLong() == Long.MAX_VALUE) {
+            continue;
+         }
+         try {
+            handler.handle(update);
+         } catch (RuntimeException | IOException failure) {
+            // A write may already have completed. Replaying this update can duplicate it or stall every chat.
+            System.err.println("Telegram update failed. Skipping this update.");
+         }
+         offset = id.asLong() + 1L;
+      }
+      return offset;
    }
 
    private static String required(Map<String, String> env, String name) {

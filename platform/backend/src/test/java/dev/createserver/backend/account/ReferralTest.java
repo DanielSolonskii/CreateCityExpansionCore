@@ -29,7 +29,7 @@ class ReferralTest {
 
     private void signup(String name, String extraFields) throws Exception {
         var endpoint = URI.create("http://127.0.0.1:" + port + "/api/registrations");
-        String body = "{\"username\":\"" + name + "\",\"password\":\"test-password-long\"" + extraFields + "}";
+        String body = "{\"rulesAccepted\":true,\"username\":\"" + name + "\",\"password\":\"test-password-long\"" + extraFields + "}";
         var request = HttpRequest.newBuilder(endpoint).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         try (var client = HttpClient.newHttpClient()) {

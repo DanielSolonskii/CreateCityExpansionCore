@@ -211,7 +211,7 @@ public final class CityInviteDirectory {
         // Invitations and deletion use the canonical overworld city registry.
         CityManager cities = CityManager.get(level.getServer().overworld());
         City city = cities.getCityByPylon(viewer.serverLevel().dimension().location(), payload.pylonPos());
-        if (city == null || !city.isAdmin(viewer.getUUID())) {
+        if (!com.example.examplemod.community.CityRecruitment.allowed(city, viewer.getUUID())) {
             return;
         }
         List<Candidate> ranked = rank(knownProfiles(viewer.server, cities, viewer), payload.query(), MAX_RESULTS);

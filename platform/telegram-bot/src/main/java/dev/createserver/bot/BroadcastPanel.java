@@ -205,14 +205,19 @@ public final class BroadcastPanel {
    public void deliver() throws InterruptedException {
       if (!this.admins.isEmpty()) {
          long admin = Collections.min(this.admins);
-
+         JsonNode rows;
          try {
-            JsonNode rows = this.backend.deviceRequest("/api/internal/broadcasts/claim", Map.of("telegramUserId", admin));
+            rows = this.backend.deviceRequest("/api/internal/broadcasts/claim", Map.of("telegramUserId", admin));
             if (!rows.isArray() || rows.size() > 3) {
                throw new IOException("Invalid delivery batch");
             }
+         } catch (IOException unavailable) {
+            System.err.println("Broadcast delivery deferred; check admin delivery report.");
+            return;
+         }
 
-            for (JsonNode d : rows) {
+         for (JsonNode d : rows) {
+            try {
                UUID post = UUID.fromString(d.path("postId").asText());
                UUID token = UUID.fromString(d.path("attemptToken").asText());
                long recipient = d.path("telegramUserId").asLong();
@@ -259,10 +264,11 @@ public final class BroadcastPanel {
                         retry
                      )
                   );
-               Thread.sleep(500L);
+            } catch (IllegalArgumentException | IOException unavailable) {
+               // Every row is already claimed. Leave this attempt for reconciliation and finish the batch.
+               System.err.println("Broadcast delivery could not be acknowledged.");
             }
-         } catch (IllegalArgumentException | IOException var18) {
-            System.err.println("Broadcast delivery deferred; check admin delivery report.");
+            Thread.sleep(500L);
          }
       }
    }

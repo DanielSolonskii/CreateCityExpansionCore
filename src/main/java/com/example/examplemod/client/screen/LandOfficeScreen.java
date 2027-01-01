@@ -358,9 +358,11 @@ public final class LandOfficeScreen extends Screen {
             officeField(x + half + 8, half, officeText("field.z"), targetZ, true).setResponder(value -> targetZ = value);
         } else {
             undo = officeButton(130, y, 117, 24, officeText("action.undo"), Icon.REFRESH, false, false, this::revertSelection);
-            if (view.owner() && area.size() == 1) {
+            // Only a physical desk can show this editor to a local governor.
+            boolean admin = view.desk() == null || view.desk().admin();
+            if (admin && area.size() == 1) {
                 officeButton(253, y, 167, 24, officeText("action.close_estate"), Icon.DISSOLVE, false, false, this::requestClosure);
-            } else if (view.owner() && area.size() > 1) {
+            } else if (admin && area.size() > 1) {
                 officeButton(253, y, 167, 24, release ? officeText("action.expand") : officeText("action.release_plot"),
                         release ? Icon.EDIT : Icon.LEAVE, false, false, () -> {
                     release = !release;

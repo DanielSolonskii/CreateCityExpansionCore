@@ -27,6 +27,6 @@ final class ReportTopicRuntime {
         Runtime.getRuntime().addShutdownHook(new Thread(worker::shutdownNow));
     }
     static void handle(BotHandler handler, JsonNode update) throws IOException, InterruptedException {
-        if (!reports.handle(update)) handler.handle(update);
+        if (!reports.handle(handler, update)) handler.handle(update);
     }
 }

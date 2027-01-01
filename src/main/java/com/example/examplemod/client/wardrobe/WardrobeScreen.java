@@ -92,6 +92,17 @@ public final class WardrobeScreen extends Screen {
     }
 
     private void addControls() {
+        if (com.example.examplemod.client.shop.RrClient.available()) {
+            var label = com.example.examplemod.shop.RrProduct.text("title");
+            int space = Math.min(92, w/2-115);
+            var shop = addRenderableWidget(new CommunityButton(x+69,y+5,space,17,label,
+                    button -> { if (!saving) minecraft.setScreen(new com.example.examplemod.client.shop.RrScreen(this)); }) {
+                @Override protected void renderWidget(GuiGraphics g, int mx, int my, float delta) {
+                    com.example.examplemod.client.shop.RrScreen.entry(g, getX(), getY(), getWidth(), getHeight(), isHoveredOrFocused());
+                }
+            });
+            shop.setTooltip(net.minecraft.client.gui.components.Tooltip.create(label));
+        }
         int bottom = y + h - 25;
         int buttonWidth = Math.min(90, (w - 30) / 3);
         addRenderableWidget(Button.builder(text("back"), b -> onClose()).bounds(x+7,bottom,buttonWidth,19).build(CommunityButton::new));

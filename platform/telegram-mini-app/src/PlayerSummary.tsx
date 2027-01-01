@@ -7,19 +7,38 @@ const calendar=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'2-
 export default function PlayerSummary({proof,revision}:{proof:string;revision:number}){
   const [data,setData]=useState<Summary|null>(null);
   useEffect(()=>{
-    const controller=new AbortController();
+    let controller:AbortController|null=null;
+    let active=true;
     async function load(){
+      if(controller||document.visibilityState==='hidden')return;
+      controller=new AbortController();
+      const timer=setTimeout(()=>controller?.abort(),10000);
       try{
-        const response=await fetch('/api/mini-app/player-profile',{headers:{Authorization:'tma '+proof},signal:controller.signal,cache:'no-store',credentials:'omit',redirect:'error'});
+        const response=await fetch('/api/mini-app/player-profile',{headers:{Authorization:'tma '+proof},
+          signal:controller.signal,cache:'no-store',credentials:'omit',redirect:'error'});
         if(!response.ok)throw Error();
         const value=await response.json();
-        if(!controller.signal.aborted)setData(value);
-      }catch{if(!controller.signal.aborted)setData(null);}
+        if(active)setData(value);
+      }catch{if(active)setData(null);}
+      finally{clearTimeout(timer);controller=null;}
     }
-    void load();const timer=setInterval(load,45000);
-    return ()=>{controller.abort();clearInterval(timer);};
+    void load();
+    const interval=setInterval(load,45000);
+    document.addEventListener('visibilitychange',load);
+    return ()=>{
+      active=false;
+      controller?.abort();
+      document.removeEventListener('visibilitychange',load);
+      clearInterval(interval);
+    };
   },[proof,revision]);
-  const state=data?.minecraftLinked===false?'Ещё нет игрового профиля':data?.onlineState==='ONLINE'?'В игре':data?.onlineState==='OFFLINE'?'Не в игре':'Нет свежих данных';
-  const observed=data?.statsObservedAt?calendar.format(new Date(data.statsObservedAt)):null;
-  return <div className="panel player-summary"><strong>{state}</strong><span>Время в игре · {typeof data?.playtimeSeconds==='number'?hours(data.playtimeSeconds):'нет данных'}{observed&&observed!==calendar.format(new Date())?' (на '+observed+')':''}</span></div>;
+  const online=data?.minecraftLinked && data.onlineState==='ONLINE';
+  const state=data?.minecraftLinked===false?'Ещё нет игрового профиля':online?'Онлайн':data?.onlineState==='OFFLINE'?'Офлайн':'Нет свежих данных';
+  const observed=data?.statsObservedAt && Number.isFinite(Date.parse(data.statsObservedAt))?calendar.format(new Date(data.statsObservedAt)):null;
+  const seconds=data?.playtimeSeconds;
+  return <span className="player-summary">
+    <span className={online?'positive':''}>{state}</span>
+    {data?.minecraftLinked&&<span>Время в игре · {typeof seconds==='number'&&Number.isFinite(seconds)&&seconds>=0?hours(seconds):'нет данных'}
+      {observed&&observed!==calendar.format(new Date())?' (на '+observed+')':''}</span>}
+  </span>;
 }

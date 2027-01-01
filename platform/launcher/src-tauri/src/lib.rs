@@ -33,6 +33,7 @@ pub fn run() {
         .manage(self_update::Runtime::default())
         .invoke_handler(tauri::generate_handler![account::account_request, account::open_telegram, device::device_request, profile::launcher_profile, profile::skin_change, profile::online_players, profile::social_view, profile::social_action,profile::chat_request,profile::change_profile,
             social_links::open_community,
+            city_invites::city_board, city_invites::open_city_card, city_souvenir::save_city_souvenir,
             desktop::desktop_settings, desktop::set_desktop_setting, desktop::tray_notice,
             presence::discord_presence_enabled,presence::save_discord_presence,
             telemetry::telemetry_survey,telemetry::telemetry_feedback,game::game_start, game::game_status, game::game_logout, game::game_prepare, game::update_status, server_status::server_status,
@@ -45,6 +46,8 @@ pub fn run() {
 }
 mod account;
 mod social_links;
+mod city_invites;
+mod city_souvenir;
 mod presence;
 mod presence_ipc;
 mod news;

@@ -1,3 +1,43 @@
-.phone-verification { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 14px 0; }
-.phone-verification svg { border-radius: 10px; background: #fff; }
-.verification-code { font-family: monospace; font-size: 23px; letter-spacing: 3px; user-select: text; }
+.telegram-prompt {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  align-items: center;
+  gap: 20px;
+  margin: 16px 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.telegram-prompt > svg { border-radius: 6px; background: white; }
+.telegram-prompt.reset-prompt { grid-template-columns: 144px 1fr; margin: 12px 0; }
+.login-modal .reset-actions { display: flex; justify-content: center; gap: 24px; flex-wrap: wrap; }
+.login-modal .reset-actions .auth-switch { width: auto; margin: 6px 0 0; }
+.companion-shell .login-modal .reset-prompt + form > label { margin-bottom: 10px; }
+.companion-shell .login-modal .reset-prompt + form > .login-submit { margin-top: 4px; }
+.telegram-prompt p { margin: 0 0 12px; }
+.telegram-prompt strong { color: var(--ccec-accent); }
+.telegram-prompt [role="alert"] { display: block; margin-top: 6px; }
+.companion-shell .login-modal .login-error:empty { display: none; }
+.companion-shell .login-modal .login-error.is-visible { color: #ffab92; font-size: 14px; }
+.companion-shell .login-modal form > label:focus-within > div { border-color: var(--ccec-accent); }
+.companion-shell .login-modal form > label.has-error > div { border-color: #ef967f; }
+.companion-shell .login-modal :is(button, summary):focus-visible {
+  outline: 2px solid var(--ccec-accent);
+  outline-offset: 2px;
+}
+.companion-shell .login-modal form > .login-submit { margin-top: 14px; }
+.companion-shell .login-modal .access-steps { margin: 0 40px 12px 0; }
+.telegram-help summary { padding: 8px 0; color: var(--ccec-accent); cursor: pointer; }
+.phone-verification {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 0;
+  padding: 10px;
+  background: var(--ccec-inset);
+  border-radius: 6px;
+}
+.phone-verification small { flex-basis: 100%; text-align: center; }
+.phone-verification .verification-code { font: 600 18px monospace; letter-spacing: 1px; user-select: text; }
+.phone-verification .auth-switch { margin: 0; width: auto; }

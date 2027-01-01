@@ -1,5 +1,6 @@
 package com.example.examplemod.city;
 
+import com.example.examplemod.auth.PlayerNames;
 import com.example.examplemod.city.WarChronicle.*;
 import java.util.*;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -55,13 +56,28 @@ public final class ChronicleNetwork {
             return new Reply(token,new Page(index,total,news==null?null:WarChronicle.read(news),report,player,name,tours,List.copyOf(list)));
         });
     }
+    static Page displayPage(Page page,java.util.function.BiFunction<UUID,String,String> historical) {
+        var issue=page.issue();
+        if (issue!=null && !issue.roll().isEmpty()) {
+            var roll=issue.roll().stream().map(m->new Member(m.player(),m.side(),
+                    historical.apply(m.player(),m.name()),m.marks())).toList();
+            issue=new Issue(issue.war(),issue.a(),issue.b(),issue.first(),issue.second(),issue.end(),
+                    issue.captures(),issue.repelled(),issue.transferred(),issue.from(),issue.events(),roll);
+        }
+        // A request can contain any UUID. Only look up players with an actual service record.
+        String name=page.tours()>0 ? historical.apply(page.player(),page.name()) : page.name();
+        return new Page(page.index(),page.total(),issue,page.report(),page.player(),name,page.tours(),page.awards());
+    }
+
     @SubscribeEvent public static void register(RegisterPayloadHandlersEvent event) {
         var registrar=event.registrar("1");
         registrar.playToServer(Request.TYPE,Request.CODEC,(r,c)->c.enqueueWork(()->{
             if(!(c.player() instanceof ServerPlayer player) || !CampaignService.allowed(player))return;
-            var book=WarService.book(player.serverLevel().getServer());
+            var server=player.serverLevel().getServer();
+            var book=WarService.book(server);
             var page=book.chronicle(r.player(),r.state(),r.war(),r.page());
-            PacketDistributor.sendToPlayer(player,new Reply(r.token(),page));
+            PacketDistributor.sendToPlayer(player,new Reply(r.token(),
+                    displayPage(page,(id,name)->PlayerNames.historical(server,id,name))));
         }));
         registrar.playToClient(Reply.TYPE,Reply.CODEC,(r,c)->c.enqueueWork(()->
                 com.example.examplemod.client.screen.WarChronicleScreen.accept(r)));

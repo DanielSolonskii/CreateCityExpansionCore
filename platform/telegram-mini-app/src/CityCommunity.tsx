@@ -10,15 +10,21 @@ export function when(value:number|string|null|undefined) {
   return new Date(value).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 }
 
-export function Announcements({city,proof,revision=0}:{city:string;proof:string;revision?:number}) {
-  const [rows,setRows]=useState<Bulletin[]|null>(null);
+export function Announcements({city,proof,revision=0}:{city:string;proof:string;revision?:number|string}) {
+  const [loaded,setLoaded]=useState<{city:string;proof:string;rows:Bulletin[]}|null>(null);
+  const rows=loaded?.city===city && loaded.proof===proof ? loaded.rows : null;
   const [error,setError]=useState('');
   const [attempt,retry]=useState(0);
   useEffect(()=>{
     const controller=new AbortController();
+    setError('');
     void mayorApi(proof).announcements(city,controller.signal).then(result=>{
-      if(!controller.signal.aborted){setRows(result); setError('');}
-    }).catch(e=>{if(!controller.signal.aborted)setError(message(e));});
+      if(!controller.signal.aborted)setLoaded({city,proof,rows:result});
+    }).catch(e=>{
+      if(controller.signal.aborted)return;
+      setLoaded(null);
+      setError(message(e));
+    });
     return ()=>controller.abort();
   },[proof,city,revision,attempt]);
   return <>
@@ -124,7 +130,7 @@ export function CityCommunity({proof,data,roles,openMayor}:CityProps) {
             <Megaphone size={17}/>Объявления
           </button>}
         </div>
-        {c.role!=='OPERATOR_MANAGER' && newsId===c.id && <Announcements city={c.id} proof={proof}/>}
+        {c.role!=='OPERATOR_MANAGER' && newsId===c.id && <Announcements city={c.id} proof={proof} revision={data.cityObservedAt??0}/>}
         {mapId===c.id && <FullscreenAtlas id={c.id} name={c.name} proof={proof} onClose={()=>setMapId(null)}/>}
       </>}
       <h3>Участники · {c.members.length}</h3>

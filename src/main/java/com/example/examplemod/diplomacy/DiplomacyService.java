@@ -99,11 +99,14 @@ public final class DiplomacyService {
         UUID id=event.getUUID("Owner");
         City other=cities.getCity(id.equals(own.getId()) ? event.getUUID("Guest") : id);
         if (other==null) return;
-        var mayor=server.getPlayerList().getPlayer(other.getOwner());
-        if (mayor!=null) mayor.sendSystemMessage(Component.translatable(
-                "gui.createcityexpansioncore.treaty.notice",own.getName()).withStyle(style->style
-                .withClickEvent(new net.minecraft.network.chat.ClickEvent(
-                        net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND,"/diplomacy"))));
+        var notice=Component.translatable("gui.createcityexpansioncore.treaty.notice",own.getName())
+                .withStyle(style->style.withClickEvent(new net.minecraft.network.chat.ClickEvent(
+                        net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND,"/diplomacy")));
+        for (var member : other.getPrimaryMembers()) {
+            if (!member.isOwner() && !member.isAdmin()) continue;
+            var player=server.getPlayerList().getPlayer(member.getPlayerId());
+            if (player!=null) player.sendSystemMessage(notice);
+        }
     }
 
     private static CompoundTag row(UUID id, String name) {
@@ -117,7 +120,7 @@ public final class DiplomacyService {
                                 EconomyManager economy, long now, CompoundTag out) {
         if (own==null || !own.hasPrimaryMember(actor) || cities.getCity(own.getId())!=own) return;
         UUID city=own.getId();
-        boolean mayor=own.getOwner().equals(actor);
+        boolean mayor=own.isAdmin(actor);
         out.putUUID("Own",city);
         out.putString("OwnName",own.getName());
         out.putBoolean("Mayor",mayor);

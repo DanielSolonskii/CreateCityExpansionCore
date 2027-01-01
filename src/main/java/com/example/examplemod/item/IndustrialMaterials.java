@@ -27,6 +27,12 @@ public final class IndustrialMaterials {
     private IndustrialMaterials() {
     }
 
+    // Keep concentrates outside the raw-material tags used by Create's XP-producing recipes.
+    public static final DeferredItem<Item> IRON_CONCENTRATE = CreateCityExpansionCore.ITEMS.registerSimpleItem("iron_concentrate");
+    public static final DeferredItem<Item> COPPER_CONCENTRATE = CreateCityExpansionCore.ITEMS.registerSimpleItem("copper_concentrate");
+    public static final DeferredItem<Item> GOLD_CONCENTRATE = CreateCityExpansionCore.ITEMS.registerSimpleItem("gold_concentrate");
+    public static final DeferredItem<Item> ZINC_CONCENTRATE = CreateCityExpansionCore.ITEMS.registerSimpleItem("zinc_concentrate");
+
     /*
      * =========================================
      * TIER 2 — ПРОМЫШЛЕННЫЕ МАТЕРИАЛЫ

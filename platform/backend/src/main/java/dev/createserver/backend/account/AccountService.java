@@ -36,6 +36,16 @@ public class AccountService {
 
     @Transactional
     public Started register(String username, String password, String referral) {
+        return register(username, password, referral, null);
+    }
+
+    @Transactional
+    public Started register(String username, String password, String referral, String starterRoute) {
+        return register(username, password, referral, starterRoute, null);
+    }
+
+    @Transactional
+    public Started register(String username, String password, String referral, String starterRoute, UUID starterCity) {
         String login = normalize(username);
         validatePassword(password);
         String bot = settings.telegramBotUsername();
@@ -44,7 +54,7 @@ public class AccountService {
             throw new AccountFailure(503, "VERIFICATION_NOT_CONFIGURED");
         }
         if (credentials.findByUsername(login).isPresent()) { throw new AccountFailure(409, "USERNAME_UNAVAILABLE"); }
-        PlatformUser user = PlatformUser.create();
+        PlatformUser user = PlatformUser.create(starterRoute, starterCity);
         user.changeStatus(UserStatus.PENDING_VERIFICATION);
         user = users.saveAndFlush(user);
         credentials.saveAndFlush(new AccountCredentials(user.getId(), login, passwords.encode(password)));

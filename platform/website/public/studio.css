@@ -1,0 +1,60 @@
+body:has(.studio) { background:radial-gradient(ellipse at 70% 40%,#202c39 0%,transparent 63%); }
+.studio { padding-top:clamp(34px,4vw,70px); }
+.studio h1 { font-size:clamp(36px,4.2vw,80px); }
+.studio-lead { max-width:750px; margin-block:18px 34px; color:#cfd3db; font-size:clamp(16px,1.28vw,21px); }
+.studio-grid { display:grid; grid-template-columns:minmax(320px, .53fr) minmax(0,1fr); gap:clamp(30px,5vw,100px); }
+.studio-settings { display:flex; flex-direction:column; }
+.studio input { font:700 16px Manrope,sans-serif; color:var(--paper); padding:12px 15px; border:1px solid #fff4; border-radius:0; background:#242831; width:100%; min-height:49px; }
+.studio input::placeholder { color:#b8bdc7; font-weight:400; }
+.studio legend,.studio label { padding:0; font-weight:800; margin-bottom:11px; }
+.studio legend span { margin-left:6px; color:#bec6cf; font-weight:400; }
+.studio fieldset { display:grid; gap:9px; border:0; margin:21px 0 0; padding:0; min-width:0; }
+.studio fieldset button { min-width:0; border:1px solid #fff3; background:#232b35; position:relative; }
+.studio fieldset button:hover { border-color:#fff; }
+.studio fieldset button[aria-pressed=true] { border-color:var(--amber); box-shadow:inset 0 0 0 2px var(--amber); background:#393127; }
+.studio fieldset canvas,.studio fieldset img { display:block; image-rendering:pixelated; }
+#crest-kind { grid-template-columns:repeat(3,1fr); }
+#crest-kind button { display:flex; align-items:center; flex-direction:column; padding:8px 0; font-size:14px; font-weight:700; }
+#crest-kind canvas { width:52px; height:52px; }
+#crest-color { grid-template-columns:repeat(8,1fr); gap:5px; }
+#crest-color button { padding:4px; aspect-ratio:1; }
+#crest-color canvas { width:100%; height:100%; }
+#crest-color [aria-pressed=true]::after { position:absolute; inset:0; display:grid; place-items:center; content:"✓"; color:#fff; font-size:20px; font-weight:800; text-shadow:0 1px 5px #000; }
+#crest-scene { grid-template-columns:repeat(4,1fr); }
+#crest-scene button { padding:4px; }
+#crest-scene img { object-fit:cover; width:100%; aspect-ratio:1.55; }
+.studio-paper { align-self:center; min-width:0; }
+#studio-print { display:block; width:100%; height:auto; box-shadow:0 10px 24px #0407104d,0 3px #be9f70; }
+.studio-actions,.studio-next { display:flex; flex-wrap:wrap; gap:12px clamp(15px,2vw,32px); align-items:center; margin-top:26px; font-weight:800; }
+.studio-actions button { min-height:48px; font-size:15px; }
+.studio-actions .action { min-height:54px; padding-inline:20px; }
+#studio-notice { margin-top:12px; color:#ffdc95; }
+.studio-fine { font-size:14px; color:#b5bec8; margin-top:14px; max-width:70ch; }
+.studio-next { margin-top:38px; border-top:1px solid var(--line); padding-top:26px; color:var(--amber); }
+.studio-next a:hover { color:white; }
+@media(max-width:870px) {
+  .studio-grid { grid-template-columns:1fr; gap:24px; }
+  .studio-paper { display:contents; }
+  #studio-print { order:-1; max-width:530px; justify-self:center; }
+  .studio-actions,.studio-fine,#studio-notice { margin-top:0; }
+  #studio-notice:empty { display:none; }
+  .studio-settings { display:grid; grid-template-columns:1fr 1fr; gap:8px 18px; }
+  .studio-settings :is(label,input),#crest-kind { grid-column:1/-1; margin:0; }
+  #crest-kind button { flex-direction:row; justify-content:center; padding:5px; }
+  #crest-kind canvas { width:40px; height:40px; }
+  #crest-scene img { aspect-ratio:.86; }
+}
+@media(max-width:640px) {
+  .studio-grid { gap:16px; }
+  #studio-print { position:sticky; top:0; z-index:2; max-width:min(100%,54svh); }
+  .studio-settings { display:flex; gap:0; }
+  .studio-settings :is(input,button) { scroll-margin-top:34svh; }
+  .studio-settings fieldset { margin-top:14px; gap:6px; }
+  .studio-lead { margin:13px 0 20px; font-size:15px; }
+  #crest-kind button { flex-direction:column; font-size:13px; }
+  #crest-scene img { aspect-ratio:1.7; }
+  .studio-actions { gap:6px 12px; justify-content:space-between; }
+  .studio-actions .action { width:100%; }
+  .studio-settings label,.studio legend { margin-bottom:7px; }
+  .studio-next { flex-direction:column; align-items:flex-start; }
+}

@@ -17,6 +17,33 @@ fn validate_account(value:&Value)->bool {
     value["status"]=="AUTHENTICATED" && value["platformUserId"].as_str().is_some_and(|id|uuid::Uuid::parse_str(id).is_ok()) &&
         value["username"].as_str().is_some_and(|name| (3..=32).contains(&name.len()) && name.bytes().all(|b|b.is_ascii_lowercase() || b.is_ascii_digit() || b==b'_'))
 }
+fn response_limit(path: &str, method: &str) -> usize {
+    let device = path.strip_prefix("/api/auth/devices/");
+    let city_board = method == "GET" && (path == "/api/website/cities" ||
+        device.and_then(|tail| tail.strip_suffix("/cities"))
+            .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok_and(|uuid| uuid.to_string() == id)));
+    if city_board || (device.is_some() && ((method == "GET" && path.ends_with("/profile"))
+        || (method == "POST" && path.ends_with("/chat")))) {
+        1024 * 1024
+    } else { 32768 }
+}
+
+#[test]
+fn city_board_only_extends_exact_read_endpoints() {
+    let device = "/api/auth/devices/26df6581-d546-4f90-bd7f-80deb1c28a76";
+    for path in ["/api/website/cities", &format!("{device}/cities")] {
+        assert_eq!(response_limit(path, "GET"), 1024 * 1024);
+        assert_eq!(response_limit(path, "POST"), 32768);
+    }
+    for path in ["/api/website/cities/", "/api/website/cities?x", "/api/auth/devices/not-id/cities",
+                 &format!("{device}/extra/cities"), &format!("{device}/cities/apply"), &format!("{device}/authenticate")] {
+        assert_eq!(response_limit(path, "GET"), 32768);
+        assert_eq!(response_limit(path, "POST"), 32768);
+    }
+    assert_eq!(response_limit(&format!("{device}/profile"), "GET"), 1024 * 1024);
+    assert_eq!(response_limit(&format!("{device}/chat"), "POST"), 1024 * 1024);
+}
+
 pub(crate) async fn wire(base:&Url,path:&str,method:&str,bearer:Option<&str>,body:Option<Value>)->Result<DeviceResponse,&'static str> {
     let client=Client::builder().timeout(Duration::from_secs(15)).connect_timeout(Duration::from_secs(5)).redirect(Policy::none())
         .build().map_err(|_|"Backend unavailable")?;
@@ -26,9 +53,7 @@ pub(crate) async fn wire(base:&Url,path:&str,method:&str,bearer:Option<&str>,bod
     if let Some(body)=body { request=request.json(&body); }
     let mut response=crate::network::send(request.header("Cache-Control","no-store")).await.map_err(|_|"Backend unavailable")?;
     let status=response.status().as_u16();
-    let limit = if path.starts_with("/api/auth/devices/") && ((method == "GET" && path.ends_with("/profile")) || (method == "POST" && path.ends_with("/chat"))) {
-        1024 * 1024
-    } else { 32768 };
+    let limit = response_limit(path, method);
     if response.content_length().is_some_and(|n| n > limit as u64) { return Err("Invalid Backend response"); }
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| "Backend unavailable")? {

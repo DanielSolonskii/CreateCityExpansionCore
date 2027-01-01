@@ -32,7 +32,7 @@ public final class CommunityScreen extends Screen {
     public static void openOwnCity(Screen parent){var v=new CommunityScreen(parent);v.section=3;v.ownCityOnReply=true;v.ownCityMode=true;SocialHubScreen.show(parent,v,SocialHubScreen.Section.CITY);}
     public static void openRelations(Screen parent){var v=new CommunityScreen(parent);v.section=3;v.ownCityOnReply=true;v.ownCityMode=true;v.relationsMode=true;SocialHubScreen.show(parent,v,SocialHubScreen.Section.CITY);}
     public static void openCity(Screen parent,UUID id){var v=new CommunityScreen(parent);v.section=3;v.city=id;SocialHubScreen.show(parent,v,SocialHubScreen.Section.CITY);}
-    private boolean ownCityOnReply,ownCityMode,foundingHelp,relationsMode;private int relationsPage;
+    private boolean ownCityOnReply,ownCityMode,relationsMode;private int relationsPage;
     public boolean homeView(){return section==0&&inviteTarget==null;}
     public boolean settingsView(){return section==5;}
     public boolean ownCityView(){return ownCityMode;}
@@ -239,7 +239,7 @@ public final class CommunityScreen extends Screen {
         if(state.hasUUID("OwnCity")){row(g,y,SocialHubIcons.Icon.CITY,tr("membership.my_city",state.getString("OwnName")),tr("membership.my_city_hint"),()->{city=state.getUUID("OwnCity");section(3);request(CommunityRequestPayload.Action.VIEW,null,null,0);},mx,my);y+=49;}
         if(state.getInt("CouncilVotes")>0&&state.hasUUID("AllianceId")){row(g,y,SocialHubIcons.Icon.ALLIANCE,SocialHubScreen.tr("pending_votes",state.getInt("CouncilVotes")),Component.literal(state.getString("AllianceName")),()->AllianceScreen.openCouncil(this,state.getUUID("AllianceId")),mx,my);y+=49;}
         if(state.getInt("AllianceInvites")>0){row(g,y,SocialHubIcons.Icon.ALLIANCE,SocialHubScreen.tr("alliance_invites",state.getInt("AllianceInvites")),SocialHubScreen.tr("alliance_invite_hint"),()->AllianceScreen.open(this,null),mx,my);y+=49;}
-        if(inviteTarget!=null){button(g,layout.row(y,26),tr("invite_player"),()->request(CommunityRequestPayload.Action.INVITE,inviteTarget,null,0),pending==null&&state.hasUUID("OwnCity")&&state.getBoolean("Manage"),true,mx,my);y+=34;}
+        if(inviteTarget!=null){button(g,layout.row(y,26),tr("invite_player"),()->request(CommunityRequestPayload.Action.INVITE,inviteTarget,null,0),pending==null&&state.hasUUID("OwnCity")&&state.getBoolean("CanInvite"),true,mx,my);y+=34;}
         for(Tag raw:state.getList("Invites",Tag.TAG_COMPOUND)){var t=(CompoundTag)raw;var r=layout.row(y,76);rounded(g,r.x(),r.y(),r.width(),r.height(),4,INSET);label(g,tr(t.getBoolean("Incoming")?"city_invite":"outgoing",t.getString("Name"),ClientPlayerNames.display(t.getUUID("Target"),t.getString("Player"))),r.x()+10,y+9,r.width()-20,ACCENT);label(g,Component.literal(t.contains("Inviter")?ClientPlayerNames.display(null,t.getString("Inviter")):""),r.x()+10,y+26,r.width()-20,MUTED);
             UUID cityId=t.getUUID("City");int bx=r.x()+8,by=y+45;button(g,new CommunityLayout.Rect(bx,by,110,23),tr("open_city"),()->{city=cityId;section(3);request(CommunityRequestPayload.Action.VIEW,null,null,0);},pending==null,false,mx,my);
             if(t.getBoolean("Incoming")){button(g,new CommunityLayout.Rect(bx+118,by,106,23),tr("decline"),()->respond(t,false),pending==null,false,mx,my);button(g,new CommunityLayout.Rect(bx+232,by,106,23),tr("accept"),()->respond(t,true),pending==null,true,mx,my);}else button(g,new CommunityLayout.Rect(bx+118,by,106,23),tr("revoke"),()->{city=cityId;request(CommunityRequestPayload.Action.REVOKE,t.getUUID("Target"),t.getUUID("Token"),0);},pending==null,false,mx,my);y+=84;
@@ -256,6 +256,15 @@ public final class CommunityScreen extends Screen {
         }
         var memberships=state.getList("Memberships",10);
         boolean choices=ownCityMode&&(memberships.size()>1||!state.hasUUID("OwnCity"));
+        if (ownCityMode && !relationsMode && minecraft.getConnection() != null
+                && minecraft.getConnection().getCommands().getRoot().getChild("cities") != null) {
+            button(g,layout.row(y,26),tr("recruitment"),()->{
+                if (minecraft.getConnection() == null) return;
+                minecraft.setScreen(new net.minecraft.client.gui.screens.ChatScreen(""));
+                minecraft.getConnection().sendCommand("cities");
+            },true,true,mx,my);
+            y+=34;
+        }
         if(city!=null && !viewingCity()) {
             label(g,SocialHubScreen.tr(pending==null?"unavailable":"loading"),layout.body().x()+12,y,layout.body().width()-24,MUTED);
             y+=24;
@@ -276,8 +285,13 @@ public final class CommunityScreen extends Screen {
         }
         if(city!=null&&!viewingCity() || city==null&&ownCityMode&&!memberships.isEmpty())return;
         if(city==null&&ownCityMode&&!state.hasUUID("OwnCity")){
-            label(g,SocialHubScreen.tr("no_city_title"),layout.body().x()+12,y,layout.body().width()-24,ACCENT);y+=26;g.drawWordWrap(font,SocialHubScreen.tr(foundingHelp?"found_city":"no_city_body"),layout.body().x()+12,y,layout.body().width()-24,TEXT);y+=font.wordWrapHeight(SocialHubScreen.tr(foundingHelp?"found_city":"no_city_body"),layout.body().width()-24)+18;
-            button(g,layout.row(y,26),SocialHubScreen.tr("browse_cities"),()->ownCityMode=false,pending==null,true,mx,my);y+=34;button(g,layout.row(y,26),SocialHubScreen.tr("founding_help"),()->foundingHelp=!foundingHelp,true,false,mx,my);y+=34;button(g,layout.row(y,26),SocialHubScreen.tr("invitations"),()->section(0),true,false,mx,my);return;
+            label(g,SocialHubScreen.tr("no_city_title"),layout.body().x()+12,y,layout.body().width()-24,ACCENT);y+=26;
+            var intro=SocialHubScreen.tr("no_city_body");
+            g.drawWordWrap(font,intro,layout.body().x()+12,y,layout.body().width()-24,TEXT);
+            y+=font.wordWrapHeight(intro,layout.body().width()-24)+18;
+            button(g,layout.row(y,26),SocialHubScreen.tr("browse_cities"),()->ownCityMode=false,pending==null,true,mx,my);y+=34;
+            button(g,layout.row(y,26),SocialHubScreen.tr("founding_help"),()->minecraft.setScreen(OnboardingHelpScreen.recipe(minecraft.screen)),true,false,mx,my);y+=34;
+            button(g,layout.row(y,26),SocialHubScreen.tr("invitations"),()->section(0),true,false,mx,my);return;
         }
         if(city==null){for(Tag raw:state.getList("Cities",10)){var t=(CompoundTag)raw;row(g,y,SocialHubIcons.Icon.CITY,Component.literal(t.getString("Name")),tr("city_summary",t.getInt("Members"),t.getInt("Level")),()->{city=t.getUUID("Id");scroll=0;memberPage=0;request(CommunityRequestPayload.Action.VIEW,null,null,0);},mx,my);y+=49;}return;}
         var actions = layout.row(y, 25);
@@ -353,8 +367,7 @@ public final class CommunityScreen extends Screen {
             y+=22;
         }
         for(var role:CityMember.Role.values()) {
-            if(role==CityMember.Role.OPERATOR_MANAGER || role==CityMember.Role.OWNER
-                    || role==CityMember.Role.ADMIN && !state.getBoolean("Owner")) continue;
+            if(role==CityMember.Role.OPERATOR_MANAGER || role==CityMember.Role.OWNER) continue;
             String key=role.name().toLowerCase(Locale.ROOT);
             Component rights=tr("rights."+key);
             int height=Math.max(47,font.wordWrapHeight(rights,layout.body().width()-40)+35);

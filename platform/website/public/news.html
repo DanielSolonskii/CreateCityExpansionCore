@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111419">
+  <title>Газета Моржеграда — новости RE:CREATED</title>
+  <meta name="description" content="Читай новости сервера RE:CREATED и статьи редакции о жизни в Моржеграде. Ищи публикации и делись выпусками с друзьями.">
+  <link rel="canonical" href="https://recreated.ru/news.html">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:site_name" content="RE:CREATED">
+  <meta property="og:title" content="Газета Моржеграда">
+  <meta property="og:description" content="Новости RE:CREATED и статьи редакции о жизни в Моржеграде.">
+  <meta property="og:image" content="https://recreated.ru/assets/viaduct.jpg">
+  <meta property="og:image:alt" content="Поезд на виадуке на фоне огней города">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/assets/walrus.png" type="image/png">
+  <link rel="stylesheet" href="valley.css">
+  <link rel="stylesheet" href="portal.css?v=2">
+  <script type="module" src="portal.js?v=3"></script>
+  <link rel="stylesheet" href="vestnik.css?v=1">
+  <script type="module" src="vestnik.js?v=1"></script>
+  <link rel="stylesheet" href="news.css?v=2">
+  <script type="module" src="news.js?v=2"></script>
+</head>
+<body>
+  <header data-portal><a href="/">RE:CREATED</a></header>
+  <main class="wrap gazette" id="main">
+    <div id="news-index">
+      <div class="gazette-mast">
+        <h1 tabindex="-1">
+          <svg aria-hidden="true" viewBox="0 0 24 22">
+            <path fill="#92502a" d="M1 3h16v3h6v13h-2v2H3v-2H1Z"/>
+            <path fill="#d78a3e" d="M14 4h9v13h-2v2h-7Z"/>
+            <path fill="#87502a" d="M17 7h3v9h-3Z"/>
+            <path fill="#ffca69" d="M1 1h16v16h2v2H3v-2H1Z"/>
+            <path fill="#ffebbc" d="M1 1h16v2H3v14H1Z"/>
+            <path fill="#653c2d" d="M4 4h10v2H4zm0 4h5v5H4zm7 0h3v2h-3zm0 4h3v1h-3zm-7 2h10v2H4Z"/>
+          </svg>
+          Газета Моржеграда
+        </h1>
+        <label class="gazette-search">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+          </svg>
+          <input type="search" aria-label="Поиск по газете" placeholder="Поиск по газете" maxlength="120">
+        </label>
+      </div>
+      <div class="gazette-tools" role="group" aria-label="Показать публикации">
+        <button data-filter="all" aria-pressed="true">Все</button>
+        <button data-filter="server" aria-pressed="false">Новости сервера</button>
+        <button data-filter="editorial" aria-pressed="false">Статьи</button>
+        <button data-filter="unread" aria-pressed="false">Не прочитано <span id="news-count"></span></button>
+      </div>
+      <a class="v-strip" href="/vestnik.html" data-vestnik>
+        <strong>Вестник Моржеграда</strong>
+        <span>События из городского центра</span><b>Читать выпуск →</b>
+      </a>
+      <div class="gazette-notice" id="news-notice" role="status"></div>
+      <p class="gazette-live" id="news-count-live" role="status"></p>
+      <div id="news-results"></div>
+      <noscript>Чтобы читать газету и искать по статьям, включи JavaScript. <a href="/">Вернуться на главную</a></noscript>
+    </div>
+    <div id="news-reader" hidden></div>
+    <template id="news-article">
+      <a class="gazette-back" href="/news.html">← Все выпуски</a>
+      <div class="reader-columns">
+        <article class="reader-story">
+          <h1 tabindex="-1"></h1>
+          <div class="reader-body"></div>
+          <div class="reader-share">
+            <button type="button" class="copy-url">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 15l6-6m-4-3 2-2a5 5 0 0 1 7 7l-4 4a5 5 0 0 1-7 0m4 3-2 2a5 5 0 0 1-7-7l4-4a5 5 0 0 1 7 0"/>
+              </svg>
+              Скопировать ссылку
+            </button>
+            <button type="button" class="share-native" hidden>Поделиться</button>
+            <span role="status"></span>
+            <input type="text" aria-label="Ссылка на выпуск" readonly hidden>
+          </div>
+        </article>
+        <aside aria-label="Читайте также"></aside>
+      </div>
+    </template>
+  </main>
+  <footer data-portal></footer>
+</body>
+</html>

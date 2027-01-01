@@ -1123,8 +1123,7 @@ return super.mouseScrolled(
             }
             if (this.menu.canManageTerritory()) {
                 boolean move = landControl(true).contains(mouseX, mouseY);
-                if (landControl(false).contains(mouseX, mouseY)
-                        || move && minecraft.player != null && minecraft.player.getUUID().equals(menu.getOwner())) {
+                if (landControl(false).contains(mouseX, mouseY) || move) {
                     PacketDistributor.sendToServer(LandActionPayload.open(move));
                     return true;
                 }
@@ -1450,12 +1449,12 @@ if (this.activeTab == 3 && button == 0) {
      * =========================================
      */
 
-    private boolean canInvitePlayers() {
+    private CityMember.Role currentRole() {
 
         if (this.minecraft == null
                 || this.minecraft.player == null) {
 
-            return false;
+            return null;
         }
 
         UUID currentPlayer =
@@ -1474,14 +1473,12 @@ if (this.activeTab == 3 && button == 0) {
                         .findFirst()
                         .orElse(null);
 
-        if (currentMember == null) {
-            return false;
-        }
+        return currentMember == null ? null : currentMember.getRole();
+    }
 
-        return currentMember.getRole()
-                == CityMember.Role.OWNER
-                || currentMember.getRole()
-                == CityMember.Role.ADMIN;
+    private boolean canInvitePlayers() {
+        var role = currentRole();
+        return role == CityMember.Role.OWNER || role == CityMember.Role.ADMIN || role == CityMember.Role.BUILDER;
     }
 
     /*
@@ -2290,7 +2287,6 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
         int height = territoryHeight();
         int x = left + 8;
         boolean manage = menu.canManageTerritory();
-        boolean mayor = minecraft.player != null && minecraft.player.getUUID().equals(menu.getOwner());
         CommunityStyle.panel(g, left, row, CONTENT_WIDTH, height);
 
         int used = menu.getPlotCount(), capacity = menu.getProjectCapacity();
@@ -2336,14 +2332,14 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
                 showTerritory ? CommunityStyle.ACCENT : CommunityStyle.MUTED, false);
 
         territoryButton(g, false, manage, mouseX, mouseY);
-        territoryButton(g, true, manage && mayor, mouseX, mouseY);
+        territoryButton(g, true, manage, mouseX, mouseY);
         int hintY = row + (height < 184 ? 136 : 150);
         int hintHeight = height - (hintY - row) - 8;
         if (hintHeight >= 23) {
             WorldMapChrome.rounded(g, x, hintY, CONTENT_WIDTH - 16, hintHeight, 4, CommunityStyle.INSET);
             SocialHubIcons.Icon.PROJECTS.draw(g, x + 10, hintY + (hintHeight - 16) / 2, false, 0);
             Component note = manage ? Component.translatable("gui.createcityexpansioncore.city.claim_hint")
-                    : Component.literal("Управлять участками могут мэр и администраторы города.");
+                    : Component.literal("Управлять участками могут мэр и его заместители.");
             var lines = font.split(note, CONTENT_WIDTH - 62);
             int rows = Math.min(2, lines.size());
             for (int i = 0; i < rows; i++) {
@@ -2376,7 +2372,7 @@ private CityPylonUiLayout.ManagementBody managementBody(int contentTop) {
         icon.draw(g, box.x() + 9, box.y() + (box.height() - 16) / 2, enabled, motion);
         String label = move ? "Перенос города" : "Владения";
         String detail = enabled ? move ? "Выбрать новое место" : "Основание и расширение"
-                : move ? "Только мэр" : "Мэр и администраторы";
+                : "Мэр и заместители";
         int textY = box.y() + (box.height() - 21) / 2;
         g.drawString(font, CityPylonTheme.fit(font, Component.literal(label), box.width() - 52), box.x() + 32, textY,
                 enabled ? CommunityStyle.TEXT : CommunityStyle.MUTED, false);
@@ -3038,50 +3034,11 @@ if (this.activeTab == 4 && this.minecraft != null
      * =========================================
      */
 
-    private boolean canManageMember(
-            CityMember member
-    ) {
-
-        if (this.minecraft == null
-                || this.minecraft.player == null) {
-
-            return false;
-        }
-
-        UUID currentPlayer =
-                this.minecraft.player.getUUID();
-
-        CityMember currentMember =
-                this.menu.getMembers()
-                        .stream()
-                        .filter(
-                                m -> m.getPlayerId()
-                                        .equals(currentPlayer)
-                        )
-                        .findFirst()
-                        .orElse(null);
-
-        if (currentMember == null) {
-            return false;
-        }
-
-        if (currentMember.getRole()
-                == CityMember.Role.OWNER) {
-
-            return !member.getPlayerId()
-                    .equals(currentPlayer);
-        }
-
-        if (currentMember.getRole()
-                == CityMember.Role.ADMIN) {
-
-            return member.getRole()
-                    != CityMember.Role.OWNER
-                    && member.getRole()
-                    != CityMember.Role.ADMIN;
-        }
-
-        return false;
+    private boolean canManageMember(CityMember member) {
+        var role = currentRole();
+        return (role == CityMember.Role.OWNER || role == CityMember.Role.ADMIN) && !member.getPlayerId().equals(minecraft.player.getUUID())
+                && member.getRole() != CityMember.Role.OWNER
+                && member.getRole() != CityMember.Role.OPERATOR_MANAGER;
     }
 
     /*

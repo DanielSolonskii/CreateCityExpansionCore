@@ -7,7 +7,6 @@ public record SocialHubLayout(int height,float scale,float x,float y) {
     public Rect frame(){return new Rect(0,0,WIDTH,height);}public Rect content(){return new Rect(CONTENT_X,CONTENT_Y,WIDTH-CONTENT_X-10,height-CONTENT_Y-10);}
     public Rect nav(int i){return new Rect(10,112+i*35,SIDEBAR-20,30);}public Rect settings(){return new Rect(10,height-40,SIDEBAR-20,26);}public Rect search(){return new Rect(WIDTH-247,10,207,26);}public Rect close(){return new Rect(WIDTH-36,9,28,28);}public Rect back(){return new Rect(CONTENT_X,10,25,26);}
     public Rect balance(){return new Rect(10,height-70,SIDEBAR-20,23);}
-    public Rect dailyGift(){return new Rect(WIDTH-285,10,28,26);}
     public Rect drawer(double progress){var c=content();return new Rect(c.right()-252+(int)Math.round((1-progress)*252),c.y(),252,c.height());}
     public Rect drawerAction(double progress,int index){var r=drawer(progress);return new Rect(r.x()+12,r.bottom()-210+index*32,r.width()-24,26);}
     public Rect inboxPage(boolean next){var c=content();return new Rect(c.right()-(next?41:75),c.y()+7,29,25);}

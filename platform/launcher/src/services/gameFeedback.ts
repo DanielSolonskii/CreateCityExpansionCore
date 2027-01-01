@@ -16,7 +16,7 @@ export function gameFailure(game: GameStatus, progress: UpdateProgress): string 
     return "Закройте Minecraft и дождитесь завершения обновления.";
   if (/^Minecraft завершился с ошибкой/.test(reason))
     return "Minecraft закрылся с ошибкой. Проверьте файлы игры и попробуйте снова.";
-  if (/Java 21/.test(reason)) return "Не удалось запустить Java 21. Проверьте файлы игры.";
+  if (/Java 21/.test(reason)) return "Не удалось запустить Minecraft. Проверьте файлы игры и повторите запуск.";
   if (/папк|доступ к|записать|сохранить|создать|заменить|удалить/i.test(reason))
     return "Проверьте свободное место и доступ к папке игры.";
   if (/несовместима/.test(reason)) return "Эта сборка игры требует другой версии лаунчера. Проверьте обновления.";

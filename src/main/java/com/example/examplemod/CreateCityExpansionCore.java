@@ -1,5 +1,9 @@
 package com.example.examplemod;
 import com.example.examplemod.city.CityGazette;
+import com.example.examplemod.community.CityRecruitment;
+import com.example.examplemod.community.CityRecruitmentCommands;
+import com.example.examplemod.community.CommunityInbox;
+import com.example.examplemod.community.CommunityService;
 import com.example.examplemod.city.City;
 import com.example.examplemod.city.CityInvite;
 import com.example.examplemod.city.CityManager;
@@ -1621,100 +1625,12 @@ registrar.playToServer(
                         UUID targetId =
                                 payload.targetPlayer();
 
-                        /*
-                         * Нельзя менять свою роль
-                         */
+                        int roleId = payload.roleId();
+                        CityMember.Role[] roles = CityMember.Role.values();
+                        if (roleId < 0 || roleId >= roles.length) return;
 
-                        if (
-                                senderId.equals(
-                                        targetId
-                                )
-                        ) {
-
-                            return;
-                        }
-
-                        /*
-                         * Целевой игрок должен
-                         * существовать в городе.
-                         */
-
-                        if (
-                                !city.hasMember(targetId)
-                        ) {
-
-                            return;
-                        }
-
-                        int roleId =
-                                payload.roleId();
-
-                        CityMember.Role[] roles =
-                                CityMember.Role.values();
-
-                        if (
-                                roleId < 0
-                                        || roleId >= roles.length
-                        ) {
-
-                            return;
-                        }
-
-                        CityMember.Role newRole =
-                                roles[roleId];
-
-                        /*
-                         * OWNER нельзя назначить
-                         * через эту систему.
-                         */
-
-                        if (
-                                newRole
-                                        == CityMember.Role.OWNER
-                        ) {
-
-                            return;
-                        }
-
-                        /*
-                         * Нельзя менять владельца.
-                         */
-
-                        if (
-                                city.isOwner(targetId)
-                        ) {
-
-                            return;
-                        }
-
-                        /*
-                         * ADMIN может назначать ADMIN
-                         * только если сам OWNER.
-                         */
-
-                        if (
-                                newRole
-                                        == CityMember.Role.ADMIN
-                                        && !city.isOwner(
-                                        senderId
-                                )
-                        ) {
-
-                            return;
-                        }
-
-                        /*
-                         * ADMIN не может менять
-                         * другого ADMIN.
-                         */
-
-                        if (
-                                city.isAdmin(targetId)
-                                        && !city.isOwner(
-                                        senderId
-                                )
-                        ) {
-
+                        CityMember.Role newRole = roles[roleId];
+                        if (!com.example.examplemod.community.CityAuthority.assign(city, senderId, targetId, newRole)) {
                             return;
                         }
 
@@ -1837,7 +1753,7 @@ registrar.playToServer(
                          * disagree with each other. Every refusal is reported instead of swallowed.
                          */
 
-                        if (!city.isAdmin(serverPlayer.getUUID())) {
+                        if (!CityRecruitment.allowed(city,serverPlayer.getUUID())) {
 
                             CityInviteDirectory.reportResult(
                                     serverPlayer,
@@ -1850,6 +1766,7 @@ registrar.playToServer(
                             return;
                         }
 
+                        CommunityService.reconcileInvites(serverPlayer.server, targetId);
                         CityPlayerSearchResultPayload.State state =
                                 CityInviteDirectory.stateOf(
                                         targetId.equals(
@@ -1868,6 +1785,16 @@ registrar.playToServer(
                                 );
 
                         boolean resend = state == CityPlayerSearchResultPayload.State.INVITED;
+                        if (resend && !CityRecruitment.canRevoke(city,serverPlayer.getUUID(),city.getInvite(targetId))) {
+                            CityInviteDirectory.reportResult(serverPlayer,payload.pylonPos(),false,
+                                    CityInviteDirectory.NO_PERMISSION_KEY,targetName);
+                            return;
+                        }
+                        if (!resend && city.getInvites().size() >= 64) {
+                            CityInviteDirectory.reportResult(serverPlayer,payload.pylonPos(),false,
+                                    "gui.createcityexpansioncore.community.result.full",targetName);
+                            return;
+                        }
                         if (state != CityPlayerSearchResultPayload.State.AVAILABLE && !resend) {
 
                             CityInviteDirectory.reportResult(
@@ -1892,6 +1819,7 @@ registrar.playToServer(
                         // Renew the single pending record and attribute the response to this sender.
                         if (resend) {
                             city.removeInvite(targetId);
+                            CommunityService.reconcileInvites(serverPlayer.server, targetId);
                         }
                         City.InviteResult result =
                                 city.addInvite(
@@ -1922,6 +1850,8 @@ registrar.playToServer(
                         }
 
                         if(result==City.InviteResult.SENT){
+                            CommunityInbox.get(serverPlayer.server).add(targetId,city.getInvite(targetId).token(),
+                                    "city_invite",serverPlayer.getUUID(),city.getId(),null,city.getName(),System.currentTimeMillis());
                             var community=com.example.examplemod.community.CommunityData.get(serverPlayer.server);
                             community.audit(city.getId(),serverPlayer.getUUID(),targetId,"invited");
                             community.enqueue(targetId,serverPlayer.getUUID(),"INVITE",city.getName(),target!=null,city.getId(),city.getInvite(targetId).token());
@@ -1989,6 +1919,7 @@ registrar.playToServer(
                          * Приглашения у игрока нет
                          */
 
+                        CommunityService.reconcileInvites(player.server, player.getUUID());
                         if (!city.hasInvite(player.getUUID())) {
 
                             PacketDistributor.sendToPlayer(
@@ -2021,6 +1952,7 @@ registrar.playToServer(
 
                         if (!payload.accept()) {
 
+                            CommunityInbox.get(player.server).resolve(player.getUUID(),invite.token(),"city_invite_declined");
                             city.removeInvite(
                                     player.getUUID()
                             );
@@ -2075,11 +2007,13 @@ registrar.playToServer(
                          * Принимаем приглашение
                          */
 
+                        CommunityInbox.get(player.server).resolve(player.getUUID(),invite.token(),"city_invite_accepted");
                         city.acceptInvite(
                                 player.getUUID()
                         );
 
                         cityManager.setDirty();
+                        CityRecruitmentCommands.welcome(player,city);
                         CityGazette.get(player.server).publish(CityGazette.Kind.JOINED, city.getId(), player.getUUID(),
                                 com.example.examplemod.auth.PlayerNames.name(player), city.getName(), System.currentTimeMillis());
 

@@ -2,7 +2,6 @@ package dev.createserver.bot;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +11,6 @@ import java.util.UUID;
 import java.util.Map.Entry;
 import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ObjectNode;
 
 public final class BotHandler {
    private final String botUsername;
@@ -62,6 +60,7 @@ public final class BotHandler {
    private static final Map<String, String> SHORTCUTS = Map.of(
       "play", "launcher", "profile", "account", "cities", "cities", "server", "server", "devices", "devices", "notifications", "preferences"
    );
+   private static final Pattern REGISTRATION_CODE = Pattern.compile("(?i)[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}-?[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}");
 
    public BotHandler(String username, String launcherUrl, BackendClient backend, TelegramClient telegram) {
       this(username, launcherUrl, backend, telegram, Set.of());
@@ -100,6 +99,12 @@ public final class BotHandler {
       this.support.deliver();
    }
 
+   void leaveInput(long userId) {
+      this.broadcasts.leave(userId);
+      this.support.leave(userId);
+      CommunityBot.leave(userId);
+   }
+
    public void handle(JsonNode update) throws IOException, InterruptedException {
       boolean callback = update.has("callback_query");
       JsonNode event = callback ? update.path("callback_query") : update.path("message");
@@ -112,16 +117,12 @@ public final class BotHandler {
          && userId > 0L
          && chatId == userId
          && !message.has("forward_origin")) {
-         if (!callback && message.isObject()) {
-            String command = BotControls.command(message.path("text").asText());
-            if (command != null) {
-               ((ObjectNode)message).put("text", command);
-            }
-         }
-
-         if (callback && event.path("data").asText().startsWith("community:")) {
-            this.broadcasts.leave(userId);
-            this.support.leave(userId);
+         String text = callback ? "" : message.path("text").asText("").strip();
+         String shortcutCommand = BotControls.command(text);
+         if (shortcutCommand != null) text = shortcutCommand;
+         // Clear all recipients before any composer can consume a navigation command or code.
+         if (callback || text.startsWith("/") || REGISTRATION_CODE.matcher(text).matches()) {
+            this.leaveInput(userId);
          }
 
          if (!CommunityBot.handle(update, userId, this.backend, this.telegram)) {
@@ -130,7 +131,6 @@ public final class BotHandler {
                long messageId = message.path("message_id").asLong();
                if (BotSupportPanel.handles(data)) {
                   this.telegram.answer(event.path("id").asText());
-                  this.broadcasts.leave(userId);
                   if (messageId > 0L) {
                      BotPage page;
                      try {
@@ -158,10 +158,14 @@ public final class BotHandler {
                         );
                      }
 
-                     this.renderConfirmation(chatId, messageId, page);
+                     try {
+                        this.renderConfirmation(chatId, messageId, page);
+                     } catch (IOException | InterruptedException failure) {
+                        this.support.leave(userId);
+                        throw failure;
+                     }
                   }
                } else {
-                  this.support.leave(userId);
                   if (data.startsWith("broadcast:")) {
                      this.telegram.answer(event.path("id").asText(), this.broadcasts.admin(userId) ? "" : "Нет доступа.");
                      if (this.broadcasts.admin(userId) && messageId > 0L) {
@@ -175,10 +179,14 @@ public final class BotHandler {
                            );
                         }
 
-                        this.renderConfirmation(chatId, messageId, page);
+                        try {
+                           this.renderConfirmation(chatId, messageId, page);
+                        } catch (IOException | InterruptedException failure) {
+                           this.broadcasts.leave(userId);
+                           throw failure;
+                        }
                      }
                   } else {
-                     this.broadcasts.leave(userId);
                      if (data.startsWith("admin:")) {
                         this.telegram.answer(event.path("id").asText(), this.reports.admin(userId) ? "" : "Нет доступа.");
                         if (this.reports.admin(userId) && messageId > 0L) {
@@ -213,20 +221,21 @@ public final class BotHandler {
                            try {
                               if (data.startsWith("drop:")) {
                                  JsonNode rows = this.backend.deviceRequest("/api/internal/devices/telegram/" + userId, null);
-                                 boolean owned = false;
-
+                                 String label = null;
                                  for (JsonNode row : rows) {
                                     if (row.path("deviceId").asText().equals(id)) {
-                                       owned = true;
+                                       label = row.path("label").asText("").strip();
+                                       break;
                                     }
                                  }
 
-                                 if (!owned) {
+                                 if (label == null || label.isEmpty() || label.length() > 64 || label.codePoints().anyMatch(Character::isISOControl)) {
                                     throw new IOException("Device unavailable");
                                  }
 
                                  pagex = new BotPage(
-                                    "\ud83d\udcbb Отозвать доступ?\n\nНа этом устройстве потребуется снова войти с паролем и подтвердить вход через Telegram.\n\nОтзывайте доступ, если устройство больше не ваше или вы им не пользуетесь.",
+                                    "💻 Отозвать доступ?\n\nУстройство: " + label
+                                       + "\n\nПри следующем входе на этом устройстве понадобятся пароль и подтверждение через Telegram.",
                                     List.of(
                                        List.of(Map.of("text", "Отозвать устройство", "callback_data", "revoke:" + id)),
                                        List.of(BotPage.button("Отмена", "devices"))
@@ -264,11 +273,12 @@ public final class BotHandler {
                         String username = sender.path("username").isTextual() ? sender.path("username").asText() : null;
 
                         String reply;
+                        int status;
                         try {
-                           int status = this.backend.accept(data.substring(7), userId, username);
+                           status = this.backend.accept(data.substring(7), userId, username);
                            checkService(status);
                            reply = status == 200
-                              ? "✅ Аккаунт подтверждён\n\nВернитесь в окно регистрации на сайте или в лаунчере. Если лаунчер ещё не установлен, скачайте его с сайта. Затем войдите в аккаунт и нажмите «Играть»."
+                              ? "✅ Аккаунт подтверждён\n\nВернитесь в окно регистрации на сайте или в лаунчере. Затем войдите в лаунчер и нажмите «Играть»."
                               : (
                                  status == 409
                                     ? "\ud83d\udd11 Подтверждение недоступно\n\nTelegram уже может быть привязан. Проверьте состояние регистрации на сайте или в лаунчере. Если аккаунт готов, переходите ко входу."
@@ -277,7 +287,9 @@ public final class BotHandler {
                         } catch (IOException var23) {
                            reply = "Подтверждение сейчас недоступно. Проверьте состояние регистрации на сайте или в лаунчере и при необходимости повторите попытку.";
                            this.renderConfirmation(
-                              chatId, messageId, new BotPage(reply, List.of(List.of(Map.of("text", "Повторить подтверждение", "callback_data", data))))
+                              chatId, messageId, new BotPage(reply, List.of(
+                                 List.of(Map.of("text", "Повторить подтверждение", "callback_data", data)),
+                                 List.of(BotPage.button("← Главное меню", "home"))))
                            );
                            return;
                         }
@@ -285,7 +297,9 @@ public final class BotHandler {
                         this.renderConfirmation(
                            chatId,
                            messageId,
-                           new BotPage(reply, List.of(List.of(BotPage.button("← Главное меню", "home"), BotPage.support("login"))))
+                           new BotPage(reply, List.of(
+                              List.of(status == 200 ? BotPage.button("📥 Скачать лаунчер", "launcher") : BotPage.button("🔑 Помощь с кодом", "help_code")),
+                              List.of(BotPage.button("← Главное меню", "home"))))
                         );
                      } else {
                         String action = data.startsWith("menu:v1:") ? data.substring(8) : "";
@@ -306,7 +320,8 @@ public final class BotHandler {
                            if (messageId > 0L) {
                               Long current = this.menus.get(chatId);
                               if (current != null && current != messageId) {
-                                 action = "home";
+                                 // Server availability notices have their own message, separate from the current menu.
+                                 if (!action.equals("server")) action = "home";
                               } else {
                                  this.menus.put(chatId, messageId);
                               }
@@ -320,12 +335,6 @@ public final class BotHandler {
             } else {
                if (message.path("message_id").asLong() > 0L) {
                   this.freshMenus.put(chatId, true);
-               }
-
-               String text = message.path("text").asText().trim();
-               if (text.startsWith("/") || text.matches("(?i)[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}-?[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}")) {
-                  this.broadcasts.leave(userId);
-                  this.support.leave(userId);
                }
 
                try {
@@ -363,7 +372,6 @@ public final class BotHandler {
                }
 
                if (text.matches("(?i)/cancel(?:@" + Pattern.quote(this.botUsername) + ")?")) {
-                  this.broadcasts.leave(userId);
                   this.show(chatId, "home", "Ввод отменён. Выберите раздел меню.");
                } else if (text.matches("(?i)/support(?:@" + Pattern.quote(this.botUsername) + ")?")) {
                   try {
@@ -397,9 +405,16 @@ public final class BotHandler {
                         if (text.matches(command)) {
                            this.show(chatId, "code", null);
                         } else {
-                           if (text.matches(command + "\\s+.*")) {
+                           if (text.matches(command + "\\s+(?s:.*)")) {
                               code = text.split("\\s+", 2)[1].trim();
-                           } else if (text.matches("(?i)[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}-?[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}")) {
+                              if (!REGISTRATION_CODE.matcher(code).matches()) {
+                                 this.showPage(chatId, new BotPage(
+                                    "🔑 Проверьте код\n\nНужны 10 букв и цифр с сайта или из лаунчера. Можно с дефисом посередине или без него. Отправьте только код, без пароля.",
+                                    List.of(List.of(BotPage.button("Код или QR не работает", "help_code")),
+                                       List.of(BotPage.button("← Главное меню", "home")))));
+                                 return;
+                              }
+                           } else if (REGISTRATION_CODE.matcher(text).matches()) {
                               code = text;
                            }
 
@@ -412,7 +427,7 @@ public final class BotHandler {
                                  this.show(
                                     chatId,
                                     "home",
-                                    start.isPresent() ? null : "Не понял сообщение. Выберите кнопку ниже. Для кода регистрации используйте /code."
+                                    start.isPresent() ? null : "Не понял сообщение. Выберите раздел ниже или откройте /help."
                                  );
                               }
                            } else {
@@ -519,29 +534,20 @@ public final class BotHandler {
          BackendClient.Account account;
          try {
             account = this.backend.account(chatId);
-         } catch (IOException var17) {
-            if (!action.startsWith("help") && !action.startsWith("launcher") && !action.equals("code")) {
-               this.showPage(
-                  chatId,
-                  new BotPage(
-                     "RE:CREATED\n\nНе удалось загрузить аккаунт. Попробуйте ещё раз — помощь, скачивание и статус сервера доступны и сейчас.",
-                     List.of(
-                        List.of(BotPage.button("↻ Повторить", "home")),
-                        List.of(BotPage.button("\ud83c\udfae Начать играть", "launcher"), BotPage.button("\ud83c\udf0d Сервер", "server")),
-                        List.of(BotPage.button("❓ Помощь", "help"))
-                     )
-                  )
-               );
-            } else {
-               this.showPage(chatId, BotPage.render(action, null, this.launcherUrl, this.macLauncherUrl));
-            }
-
+         } catch (IOException unavailable) {
+            String title = notice == null ? "RE:CREATED" : notice;
+            this.showPage(chatId, new BotPage(
+               title + "\n\nНе удалось загрузить аккаунт. Попробуйте ещё раз или откройте помощь.",
+               List.of(
+                  List.of(BotPage.button("↻ Повторить", "home")),
+                  List.of(BotPage.button("📥 Скачать лаунчер", "launcher"), BotPage.button("🌍 Сервер", "server")),
+                  List.of(BotPage.button("❓ Помощь", "help"))
+               )
+            ));
             return;
          }
 
-         BotPage page = BotPage.render(action, account, this.launcherUrl, this.macLauncherUrl);
-         boolean home = action.equals("home") || (PlayerPanel.handles(action) || action.equals("devices")) && (account == null || !account.active());
-         if (home) {
+         if (action.equals("home") || account == null || !account.active()) {
             String summary;
             try {
                summary = ServerPanel.summary(this.backend);
@@ -549,15 +555,14 @@ public final class BotHandler {
                summary = "⚪ Статус сервера временно недоступен";
             }
 
-            ArrayList<List<Map<String, String>>> keys = new ArrayList<>(page.keyboard());
-            if (this.reports.admin(chatId)) {
-               keys.add(List.of(Map.of("text", "\ud83d\udee0 Администрирование", "callback_data", "admin:home")));
-            }
-
-            page = new BotPage(page.text() + "\n\n" + summary, keys);
+            String welcome = BotPage.render("home", account, this.launcherUrl, this.macLauncherUrl).text();
+            String text = (notice == null ? "" : notice + "\n\n") + welcome + "\n\n" + summary;
+            this.showPage(chatId, new BotPage(text, List.of()), BotControls.keyboard(account, this.reports.admin(chatId)));
+            return;
          }
 
-         if (PlayerPanel.handles(action) && account != null && account.active()) {
+         BotPage page;
+         if (PlayerPanel.handles(action)) {
             try {
                page = PlayerPanel.page(this.backend, chatId, action, appUrl);
             } catch (IOException var19) {
@@ -571,15 +576,7 @@ public final class BotHandler {
                   )
                );
             }
-         }
-
-         if (action.equals("preferences") && account != null && account.active()) {
-            var keys = new ArrayList<>(page.keyboard());
-            keys.add(0,List.of(Map.of("text","🔔 Уведомление о запуске сервера","callback_data","support:availability")));
-            page = new BotPage(page.text(),keys);
-         }
-
-         if (action.equals("devices") && account != null && account.active()) {
+         } else if (action.equals("devices")) {
             try {
                JsonNode rows = this.backend.deviceRequest("/api/internal/devices/telegram/" + chatId, null);
                if (!rows.isArray() || rows.size() > 20) {
@@ -614,17 +611,10 @@ public final class BotHandler {
             } catch (IllegalArgumentException | IOException var18) {
                page = BotPage.notice("Список устройств временно недоступен. Попробуйте позже.");
             }
-         }
-
-         if (notice != null) {
-            page = new BotPage(notice + "\n\n" + page.text(), page.keyboard(), page.app());
-         }
-
-         if (home) {
-            this.showPage(chatId, page, BotControls.keyboard(account != null && account.active(), this.reports.admin(chatId), appUrl != null));
          } else {
-            this.showPage(chatId, page);
+            throw new IllegalArgumentException("Unknown account page");
          }
+         this.showPage(chatId, page);
       }
    }
 
@@ -638,7 +628,6 @@ public final class BotHandler {
 
    private void showPage(long chatId, BotPage page, List<List<String>> controls) throws IOException, InterruptedException {
       Long id = this.menus.get(chatId);
-      if (controls != null) page = new BotPage(page.text(), List.of());
       boolean controlsChanged = controls != null && !controls.equals(this.shownControls.get(chatId));
       if (id == null || this.freshMenus.containsKey(chatId) || controlsChanged || !this.telegram.editPage(chatId, id, page)) {
          long next = controls == null ? this.telegram.sendPage(chatId, page) : this.telegram.sendPageWithKeyboard(chatId, page, controls);

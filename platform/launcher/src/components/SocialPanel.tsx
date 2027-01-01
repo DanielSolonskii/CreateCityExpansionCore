@@ -76,8 +76,8 @@ export function useSocial(owner: string) {
       setView(prev => prev?.owner === owner ? { ...prev, pending: true, result: null } : prev);
     } catch (e) {
       if (started !== session.current) return;
-      setError(String(e) === "STALE" ? "Список изменился. Повторите действие." :
-        String(e) === "BUSY" ? "Подождите пару секунд." : "Не удалось отправить действие.");
+      setError(String(e) === "STALE" ? "Список изменился. Попробуйте ещё раз." :
+        String(e) === "BUSY" ? "Подождите пару секунд." : "Не удалось сохранить изменения. Попробуйте снова.");
     } finally {
       if (started === session.current) {
         setSending(false);
@@ -85,12 +85,12 @@ export function useSocial(owner: string) {
       }
     }
   }
-  const status = error || (busy ? "Синхронизация…" : current?.result === "timeout" ?
-    "Сервер не подтвердил действие. Проверьте список." : current?.result === "full" ?
-    "Достигнут лимит контактов." : current?.result && current.result !== "ok" ?
-    "Действие недоступно. Список обновлён." : !owner ? "Профиль игрока пока недоступен." :
+  const status = error || (busy ? "Обновляем список…" : current?.result === "timeout" ?
+    "Проверьте, появились ли изменения в списке, прежде чем повторить попытку." : current?.result === "full" ?
+    "Список контактов заполнен." : current?.result && current.result !== "ok" ?
+    "Не удалось сохранить изменения. Проверьте обновлённый список." : !owner ? "Профиль игрока пока недоступен." :
     unavailable ? "Не удалось получить список друзей. Повторим попытку автоматически." :
-    !snapshot ? "Получаем данные с сервера…" : "");
+    !snapshot ? "Загружаем друзей и уведомления…" : "");
   return { owner, snapshot, reports: current?.reports ?? [], act, busy, status,
     unread: snapshot?.events.filter(e => !e.read).length ?? 0 };
 }

@@ -5,11 +5,11 @@ import type { ServerProfile } from "../services/profileGateway";
 
 const errors: Record<string, string> = {
   INVALID_DEVICE: "Войдите в аккаунт заново.",
-  INVALID_NICKNAME: "Используйте от 3 до 16 латинских букв, цифр или знаков подчёркивания. Служебные ники зарезервированы.",
+  INVALID_NICKNAME: "Этот ник не подходит. Попробуйте другой из 3–16 латинских букв, цифр или знаков подчёркивания.",
   NAME_TAKEN: "Этот ник уже занят.",
   NO_CHARACTER: "Сначала войдите на игровой сервер.",
-  RENAME_COOLDOWN: "Срок следующей смены ещё не наступил. Обновите профиль.",
-  INVALID_PASSWORD: "Нужно не меньше 12 символов и не больше 72 байт в UTF-8.",
+  RENAME_COOLDOWN: "Ник можно менять раз в месяц. Обновите профиль, чтобы узнать дату.",
+  INVALID_PASSWORD: "Придумайте пароль от 12 символов. Если пароль длинный, попробуйте его сократить.",
   INCORRECT_PASSWORD: "Текущий пароль указан неверно.",
   PASSWORD_UNCHANGED: "Новый пароль должен отличаться от текущего.",
   RATE_LIMITED: "Слишком много попыток. Повторите через пять минут.",
@@ -55,7 +55,8 @@ export function AccountChanges({ owner, player, onRefresh }: {
     } else {
       if (replacement !== fields.get("confirm")) return setError("Новые пароли не совпадают.");
       if (replacement === current) return setError(errors.PASSWORD_UNCHANGED);
-      if ([...replacement].length < 12 || new TextEncoder().encode(replacement).length > 72) return setError(errors.INVALID_PASSWORD);
+      if ([...replacement].length < 12) return setError("В новом пароле должно быть не меньше 12 символов.");
+      if (new TextEncoder().encode(replacement).length > 72) return setError("Пароль слишком длинный. Сократите его и попробуйте снова.");
     }
     setError("");
     setBusy(true);
@@ -100,7 +101,7 @@ export function AccountChanges({ owner, player, onRefresh }: {
         <label>Текущий пароль<input name="current" type="password" autoFocus autoComplete="current-password" required/></label>
         <label>Новый пароль<input name="replacement" type="password" autoComplete="new-password" required/></label>
         <label>Повторите новый пароль<input name="confirm" type="password" autoComplete="new-password" required/></label>
-        <small>Минимум 12 символов, до 72 байт в UTF-8.</small>
+        <small>Минимум 12 символов.</small>
       </>}
       {error && <p role="alert">{error}</p>}
       <button type="submit" disabled={busy || (mode === "nickname" && waiting)}>{busy ? "Сохраняем…" : mode === "nickname" ? "Сохранить ник" : "Сохранить пароль"}</button>

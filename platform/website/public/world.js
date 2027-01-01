@@ -28,7 +28,8 @@ slots.forEach((slot, index) => {
 
 const root = document.getElementById('recreated-opening');
 const canvas = root.querySelector('.panorama canvas');
-const ctx = canvas.getContext('2d');
+let ctx;
+try { ctx = canvas.getContext('2d'); } catch { /* The static panorama is still usable. */ }
 const nightView = root.querySelector('.moonrise');
 const light = root.querySelector('.light-switch');
 const motion = root.querySelector('.motion-switch');
@@ -106,6 +107,7 @@ function glow(x, y, radius, color) {
 }
 
 function paint(t) {
+  if (!ctx) return;
   const night = root.classList.contains('night');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   smoke(1283, 323, t, 24, night);
@@ -157,7 +159,7 @@ function refreshMotion() {
   cancelAnimationFrame(frame);
   motion.setAttribute('aria-pressed', String(moving));
   motion.title = moving ? 'Остановить анимацию' : 'Включить анимацию';
-  if (visible && moving && !document.hidden) {
+  if (ctx && visible && moving && !document.hidden && !document.querySelector('dialog[open]')) {
     previous = performance.now();
     frame = requestAnimationFrame(tick);
   }
@@ -186,12 +188,19 @@ reducedMotion.addEventListener('change', () => {
   refreshMotion();
 });
 document.addEventListener('visibilitychange', refreshMotion);
+// The registration and download dialogs cover the scene. Resume only if the
+// player still wants motion and the panorama is in view.
+const modalChanges = new MutationObserver(refreshMotion);
+for (const dialog of document.querySelectorAll('dialog')) {
+  modalChanges.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+}
 if ('IntersectionObserver' in window) {
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     refreshMotion();
   }).observe(canvas);
 }
-light.hidden = motion.hidden = false;
+light.hidden = false;
+motion.hidden = !ctx;
 paint(elapsed);
 refreshMotion();

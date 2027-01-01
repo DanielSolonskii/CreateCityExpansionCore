@@ -22,15 +22,16 @@ public final class CcecReportCommands {
     @SubscribeEvent public static void commands(RegisterCommandsEvent event){
         event.getDispatcher().register(Commands.literal("report").executes(ctx ->
             ReportForm.open(ctx.getSource().getPlayerOrException()))
-            .then(Commands.argument("text",StringArgumentType.greedyString()).executes(ctx ->
-                submit(ctx.getSource().getPlayerOrException(), null, StringArgumentType.getString(ctx,"text").strip()))));
+            .then(Commands.argument("text", StringArgumentType.greedyString()).executes(ctx ->
+                submit(ctx.getSource().getPlayerOrException(), ReportForm.Kind.OTHER,
+                        StringArgumentType.getString(ctx, "text").strip()))));
     }
 
     static int submit(net.minecraft.server.level.ServerPlayer player, ReportForm.Kind kind, String description) {
-            if(player instanceof FakePlayer || !(kind == null ? ReportLimits.valid(description) : kind.valid(description))){
+            if(player instanceof FakePlayer || kind == null || !kind.valid(description)){
                 player.sendSystemMessage(Component.literal("Проверьте длину и символы описания."));return 0;
             }
-            String text = kind == null ? description : kind.prefix() + description;
+            String text = kind.prefix() + description;
             GameBackendClient backend;
             try {backend=new GameBackendClient(AuthenticationServerConfig.BACKEND.get(),System.getenv("CCEC_BACKEND_SECRET"));}
             catch(RuntimeException missing){player.sendSystemMessage(Component.literal("Репорты сейчас недоступны. Попробуйте позже."));return 0;}

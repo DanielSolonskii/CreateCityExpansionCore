@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111419">
+  <title>Путеводитель по серверу · RE:CREATED</title>
+  <meta name="description" content="Как освоиться в Моржеграде, вступить в город, собрать пилон, найти работу и доехать до станции. Клавиши, рецепты и первые шаги на сервере RE:CREATED.">
+  <link rel="canonical" href="https://recreated.ru/guide.html">
+  <meta property="og:title" content="Путеводитель по Моржеграду · RE:CREATED">
+  <meta property="og:description" content="Как собрать пилон, вступить в город, найти работу и добраться до станции.">
+  <meta property="og:image" content="https://recreated.ru/assets/post-build.png">
+  <link rel="icon" href="/assets/walrus.png" type="image/png">
+  <link rel="stylesheet" href="valley.css">
+  <link rel="stylesheet" href="portal.css?v=2">
+  <script type="module" src="portal.js?v=3"></script>
+  <link rel="stylesheet" href="guide.css?v=1">
+  <script type="module" src="guide.js?v=1"></script>
+</head>
+<body>
+  <header data-portal><a href="/">RE:CREATED</a></header>
+  <main class="wrap guide" id="main">
+    <div class="guide-cover">
+      <img src="assets/route-city.png" class="guide-landscape" alt="" fetchpriority="high">
+      <div class="guide-cover-text">
+        <p class="guide-kicker">
+          <svg viewBox="0 0 20 18" aria-hidden="true"><path d="M1 1h7v1h4V1h7v13h-7v2H8v-2H1zm2 2v9h5v1h1V4H8V3zm8 1v9h1v-1h5V3h-5v1z"/></svg>
+          Игрокам
+        </p>
+        <h1>Путеводитель</h1>
+        <p>От первой прогулки по Моржеграду до своего города.</p>
+        <form class="guide-search" role="search" aria-label="Поиск по путеводителю" hidden>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
+          <input type="search" id="guide-search" placeholder="Как сделать пилон?" autocomplete="off" aria-label="Найти ответ в путеводителе" maxlength="100">
+          <button type="button" class="guide-clear" aria-label="Очистить поиск" hidden>×</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="guide-body">
+      <nav class="guide-nav" aria-label="Разделы путеводителя">
+        <p class="guide-label">Разделы</p>
+        <a href="#start" aria-current="location">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 1h2v1h10v2h-2v2h-2v1h2v2h2v2H5v6H3z"/></svg>Первые шаги
+        </a>
+        <a href="#cities">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path fill-rule="evenodd" d="M1 3h3v2h2V3h2v5h2V3h2v2h2V3h3v13h-6v-5H7v5H1zm2 5v2h2V8zm10 0v2h2V8z"/></svg>Жизнь в городе
+        </a>
+        <a href="#founding">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 1h6v2h2v2h2V4h2v2h1v3h-2v2h-2V9h-2V7H9V5H7V3H4zM8 7h2v2H9v2H7v2H5v2H3v2H1v-4h2v-2h2V9h2V7z"/></svg>Свой город
+        </a>
+        <a href="#travel">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path fill-rule="evenodd" d="M5 1h8v1h2v11h-2v2h2v2h-3v-2H6v2H3v-2h2v-2H3V2h2zm0 3v4h8V4zm0 6v2h2v-2zm6 0v2h2v-2z"/></svg>Карта и поездки
+        </a>
+        <a href="#projects">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path fill-rule="evenodd" d="M6 1h6v3h5v5h-6V8H7v1H1V4h5zm2 2v1h2V3zM1 11h6v1h4v-1h6v5H1z"/></svg>Работа и стройки
+        </a>
+        <a href="#community">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M1 3h12v8H7v2H5v2H3v-4H1zm14 3h2v9h-1v2h-2v-2h-2v-2h3z"/></svg>Команда и друзья
+        </a>
+        <a href="#controls">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path fill-rule="evenodd" d="M0 4h18v11H0zm2 2v2h2V6zm4 0v2h2V6zm4 0v2h2V6zm4 0v2h2V6zM4 11v2h10v-2z"/></svg>Клавиши и команды
+        </a>
+      </nav>
+
+      <aside class="guide-list" aria-labelledby="guide-list-title" hidden>
+        <div class="guide-list-head">
+          <h2 id="guide-list-title"><button type="button" class="guide-fold" aria-controls="guide-tasks" aria-expanded="true">Первый день</button></h2>
+          <output aria-live="polite" id="guide-count">0 из 4</output>
+        </div>
+        <progress value="0" max="4" aria-label="Выполнено шагов"></progress>
+        <div id="guide-tasks">
+          <label><input type="checkbox" value="login">Зайти на сервер</label>
+          <label><input type="checkbox" value="journal">Открыть журнал мест</label>
+          <label><input type="checkbox" value="map">Найти город на карте</label>
+          <label><input type="checkbox" value="plan">Выбрать первое дело</label>
+          <p id="guide-memory">Отмечай сделанное. Галочки сохраняются в этом браузере.</p>
+          <button type="button" class="guide-reset" hidden>Снять все отметки</button>
+        </div>
+      </aside>
+
+      <div class="guide-contents">
+        <div class="guide-results" hidden>
+          <p role="status" aria-live="polite"></p>
+          <button type="button">Показать всё</button>
+        </div>
+        <section id="start" aria-labelledby="guide-start">
+          <h2 id="guide-start">Первые шаги</h2>
+          <details open id="login" data-terms="скачать установка регистрация аккаунт войти начать играть запуск лаунчер подключение windows mac">
+            <summary>Как зайти на сервер?</summary>
+            <ol>
+              <li><a href="/#launcher">Скачай лаунчер</a> для своего компьютера.</li>
+              <li>Войди в аккаунт или создай его в лаунчере. Если уже зарегистрировался на сайте, используй тот же аккаунт.</li>
+              <li>Нажми «Играть» и дождись установки сборки. В главном меню игры выбери «Зайти на сервер».</li>
+            </ol>
+            <p>В игре нажми <kbd>F8</kbd>. В «Первых шагах» есть план, рецепт пилона и подсказки по выбору земли.</p>
+          </details>
+          <details id="journal" data-terms="первый день спавн старт новичку экскурсия прогулка точки поставить метку метка куда идти путь моржеград F9 журнал мест стрелка">
+            <summary>Что посмотреть в Моржеграде?</summary>
+            <p>Нажми <kbd>F9</kbd>, выбери точку в журнале «Места Моржеграда» и нажми «Идти к месту». Следуй за стрелкой. Когда подойдёшь к метке, журнал запомнит визит.</p>
+            <p>Если есть экскурсия, на вкладке «Пути» выбери «Начать путь». Если список пуст, открой «Первые шаги и рецепт пилона» или <a href="#cities">найди город</a>, которому нужны помощники.</p>
+          </details>
+          <details id="goal" data-terms="чем заняться выбрать цель завод приключение играть начать">
+            <summary>С чего начать, если я пришёл один?</summary>
+            <p>Выбери одно дело на вечер. Можно <a href="#train">доехать до соседней станции</a>, <a href="#delivery">отвезти рельсы на стройку</a> или <a href="#team">найти напарника</a> для общей мастерской. Для совместной стройки сначала договорись с жителями о месте.</p>
+            <p><a href="/#trip">Выбрать цель на вечер ↗</a></p>
+          </details>
+        </section>
+
+        <section id="cities" aria-labelledby="guide-cities">
+          <h2 id="guide-cities">Жизнь в городе</h2>
+          <details id="join" data-terms="вступить вступление готовый город заявка заявку подать откликнуться жители переехать статус /cities">
+            <summary>Как вступить в город?</summary>
+            <p>Вступить можно без своего пилона. Посмотри, <a href="/#cities">какие города зовут игроков</a>. У каждого объявления есть тема, например строительство квартала или железной дороги.</p>
+            <ol>
+              <li>В игре нажми <kbd>O</kbd> → «Мой город» → «Города приглашают». Можно также ввести <code>/cities</code>.</li>
+              <li>Открой приглашение, нажми «Откликнуться» и прочитай текст. Чтобы подтвердить, выбери «Отправить заявку».</li>
+              <li>Проверь статус в разделе «Города» лаунчера. Когда придёт личное приглашение, открой <kbd>O</kbd> → «Мой город» → «Открыть приглашения» и нажми «Принять».</li>
+            </ol>
+            <p>Хочешь рассказать, в чём ты хорош? Сразу подай заявку из лаунчера, там можно добавить своё сообщение.</p>
+          </details>
+          <details id="invite" data-terms="приглашение приглашения набор позвать пригласить игрока друга друзей строитель глава заместитель /cities">
+            <summary>Как позвать игроков в свой город?</summary>
+            <p>Глава, заместитель или строитель может ввести <code>/cities</code> и нажать «Пригласить в свой город». Выбери тему и подтверди публикацию. Набор идёт семь дней. Его можно продлить или закрыть раньше.</p>
+            <p>Для личного приглашения выбери «Пригласить по нику» и допиши ник игрока. Например, <code>/cities invite Alex</code>. Игрок сам решит, вступать ли в город. Строитель может отозвать свои приглашения через «Отправленные приглашения».</p>
+          </details>
+          <details id="postcard" data-terms="где получить найти открытка открытку поделиться приветствие вступление вступил права житель">
+            <summary>Что я получу после вступления?</summary>
+            <p>Ты станешь жителем. В приветствии нажми «Открыть открытку». Если чат уже ушёл вверх, ищи её в разделе «Города» лаунчера.</p>
+            <p>Перед первой стройкой спроси у главы, какой участок свободен и какие права тебе нужны. Проверь границы на месте клавишей <kbd>G</kbd>.</p>
+          </details>
+        </section>
+
+        <section id="founding" aria-labelledby="guide-founding">
+          <h2 id="guide-founding">Свой город</h2>
+          <details id="recipe" data-terms="пилон пилона скрафтить сделать крафт ресурсы рецепт железо листы материалы редстоун кварц создать основать город">
+            <summary>Как сделать городской пилон?</summary>
+            <p>Для одного пилона нужны 6 железных слитков, 10 порций редстоуновой пыли и 1 незерский кварц. Для пресса нужны отдельные материалы.</p>
+            <ol>
+              <li>Преврати слитки в 6 листов под <a href="#press">механическим прессом</a>.</li>
+              <li>На верстаке окружи кварц 8 порциями пыли. Получится розовый кварц. Оставь его без полировки.</li>
+              <li>Разложи листы, оставшуюся пыль и розовый кварц на верстаке по схеме.</li>
+            </ol>
+            <figure class="guide-recipe">
+              <div aria-hidden="true" class="guide-grid">
+                <i class="iron"></i><i class="dust"></i><i class="iron"></i>
+                <i class="iron"></i><i class="quartz"></i><i class="iron"></i>
+                <i class="iron"></i><i class="dust"></i><i class="iron"></i>
+              </div>
+              <figcaption>
+                <strong>Верстак 3 × 3</strong>
+                <span><i class="iron"></i>По бокам — железные листы</span>
+                <span><i class="dust"></i>Сверху и снизу — пыль</span>
+                <span><i class="quartz"></i>В центре — розовый кварц</span>
+              </figcaption>
+            </figure>
+          </details>
+          <details id="press" data-terms="механический пресс сборка create водяное колесо листы андезитовый корпус">
+            <summary>Где взять пресс для железных листов?</summary>
+            <p>Открой <kbd>F8</kbd> → «Ресурсы» → «Сборка пресса». На верстаке положи в один столбец сверху вниз вал, андезитовый корпус и железный блок.</p>
+            <p>Поставь водяное колесо в поток воды и соедини его ось с валом пресса. Оставь один блок воздуха между прессом и полом. Брось туда слитки и дождись удара.</p>
+          </details>
+          <details id="land" data-terms="границы земля занята свой город города создать основать территория название пилон поставить участок 50x50 G">
+            <summary>Как выбрать землю и основать город?</summary>
+            <p>Нажми <kbd>M</kbd> и найди место за пределами городов, владений и земель государств. На месте включи границы клавишей <kbd>G</kbd>. Во вкладке «Земля» по <kbd>F8</kbd> видны координаты текущей клетки.</p>
+            <p>Поставь пилон и нажми по нему правой кнопкой мыши. Проверь контур, введи название от 1 до 32 символов и нажми «Основать город».</p>
+            <p>Первая клетка занимает 50 × 50 блоков. Если земля занята, перейди за границу клетки. Перестановка пилона в пределах той же клетки не поможет.</p>
+          </details>
+        </section>
+
+        <section id="travel" aria-labelledby="guide-travel">
+          <h2 id="guide-travel">Карта и поездки</h2>
+          <details id="train" data-terms="найти поезд поезда вокзал станция станции платформа железная дорога маршрут транспорт пересадка карта поездка доехать до добраться M">
+            <summary>Как найти платформу и сесть на поезд?</summary>
+            <p>Открой карту клавишей <kbd>M</kbd>. Найди вокзал и нажми «Построить маршрут», чтобы дойти до входа. Если знаешь путь отправления, открой нужную платформу и нажми «К платформе». Стрелка приведёт к месту посадки.</p>
+            <p>Сравни «Пешком», «Пешком и поездом» и «Меньше пересадок». Проверь время до посадки и длину пеших участков. Выбери «Начать движение».</p>
+            <p><a href="/atlas.html">Посмотреть атлас на сайте ↗</a></p>
+          </details>
+          <details id="reroute" data-terms="заблудился станция путь пропустил остановка как вернуться пересадка маршрут миникарта">
+            <summary>Что делать, если я проехал остановку?</summary>
+            <p>Открой карту <kbd>M</kbd> и нажми «Пересчитать маршрут». Сравни новый путь с пешим. Иногда быстрее пройти последние кварталы, чем ждать обратный поезд.</p>
+          </details>
+        </section>
+
+        <section id="projects" aria-labelledby="guide-projects">
+          <h2 id="guide-projects">Работа и стройки</h2>
+          <details id="delivery" data-terms="оплата заработать деньги CR ср заказ рельсы биржа материалы поставка зарплата доставка работа найти работу">
+            <summary>Как заработать на поставке материалов?</summary>
+            <p>На бирже строек открой «Материалы». Сверь предмет, остаток заказа и ставку в CR за штуку. Нажми «На карту», дойди до таблички стройки и выбери «Сдать». Сдавать можно частями. Деньги за принятую часть поступят сразу.</p>
+            <p>Если везёшь купленные за свой счёт рельсы, сдавай их вручную. Рельсы с ленты склада засчитают как собственную поставку стройки, без оплаты.</p>
+          </details>
+          <details id="contract" data-terms="подряд подряды строить работа найти работу проект заявка помощь задание награда J">
+            <summary>Как взять подряд и получить награду?</summary>
+            <p>В «Подрядах» выбери работу и нажми «Взять». Если действие недоступно, подойди к доске. Подряд собственного проекта взять нельзя.</p>
+            <p>Согласуй доступ на площадку. Рядом с проектом нажми <kbd>J</kbd>, чтобы открыть его карточку. Когда закончишь, сдай работу на проверку у доски. До приёмки награда остаётся в резерве. Статус виден в «Моих работах».</p>
+          </details>
+          <details id="money" data-terms="банк счёт баланс деньги хватает денег CR покупка резерв казна накопления финансы">
+            <summary>Где проверить баланс в CR?</summary>
+            <p>Открой инвентарь и нажми карточку CR. Если её закрывает книга рецептов, нажми <kbd>O</kbd> → «Финансы». Для покупки доступен остаток основного счёта. Накопления, резервы и городская казна учитываются отдельно.</p>
+          </details>
+        </section>
+
+        <section id="community" aria-labelledby="guide-community">
+          <h2 id="guide-community">Команда и друзья</h2>
+          <details id="team" data-terms="друг друзья компанию найти команда команду общение помощь новичкам стена чат играть вместе">
+            <summary>Где найти напарника?</summary>
+            <p>Нажми <kbd>O</kbd> → «Главная» → «Стена» → «Ищу команду». Прочитай объявления или выбери «Новая запись». Расскажи, что уже умеешь и чем хочешь заняться.</p>
+            <p>Например, «Ищу напарника для мастерской у вокзала. Соберу пресс и водяное колесо. Кто поможет построить склад?»</p>
+            <p>Публикации и ответы видны всему серверу. Оставь личные контакты за пределами стены.</p>
+          </details>
+          <details id="friends" data-terms="личные сообщения личка дружба чат добавить друга по нику">
+            <summary>Как написать игроку лично?</summary>
+            <p>Открой <kbd>O</kbd> → «Чаты и друзья». Найди игрока по нику и выбери «Добавить в друзья». После подтверждения заявки можно переписываться в личных сообщениях.</p>
+          </details>
+        </section>
+
+        <section id="controls" aria-labelledby="guide-controls">
+          <h2 id="guide-controls">Клавиши и команды</h2>
+          <div class="guide-keys" data-terms="управление клавиши клавиатура кнопки настройки поменять команды не работают F8 F9 M O G N J /cities /ccec guide">
+            <p>Здесь указаны стандартные клавиши. Если ты менял их, проверь назначения в настройках управления игры.</p>
+            <dl>
+              <div><dt><kbd>F8</kbd></dt><dd><a href="#recipe">Первые шаги и рецепт пилона</a></dd></div>
+              <div><dt><kbd>F9</kbd></dt><dd><a href="#journal">Журнал мест и маршруты</a></dd></div>
+              <div><dt><kbd>O</kbd></dt><dd><a href="#community">Сообщество, города и финансы</a></dd></div>
+              <div><dt><kbd>M</kbd></dt><dd><a href="#travel">Карта мира</a></dd></div>
+              <div><dt><kbd>G</kbd></dt><dd><a href="#land">Границы городов</a></dd></div>
+              <div><dt><kbd>N</kbd></dt><dd>Настройки миникарты</dd></div>
+              <div><dt><kbd>J</kbd></dt><dd><a href="#contract">Карточка проекта рядом</a></dd></div>
+              <div><dt><code>/ccec guide</code></dt><dd>Открыть «Первые шаги» через чат</dd></div>
+              <div><dt><code>/cities</code></dt><dd><a href="#join">Открытые приглашения в города</a></dd></div>
+            </dl>
+          </div>
+        </section>
+        <div class="guide-more">
+          <a href="/rules.html">Правила сервера ↗</a>
+          <a href="/news.html">Новости ↗</a>
+          <a href="#main">Наверх ↑</a>
+        </div>
+      </div>
+    </div>
+  </main>
+  <footer data-portal></footer>
+</body>
+</html>

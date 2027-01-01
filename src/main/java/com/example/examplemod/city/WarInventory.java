@@ -1,5 +1,6 @@
 package com.example.examplemod.city;
 
+import com.example.examplemod.auth.PlayerNames;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -39,6 +40,6 @@ public final class WarInventory {
         WarService.book(dead.getServer()).casualty(dead.getUUID(),killer==null?null:killer.getUUID(),
                 source.getDirectEntity()!=null && "createbigcannons".equals(
                 net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(source.getDirectEntity().getType()).getNamespace()),
-                System.currentTimeMillis(),killer==null?"":killer.getGameProfile().getName());
+                System.currentTimeMillis(),killer==null?"":PlayerNames.name(killer));
     }
 }

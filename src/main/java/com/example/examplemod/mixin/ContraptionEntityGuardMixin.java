@@ -1,12 +1,15 @@
 package com.example.examplemod.mixin;
 
 import com.example.examplemod.territory.CreateAction;
+import com.example.examplemod.territory.ContraptionReturn;
+import com.example.examplemod.territory.MountedCannon;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.simibubi.create.api.behaviour.movement.MovementBehaviour;
 import com.simibubi.create.api.contraption.dispenser.MountedDispenseBehavior;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.ControlledContraptionEntity;
+import com.simibubi.create.content.contraptions.OrientedContraptionEntity;
 import com.simibubi.create.content.contraptions.StructureTransform;
 import com.simibubi.create.content.contraptions.actors.harvester.HarvesterMovementBehaviour;
 import com.simibubi.create.content.contraptions.behaviour.MovementContext;
@@ -57,9 +60,38 @@ public abstract class ContraptionEntityGuardMixin {
             original.call();
             return;
         }
+        var source = CreateAction.origin(level, body);
+        if (entity instanceof MountedCannon mounted && mounted.ccec$mount() != null
+                && entity instanceof OrientedContraptionEntity cannon && !entity.isPassenger()) {
+            // CBC also calls disassemble when the mount chunk is merely unloaded.
+            if (!level.isLoaded(mounted.ccec$mount())) return;
+            // Without a controller CBC skips resetContraptionToOffset. Return the barrel
+            // along its original axis, never through an adjacent plot or a new building.
+            if (level.getBlockEntity(mounted.ccec$mount()) == null) {
+                for (var local : body.getBlocks().keySet()) {
+                    var target = entity.blockPosition().offset(local);
+                    if (!level.hasChunkAt(target) || !level.getBlockState(target).canBeReplaced()
+                            || level.getBlockEntity(target) != null) return;
+                }
+                cannon.startAtInitialYaw();
+                cannon.pitch = cannon.prevPitch = 0;
+            }
+            if (source == null && body instanceof ContraptionReturn saved
+                    && entity.blockPosition().equals(saved.ccec$unclaimedBase())) {
+                source = ContraptionReturn.source(level, body, makeStructureTransform());
+            }
+        }
+        if (source == null && entity instanceof ControlledContraptionEntity controlled
+                && body instanceof ContraptionReturn saved && saved.ccec$unclaimedBase() != null
+                && CreateAction.domain(level, saved.ccec$unclaimedBase()) != null) {
+            float angle = controlled.getAngle(1);
+            controlled.setAngle(0);
+            source = ContraptionReturn.source(level, body, makeStructureTransform());
+            if (source == null) controlled.setAngle(angle);
+        }
         // Stations validate the requesting player and all carriages before splitting the train.
         try (var ignored = body instanceof CarriageContraption && CreateAction.active()
-                ? null : CreateAction.machine(level, CreateAction.origin(level, body))) {
+                ? null : CreateAction.machine(level, source)) {
             if (!CreateAction.fits(level, body, makeStructureTransform())) {
                 // A rotating arm may overhang another plot. Return it to its unrotated
                 // position when safe instead of discarding it or partially placing blocks.

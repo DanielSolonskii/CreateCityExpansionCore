@@ -123,7 +123,7 @@ final class GrowthPanel {
         boolean active=card.getBoolean("active");
         button(g,f,active?Icon.CLOSE:Icon.CHECK,active?"Отменить":"Выбрать",r,end-48,rw/2-2,data.getBoolean("admin") && (active || card.getString("reason").isEmpty()),mx,my);
         button(g,f,Icon.SEARCH,"На карте",r+rw/2+2,end-48,rw/2-2,card.getInt("tier")>0,mx,my);
-        label(g,f,data.getBoolean("owner")?"Сданное сохраняется при отмене":"Завершает основатель",x,end-15,LEFT,MUTED);
+        label(g,f,data.getBoolean("owner")?"Сданное сохраняется при отмене":"Завершает мэр или заместитель",x,end-15,LEFT,MUTED);
         button(g,f,Icon.NEXT,"Повысить уровень",r,end-22,rw,data.getBoolean("owner") && data.getBoolean("ready"),mx,my);
     }
     boolean scroll(CityPylonMenu menu,double x,double delta){

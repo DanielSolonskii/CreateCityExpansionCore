@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111419">
+  <title>Мастерская гербов — RE:CREATED</title>
+  <meta name="description" content="Придумай герб и открытку для своего будущего города в RE:CREATED. Сохрани рисунок и позови друзей выбрать лучший вариант.">
+  <link rel="canonical" href="https://recreated.ru/studio.html">
+  <meta property="og:title" content="Мастерская гербов · RE:CREATED">
+  <meta property="og:description" content="Какой герб повесим над ратушей? Открой эскиз и предложи свой вариант.">
+  <meta property="og:image" content="https://recreated.ru/assets/post-build.png">
+  <link rel="icon" href="/assets/walrus.png" type="image/png">
+  <link rel="stylesheet" href="valley.css">
+  <link rel="stylesheet" href="portal.css?v=2">
+  <link rel="stylesheet" href="studio.css?v=1">
+  <script type="module" src="portal.js?v=3"></script>
+  <script type="module" src="studio.js?v=2"></script>
+</head>
+<body>
+  <header data-portal><a href="/">RE:CREATED</a></header>
+  <main class="wrap studio" id="main">
+    <p class="eyebrow">Городская мастерская</p>
+    <h1>Каким будет герб?</h1>
+    <p class="studio-lead">Придумай символ для своей команды. Отправь друзьям эскиз, чтобы они могли предложить свой вариант.</p>
+    <noscript>Для рисования герба включи JavaScript.</noscript>
+    <div id="studio-loading" role="status">Готовим краски…</div>
+    <button class="text-link" id="studio-retry" hidden>Попробовать ещё раз</button>
+    <div class="studio-grid" hidden>
+      <div class="studio-settings">
+        <label for="place-name">Название города</label>
+        <input id="place-name" type="text" maxlength="28" placeholder="Например, Янтарный" autocomplete="off" spellcheck="false">
+        <fieldset id="crest-kind"><legend>Символ</legend></fieldset>
+        <fieldset id="crest-color"><legend>Цвет <span></span></legend></fieldset>
+        <fieldset id="crest-scene"><legend>Пейзаж</legend></fieldset>
+      </div>
+      <div class="studio-paper">
+        <canvas id="studio-print" width="1440" height="864" role="img" aria-label="Городская открытка с гербом"></canvas>
+        <div class="studio-actions">
+          <button class="action primary" id="get-print">Скачать открытку</button>
+          <button id="get-badge">Только герб ↓</button>
+          <button id="send-badge">Поделиться ↗</button>
+        </div>
+        <p id="studio-notice" role="status"></p>
+        <input id="studio-url" type="text" readonly hidden aria-label="Ссылка на эскиз">
+        <p class="studio-fine">По ссылке будут видны рисунок и название. Эскиз можно менять без регистрации. В игре герб выбирают отдельно.</p>
+      </div>
+    </div>
+    <div class="studio-next">
+      <a href="/guide.html#founding">Как основать город →</a>
+      <a href="/?route=city#trip">Взять билет основателя →</a>
+      <a href="/atlas.html">Найти соседей →</a>
+    </div>
+  </main>
+  <footer data-portal></footer>
+</body>
+</html>

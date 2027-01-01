@@ -11,7 +11,13 @@ configurations {
         canBeResolved = true
         transitive = false
     }
-    compileOnly.extendsFrom(tfmgDevMod)
+    cbcDevMod {
+        canBeConsumed = false
+        canBeResolved = true
+        transitive = false
+    }
+    devRuntimeMods.extendsFrom(cbcDevMod)
+    compileOnly.extendsFrom(tfmgDevMod, cbcDevMod)
 }
 
 // Compile against exactly the Flywheel version that Create embeds. Never ship a second runtime.
@@ -41,7 +47,7 @@ dependencies {
         transitive = false
     }
     devRuntimeMods 'com.simibubi.create:create-1.21.1:6.0.10-280'
-    devRuntimeMods(providers.gradleProperty('cbcJar').isPresent() ? files(providers.gradleProperty('cbcJar').get()) : 'maven.modrinth:create-big-cannons:bOiDu0LS')
+    cbcDevMod(providers.gradleProperty('cbcJar').isPresent() ? files(providers.gradleProperty('cbcJar').get()) : 'maven.modrinth:create-big-cannons:bOiDu0LS')
     devRuntimeMods(providers.gradleProperty('rplJar').isPresent() ? files(providers.gradleProperty('rplJar').get()) : 'maven.modrinth:B3pb093D:hZ6B2Z0x')
     devRuntimeMods 'net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1'
 }

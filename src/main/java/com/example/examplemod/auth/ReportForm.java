@@ -44,7 +44,7 @@ public final class ReportForm {
 
     static int open(ServerPlayer player) {
         if (!player.connection.hasChannel(Open.TYPE) || !player.connection.hasChannel(Submit.TYPE)) {
-            player.sendSystemMessage(Component.literal("Обновите клиент для формы или напишите /report <описание>."));
+            player.sendSystemMessage(Component.literal("Обновите клиент и снова введите /report, чтобы открыть форму обращения."));
             return 0;
         }
         PacketDistributor.sendToPlayer(player, new Open());

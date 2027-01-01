@@ -16,6 +16,7 @@ import java.util.Map.Entry;
 import tools.jackson.databind.JsonNode;
 
 final class BotSupportPanel {
+   private static final int THREAD_LIMIT = 30;
    private final Map<Long, BotSupportPanel.Pending> pending = new LinkedHashMap<Long, BotSupportPanel.Pending>() {
       @Override
       protected boolean removeEldestEntry(Entry<Long, BotSupportPanel.Pending> entry) {
@@ -42,7 +43,14 @@ final class BotSupportPanel {
    }
 
    private static Map<String, String> button(String text, String action) {
-      return Map.of("text", text.startsWith("← ") && !text.contains("Раньше") ? "← Назад" : text, "callback_data", "support:" + action);
+      return Map.of("text", text, "callback_data", "support:" + action);
+   }
+
+   private static boolean canReply(JsonNode detail) {
+      String status = detail.path("ticket").path("status").asText();
+      JsonNode messages = detail.path("messages");
+      return (status.equals("OPEN") || status.equals("IN_PROGRESS"))
+         && messages.isArray() && !messages.isEmpty() && messages.size() < THREAD_LIMIT;
    }
 
    private static String categoryLabel(String key) {
@@ -97,7 +105,7 @@ final class BotSupportPanel {
             } else {
                UUID id = uuid(parts[1]);
                JsonNode detail = this.backend.deviceRequest("/api/internal/support/admin/" + id + "?telegramUserId=" + actor, null);
-               if (!action.startsWith("admin_reply:") && !action.startsWith("admin_close:")) {
+               if (!canReply(detail) || (!action.startsWith("admin_reply:") && !action.startsWith("admin_close:"))) {
                   return this.detail(detail, true, parts.length > 2 ? pageIndex(parts[2]) : -1);
                } else {
                   this.pending
@@ -139,7 +147,7 @@ final class BotSupportPanel {
                   result = action.equals("availability:off") ? "Подписка отменена. Уже отправленное уведомление может прийти." : "Подписка выключена.";
                   if (var10.equals("OFFLINE")) keys.add(List.of(button("🔔 Сообщить, когда сервер заработает","availability:on")));
                }
-               keys.add(List.of(BotPage.button("← Назад","server")));
+               keys.add(List.of(BotPage.button("← Сервер", "server"), BotPage.button("Уведомления", "preferences")));
                return new BotPage("🔔 Уведомление о запуске\n\n"+server+"\n\n"+result,keys);
             } else {
                throw new IOException("Invalid subscription");
@@ -147,7 +155,9 @@ final class BotSupportPanel {
          } else if ((action.equals("new") || action.matches("new:(general|login|code|game|access|install|start)"))) {
             this.pending.put(actor, new BotSupportPanel.Pending(action.contains(":") ? "NEW:"+action.substring(4) : "NEW:general", null, System.currentTimeMillis() + 300000L));
             return new BotPage(
-               "✍️ Новое обращение\n\nПри желании приложите скриншот с подписью. Опишите проблему: что произошло и на каком шаге. Можно обратиться и до первого входа в игру.\n\nОт 5 до 1000 символов. Сообщение сразу попадёт поддержке. Не отправляйте пароли, альфа-ключи или коды входа.\n\n/cancel — отмена. Переход в другой раздел также отменит ввод.",
+               "✍️ Новое обращение\n\nОпишите проблему одним сообщением от 5 до 1000 символов. Можно прикрепить скриншот с описанием."
+                  + "\n\nСообщение сразу получит поддержка. Скройте пароли и коды."
+                  + "\n\nНа отправку есть 5 минут. Для отмены нажмите /cancel.",
                List.of(List.of(button("← Поддержка", "home")))
             );
          } else if (!action.startsWith("ticket:") && !action.startsWith("reply:")) {
@@ -160,7 +170,7 @@ final class BotSupportPanel {
                UUID id = uuid(parts[1]);
                JsonNode detail = this.backend.deviceRequest("/api/internal/support/" + actor + "/tickets/" + id, null);
                if (action.startsWith("reply:")) {
-                  if (detail.path("ticket").path("status").asText().equals("CLOSED")) {
+                  if (!canReply(detail)) {
                      return this.detail(detail, false, -1);
                   } else {
                      this.pending.put(actor, new BotSupportPanel.Pending("PLAYER_REPLY", id, System.currentTimeMillis() + 300000L));
@@ -188,7 +198,7 @@ final class BotSupportPanel {
    private static int pageIndex(String value) throws IOException {
       try {
          int page = Integer.parseInt(value);
-         if (page >= 0 && page <= 29) {
+         if (page >= 0 && page < THREAD_LIMIT) {
             return page;
          } else {
             throw new IllegalArgumentException();
@@ -203,7 +213,7 @@ final class BotSupportPanel {
          StringBuilder text = new StringBuilder(
             admin
                ? "\ud83d\udcec Поддержка · Входящие\n\nОткрытые обращения игроков из Telegram."
-               : "\ud83d\udedf Поддержка RE:CREATED\n\nЗдесь можно задать вопрос и прочитать ответ. Обращения из игры остаются в разделе «Профиль → Обращения»."
+               : "💬 Поддержка RE:CREATED\n\nЗдесь хранятся вопросы из этого чата. Репорты из игры ищите в «Мой профиль → Игровые репорты»."
          );
          ArrayList<List<Map<String, String>>> keys = new ArrayList<>();
          if (!admin) {
@@ -213,7 +223,7 @@ final class BotSupportPanel {
          if (rows.isEmpty()) {
             text.append(admin ? "\n\nОткрытых обращений нет." : "\n\nВаших обращений пока нет.");
          } else {
-            text.append(admin ? "\n\nПоследние 20 открытых обращений:" : "\n\nПоследние 10 обращений:");
+            text.append(admin ? "\n\nОткрытые обращения, до 20 последних" : "\n\nВаши обращения, до 10 последних");
          }
 
          for (JsonNode row : rows) {
@@ -252,7 +262,7 @@ final class BotSupportPanel {
       JsonNode rows = value.path("messages");
       UUID id = uuid(ticket.path("id").asText());
       String username = ticket.path("username").asText();
-      if (rows.isArray() && !rows.isEmpty() && rows.size() <= 30 && username.length() <= 100) {
+      if (rows.isArray() && !rows.isEmpty() && rows.size() <= THREAD_LIMIT && username.length() <= 100) {
          int index = requested < 0 ? rows.size() - 1 : Math.min(requested, rows.size() - 1);
          JsonNode row = rows.get(index);
          String body = row.path("text").asText();
@@ -297,12 +307,17 @@ final class BotSupportPanel {
                keys.add(pages);
             }
 
-            if (!ticket.path("status").asText().equals("CLOSED")) {
+            if (canReply(value)) {
                if (admin) {
                   keys.add(List.of(button("✍️ Ответить", "admin_reply:" + id), button("Ответить и закрыть", "admin_close:" + id)));
                } else {
                   keys.add(List.of(button("✍️ Дополнить обращение", "reply:" + id)));
                }
+            } else if (rows.size() == THREAD_LIMIT && !ticket.path("status").asText().equals("CLOSED")) {
+               text += "\n\nВ переписке уже " + THREAD_LIMIT + " сообщений. "
+                  + (admin ? "Ответить или закрыть её через бота больше нельзя."
+                           : "Чтобы продолжить, создайте новое обращение и укажите номер этого.");
+               if (!admin) keys.add(List.of(button("✍️ Новое обращение", "new")));
             }
 
             keys.add(List.of(button("↻ Обновить", (admin ? "admin_ticket:" : "ticket:") + id), button("← Поддержка", admin ? "admin" : "home")));
@@ -383,14 +398,19 @@ final class BotSupportPanel {
    void deliver() throws InterruptedException {
       if (!this.admins.isEmpty()) {
          long admin = this.admins.stream().sorted().findFirst().orElseThrow();
-
+         JsonNode notices;
          try {
-            JsonNode notices = this.backend.deviceRequest("/api/internal/support/notices/claim", Map.of("telegramUserId", admin));
+            notices = this.backend.deviceRequest("/api/internal/support/notices/claim", Map.of("telegramUserId", admin));
             if (!notices.isArray() || notices.size() > 3) {
                throw new IOException("Invalid support notices");
             }
+         } catch (IOException unavailable) {
+            System.err.println("Support notifications deferred.");
+            return;
+         }
 
-            for (JsonNode row : notices) {
+         for (JsonNode row : notices) {
+            try {
                UUID id = uuid(row.path("id").asText());
                UUID token = uuid(row.path("attemptToken").asText());
                long recipient = row.path("telegramUserId").asLong();
@@ -422,9 +442,9 @@ final class BotSupportPanel {
                      "/api/internal/support/notices/" + id + "/ack",
                      Map.of("telegramUserId", admin, "attemptToken", token, "outcome", outcome, "retryAfter", retry)
                   );
+            } catch (IllegalArgumentException | IOException unavailable) {
+               System.err.println("Support notification could not be acknowledged.");
             }
-         } catch (IllegalArgumentException | IOException var18) {
-            System.err.println("Support notifications deferred.");
          }
       }
    }

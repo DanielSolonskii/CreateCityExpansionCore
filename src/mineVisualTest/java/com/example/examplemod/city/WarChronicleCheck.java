@@ -29,6 +29,10 @@ final class WarChronicleCheck {
             if(i<15)test(!c.supplied(p,q,a,point,now),"delivery requires active service");
         }
         c.remember(p,"Mednik");
+        c.remember(q,"cs0123456789abcd");
+        var roster=c.page(0,player->"Builder").soldiers();
+        test(roster.stream().anyMatch(s->s.player().equals(p) && s.name().equals("Mednik")),"stored nickname retained");
+        test(roster.stream().anyMatch(s->s.player().equals(q) && s.name().equals("Builder")),"legacy fighter resolved");
         test(!c.supplied(p,p,a,point,now) && !c.supplied(p,enemy,a,point,now),"no self or enemy");
         test(!c.supplied(p,q,a,point,now+2000) && !c.supplied(p,q,a,point.offset(1,0),now),"stale or different objective");
         test(c.supplied(p,q,a,point,now) && !c.supplied(p,q,a,point,now),"one delivery per campaign");
@@ -68,6 +72,12 @@ final class WarChronicleCheck {
         var page=history.browse(p,a,id,0,List.of(),Set.copyOf(wars));
         test(page.index()==19 && page.awards().size()==8 && page.tours()==20 && !page.report(),"older than report ring");
         test(page.issue().roll().size()==2,"first edition retains two recipients");
+        var displayed=ChronicleNetwork.displayPage(history.browse(q,a,id,0,List.of(),Set.copyOf(wars)),
+                (player,name)->com.example.examplemod.auth.PlayerDisplayNames.orElse(player,name,"Builder"));
+        test(displayed.name().equals("Builder") && displayed.issue().roll().stream()
+                .anyMatch(m->m.player().equals(q) && m.name().equals("Builder")),"award case and roll resolve legacy names");
+        test(page.issue().roll().stream().anyMatch(m->m.player().equals(q) && m.name().startsWith("cs")),
+                "displaying awards does not rewrite the archive");
         test(history.browse(p,UUID.randomUUID(),null,1,List.of(),Set.of()).total()==0,"state filter");
         test(history.browse(p,b,null,Integer.MAX_VALUE,List.of(),Set.of()).index()==19,"page clamped");
         var t=new CompoundTag();history.save(t);

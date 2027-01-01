@@ -55,11 +55,18 @@ public final class IndustrialMineService {
                 fail(controller, IndustrialMineState.OVERLOAD, "Автозапуск отменён: авария питания.", false);
             }
         }
+        // EE reports the last simulated circuit. On automatic startup that reading
+        // is still the 120 W idle load, even if the supply is perfectly adequate.
+        boolean connecting = controller.getRuntimeState() == IndustrialMineState.STARTING
+                && !MinePowerDemand.workingLoad(level, validation.powerPort());
         MinePowerSnapshot power = refreshPower(level, controller, validation, tier);
         MineElectricalState electrical = controller.getElectricalState();
 
         switch (controller.getRuntimeState()) {
-            case STARTING -> tickStarting(controller, validation, electrical);
+            case STARTING -> {
+                if (!connecting || !validation.assembled() || MinePowerAccess.isUnsafe(electrical))
+                    tickStarting(controller, validation, electrical);
+            }
             case RUNNING -> tickRunning(level, controllerPos, controller, validation, electrical, tier, power);
             case LOW_POWER -> tickLowPower(controller, validation, electrical);
             case OUTPUT_BLOCKED -> tickOutputBlocked(
@@ -299,7 +306,7 @@ public final class IndustrialMineService {
             fail(controller, IndustrialMineState.ERROR, validation.message(), false);
         } else if (MinePowerAccess.isUnsafe(electrical)) {
             fail(controller, IndustrialMineState.OVERLOAD, "Авария питания: перегрузка.", false);
-        } else if (electrical == MineElectricalState.NORMAL) {
+        } else if (electrical == MineElectricalState.NORMAL && recoverySampleReady(controller.lowPowerTicks())) {
             boolean starting = controller.getStartupTicks() < MineControllerBlockEntity.STARTUP_DURATION_TICKS;
             controller.setRuntimeState(starting ? IndustrialMineState.STARTING : IndustrialMineState.RUNNING,
                     starting ? "Питание восстановлено; запуск продолжен." : "Питание восстановлено; добыча продолжена.");
@@ -416,16 +423,27 @@ public final class IndustrialMineService {
         }
         UUID generation = geology.generation();
         if (controller.isCommissioned()) {
-            if (controller.needsGeologySelection(generation)) {
+            // A legacy save may have a current generation but an obsolete deposit id.
+            // Recheck on startup, preserving valid bindings and progress.
+            boolean changed = controller.needsGeologySelection(generation);
+            if (changed || controller.getRuntimeState() == IndustrialMineState.STOPPED && validation.assembled()) {
                 GeologicalRegion region = geology.query(controllerPos);
                 int x = controllerPos.getX();
                 int z = controllerPos.getZ();
-                ResourceLocation depositId = IndustrialMineOperation.selectDeposit(region, Optional.empty(), x, z)
-                        .deposit()
-                        .filter(deposit -> deposit.localPotentialPerHour(x, z) > 0)
-                        .map(GeologicalDeposit::getId)
-                        .orElse(null);
-                controller.rebindGeology(generation, depositId);
+                var active = controller.getActiveDepositId();
+                if (!changed && active.flatMap(region::getDeposit)
+                        .filter(d -> d.localPotentialPerHour(x, z) > 0).isPresent()) return;
+                var preferred = controller.getSpecializedResourceId();
+                var local = region.getDeposits().stream()
+                        .filter(d -> preferred.filter(d.getResourceId()::equals).isPresent())
+                        .filter(d -> d.localPotentialPerHour(x, z) > 0)
+                        .max(java.util.Comparator.comparingDouble(d -> d.localPotentialPerHour(x, z)));
+                if (changed || preferred.isEmpty()) {
+                    local = local.or(() -> IndustrialMineOperation.selectDeposit(region, Optional.empty(), x, z)
+                            .deposit().filter(d -> d.localPotentialPerHour(x, z) > 0));
+                }
+                var id = local.map(GeologicalDeposit::getId);
+                if (changed || !id.equals(active)) controller.rebindGeology(generation, id.orElse(null));
             }
             return;
         }
@@ -464,9 +482,19 @@ public final class IndustrialMineService {
     private static boolean usesWorkingLoad(MineControllerBlockEntity controller) {
         return switch (controller.getRuntimeState()) {
             case STARTING, RUNNING -> true;
-            case LOW_POWER -> controller.isUserRequestedStart();
+            case LOW_POWER -> controller.isUserRequestedStart() && recoveryLoad(controller.lowPowerTicks());
             default -> false;
         };
+    }
+
+    // Let a weak line recover on standby. EE needs a full machine step to measure
+    // the newly connected load, so never resume from an unloaded voltage reading.
+    static boolean recoveryLoad(long ticks) {
+        return ticks % 100 < 2 * MACHINE_STEP_TICKS;
+    }
+
+    static boolean recoverySampleReady(long ticks) {
+        return recoveryLoad(ticks) && ticks % 100 >= MACHINE_STEP_TICKS;
     }
 
     private static String electricalDescription(MineElectricalState state) {

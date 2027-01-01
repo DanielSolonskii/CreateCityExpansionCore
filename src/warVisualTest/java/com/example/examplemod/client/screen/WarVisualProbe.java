@@ -183,7 +183,6 @@ public final class WarVisualProbe {
             for (String line;(line=audioRows.poll())!=null;)
                 Files.writeString(directory.resolve("battle-audio.csv"),line+"\n",StandardOpenOption.APPEND);
             if (Util.getMillis()>deadline) throw new IllegalStateException("Timeout "+stage+" "+id+" "+mc.screen);
-            if (mc.screen instanceof DailyRewardsScreen rewards) { rewards.onClose(); return; }
             ticks++;
             switch(stage) {
                 case 0 -> {

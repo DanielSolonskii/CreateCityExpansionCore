@@ -136,6 +136,21 @@ public final class CommunityControlsCheck {
         if (queue.get(2).shown() != 4800 || queue.get(0).shown() != 100) throw new AssertionError("visible lifetime");
         queue.advance(4900, v -> false);
         if (queue.size() != 0) throw new AssertionError("quiet mode");
+        for (var icon : List.of(TASKS, WALLET, FILTER, HISTORY, PROJECTS, SEARCH, SETTINGS, EDIT, SAVE,
+                REFRESH, STATISTICS, CHAT_BACK, CHAT_MORE, CHAT_BLOCK, CHAT_SEND, NEXT, CHECK, ACTION,
+                DIRECT, REPLY, WALL, TRASH, BOOKMARK, BOOKMARKED, FRIEND_REQUEST)) {
+            var sprite = icon.glyphFor(true);
+            int span = Math.max(sprite.width(), sprite.height());
+            if (span < 12 || span > 14) throw new AssertionError("Unexpected community icon footprint " + icon);
+        }
+        for (var icon : List.of(PROJECTS, SEARCH, SETTINGS, EDIT, SAVE, REFRESH, STATISTICS,
+                CHAT_BACK, CHAT_MORE, CHAT_BLOCK, CHAT_SEND, NEXT, CHECK, ACTION)) {
+            if (icon.glyphFor(false) != null) throw new AssertionError("Replaced shared texture " + icon);
+        }
+        if (SocialHubIcons.navigationIcon(SocialHubScreen.Section.FINANCES) != WALLET
+                || CHAT_BACK.glyphFor(true).width() != NEXT.glyphFor(true).width()
+                || CHAT_BACK.glyphFor(true).height() != NEXT.glyphFor(true).height())
+            throw new AssertionError("Community navigation icons");
         icon("bank.accounts",BANK);
         icon("bank.transfer",TRANSFER);
         icon("bank.requests",REQUEST);

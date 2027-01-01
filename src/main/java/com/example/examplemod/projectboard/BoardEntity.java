@@ -69,7 +69,7 @@ public final class BoardEntity extends BlockEntity {
 
     private City localCity(ServerPlayer player) {
         var city = CityManager.get(player.getServer().overworld()).getMemberCity(player.getUUID());
-        return city != null && city.getOwner().equals(player.getUUID())
+        return city != null && city.isAdmin(player.getUUID())
                 && city.ownsBlock(level.dimension().location(), worldPosition.getX(), worldPosition.getZ())
                 ? city : null;
     }

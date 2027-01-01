@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14191e">
+  <title>Вестник Моржеграда — события в игре RE:CREATED</title>
+  <meta name="description" content="Хроника из городского центра RE:CREATED. Узнай, кто основал город, куда отправился первый поезд и какие города объединились в государство.">
+  <link rel="canonical" href="https://recreated.ru/vestnik.html">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:site_name" content="RE:CREATED">
+  <meta property="og:title" content="Вестник Моржеграда">
+  <meta property="og:description" content="Общие новости из городского центра. Первые рейсы, новые города и жители Моржеграда.">
+  <meta property="og:image" content="https://recreated.ru/assets/post-rail.png">
+  <meta property="og:image:alt" content="Поезд пересекает горную реку на закате">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/assets/walrus.png" type="image/png">
+  <link rel="stylesheet" href="valley.css">
+  <link rel="stylesheet" href="portal.css?v=2">
+  <link rel="stylesheet" href="vestnik.css?v=1">
+  <script type="module" src="portal.js?v=3"></script>
+  <script type="module" src="vestnik.js?v=1"></script>
+</head>
+<body class="vestnik">
+  <header data-portal><a href="/">RE:CREATED</a></header>
+  <main class="wrap v-paper" id="main">
+    <div class="v-imprint">
+      <span>Из городского центра</span>
+      <span class="v-status" role="status"></span>
+      <button class="v-refresh" type="button" hidden>Обновить</button>
+    </div>
+    <h1 class="v-title">Вестник Моржеграда</h1>
+    <div class="v-tools" hidden>
+      <div role="group" aria-label="Рубрики">
+        <button type="button" data-section="all" aria-pressed="true">Все события</button>
+        <button type="button" data-section="city" aria-pressed="false">Города</button>
+        <button type="button" data-section="rail" aria-pressed="false">Железные дороги</button>
+        <button type="button" data-section="union" aria-pressed="false">Государства</button>
+        <button type="button" data-section="player" aria-pressed="false">Новички</button>
+      </div>
+      <label>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
+        <input type="search" aria-label="Поиск по Вестнику" maxlength="128" placeholder="Город, станция, игрок">
+      </label>
+    </div>
+    <noscript>Чтобы прочитать выпуск из игры, включи JavaScript. <a href="/news.html">К газете →</a></noscript>
+    <div class="v-notice" role="status"></div>
+    <div class="v-columns"></div>
+    <div class="v-end">
+      <a href="/news.html">Статьи редакции →</a>
+      <img src="/assets/walrus.png" alt="" width="34" height="34">
+      <a href="/atlas.html">Приглашения городов →</a>
+    </div>
+  </main>
+  <footer data-portal></footer>
+</body>
+</html>

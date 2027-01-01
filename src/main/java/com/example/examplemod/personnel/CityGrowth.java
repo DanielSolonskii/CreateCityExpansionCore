@@ -1,7 +1,11 @@
 package com.example.examplemod.personnel;
 
 import com.example.examplemod.city.*;
+import com.example.examplemod.item.IndustrialMaterials;
 import com.example.examplemod.machine.MachineDisplaySource;
+import com.example.examplemod.machine.MachineTelemetry;
+import com.example.examplemod.mine.MineControllerBlockEntity;
+import com.example.examplemod.mine.MineOutputMapping;
 import com.example.examplemod.multiblock.BlueprintCatalog.Structure;
 import com.example.examplemod.sound.*;
 import net.minecraft.core.*;
@@ -27,7 +31,40 @@ public final class CityGrowth extends SavedData {
                 new Factory<>(CityGrowth::new,CityGrowth::load,null),"ccec_city_growth");
     }
     static CityGrowth load(CompoundTag tag,HolderLookup.Provider provider){
-        var data=new CityGrowth();data.towns=tag.getCompound("towns");return data;
+        var data=new CityGrowth();
+        data.towns=tag.getCompound("towns");
+        for(String id:data.towns.getAllKeys()){
+            var town=data.towns.getCompound(id);
+            var sites=town.getCompound("sites");
+            for(String key:sites.getAllKeys())data.migrateMineProduct(sites.getCompound(key));
+            var order=town.getCompound("orders").getCompound("MINE");
+            data.migrateMineProduct(order);
+            var tiers=order.getCompound("savedTiers");
+            for(String key:tiers.getAllKeys())data.migrateMineProduct(tiers.getCompound(key));
+        }
+        return data;
+    }
+
+    // Old orders store the product twice. Preserve quantities, submitted items and tier history.
+    private void migrateMineProduct(CompoundTag record){
+        if(!"MINE".equals(record.getString("kind")))return;
+        String old=record.getString("product");
+        var concentrate=switch(old){
+            case "minecraft:raw_iron" -> IndustrialMaterials.IRON_CONCENTRATE;
+            case "minecraft:raw_copper" -> IndustrialMaterials.COPPER_CONCENTRATE;
+            case "minecraft:raw_gold" -> IndustrialMaterials.GOLD_CONCENTRATE;
+            case "create:raw_zinc" -> IndustrialMaterials.ZINC_CONCENTRATE;
+            default -> null;
+        };
+        if(concentrate==null)return;
+        String product=concentrate.getId().toString();
+        record.putString("product",product);
+        var rows=record.getList("rows",Tag.TAG_COMPOUND);
+        for(int i=0;i<rows.size();i++){
+            var row=rows.getCompound(i);
+            if(old.equals(row.getString("item")))row.putString("item",product);
+        }
+        setDirty();
     }
     @Override public CompoundTag save(CompoundTag tag,HolderLookup.Provider provider){
         tag.put("towns",towns.copy());return tag;
@@ -74,9 +111,13 @@ public final class CityGrowth extends SavedData {
                 || !be.getPersistentData().getUUID("growth").equals(site.getUUID("token")))return false;
         if(!site.hasUUID("owner") || !be.getPersistentData().hasUUID("growthCity")
                 || !site.getUUID("owner").equals(be.getPersistentData().getUUID("growthCity")))return false;
-        if(be instanceof com.example.examplemod.mine.MineControllerBlockEntity mine
-                && (!mine.isCommissioned() || mine.getCityId().filter(site.getUUID("owner")::equals).isEmpty()))return false;
         var t=machine.telemetry();
+        if("MINE".equals(site.getString("kind"))){
+            if(!(be instanceof MineControllerBlockEntity mine) || !mine.isCommissioned()
+                    || mine.getCityId().filter(site.getUUID("owner")::equals).isEmpty())return false;
+            // Instruments are transient. A just-loaded controller has no assembly reading yet.
+            if(t==MachineTelemetry.EMPTY)return site.getBoolean("valid");
+        }
         return t.assembled() && t.tier()>=site.getInt("tier");
     }
     @SubscribeEvent public static void unload(ChunkEvent.Unload event){
@@ -92,19 +133,36 @@ public final class CityGrowth extends SavedData {
     private void validity(CompoundTag site,boolean valid){
         if(site.getBoolean("valid")!=valid){site.putBoolean("valid",valid);setDirty();}
     }
+    // Estates have their own plot registry. A recorded output alone is insufficient:
+    // the city must still own the estate and have a matching mine project at this position.
+    private static boolean estateMine(ServerLevel world,City city,BlockPos pos,CompoundTag site,BlockEntity loaded){
+        var land=CityManager.landAt(world,pos);
+        if(land.quarantined() || land.estate()==null || !land.estate().cityId().equals(city.getId())
+                || !site.hasUUID("owner") || !city.getId().equals(site.getUUID("owner")) || !site.hasUUID("token"))return false;
+        for(var project:city.getProjects()){
+            if(project.projectType()!=CityProjectType.INDUSTRIAL_MINE || !project.controllerPos().equals(pos)
+                    || !project.dimensionId().equals(world.dimension().location()))continue;
+            if(loaded instanceof MineControllerBlockEntity mine
+                    && mine.getProjectId().filter(project.projectId()::equals).isEmpty())continue;
+            var output=MineOutputMapping.outputItem(project.resourceId());
+            if(output.isPresent() && BuiltInRegistries.ITEM.getKey(output.get()).toString().equals(site.getString("product")))return true;
+        }
+        return false;
+    }
     private boolean valid(ServerLevel base,City city,CompoundTag site){
         if(site.isEmpty())return false;
         var kind=Structure.valueOf(site.getString("kind"));
         var dim=ResourceLocation.parse(site.getString("dim"));
         var pos=BlockPos.of(site.getLong("pos"));
-        if(!GrowthRules.rules.types().contains(kind) || city.getUnlockedBlueprintTier(kind)<site.getInt("tier")
-                || !city.ownsBlock(dim,pos.getX(),pos.getZ()))return false;
+        if(!GrowthRules.rules.types().contains(kind) || city.getUnlockedBlueprintTier(kind)<site.getInt("tier"))return false;
+        boolean core=city.ownsBlock(dim,pos.getX(),pos.getZ());
+        if(!core && kind!=Structure.MINE)return false;
         var world=base.getServer().getLevel(ResourceKey.create(Registries.DIMENSION,dim));
         if(world==null)return false;
-        if(world.hasChunkAt(pos)){
-            var be=world.getBlockEntity(pos);
-            validity(site,matches(site,be));
-        }
+        boolean loaded=world.hasChunkAt(pos);
+        var be=loaded?world.getBlockEntity(pos):null;
+        if(!core && !estateMine(world,city,pos,site,be))return false;
+        if(loaded)validity(site,matches(site,be));
         return site.getBoolean("valid");
     }
     private static boolean compatible(CompoundTag site,CompoundTag order){
@@ -152,12 +210,47 @@ public final class CityGrowth extends SavedData {
         return copy;
     }
 
+    // An unfilled, cancelled mine can be replaced, including orders saved before this rule.
+    // Check item counts: a real delivery may still display as 0%.
+    private static CompoundTag selectionOrder(CompoundTag orders,String kind){
+        var order=orders.getCompound(kind);
+        if(!kind.equals("MINE") || order.isEmpty() || order.getBoolean("active") || order.contains("savedTiers"))return order;
+        var rows=order.getList("rows",10);
+        for(int i=0;i<rows.size();i++)if(rows.getCompound(i).getInt("used")>0)return order;
+        return new CompoundTag();
+    }
+
+    // One active direction per structure. Saved tiers contain only their own rows,
+    // never another copy of the history. Legacy orders start with an empty history.
+    private static Map<Integer,CompoundTag> tierChoices(CompoundTag site,CompoundTag current){
+        var choices=new LinkedHashMap<Integer,CompoundTag>();
+        int built=site.getInt("tier");
+        if(current.isEmpty()){
+            for(int tier=built;tier>=Math.min(1,built);tier--)choices.put(tier,current);
+            return choices;
+        }
+        int highest=current.getInt("tier");
+        choices.put(highest,current);
+        if(!"MINE".equals(current.getString("kind")))return choices;
+        var saved=current.getCompound("savedTiers");
+        for(String key:saved.getAllKeys()){
+            var old=saved.getCompound(key);
+            int tier=old.getInt("tier");
+            highest=Math.max(highest,tier);
+            if(compatible(site,old))choices.put(tier,old);
+        }
+        if(built>highest && compatible(site,current) && choices.containsKey(highest)
+                && GrowthDelivery.percent(choices.get(highest))==100)
+            choices.put(highest+1,new CompoundTag());
+        return choices;
+    }
+
     void action(ServerPlayer player,City city,String action,String id){
         var level=player.serverLevel();
         if(!city.isAdmin(player.getUUID()) || city.getLevel()>=3 || player.isSpectator())return;
         var orders=orders(city);
         if(action.equals("finish")){
-            if(!city.getOwner().equals(player.getUUID()) || !ready(level,city))return;
+            if(!ready(level,city))return;
             city.setLevel(city.getLevel()+1);orders(city);
             CityManager.get(player.server.overworld()).markChanged();
             CityGazette.get(player.server).publish(CityGazette.Kind.LEVEL,city.getId(),player.getUUID(),city.getName(),
@@ -187,17 +280,29 @@ public final class CityGrowth extends SavedData {
         if(!valid(level,city,site))return;
         String name=site.getString("kind");
         var recipe=recipe(Structure.valueOf(name));
-        var order=orders.getCompound(name);
-        if(recipe==null || !compatible(site,order) || recipe.requiredCityLevel()>city.getLevel()
-                || !order.getBoolean("active") && active(orders)>=GrowthRules.rules.programs().get(city.getLevel()-1))return;
-        if(requested>site.getInt("tier") || requested>0 && !order.isEmpty())return;
+        var current=selectionOrder(orders,name);
+        if(recipe==null || recipe.requiredCityLevel()>city.getLevel()
+                || !current.getBoolean("active") && active(orders)>=GrowthRules.rules.programs().get(city.getLevel()-1))return;
+        int tier=requested>0?requested:(current.isEmpty()?site:current).getInt("tier");
+        var order=tierChoices(site,current).get(tier);
+        if(order==null || !compatible(site,order))return;
         if(order.isEmpty()){
-            if(requested>0)site=offer(site,requested);
+            site=offer(site,tier);
             var rows=GrowthDelivery.targets(level,city.getId(),site);
             if(rows.isEmpty())return;
             order=site.copy();order.put("rows",rows);order.putString("profession",recipe.profession());
-            order.putString("title",recipe.displayTitle());orders.put(name,order);
+            order.putString("title",recipe.displayTitle());
         }
+        if(!current.isEmpty() && order!=current){
+            var saved=current.getCompound("savedTiers");
+            current.remove("savedTiers");
+            saved.remove(Integer.toString(tier));
+            current.putBoolean("active",false);
+            current.putBoolean("auto",false);
+            saved.put(Integer.toString(current.getInt("tier")),current);
+            order.put("savedTiers",saved);
+        }
+        orders.put(name,order);
         order.putString("id",id);order.putBoolean("active",true);setDirty();
     }
     CompoundTag view(ServerPlayer player,City city){
@@ -206,7 +311,7 @@ public final class CityGrowth extends SavedData {
         result.putInt("level",city.getLevel());result.putInt("limit",city.plotLimit());
         result.putInt("next",GrowthRules.plots(city.getLevel()+1));
         result.putBoolean("admin",city.isAdmin(player.getUUID()));
-        result.putBoolean("owner",city.getOwner().equals(player.getUUID()));
+        result.putBoolean("owner",city.isAdmin(player.getUUID()));
         if(city.getLevel()>=3)return result;
         var orders=orders(city);
         var sites=town(city.getId()).getCompound("sites");
@@ -217,20 +322,22 @@ public final class CityGrowth extends SavedData {
         var cards=new ListTag();
         for(var kind:GrowthRules.rules.types()){
             var recipe=recipe(kind);if(recipe==null)continue;
-            var order=orders.getCompound(kind.name());
+            var current=selectionOrder(orders,kind.name());
             var ids=new TreeSet<String>();
             for(String id:sites.getAllKeys())if(sites.getCompound(id).getString("kind").equals(kind.name()))ids.add(id);
-            if(ids.isEmpty() || order.getBoolean("active"))ids.add(order.getString("id"));
+            if(ids.isEmpty() || current.getBoolean("active"))ids.add(current.getString("id"));
             for(String id:ids){
                 var machine=sites.getCompound(id);
                 int built=machine.getInt("tier");
-                int minimum=order.isEmpty()?Math.min(1,built):built;
                 boolean validMachine=valid(level,city,machine);
-                for(int tier=built;tier>=minimum;tier--){
-                    var site=offer(machine,tier);
+                for(var choice:tierChoices(machine,current).entrySet()){
+                    int tier=choice.getKey();
+                    var order=choice.getValue();
+                    var site=order.isEmpty()?offer(machine,tier):machine;
                     boolean selected=order.getBoolean("active") && order.getString("id").equals(id);
                     var card=new CompoundTag();
-                    card.putString("kind",kind.name());card.putString("id",tier==built?id:id+"#"+tier);
+                    boolean explicit=current.isEmpty()?tier!=built:kind==Structure.MINE;
+                    card.putString("kind",kind.name());card.putString("id",explicit?id+"#"+tier:id);
                     card.putString("title",recipe.displayTitle());card.putString("profession",recipe.profession());
                     card.putBoolean("active",selected);card.putInt("progress",GrowthDelivery.percent(order));
                     card.putInt("tier",order.isEmpty()?tier:order.getInt("tier"));card.putLong("pos",site.getLong("pos"));
@@ -240,7 +347,7 @@ public final class CityGrowth extends SavedData {
                             city.getUnlockedBlueprintTier(kind)<1?"Нужно исследование":site.isEmpty()?"Запустите производство":
                             !compatible(site,order)?"Нужны прежняя продукция и тир":
                             !validMachine?"Проверьте сборку и участок":
-                            !order.getBoolean("active") && active(orders)>=result.getInt("need")?"Все направления выбраны":"";
+                            !current.getBoolean("active") && active(orders)>=result.getInt("need")?"Все направления выбраны":"";
                     card.putString("reason",reason);
                     if(!order.isEmpty())card.put("rows",order.getList("rows",10).copy());
                     else if(!site.isEmpty())card.put("rows",GrowthDelivery.targets(level,city.getId(),site));

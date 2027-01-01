@@ -566,12 +566,12 @@ final class MasterStoreScreen extends Screen implements CenterResponseScreen {
         input.setHint(Component.literal(msg("search")));
         input.setMaxLength(64);
         input.setValue(search);
-        input.setResponder(s -> {
+        input.setResponder(new SearchTextChange(input.getValue(), s -> {
             search = s;
             catalogPage = offset = 0;
             requestCatalog(310);
             for (var c : cards) c.target.active = false;
-        });
+        }));
         addRenderableWidget(input);
         button(boundary - 35 - categoryW - modW, top, categoryW, category.isBlank() ? msg("category") : category,
                 () -> go(Page.CATEGORY)).selected(!category.isEmpty());

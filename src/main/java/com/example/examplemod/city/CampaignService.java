@@ -1,5 +1,6 @@
 package com.example.examplemod.city;
 
+import com.example.examplemod.auth.PlayerNames;
 import com.example.examplemod.network.CampaignNetwork.*;
 import java.util.*;
 import net.minecraft.Util;
@@ -46,12 +47,7 @@ public final class CampaignService {
                 raw.result(),now,List.of(),current?raw.debt():0);
         var campaign=r.inspect()==null?book.campaign(r.war()):null;
         if (r.inspect()==null && campaign==null && viewing) result="missing";
-        var page=campaign==null?null:campaign.page(r.page(),id->{
-            var match=server.getPlayerList().getPlayer(id);
-            if (match!=null) return match.getGameProfile().getName();
-            var cache=server.getProfileCache();
-            return cache==null?"":cache.get(id).map(com.mojang.authlib.GameProfile::getName).orElse("");
-        });
+        var page=campaign==null?null:campaign.page(r.page(),id->PlayerNames.name(server,id));
         var settlement=campaign==null?null:book.settlement(actor,r.war(),now);
         var changes=r.inspect()==null?List.<WarSettlement.Change>of():book.transfers(r.inspect());
         int pages=Math.max(1,Math.ceilDiv(changes.size(),WarCampaign.PAGE));

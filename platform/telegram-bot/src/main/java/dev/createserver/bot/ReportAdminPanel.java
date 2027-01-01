@@ -137,7 +137,7 @@ public final class ReportAdminPanel {
 
                      for (JsonNode row : rows) {
                         String id = uuid(row.path("id"));
-                        keys.add(List.of(button(row.path("username").asText() + " · " + row.path("status").asText(), "report", id)));
+                        keys.add(List.of(button(row.path("username").asText() + " · " + reportStatus(row), "report", id)));
                      }
 
                      if (offset > 0) {
@@ -166,7 +166,12 @@ public final class ReportAdminPanel {
                         "\ud83d\udc64 Игрок\n\nНик: "
                            + p.path("username").asText()
                            + "\nСтатус: "
-                           + p.path("status").asText()
+                           + switch (p.path("status").asText()) {
+                              case "ACTIVE" -> "Активен";
+                              case "DISABLED" -> "Отключён";
+                              case "PENDING_VERIFICATION" -> "Ждёт подтверждения";
+                              default -> "Нет данных";
+                           }
                            + "\nPlatform UUID: "
                            + uuid(p.path("platformUserId"))
                            + "\nMinecraft UUID: "
@@ -208,6 +213,16 @@ public final class ReportAdminPanel {
       }
    }
 
+   private static String reportStatus(JsonNode report) {
+      return switch (report.path("status").asText()) {
+         case "OPEN" -> "Открыт";
+         case "IN_PROGRESS" -> "В работе";
+         case "CLOSED" -> "Закрыт";
+         case "REJECTED" -> "Отклонён";
+         default -> "Статус недоступен";
+      };
+   }
+
    static BotPage detail(JsonNode r) throws IOException {
       String id = uuid(r.path("id"));
       String text = r.path("text").asText();
@@ -224,20 +239,12 @@ public final class ReportAdminPanel {
          }
 
          keys.add(List.of(button("Игрок", "player", id), list("← Репорты", 0)));
-         String time = r.path("status").asText();
-
-         String state = switch (time) {
-            case "OPEN" -> "Открыт";
-            case "IN_PROGRESS" -> "В работе";
-            case "CLOSED" -> "Закрыт";
-            case "REJECTED" -> "Отклонён";
-            default -> "Обновите репорт";
-         };
-         time = r.path("createdAt").asText();
-
+         String time;
          try {
-            time = DateTimeFormatter.ofPattern("dd.MM HH:mm 'UTC'").withZone(ZoneOffset.UTC).format(Instant.parse(time));
-         } catch (DateTimeException var7) {
+            time = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm 'UTC+3'").withZone(ZoneOffset.ofHours(3))
+               .format(Instant.parse(r.path("createdAt").asText()));
+         } catch (DateTimeException invalid) {
+            time = "Дата недоступна";
          }
 
          return new BotPage(
@@ -246,7 +253,7 @@ public final class ReportAdminPanel {
                + "\n\n"
                + r.path("username").asText()
                + " · "
-               + state
+               + reportStatus(r)
                + "\n"
                + time
                + "\n"

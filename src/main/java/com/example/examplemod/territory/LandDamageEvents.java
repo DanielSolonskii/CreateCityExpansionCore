@@ -8,7 +8,6 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.animal.SnowGolem;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.BlockAttachedEntity;
 import net.minecraft.world.entity.monster.Enemy;
@@ -69,7 +68,8 @@ public final class LandDamageEvents {
     @SubscribeEvent
     public static void mobGriefing(EntityMobGriefingEvent event) {
         var entity = event.getEntity();
-        if (!event.canGrief() || !(entity instanceof Enemy || entity instanceof SnowGolem)
+        // Snow trails are checked per destination, after vanilla's mobGriefing check.
+        if (!event.canGrief() || !(entity instanceof Enemy)
                 || !(entity.level() instanceof ServerLevel level)) return;
         var pos = entity.blockPosition();
         // Endermen pick up blocks without a destroy event. A 5x5 area meets at most four plots.

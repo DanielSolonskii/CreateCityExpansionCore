@@ -256,8 +256,8 @@ final class EstateGovernmentPage {
         title(g, 12, Icon.REPRESENTATIVE, "Губернатор", 202);
         if (gov.governor().equals(NONE)) {
             text(g, "Не назначен", 24, 41, 254, TEXT);
-            text(g, "Мэр может передать жителю часть", 24, 66, 254, MUTED);
-            text(g, "полномочий в этом владении.", 24, 80, 254, MUTED);
+            text(g, "Мэр или его заместитель может", 24, 66, 254, MUTED);
+            text(g, "назначить жителя губернатором.", 24, 80, 254, MUTED);
             return;
         }
         text(g, gov.name(), 24, 36, 254, TEXT);

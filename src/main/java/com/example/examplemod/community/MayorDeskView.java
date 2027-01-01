@@ -88,7 +88,7 @@ final class MayorDeskView {
         var inbox = CommunityInbox.get(server);
         for (var invite : city.getInvites()) {
             UUID target = invite.getPlayerId();
-            if (invite.getInvokerId() != null && !city.isAdmin(invite.getInvokerId())) continue;
+            if (invite.getInvokerId() != null && !CityRecruitment.allowed(city, invite.getInvokerId())) continue;
             if (cities.getMemberCity(target) != null) continue;
             // Keep legacy invitations with no creation event, just as CommunityService.reconcileInvites does.
             if (inbox.history(target).stream().anyMatch(event -> event.id().equals(invite.token())

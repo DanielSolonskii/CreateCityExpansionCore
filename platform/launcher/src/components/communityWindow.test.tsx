@@ -14,17 +14,14 @@ vi.mock("@tauri-apps/api/core", async original => ({ ...await original<typeof im
 beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.resetAllMocks(); Reflect.deleteProperty(window, "__TAURI_INTERNALS__"); });
 
-it("keeps EP1 selected and locks the test server without starting the game", () => {
+it("shows only the playable server without offering a test environment", () => {
   const run = vi.fn();
   render(<LaunchBar authenticated game={stopped} update={idleUpdate} required={false} lastAction="launch"
     onDetails={vi.fn()} onAction={run}>{null}</LaunchBar>);
-  const button = screen.getByRole("button", {name:/Сервер.*EP1/});
-  fireEvent.click(button);
-  const locked = screen.getByRole("button", {name:/test, закрыт/}) as HTMLButtonElement;
-  expect(locked.disabled).toBe(true);
-  fireEvent.click(locked);
-  fireEvent.click(screen.getByRole("button", {pressed:true}));
-  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.getByText("RE:CREATED · Сезон 1")).toBeTruthy();
+  expect(screen.queryByText(/EP1|test/i)).toBeNull();
+  expect(screen.queryByRole("button", { name: /Сервер/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Играть" })).toBeTruthy();
   expect(run).not.toHaveBeenCalled();
 });
 

@@ -10,8 +10,8 @@ back to Community. WorldMap remains a separate full-screen screen.
   awaiting funding/review. No generated activity or public message feed.
 - Cities: city directory, public description, paginated members, profile/message
   actions, incoming/outgoing invitations and explicit role assignment.
-- Roles: OWNER and ADMIN retain their existing authority; their display labels
-  are city leader and deputy. ENGINEER can build and review city projects;
+- In game, OWNER and ADMIN share city management. Only the mayor can transfer
+  ownership. ENGINEER can build and review city projects and
   TREASURER can approve/reject city-project funding. Legacy BUILDER retains its
   previous build rights. Existing ordinal values are preserved.
 - Settings: quiet sound volume, message sounds, reduced motion, per-dialog mute;
@@ -52,7 +52,8 @@ retained at most seven days. No bot tokens or message bodies are logged.
 - Invite a known offline player; accept/decline/revoke from Community. Reissue an
   invitation and verify the prior token cannot act on the new one.
 - Assign engineer/treasurer as leader; verify their separate project permissions.
-  Deputy cannot edit/promote deputies or transfer ownership. Legacy builders
+  Check that deputies can appoint, demote and remove peers. They cannot change
+  their own role, remove or demote the mayor, or transfer ownership. Legacy builders
   keep their prior permissions after restart.
 - Change settings/mute, reconnect and restart; check settings survive and quiet
   sounds/reduced motion behave consistently.

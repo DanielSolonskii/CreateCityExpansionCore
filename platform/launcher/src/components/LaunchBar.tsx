@@ -1,38 +1,10 @@
-import { ChevronUp, CircleAlert, Download, LockKeyhole, LogIn, Play, ShieldCheck } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CircleAlert, Download, LogIn, Play, ShieldCheck } from "lucide-react";
+import type { ReactNode } from "react";
 import { updateLabel, updatePercent, type GameStatus, type UpdateProgress } from "../services/gameGateway";
 import type { GameAction } from "../services/useGameJob";
 import { mb } from "./GameUpdatePanel";
 import { gameFailure, hasProgressTotal } from "../services/gameFeedback";
 import { CommunityIcon } from "./CommunityIcon";
-
-function ServerPicker({ ready }: { ready: boolean }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [open]);
-  function close() { setOpen(false); trigger.current?.focus(); }
-  return <div className="server-picker" ref={root}
-    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
-    onKeyDown={e => { if (open && e.key === "Escape") close(); }}>
-    <button ref={trigger} className="server-picker__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-      <CommunityIcon name="projects"/>
-      <span><small>Сервер{ready && " · Сборка готова"}</small><strong>RE:CREATED - EP1</strong></span>
-      <ChevronUp size={18}/>
-    </button>
-    {open && <div className="server-picker__options" role="group" aria-label="Выбор сервера">
-      <button aria-pressed="true" onClick={close}><CommunityIcon name="check"/>RE:CREATED - EP1</button>
-      <button disabled aria-label="RE:CREATED - test, закрыт"><LockKeyhole size={18}/>RE:CREATED - test</button>
-    </div>}
-  </div>;
-}
 
 interface Props {
   authenticated: boolean;
@@ -70,7 +42,10 @@ export function LaunchBar({ authenticated, sessionMessage, checkingLauncher, gam
   const label = sessionMessage || (running ? "Игра запущена" : working ? stage : !authenticated ? "Войти"
     : waiting ? "Проверяем лаунчер…" : failed ? check ? "Повторить проверку" : "Повторить запуск" : "Играть");
   return <footer className="launchbar community-launch">
-    {!title ? <ServerPicker ready={authenticated && update.phase === "READY"}/> : <>
+    {!title ? <div className="launch-server">
+      <CommunityIcon name="projects"/>
+      <span><small>Сервер{authenticated && update.phase === "READY" && " · Сборка готова"}</small><strong>RE:CREATED · Сезон 1</strong></span>
+    </div> : <>
     {failed || required
       ? <CircleAlert className="job-seal" aria-hidden="true"/> : <ShieldCheck className="job-seal" aria-hidden="true" />}
     <div className="job-copy">

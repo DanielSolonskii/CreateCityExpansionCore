@@ -165,10 +165,10 @@ class MayorNotificationsTest {
     }
 
     @Test void cityShortcutRequiresCurrentOwnershipAndKeepsExistingNavigation() throws Exception {
-        var active = BotControls.keyboard(true, false, true);
+        var active = BotControls.keyboard(new BackendClient.Account("engineer", "ACTIVE"), false);
         assertThat(active.getFirst()).contains("🏙 Города");
-        assertThat(BotControls.keyboard(false, false, true).toString()).doesNotContain("Города");
-        assertThat(BotControls.keyboard(true, false, false).toString()).doesNotContain("Города");
+        assertThat(BotControls.keyboard(null, false).toString()).doesNotContain("Города");
+        assertThat(BotControls.keyboard(new BackendClient.Account("engineer", "DISABLED"), false).toString()).doesNotContain("Города");
         respond(Map.of("platformUserId", UUID.randomUUID(), "username", "engineer", "status", "ACTIVE"));
         respond(profile(true, "OWNER", "CURRENT"));
         server.enqueue(new MockResponse().setBody(SENT));

@@ -6,6 +6,58 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest(properties={"GAME_SERVER_ID=launcher-test","spring.datasource.url=jdbc:h2:mem:launcher-profile;MODE=PostgreSQL;DB_CLOSE_DELAY=-1","spring.datasource.username=sa","spring.datasource.password=","spring.datasource.driver-class-name=org.h2.Driver"})
 @Transactional class LauncherProfileTest {
  @Autowired GameAchievementsController awards;
+ @Autowired GameBanController bans;
+
+ @Test void ownerBanTracksExpiryAndPardonWithoutExposingOtherPlayers() {
+    long now = System.currentTimeMillis();
+    var unrelated = UUID.randomUUID();
+    var snapshot = new GameBanController.Snapshot("launcher-test", now,
+            Map.of(mc, now + 60_000, unrelated, now + 120_000));
+    bans.update(snapshot);
+    assertThat(controller.profile(device,"Bearer "+secret).getBody().banExpiresAt()).isEqualTo(Instant.ofEpochMilli(now + 60_000));
+    bans.update(new GameBanController.Snapshot("launcher-test", now + 1, Map.of(unrelated, now + 120_000)));
+    bans.update(snapshot);
+    assertThat(controller.profile(device,"Bearer "+secret).getBody().banExpiresAt()).isNull();
+    bans.update(new GameBanController.Snapshot("launcher-test", now + 2, Map.of(mc, now - 1)));
+    assertThat(bans.activeUntil(mc)).isNull();
+    assertThatThrownBy(() -> bans.update(new GameBanController.Snapshot("foreign", now + 3, Map.of())))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+ }
+
+ @Test void annualTotalsUseRecordedTimeAndOnlyThisOwnersCharacter() {
+    UUID boot = UUID.randomUUID();
+    var boundary = Instant.parse("2026-12-31T21:00:00Z");
+    var start = Timestamp.from(boundary.minusSeconds(600));
+    db.update("""
+            INSERT INTO server_bridge_boot(boot_id,server_id,started_at,revision,observed_at,received_at,
+              online,uptime_seconds,players,max_players,minecraft_version,ccec_version,server_version,dropped_events)
+            VALUES(?,'launcher-test',?,1,?,?,TRUE,1,'',10,'mc','core','forge',0)
+            """, boot, start, start, start);
+    for (UUID character : List.of(mc, UUID.randomUUID())) {
+        db.update("""
+                INSERT INTO telemetry_session(id,boot_id,platform_user_id,minecraft_uuid,started_at,duration_seconds)
+                VALUES(?,?,?,?,?,900)
+                """, UUID.randomUUID(), boot, owner, character, start);
+        db.update("""
+                INSERT INTO telemetry_event(id,boot_id,platform_user_id,minecraft_uuid,type,detail,occurred_at,
+                  received_at,duration_seconds,request_hash)
+                VALUES(?,?,?,?,'PLAYER_ACTIONS','11:5:3:0:1:0:2:1',?,?,0,'example')
+                """, UUID.randomUUID(), boot, owner, character, start, start);
+    }
+    var review = new YearInReview(db, Clock.fixed(boundary.plusSeconds(86400), ZoneOffset.UTC),
+            new dev.createserver.backend.game.GameSettings("launcher-test",""));
+    var years = review.forOwner(owner, mc);
+    assertThat(years).extracting(YearInReview.Summary::year).containsExactly(2026, 2027);
+    assertThat(years.getFirst().seconds()).isEqualTo(600);
+    assertThat(years.getFirst().monthlySeconds().get(11)).isEqualTo(600);
+    assertThat(years.getFirst().actions()).isEqualTo(new YearInReview.Actions(11, 5, 3, 2));
+    assertThat(years.getLast().seconds()).isEqualTo(300);
+    assertThat(years.getLast().activeDays()).isOne();
+    assertThat(years.getLast().longestSeconds()).isEqualTo(300);
+    assertThat(years.getLast().actions()).isNull();
+    assertThat(review.forOwner(UUID.randomUUID(), mc).getFirst().sessions()).isZero();
+    assertThat(review.forOwner(owner, null)).isEmpty();
+ }
 
  @Test void achievementsUseMinskRegistrationAndMatchAcrossProfiles() {
     var cutoff = Instant.parse("2026-12-11T21:00:00Z");

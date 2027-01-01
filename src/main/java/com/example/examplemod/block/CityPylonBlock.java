@@ -505,23 +505,23 @@ public class CityPylonBlock extends BaseEntityBlock {
         }
         UUID linkedCityId = com.example.examplemod.city.CityPylonItemData.read(stack).orElse(null);
         City target = linkedCityId == null
-                ? manager.getCityByOwner(player.getUUID())
+                ? manager.getMemberCity(player.getUUID())
                 : manager.getCity(linkedCityId);
 
         if (linkedCityId != null && (target == null
-                || !target.getOwner().equals(player.getUUID()))) {
+                || !target.isAdmin(player.getUUID()))) {
             rejectPlacement(serverLevel, pos, player, stack,
                     "message.createcityexpansioncore.pylon.restore.not_owner");
             return;
         }
         City existingAtPosition = manager.getCityByPylon(dimension, pos);
         if (linkedCityId == null && existingAtPosition != null
-                && !existingAtPosition.getOwner().equals(player.getUUID())) {
+                && !existingAtPosition.isAdmin(player.getUUID())) {
             rejectPlacement(serverLevel, pos, player, stack,
                     "message.createcityexpansioncore.pylon.restore.foreign_city");
             return;
         }
-        if (target == null) {
+        if (target == null || !target.isAdmin(player.getUUID())) {
             return;
         }
         // Repair saves where an explosion/command removed the old block without

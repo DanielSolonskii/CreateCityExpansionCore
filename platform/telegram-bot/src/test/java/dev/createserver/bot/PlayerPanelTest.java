@@ -100,4 +100,40 @@ class PlayerPanelTest {
         status=503;assertThatThrownBy(()->PlayerPanel.page(backend,123,"preferences")).isInstanceOf(java.io.IOException.class);
         for(String action:List.of("pref:news:toggle","pref:news:off:999","pref:unknown:on","cities:-1","reports:1000"))assertThat(PlayerPanel.handles(action)).isFalse();
     }
+
+    @Test void malformedDatesUseThePlayerDataErrorPath() throws Exception {
+        profile.put("statsObservedAt", "bad-date");
+        assertThatThrownBy(() -> PlayerPanel.page(backend, 123, "account")).isInstanceOf(java.io.IOException.class);
+        profile.remove("statsObservedAt");
+        account.put("lastSeen", "+1000000000-12-31T23:59:59.999999999Z");
+        assertThatThrownBy(() -> PlayerPanel.page(backend, 123, "account")).isInstanceOf(java.io.IOException.class);
+        account.put("lastSeen", "2024-12-31T23:15:00Z");
+        assertThat(PlayerPanel.page(backend, 123, "account").text()).contains("01.01.2025 в 02:15 UTC+3");
+    }
+
+    @Test void allPreferenceRoutesKeepOneServerReminderAndShowStateOnButtons() throws Exception {
+        for (String action : List.of("notifications", "preferences", "pref:news:off", "pref:maintenance:off", "pref:reports:off")) {
+            BotPage page = PlayerPanel.page(backend, 123, action);
+            assertThat(page.text()).doesNotContain("Новости", "Статус игровых репортов", "Технические работы");
+            assertThat(page.keyboard().toString()).containsOnlyOnce("support:availability").contains("Статус игровых репортов");
+        }
+        assertThat(requests).hasSize(5).allMatch(r -> r.contains("/preferences"));
+    }
+
+    @Test void cityPageDistinguishesPreviousPageFromProfile() throws Exception {
+        for (int i = 0; i < 11; i++) cities.add(city(i));
+        BotPage page = PlayerPanel.page(backend, 123, "cities:5");
+        assertThat(page.text()).contains("Страница 2 из 3");
+        Map<String,String> buttons = new HashMap<>();
+        page.keyboard().forEach(row -> row.forEach(button -> buttons.put(button.get("callback_data"), button.get("text"))));
+        assertThat(buttons).containsEntry("menu:v1:cities:0", "← Предыдущие")
+                .containsEntry("menu:v1:cities:10", "Следующие →").containsEntry("menu:v1:account", "← Профиль");
+    }
+
+    @Test void reportsMatchNoticeNumbersAndKeepWholeEmojiAtThePreviewLimit() throws Exception {
+        account.put("reports", List.of(Map.of("id", "7ab17b90-3201-4e31-b10e-9dbb771c4b03",
+                "status", "OPEN", "text", "я".repeat(179) + "🔎ещё")));
+        assertThat(PlayerPanel.page(backend, 123, "reports").text())
+                .startsWith("📋 Игровые репорты").contains("#7ab17b90", "🔎…").doesNotContain("ещё", "Мои обращения");
+    }
 }

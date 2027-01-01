@@ -1,0 +1,10 @@
+{
+  "type": "create:splashing",
+  "ingredients": [
+    { "item": "createcityexpansioncore:iron_concentrate" }
+  ],
+  "results": [
+    { "id": "minecraft:iron_nugget", "count": 9 },
+    { "id": "minecraft:redstone", "chance": 0.75 }
+  ]
+}

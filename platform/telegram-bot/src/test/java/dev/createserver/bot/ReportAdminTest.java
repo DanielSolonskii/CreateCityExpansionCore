@@ -9,6 +9,16 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 
 class ReportAdminTest {
+    @Test void reportListAndCardUseTheSameStatusAndLocalTime() throws Exception {
+        var h = handler();
+        h.handle(update(111, "admin:list:0"));
+        assertThat(edits.getLast()).contains("engineer · Открыт", "admin:report:" + id).doesNotContain("OPEN");
+        h.handle(update(111, "admin:report:" + id));
+        assertThat(edits.getLast()).contains("engineer · Открыт", "04.10.2026 03:00 UTC+3");
+        h.handle(update(111, "admin:player:" + id));
+        assertThat(edits.getLast()).contains("Статус: Активен").doesNotContain("ACTIVE");
+    }
+
     final JsonMapper json=JsonMapper.builder().build();HttpServer be,tg;BackendClient backend;TelegramClient telegram;
     final List<String> calls=new ArrayList<>(),messages=new ArrayList<>(),edits=new ArrayList<>();
     int backendStatus=200,sendStatus=200;boolean notification=true;

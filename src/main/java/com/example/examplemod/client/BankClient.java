@@ -28,6 +28,7 @@ public final class BankClient {
         }
         if (data.contains("Wallet")) {
             wallet = data.getLong("Wallet");
+            MenuProfile.rememberBalance(wallet);
             hasCity = data.getBoolean("HasCity");
             updated = net.minecraft.Util.getMillis();
             ready = true;

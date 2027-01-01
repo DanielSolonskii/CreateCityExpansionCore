@@ -1,11 +1,20 @@
 # RE:CREATED Launcher
 
-**13.12.2026 · версия исходников 0.1.30.** Прошли сборка интерфейса и локальная сборка Tauri для Windows.
-Регистрация открыта, подтверждение проходит в Telegram. Главная получает [статус сервера](STATUS.md)
-через нативную команду. [Результаты проверки и план следующих улучшений](docs/review-2026-12-13.md)
-описывают проверенные сценарии и ограничения. Выпуск установщика в эту проверку не входил.
+Версия исходников указана в [package.json](package.json), [Cargo.toml](src-tauri/Cargo.toml)
+и [конфигурации Tauri](src-tauri/tauri.conf.json). Версию опубликованного установщика определяет канал обновлений.
 
-## Архив проверки от 04.11.2026
+## Первый вход
+
+1. Игрок создаёт аккаунт на [сайте](../website/README.md) или в лаунчере, принимает правила и подтверждает регистрацию в Telegram. Если ссылка не открылась, боту можно отправить короткий код.
+2. После регистрации на сайте игрок скачивает лаунчер и входит с тем же логином. При регистрации в лаунчере переход к подтверждению компьютера происходит автоматически, если игрок подтвердил аккаунт за две минуты. После этого срока лаунчер попросит пароль ещё раз.
+3. Игрок отдельно подтверждает компьютер в Telegram. Когда сервер подтвердит вход, появится кнопка «Играть». Первые шаги в игре открываются по F8.
+
+Формы используют общие [правила](../website/public/server-rules.md). Vite включает текст в сборку. Для сборки нужен каталог `../website/public`, для чтения правил в установленном лаунчере подключение к сайту не требуется.
+
+См. [статус сервера](STATUS.md), [настройки](docs/settings.md) и [архив проверки от 13 декабря](docs/review-2026-12-13.md).
+
+<details>
+<summary>Архив проверки от 04.11.2026</summary>
 
 **Сверка состояния: 2026-11-04.** [Актуальный аудит CCEC/Cargo](../../docs/audit-2026-11-04/README.md) описывает интеграцию 1.0.2.15. Ранее датированные результаты проверок ниже сохраняют свою дату; новый игровой/production прогон ими не подтверждается.
 
@@ -35,6 +44,8 @@ snapshot; Play/status/news/profile используют отдельные adapt
 build `0.4.2-alpha` не является current release. [Source README](docs/source-readme.md)
 сохраняет provenance GUI, не mock-login инструкцию.
 
+</details>
+
 ## Требования и проверка
 
 Frontend требует Node.js/npm; точный `engines` в manifest не закреплён.
@@ -54,16 +65,21 @@ npm run build
 cargo test --manifest-path src-tauri/Cargo.toml --locked
 ```
 
-`npm test` — Vitest/Testing Library; `test:release` — независимый Node suite,
-который не требует node_modules; `build` — TypeScript + frontend bundle.
-Для упаковки установщика после сверки конфигурации выпуска используется `npm run tauri build`.
-Сценарии с реальным окном и Minecraft проверяются отдельно.
-Проверено 02.11.2026 после `npm ci --no-audit --no-fund`: Vitest — 14 files /
-72 tests PASS; `npm run build` (TypeScript + Vite production bundle) PASS.
-`package.json`/`package-lock.json` не менялись. Node release tests прошли 6/6.
-NSIS не собирался; native compile завершился описанной выше ошибкой.
+`npm test` запускает тесты компонентов и сервисов, `npm run test:release` проверяет сценарии выпуска, `npm run build` проверяет типы и собирает интерфейс.
 
-Hermetic Python helpers:
+После сборки можно проверить первый вход в Chrome вместе с [проверкой сайта](../website/tests/landing.cjs). Обе проверки используют Playwright Core из временного каталога и перехватывают сетевые запросы. Для другого Chromium укажите путь к исполняемому файлу в `CHROME_PATH`.
+
+```powershell
+$qa = Join-Path $env:TEMP 'recreated-site-tests'
+npm install --prefix $qa --no-save --no-package-lock --ignore-scripts playwright-core@1.66.0
+$env:NODE_PATH = Join-Path $qa 'node_modules'
+node scripts/onboarding.cjs
+node ../website/tests/landing.cjs
+```
+
+Проверка лаунчера открывает интерфейс размером 980×700 с имитацией команд Tauri. Она проходит регистрацию, чтение правил, смену пароля и оба подтверждения до кнопки «Играть». Настоящее окно Tauri, получение сообщений в Telegram, запуск Minecraft и подключение к серверу проверяются отдельно.
+
+### Проверки вспомогательных скриптов
 
 ```powershell
 python -B -m unittest discover -s scripts -p test_release_workflow.py
@@ -73,14 +89,14 @@ python -B -m unittest discover -s scripts -p test_release_workflow.py
 полный helper suite требует изолированного Linux staging. Test-команды не
 публикуют release и не перезапускают сервер.
 
-## Разработка и build configuration
+## Локальная разработка
 
 После отдельного запуска dev backend:
 
 ```powershell
 $env:VITE_ACCOUNT_API_BASE_URL = 'http://127.0.0.1:8080'
 npm run dev -- --host 127.0.0.1
-# Native debug после исправления отсутствующих исходников:
+# Для запуска настольного приложения в отдельном сеансе вместо Vite
 npm run tauri dev
 ```
 

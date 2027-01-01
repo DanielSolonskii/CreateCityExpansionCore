@@ -24,6 +24,12 @@ public final class ShelfConnector extends Item {
     static final ResourceLocation ORIGINAL=ResourceLocation.parse("create:belt_connector");
     public ShelfConnector(){super(new Properties());}
 
+    @Override public void appendHoverText(ItemStack stack, TooltipContext context,
+            java.util.List<net.minecraft.network.chat.Component> lines, net.minecraft.world.item.TooltipFlag flag) {
+        lines.add(net.minecraft.network.chat.Component.translatable("item.createcityexpansioncore.shelf_belt.quarry")
+                .withStyle(net.minecraft.ChatFormatting.GRAY));
+    }
+
     @SubscribeEvent public static void register(RegisterEvent event){
         event.register(Registries.ITEM,ID,ShelfConnector::new);
         event.register(Registries.ITEM,ID.withPath("incomplete_shelf_belt"),()->new com.simibubi.create.content.processing.sequenced.SequencedAssemblyItem(new Properties()));

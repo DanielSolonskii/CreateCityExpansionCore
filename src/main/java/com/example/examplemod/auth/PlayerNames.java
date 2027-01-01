@@ -25,6 +25,19 @@ public final class PlayerNames extends SavedData {
         PlayerNames data = get(server);
         if (!name.equals(data.names.put(id, name))) data.setDirty();
     }
+
+    /** For audit filters only. A remembered display name is never proof of identity. */
+    public static UUID uniqueSavedId(MinecraftServer server, String name) {
+        if (!usable(name)) return null;
+        UUID match = null;
+        for (var entry : get(server).names.entrySet()) {
+            if (!name.equalsIgnoreCase(entry.getValue())) continue;
+            if (match != null) throw new IllegalArgumentException("Этот ник встречается у нескольких игроков. Укажите UUID.");
+            match = entry.getKey();
+        }
+        return match;
+    }
+
     public static String name(ServerPlayer player) {
         String verified = AuthenticationBootstrap.verifiedDisplayName(player);
         if (usable(verified)) {
