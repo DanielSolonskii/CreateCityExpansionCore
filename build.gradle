@@ -895,8 +895,10 @@ tasks.register('checkDispatchPresentation', JavaExec) {
 tasks.named('check') { dependsOn tasks.named('checkDispatchPresentation') }
 
 // Use only the pinned nested helper, never a second full Create jar, in plain headless graph tests.
+// Both Create and create-big-cannons are in devRuntimeMods. Their resolution order is not stable.
+def railCreate = configurations.devRuntimeMods.filter { it.name.startsWith('create-1.21.1-') && !it.name.endsWith('-slim.jar') }
 def prepareRailHeadlessLibraries = tasks.register('prepareRailHeadlessLibraries', Copy) {
-    from { zipTree(configurations.devRuntimeMods.files.find { it.name.startsWith('create-') }) }
+    from { zipTree(railCreate.singleFile) }
     include 'META-INF/jarjar/Registrate-*.jar'
     includeEmptyDirs = false
     eachFile { details -> details.relativePath = new org.gradle.api.file.RelativePath(true, details.name) }
